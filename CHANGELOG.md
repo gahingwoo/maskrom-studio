@@ -7,6 +7,9 @@
   firmware and woa-rockchip 0.7.0 drivers (Ethernet, touch, Wi-Fi,
   Bluetooth, and the GPU on the DSI screen and HDMI). This app's own 1M
   install has still not been run on the board.
+- UEFI boot order over MaskROM: the settings view lists BootOrder's entries
+  (description, device, file), moves them up and down, puts Windows first,
+  and writes only BootOrder. Not tried on a board yet.
 
 ## 0.3.0
 

@@ -33,7 +33,7 @@ import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
 import { targetProblem, type Soc } from '../shared/windows-version';
-import { FEATURE_KEYS } from '../woa/firmware-features';
+import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
@@ -188,6 +188,13 @@ const FAKE_SETTINGS: unknown = FAKE_RELEASES && process.env.WOA_IMAGER_FAKE_SETT
 const FAKE_FEATURES: FirmwareRelease['features'] = { from: 'release', boards: Object.fromEntries(WOA_BOARDS.map((b) => [b.id, {
   firmwareVersion: null, features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, { built: true }])),
   ...(FAKE_SETTINGS !== undefined ? { settings: FAKE_SETTINGS } : {}) }])) };
+// With a FEATURES.json given, its boards' firmware versions and settings lists (the settings screenshots).
+if (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_FEATURES) {
+  for (const [id, b] of Object.entries(parseFeatures(readFileSync(process.env.WOA_IMAGER_TEST_FEATURES, 'utf8')))) {
+    const fake = FAKE_FEATURES.boards[id as BoardId];
+    if (fake && b) FAKE_FEATURES.boards[id as BoardId] = { ...fake, firmwareVersion: b.firmwareVersion, ...(b.settings !== undefined ? { settings: b.settings } : {}) };
+  }
+}
 if (FAKE_RELEASES) {
   const a = (file: string, size: number) => ({ file, url: `https://example.invalid/${file}`, size, sha256: '0'.repeat(64), sample: false as const });
   firmware = { tag: '0.4.1', url: null, problems: [], images: {
