@@ -1661,7 +1661,7 @@ export function App() {
         {task === 'windows' && (
           <FormGroup fieldId="s-trim" label={t('trim.label')} isStack>
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
-            <FormHelperText><HelperText><HelperTextItem>{t('trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
+            <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
             <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '' }) : t('setup.drivers.winpe')}</Content>
           </FormGroup>

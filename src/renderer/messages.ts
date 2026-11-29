@@ -563,6 +563,8 @@ export const MESSAGES: Dict = {
   'trim.simple': d('Recommended trimming', '推荐精简'),
   'trim.simple.desc': d('Removes apps that run in the background (News, Weather, Teams, Phone Link and the like), turns off OneDrive setup, Copilot, Widgets, suggested apps, Edge running in the background and SysMain, sets diagnostic data to Required, brings back the classic right-click menu, installs Google Chrome as the default browser and keeps Windows Update from installing drivers. Keeps Edge, the Store and the rest of Windows Update.',
     '删除在后台运行的应用（资讯、天气、Teams、手机连接等），关闭 OneDrive 自动设置、Copilot、小组件、推荐应用、Edge 后台运行和 SysMain，诊断数据设为“必需”，恢复经典右键菜单，安装 Google Chrome 并设为默认浏览器，并且不让 Windows 更新安装驱动。保留 Edge、应用商店和 Windows 更新的其他部分。'),
+  'trim.simple.desc.win10': d('Removes apps that run in the background (News, Weather, Teams, Phone Link and the like), turns off OneDrive setup, Copilot, Widgets, suggested apps, Edge running in the background and SysMain, sets diagnostic data to Required, installs Google Chrome as the default browser and keeps Windows Update from installing drivers. Keeps Edge, the Store and the rest of Windows Update.',
+    '删除在后台运行的应用（资讯、天气、Teams、手机连接等），关闭 OneDrive 自动设置、Copilot、小组件、推荐应用、Edge 后台运行和 SysMain，诊断数据设为“必需”，安装 Google Chrome 并设为默认浏览器，并且不让 Windows 更新安装驱动。保留 Edge、应用商店和 Windows 更新的其他部分。'),
   'trim.recommended': d('Recommended set', '推荐的组合'),
   'trim.none': d('Nothing', '全部不选'),
   'trim.apps': d('Apps that run in the background', '在后台运行的应用'),
