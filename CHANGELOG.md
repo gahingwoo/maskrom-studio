@@ -7,6 +7,31 @@ Rockchip boards"): repository gahingwoo/maskrom-studio, app id
 com.gahingwoo.MaskromStudio. Settings from an earlier install are carried
 over on the first start.
 
+- Windows 10: OpenSSH, Chrome, the RK3576 tools, Charsiu Desktop, the
+  self-test and automatic sign-in were never set up. Windows 10 IoT
+  Enterprise with an OEM key does not run SetupComplete.cmd, and the RunOnce
+  fallback never ran either: Windows skips Run and RunOnce commands longer
+  than 260 characters, which the native-ARM64 wrapper made every one of
+  them (on Windows 11 too, for Charsiu Desktop and the self-test). The
+  first-boot work is now woa-firstboot.ps1: each step (SSH, clock, Wi-Fi
+  firmware, Chrome, RK3576 tools, browser switch cleanup, desktop folder,
+  automatic sign-in, answer file cleanup; per user: Charsiu Desktop,
+  self-test) is checked by its result, run only when that is missing, tried
+  at most 3 times and recorded under HKLM\SOFTWARE\Maskrom Studio\FirstBoot.
+  It is started by SetupComplete.cmd (Windows 11), by the answer file's
+  FirstLogonCommands, by a short HKLM Run value and by a SYSTEM task at
+  every start and sign-in, which remove themselves when everything is done.
+  Log: C:\Windows\Logs\woa-firstboot.log. An installed board is repaired by
+  copying the new SetupComplete.cmd and woa-firstboot.ps1 to
+  C:\Windows\Setup\Scripts and running woa-firstboot.ps1 -Phase Kick as
+  administrator.
+- Windows 10 on Arm runs Windows PowerShell as an x86 program, so automatic
+  sign-in on every start wrote WOW6432Node instead of the Winlogon key
+  Windows reads; it now writes the 64-bit view.
+- TaishanPi 3M and CM5-IO: a Windows install turns on "SDIO Wi-Fi" in the
+  UEFI settings (off by default), without which Windows has no Wi-Fi device,
+  and the first boot fetches the Broadcom firmware where the Wi-Fi driver is
+  installed.
 - Windows install on the eMMC: a fresh install by default. The chosen
   edk2-rk3576 firmware is written first (keeping the board's saved UEFI
   settings when valid, the default system set on top), then the new

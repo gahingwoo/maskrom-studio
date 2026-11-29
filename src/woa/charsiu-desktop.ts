@@ -21,17 +21,18 @@
 // runs at the first sign-in instead, as that user:
 //   - the install script copies it to \ProgramData\Maskrom Studio and
 //     woa-charsiu.ps1 to \Windows\Setup\Scripts;
-//   - SetupComplete.cmd adds an HKLM RunOnce value for the script, as for
-//     the self-test (selftest.ts), so the first user who signs in gets it;
+//   - woa-firstboot.ps1's per-user step (firstboot.ts) runs the script for
+//     the first user who signs in, until Charsiu Desktop is installed (an
+//     uninstall entry), at most 3 times;
 //   - the script checks the installer's SHA-256 again, runs it silently
-//     (/S), logs to \ProgramData\Maskrom Studio\charsiu-desktop.log, and
-//     deletes the installer and itself.
+//     (/S), logs to \ProgramData\Maskrom Studio\charsiu-desktop.log and
+//     exits with the installer's exit code; the first-boot script deletes
+//     the installer when everything is finished.
 // Later users install it themselves from the release page.
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { releaseAsset, type GithubRelease } from './releases';
-import { nativeRunOnce } from './native-run';
 
 export const CHARSIU_REPO = 'gahingwoo/charsiu-desktop';
 export const CHARSIU_DESKTOP = {
@@ -81,14 +82,17 @@ const psString = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 /** \Windows\Setup\Scripts\woa-charsiu.ps1 for an installer with this SHA-256. */
 export function charsiuScript(sha: string): string {
-  return `# Written by Maskrom Studio (src/woa/charsiu-desktop.ts). Run once at the first
-# sign-in (HKLM RunOnce), as that user: Charsiu Desktop installs per user.
+  return `# Written by Maskrom Studio (src/woa/charsiu-desktop.ts). Run at the first
+# sign-in by woa-firstboot.ps1, as that user: Charsiu Desktop installs per user.
+# Exits with the installer's exit code (1 when it did not run), so a failed
+# install is tried again at the next sign-in.
 $ErrorActionPreference = 'Continue'
 $Dir = Join-Path $env:ProgramData 'Maskrom Studio'
 $Setup = Join-Path $Dir 'charsiu-desktop-setup.exe'
 $Log = Join-Path $Dir 'charsiu-desktop.log'
 function Log($m) { try { Add-Content -Path $Log -Value "$(Get-Date -Format s) $m" } catch { } }
 $Want = ${psString(sha.toLowerCase())}
+$rc = 1
 if (Test-Path -LiteralPath $Setup) {
   $Got = (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash.ToLower()
   if ($Got -ne $Want) {
@@ -96,16 +100,16 @@ if (Test-Path -LiteralPath $Setup) {
   } else {
     try {
       $p = Start-Process -FilePath $Setup -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
-      Log "Charsiu Desktop installer finished, exit code $($p.ExitCode)"
+      $rc = $p.ExitCode
+      Log "Charsiu Desktop installer finished, exit code $rc"
     } catch {
       Log "Charsiu Desktop installer could not start: $($_.Exception.Message)"
     }
   }
-  Remove-Item -LiteralPath $Setup -Force -ErrorAction SilentlyContinue
 } else {
   Log 'no installer'
 }
-Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+exit $rc
 `;
 }
 
@@ -113,12 +117,4 @@ Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 export function charsiuGenerated(extras: Array<{ path: string; data: Uint8Array }>): Array<{ name: string; text: string }> {
   const setup = extras.find((e) => e.path === CHARSIU_SETUP_PATH && e.data.length > 0);
   return setup ? [{ name: CHARSIU_FILE, text: charsiuScript(bytesToHex(sha256(setup.data))) }] : [];
-}
-
-/** The SetupComplete.cmd line: the first user who signs in runs the script. */
-export function charsiuRunOnce(): string[] {
-  return [
-    'rem Charsiu Desktop (charsiu-desktop.ts): its installer installs per user, so it runs at the first sign-in.',
-    `if exist "%WINDIR%\\Setup\\Scripts\\${CHARSIU_FILE}" reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce" /v WoaCharsiuDesktop /t REG_SZ /d "${nativeRunOnce(`powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File %WINDIR%\\Setup\\Scripts\\${CHARSIU_FILE}`)}" /f >> "%LOG%" 2>&1`,
-  ];
 }

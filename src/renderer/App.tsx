@@ -37,6 +37,7 @@ import { defaultDriverRelease, WIN10_REFERENCE, win10Notice, win10Support, type 
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
+import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
@@ -366,8 +367,11 @@ export function App() {
   const bootSup = bootSupport(settingsList?.options);
   const pickerTimeout = parseTimeout(pickerSecs, bootSup);
   const bootValues = hybridOn && hybridDefault ? bootEdits(hybridDefault, pickerTimeout, bootSup) : null;
-  const bootChoice: BootChoice | null = bootValues && settingsList?.options
-    ? { options: settingsList.options, edits: bootValues, firmwareVersion: settingsList.firmwareVersion } : null;
+  // SDIO Wi-Fi on in the same settings write, for the boards whose Windows Wi-Fi needs it (sdio-wifi.ts).
+  const wifiValues = task === 'windows' ? sdioWifiEdits(board?.id, settingsList?.options) : null;
+  const settingsValues = bootValues || wifiValues ? { ...(wifiValues ?? {}), ...(bootValues ?? {}) } : null;
+  const bootChoice: BootChoice | null = settingsValues && settingsList?.options
+    ? { options: settingsList.options, edits: settingsValues, firmwareVersion: settingsList.firmwareVersion } : null;
   // CM5-IO: Windows staged on the eMMC over MaskROM, Armbian on the SD card, in one job.
   const hybridSdEmmc = hybridSd && dest === 'emmc';
   // Windows to the eMMC over MaskROM: a fresh install writes the release's firmware first (Simple mode always).
@@ -613,7 +617,8 @@ export function App() {
         sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
       ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
       // With the firmware written here the default system goes into its settings; else the board's (hybridEmmc).
-      ...((hybridEmmc || (fresh && hybridSdEmmc)) && bootChoice ? { boot: bootChoice } : {}),
+      // SDIO Wi-Fi is set the same way on every install of those boards.
+      ...((hybridEmmc || (fresh && hybridSdEmmc) || wifiValues) && bootChoice ? { boot: bootChoice } : {}),
       ...freshJob(s),
     }), [
       ...freshPrep(b),
@@ -1534,7 +1539,7 @@ export function App() {
   const bootReview = (): string => {
     if (!hybridDefault) return t('review.notChosen');
     const name = hybridDefault === 'armbian' ? 'Armbian' : 'Windows';
-    if (!bootChoice) return t('review.hybrid.default.none', { name });
+    if (!bootValues || !bootChoice) return t('review.hybrid.default.none', { name });
     const secs = bootChoice.edits.OsPickerTimeout;
     return t(secs === undefined ? 'review.hybrid.default.value.notimeout' : secs === 0 ? 'review.hybrid.default.value.nolist' : 'review.hybrid.default.value', { name, secs: secs ?? 0 });
   };

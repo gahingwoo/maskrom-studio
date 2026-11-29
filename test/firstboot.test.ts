@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FIRSTBOOT_FILE, FIRSTBOOT_RUN_VALUE, FIRSTBOOT_TASK, MACHINE_STEPS, SCRIPT_STEPS, WIFI_FIRMWARE_FILE, firstBootRunLine, firstBootScript, firstLogonCommand } from '../src/woa/firstboot';
+import { FIRSTBOOT_PS1, FIRSTBOOT_VERSION } from '../src/woa/firstboot-script';
+import { answerFile, firstLogonUnattendXml, setupComplete, unattendXml, type Account, type SetupOptions } from '../src/woa/setup-files';
+import { CONFIGURE } from '../src/woa/stage-scripts';
+import { RECOMMENDED_TRIM } from '../src/woa/trim';
+
+const ps1 = readFileSync('src/woa/firstboot/woa-firstboot.ps1', 'utf8').replace(/\r\n/g, '\n');
+const account: Account = { user: 'woo', password: 'pw', computerName: '', locale: '', keyboard: '', timeZone: '', autoLogonAlways: true };
+const everything: SetupOptions = { skipSetup: account, ssh: true, sshKey: '', trim: RECOMMENDED_TRIM, rkTools: true, charsiuDesktop: true, osSetupPending: true };
+
+describe('woa-firstboot.ps1', () => {
+  it('is the .ps1 next to it (run node scripts/sync-firstboot.mjs after changing it)', () => {
+    expect(FIRSTBOOT_PS1).toBe(ps1);
+    expect(firstBootScript()).toBe(ps1);
+    expect(Number(/^\$FbVersion = (\d+)/m.exec(ps1)![1])).toBe(FIRSTBOOT_VERSION);
+  });
+  it('is ASCII, for Windows PowerShell 5.1 without a BOM, with no en or em dashes', () => {
+    expect(/[^\x00-\x7f]/.test(ps1)).toBe(false);
+  });
+  it('knows the same machine steps, in the same order, as SetupComplete.cmd has sections for', () => {
+    const block = ps1.slice(ps1.indexOf('$MachineSteps = [ordered]@{'), ps1.indexOf('$UserSteps = [ordered]@{'));
+    const keys = [...block.matchAll(/^ {4}'([a-z0-9-]+)' = @\{/gm)].map((m) => m[1]);
+    expect(keys).toEqual([...MACHINE_STEPS]);
+    const sc = setupComplete(everything);
+    const sections = [...sc.matchAll(/^:step_([a-z0-9-]+)$/gm)].map((m) => m[1]);
+    expect(sections).toEqual(MACHINE_STEPS.filter((n) => !(SCRIPT_STEPS as readonly string[]).includes(n)));
+    for (const n of SCRIPT_STEPS) expect(block).toMatch(new RegExp(`'${n}' = @\\{\\n {8}Timeout = \\d+\\n {8}Always = \\$true`));
+    // The script reads them with the same pattern.
+    expect(ps1).toContain("'^:step_([a-z0-9-]+)\\s*$'");
+  });
+  it('tries a step at most 3 times, records each step, and never restarts Windows', () => {
+    expect(ps1).toMatch(/^\$MaxAttempts = 3$/m);
+    expect(ps1).toContain("$MachineKey = 'HKLM\\SOFTWARE\\Maskrom Studio\\FirstBoot'");
+    expect(ps1).toContain("$UserKey = 'HKCU\\Software\\Maskrom Studio\\FirstBoot'");
+    for (const v of ['State', 'Attempts', 'Time', 'Detail']) expect(ps1).toContain(`Set-RegValue $k '${v}'`);
+    expect(ps1).toContain("$MainLog = Join-Path $env:WINDIR 'Logs\\woa-firstboot.log'");
+    expect(ps1).not.toMatch(/Restart-Computer|shutdown(\.exe)? |Stop-Computer/i);
+    // Every step runs with a time limit.
+    const steps = ps1.slice(ps1.indexOf('$MachineSteps = [ordered]@{'), ps1.indexOf('# One pass over a set of steps'));
+    expect(steps.match(/^ {4}'[a-z0-9-]+' = @\{\n {8}Timeout = \d+$/gm)!.length).toBe(MACHINE_STEPS.length + 2);
+  });
+  it('checks before it runs, and a finished step is never run again', () => {
+    const pass = ps1.slice(ps1.indexOf('function Invoke-Steps'), ps1.indexOf('# The task, the Run value'));
+    const at = (s: string) => { const i = pass.indexOf(s); expect(i).toBeGreaterThan(0); return i; };
+    expect(at('(& $st.Check)')).toBeLessThan(at('if (Test-Final $s.State) { continue }'));
+    expect(at('if (Test-Final $s.State) { continue }')).toBeLessThan(at('$s.Attempts -ge $MaxAttempts'));
+    expect(at('$s.Attempts -ge $MaxAttempts')).toBeLessThan(at('$n = $s.Attempts + 1'));
+  });
+  it('registers a SYSTEM task for every start and sign-in, and deletes it and the Run value at the end', () => {
+    expect(ps1).toContain(`$TaskName = '${FIRSTBOOT_TASK}'`);
+    expect(ps1).toContain(`$RunValue = '${FIRSTBOOT_RUN_VALUE}'`);
+    expect(ps1).toContain('<BootTrigger>');
+    expect(ps1).toContain('<LogonTrigger>');
+    expect(ps1).toContain('<UserId>S-1-5-18</UserId>');
+    expect(ps1).toContain('-Phase Machine -From task');
+    expect(ps1).toContain("& (Join-Path $Sys 'schtasks.exe') /delete /f /tn $TaskName");
+    expect(ps1).toContain('Remove-RegValue $RunKey $RunValue');
+  });
+  // Windows PowerShell is x86 on Windows 10 on Arm (TaishanPi 3M, 2026-11-29): no relaunch can make it
+  // native, so the script names the native Program Files, System32 and registry view itself.
+  it('uses native paths and the 64-bit registry view, whatever PowerShell it runs in', () => {
+    expect(ps1).toContain('$PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }');
+    expect(ps1).toContain("$Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }");
+    expect(ps1).toContain('[Microsoft.Win32.RegistryView]::Registry64');
+    const body = ps1.slice(ps1.indexOf('$FbVersion = '));
+    expect(body).not.toMatch(/HKLM:|HKCU:|Get-ItemProperty|New-ItemProperty|\$env:ProgramFiles\b|Sysnative\\WindowsPowerShell/);
+    expect(body).not.toMatch(/& schtasks\.exe|& taskkill\.exe/);
+  });
+  // Windows skips a Run or RunOnce command longer than 260 characters without a word (Microsoft's
+  // "Run and RunOnce Registry Keys"): the TaishanPi's 275 to 323 character RunOnce values never ran.
+  it('the Run value is well under 260 characters, %WINDIR% expanded', () => {
+    const v = /\/d "([^"]+)"/.exec(firstBootRunLine())![1].replace(/%%/g, '%');
+    expect(v.replace(/%WINDIR%/g, 'C:\\Windows').length).toBeLessThan(230);
+  });
+  it('writes the same Run value the install script writes', () => {
+    const offline = /\/d "([^"]+)"/.exec(firstBootRunLine())![1].replace(/%%/g, '%');
+    expect(ps1).toContain(`$cmd = '${offline}'`);
+  });
+  it('parses in PowerShell where pwsh is installed', () => {
+    const has = spawnSync('pwsh', ['-v']);
+    if (has.error || has.status !== 0) return;
+    const f = join(mkdtempSync(join(tmpdir(), 'firstboot-')), FIRSTBOOT_FILE);
+    writeFileSync(f, ps1);
+    const r = spawnSync('pwsh', ['-NoProfile', '-Command', `$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e) | Out-Null; $e.Count`], { encoding: 'utf8' });
+    expect(r.stdout.trim()).toBe('0');
+  });
+});
+
+describe('SetupComplete.cmd as the step library', () => {
+  const sc = setupComplete(everything);
+  it('each section ends, so one step never runs into the next', () => {
+    const parts = sc.split(/\n(?=:step_)/).slice(1);
+    expect(parts.length).toBe(MACHINE_STEPS.length - SCRIPT_STEPS.length);
+    for (const p of parts) expect(p.trimEnd().endsWith('exit /b 0')).toBe(true);
+    expect(sc).toContain('goto :step_%~2');
+    expect(sc).toContain('set LOG=%WINDIR%\\Logs\\woa-firstboot.log');
+  });
+  it('has the phase entry the answer file and the Run value use', () => {
+    expect(sc).toContain(`-File "%WINDIR%\\Setup\\Scripts\\${FIRSTBOOT_FILE}" -Phase %~2 -From %~3`);
+    expect(firstLogonCommand()).toContain('SetupComplete.cmd phase Kick FirstLogonCommands');
+  });
+  it('leaves out the steps that were not chosen', () => {
+    const s = setupComplete({ skipSetup: null, ssh: false, sshKey: '' });
+    expect([...s.matchAll(/^:step_([a-z0-9-]+)$/gm)].map((m) => m[1])).toEqual(['timesync', 'browser-gpu', 'desktop-tools', 'unattend']);
+  });
+  it('keeps Chrome\'s installer until Chrome is there, so a failed install is tried again', () => {
+    const sec = sc.slice(sc.indexOf(':step_chrome'), sc.indexOf(':step_rk3576-tools'));
+    expect(sec).toContain('if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" del /f /q "%CHROME%"');
+    expect(sec).not.toMatch(/^ {2}del /m);
+  });
+});
+
+describe('Wi-Fi firmware', () => {
+  it('the install script copies the driver\'s firmware fetcher, and the script runs it for the board\'s chip', () => {
+    expect(CONFIGURE).toContain(`for /d %%d in ("%STAGE%\\rk3576-drivers\\bcmwl*") do if exist "%%d\\install-firmware.ps1" copy /y "%%d\\install-firmware.ps1" W:\\Windows\\Setup\\Scripts\\${WIFI_FIRMWARE_FILE}`);
+    expect(CONFIGURE.indexOf(WIFI_FIRMWARE_FILE)).toBeGreaterThan(CONFIGURE.indexOf('mkdir W:\\Windows\\Setup\\Scripts'));
+    expect(ps1).toContain(`Join-Path $Scripts '${WIFI_FIRMWARE_FILE}'`);
+    expect(ps1).toContain("if ($b -and $b.Matches[0].Groups[1].Value -eq 'cm5io') { return '43752' }");
+    // A no-op without a Broadcom Wi-Fi driver; never counted while there is no network.
+    expect(ps1).toContain("-Filter 'bcmwl*'");
+    expect(ps1).toContain("'no network yet'");
+    // After timesync: the download is TLS, which needs the clock.
+    expect(MACHINE_STEPS.indexOf('wifi-firmware')).toBe(MACHINE_STEPS.indexOf('timesync') + 1);
+  });
+});
+
+describe('the answer file starts the first-boot steps', () => {
+  const xmlOk = (x: string) => {
+    if (spawnSync('python3', ['--version']).status !== 0) return;
+    const out = execFileSync('python3', ['-I', '-c', 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.read()); print(len(d.getElementsByTagName("SynchronousCommand")))'], { input: x, encoding: 'utf8' });
+    expect(out.trim()).toBe('1');
+  };
+  it('with an account: FirstLogonCommands in oobeSystem Shell-Setup, after AutoLogon', () => {
+    const x = unattendXml(account);
+    xmlOk(x);
+    expect(x.indexOf('<FirstLogonCommands>')).toBeGreaterThan(x.indexOf('</AutoLogon>'));
+    expect(x.indexOf('<FirstLogonCommands>')).toBeLessThan(x.indexOf('<OOBE>'));
+    expect(x).toContain(`<CommandLine>${firstLogonCommand()}</CommandLine>`);
+    expect(x).toContain('<Order>1</Order>');
+  });
+  it('without one: only the FirstLogonCommands, Windows\' own setup screens stay', () => {
+    const x = firstLogonUnattendXml();
+    xmlOk(x);
+    expect(x).toContain('pass="oobeSystem"');
+    expect(x).toContain('processorArchitecture="arm64"');
+    expect(x).not.toMatch(/AutoLogon|UserAccounts|<OOBE>|Password/);
+    expect(answerFile({ skipSetup: null, ssh: false, sshKey: '' })).toBe(x);
+    expect(answerFile({ skipSetup: account, ssh: false, sshKey: '' })).toBe(unattendXml(account));
+  });
+  it('the command is native, short, and needs no XML escaping', () => {
+    const c = firstLogonCommand();
+    expect(c).toMatch(/^cmd\.exe \/c if exist %WINDIR%\\Sysnative\\cmd\.exe \(/);
+    expect(c).not.toMatch(/[<>&"]/);
+    expect(c.length).toBeLessThan(1024);
+  });
+  it('the install script copies the script and the answer file into the new Windows', () => {
+    expect(CONFIGURE).toContain(`copy /y "%STAGE%\\${FIRSTBOOT_FILE}" W:\\Windows\\Setup\\Scripts\\${FIRSTBOOT_FILE} >nul || goto :faillog`);
+    expect(CONFIGURE).toContain('copy /y "%STAGE%\\unattend.xml" W:\\Windows\\Panther\\unattend.xml');
+  });
+});

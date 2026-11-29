@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { CHARSIU_DESKTOP, CHARSIU_FILE, CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_ASSET, CHARSIU_SETUP_PATH, charsiuFromRelease, charsiuGenerated, charsiuRunOnce, charsiuScript, chooseCharsiu } from '../src/woa/charsiu-desktop';
+import { CHARSIU_DESKTOP, CHARSIU_FILE, CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_ASSET, CHARSIU_SETUP_PATH, charsiuFromRelease, charsiuGenerated, charsiuScript, chooseCharsiu } from '../src/woa/charsiu-desktop';
 import { parseSums, releaseAsset, type GithubRelease } from '../src/woa/releases';
 import { pickRelease } from '../src/shared/channel';
 import { DEFAULT_SETUP, setupComplete } from '../src/woa/setup-files';
 import { CONFIGURE } from '../src/woa/stage-scripts';
+import { firstBootScript } from '../src/woa/firstboot';
 
 const fx = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'releases-0.5.0.json'), 'utf8')) as { charsiu: GithubRelease; charsiuSums: string };
 // The ci pre-release, recorded: named and checksummed the way every release from v0.3.1 on is.
@@ -85,11 +86,14 @@ describe('Charsiu Desktop', () => {
   });
 
   it('runs at the first sign-in, not in SetupComplete.cmd: it installs per user', () => {
+    // woa-firstboot.ps1's per-user step runs it; SetupComplete.cmd (SYSTEM) never does.
     const sc = setupComplete({ skipSetup: null, ssh: false, sshKey: '', charsiuDesktop: true });
-    expect(sc).toContain(charsiuRunOnce()[1]);
-    expect(sc).toContain(`\\CurrentVersion\\RunOnce" /v WoaCharsiuDesktop /t REG_SZ /d "cmd.exe /c if exist %WINDIR%\\Sysnative\\cmd.exe (%WINDIR%\\Sysnative\\cmd.exe /c powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File %WINDIR%\\Setup\\Scripts\\${CHARSIU_FILE}) else (powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File %WINDIR%\\Setup\\Scripts\\${CHARSIU_FILE})"`);
-    expect(sc).not.toMatch(/charsiu-desktop-setup\.exe/);
-    expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '' })).not.toMatch(/Charsiu/i);
+    expect(sc).not.toMatch(/charsiu/i);
+    expect(sc).not.toMatch(/RunOnce/);
+    const fb = firstBootScript();
+    expect(fb).toContain(`'charsiu-desktop' = @{`);
+    expect(fb).toContain(`Join-Path $Scripts '${CHARSIU_FILE}'`);
+    expect(fb).toContain("Test-UninstallEntry 'Charsiu'");
   });
 
   it('is copied into the new Windows by the install script, after the hives are unloaded', () => {
@@ -100,13 +104,15 @@ describe('Charsiu Desktop', () => {
     expect(CHARSIU_SETUP_PATH).toBe('charsiu/charsiu-desktop-setup.exe');
   });
 
-  it('checks the installer\'s SHA-256 on the board, runs it silently and cleans up', () => {
+  it('checks the installer\'s SHA-256 on the board, runs it silently and reports its exit code', () => {
     const s = charsiuScript('AB'.repeat(32));
     expect(s).toContain(`$Want = '${'ab'.repeat(32)}'`);
     expect(s).toContain("Get-FileHash -LiteralPath $Setup -Algorithm SHA256");
     expect(s).toContain("-ArgumentList '/S' -Wait");
-    expect(s).toContain('Remove-Item -LiteralPath $Setup');
-    expect(s).toContain('Remove-Item -LiteralPath $PSCommandPath');
+    // A failed install is tried again (firstboot.ts): the script and the installer stay, the exit code tells.
+    expect(s).not.toContain('Remove-Item');
+    expect(s).toContain('$rc = $p.ExitCode');
+    expect(s).toMatch(/\nexit \$rc\n$/);
     // "$name:" in a PowerShell string is a drive-qualified variable, an error; only $env: is meant.
     expect(s.replace(/\$env:/g, '')).not.toMatch(/\$\w+:/);
     expect(s).not.toMatch(/[\u2013\u2014]/);

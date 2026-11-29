@@ -35,7 +35,8 @@ export function browserGpuFirstStart(): string[] {
     'rem tools/rk3576-tools/BROWSER-GPU.md). The fixed maliwddm needs no browser switch.',
     `if exist "${ps}" (`,
     `  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${ps}" -Action Install >> "%LOG%" 2>&1`,
-    `  del /f /q "${ps}"`,
+    '  rem Deleted only when it worked: its absence is the step\'s end state, see firstboot.ts.',
+    `  if not errorlevel 1 del /f /q "${ps}"`,
     ')',
   ];
 }

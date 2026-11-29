@@ -1,4 +1,5 @@
-// RunOnce commands that run as native ARM64 processes.
+// Commands Windows starts for us (Run values, FirstLogonCommands) that run as
+// native ARM64 processes.
 //
 // Windows 10 22H2 (19045) on the CM5-IO started an HKLM RunOnce command as
 // an x86 process (2026-11-28): %ProgramFiles% was "Program Files (x86)", so
@@ -13,6 +14,8 @@
  * '%%' inside a batch file that expands variables while writing it.
  * `inner` may not contain double quotes (it sits inside reg add /d "...").
  */
+// The wrapper doubles a command: a Run or RunOnce value must stay under 260
+// characters, or Windows skips it without a word (firstboot.ts).
 export function nativeRunOnce(inner: string, pct: '%' | '%%' = '%'): string {
   if (inner.includes('"')) throw new Error('nativeRunOnce: no double quotes in the command');
   const w = `${pct}WINDIR${pct}`;

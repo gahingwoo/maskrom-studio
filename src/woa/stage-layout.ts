@@ -30,7 +30,8 @@ import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource 
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
 import type { WindowsTarget, WoaBoard } from './boards';
 import { certsCmd, trustedCerts } from './certs';
-import { AUTOLOGON_FILE, autoLogonScript, setupComplete, unattendXml, type SetupOptions } from './setup-files';
+import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
+import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { anyTrim, CHROME_MSI, trimCmd } from './trim';
 import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
 import { SELFTEST_FILE, selfTestScript } from './selftest';
@@ -235,11 +236,12 @@ export function planStage(o: StageInput): StagePlan {
   const generated = [
     ...(certs.length ? [{ name: 'woa-certs.cmd', source: bytesSource(crlf(certsCmd(certs))) }] : []),
     { name: 'SetupComplete.cmd', source: bytesSource(crlf(setupComplete(setup))) },
+    { name: FIRSTBOOT_FILE, source: bytesSource(crlf(firstBootScript())) },
     { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion }))) },
     ...desktopScripts().map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
     ...(setup.browserGpu !== false ? [{ name: BROWSER_GPU_FILE, source: bytesSource(crlf(browserGpuScript())) }] : []),
     ...(setup.charsiuDesktop ? charsiuGenerated(extras).map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })) : []),
-    ...(setup.skipSetup ? [{ name: 'unattend.xml', source: bytesSource(crlf(unattendXml(setup.skipSetup))) }] : []),
+    { name: 'unattend.xml', source: bytesSource(crlf(answerFile(setup))) },
     ...(setup.skipSetup?.autoLogonAlways ? [{ name: AUTOLOGON_FILE, source: bytesSource(crlf(autoLogonScript(setup.skipSetup))) }] : []),
     ...(anyTrim(setup.trim) ? [{ name: 'woa-trim.cmd', source: bytesSource(crlf(trimCmd(setup.trim!))) }] : []),
     ...(setup.ssh && setup.sshKey.trim() ? [{ name: 'ssh-key/administrators_authorized_keys', source: bytesSource(crlf(`${setup.sshKey.trim()}\n`)) }] : []),

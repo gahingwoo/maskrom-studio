@@ -70,14 +70,17 @@ describe('signing in automatically', () => {
     expect(s).toContain(`FromBase64String('${utf16(a.password)}')`);
     expect(s).toContain('LsaStorePrivateData');
     expect(s).toContain("[WoaLsa]::Store('DefaultPassword', $Password)");
-    expect(s).toMatch(/Remove-ItemProperty -Path \$Winlogon -Name AutoLogonCount/);
-    expect(s).toMatch(/Remove-ItemProperty -Path \$Winlogon -Name DefaultPassword/);
-    expect(s).toContain("-Name AutoAdminLogon -Value '1' -PropertyType String");
-    expect(s).toContain("-Name DefaultUserName -Value $User");
+    // The 64-bit view: Windows PowerShell is x86 on Windows 10 on Arm, and Winlogon reads the native view.
+    expect(s).toContain('[Microsoft.Win32.RegistryView]::Registry64');
+    expect(s).not.toMatch(/'HKLM:|ItemProperty/);
+    expect(s).toContain("$Winlogon.DeleteValue('AutoLogonCount', $false)");
+    expect(s).toContain("$Winlogon.DeleteValue('DefaultPassword', $false)");
+    expect(s).toContain("$Winlogon.SetValue('AutoAdminLogon', '1', [Microsoft.Win32.RegistryValueKind]::String)");
+    expect(s).toContain("$Winlogon.SetValue('DefaultUserName', $User,");
     expect(s).toContain("$User = 'woa'");
-    expect(s).toContain("-Name DefaultDomainName -Value '.'");
+    expect(s).toContain("$Winlogon.SetValue('DefaultDomainName', '.',");
     expect(s).toContain('PasswordLess\\Device');
-    expect(s).toContain('-Name DevicePasswordLessBuildVersion -Value 0 -PropertyType DWord');
+    expect(s).toContain("$Device.SetValue('DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
     // The cleanup cannot be skipped: it is in finally, after errors are made non-fatal.
     const fin = s.slice(s.indexOf('} finally {'));
     expect(fin).toContain("$ErrorActionPreference = 'Continue'");
@@ -88,21 +91,21 @@ describe('signing in automatically', () => {
     const s = autoLogonScript({ ...a, password: '' });
     expect(s).toContain("FromBase64String('')");
     expect(s).toContain("[WoaLsa]::Store('DefaultPassword', $null)");
-    expect(s).toContain("-Name DefaultPassword -Value '' -PropertyType String");
+    expect(s).toContain("$Winlogon.SetValue('DefaultPassword', '', [Microsoft.Win32.RegistryValueKind]::String)");
   });
   it('quotes the user name for PowerShell', () => {
     expect(autoLogonScript({ ...a, user: "o'neil" })).toContain("$User = 'o''neil'");
   });
-  it('SetupComplete.cmd locks the script down and runs it as SYSTEM after the first sign-in, before the answer file goes', () => {
+  it('SetupComplete.cmd has an autologon step that locks the script down and runs it', () => {
     const s = setupComplete({ skipSetup: a, ssh: false, sshKey: '' });
     const ps = `%WINDIR%\\Setup\\Scripts\\${AUTOLOGON_FILE}`;
-    expect(s).toContain(`icacls "${ps}" /inheritance:r /grant "*S-1-5-18:F" /grant "*S-1-5-32-544:F"`);
-    expect(s).toContain(`schtasks.exe /create /f /tn "${AUTOLOGON_TASK}" /sc onlogon /delay 0000:30 /ru SYSTEM /rl highest`);
-    expect(s).toContain(`-File ${ps}"`);
-    expect(s).toContain(`if errorlevel 1 del /f /q "${ps}"`);
-    expect(s).toContain('DevicePasswordLessBuildVersion /t REG_DWORD /d 0');
-    expect(s.indexOf(AUTOLOGON_TASK)).toBeLessThan(s.indexOf('del /f /q "%WINDIR%\\Panther\\unattend.xml"'));
-    expect(s).toMatch(/RunOnce" \/v WoaUnattendCleanup .*Panther\\unattend\.xml/);
+    const sec = s.slice(s.indexOf(':step_autologon'), s.indexOf('exit /b 0', s.indexOf(':step_autologon')));
+    expect(sec).toContain(`icacls "${ps}" /inheritance:r /grant "*S-1-5-18:F" /grant "*S-1-5-32-544:F"`);
+    expect(sec).toContain(`-File "${ps}"`);
+    expect(sec).toContain('DevicePasswordLessBuildVersion /t REG_DWORD /d 0');
+    // The first-boot script runs it only once someone has signed in (LogonCount used up).
+    expect(sec.indexOf('icacls')).toBeLessThan(sec.indexOf(`-File "${ps}"`));
+    expect(s.indexOf(':step_autologon')).toBeLessThan(s.indexOf(':step_unattend'));
     // A parenthesis in a line inside the if block would end the block early.
     const block = s.slice(s.indexOf(`if exist "${ps}" (`), s.indexOf('\n)\n', s.indexOf(`if exist "${ps}" (`)));
     for (const line of block.split('\n').slice(1)) expect(line).not.toMatch(/[()]/);
@@ -129,7 +132,7 @@ describe('SetupComplete.cmd and SSH', () => {
     expect(del).toBeGreaterThan(0);
     expect(del).toBeLessThan(s.indexOf('netsh advfirewall firewall add rule name="OpenSSH Server (sshd)"'));
     expect(s).toContain('echo [ssh] firewall rule');
-    expect(s).toMatch(/RunOnce" \/v WoaUnattendCleanup .*Panther\\unattend\.xml/);
+    expect(s).toContain(':step_ssh');
     expect(s).toContain('/inheritance:r /grant "*S-1-5-32-544:F" /grant "*S-1-5-18:F"');
     expect(s).toContain('Panther\\unattend.xml');
     expect(s).not.toMatch(/Add-WindowsCapability/);
@@ -181,35 +184,38 @@ describe('zip', () => {
 });
 
 describe('SetupComplete.cmd on Windows 10', () => {
-  // Windows 10 IoT Enterprise 19045 skipped it ("Not allowed to run the
-  // Setupcomplete.cmd", CM5-IO 2026-11-28): the install script leaves a
-  // RunOnce that runs it at the first sign-in unless its log is there.
-  it('the offline SOFTWARE hive gets a RunOnce that runs it if it did not run', () => {
-    const line = CONFIGURE.split('\n').find((l) => l.includes('/v WoaSetupComplete'));
+  // Windows 10 IoT Enterprise 19045 skips it ("Not allowed to run the
+  // Setupcomplete.cmd", OEM key rule), and an HKLM RunOnce value written
+  // offline never ran there (TaishanPi 3M 2026-11-29): firstboot.ts.
+  it('no RunOnce value goes into the offline hive any more; the Run value does', () => {
+    expect(CONFIGURE).not.toMatch(/WOAOFF\\Microsoft\\Windows\\CurrentVersion\\RunOnce/);
+    const line = CONFIGURE.split('\n').find((l) => l.includes('\\CurrentVersion\\Run /v "Maskrom Studio first boot"'));
     expect(line).toBeDefined();
-    expect(line).toContain('reg add HKLM\\WOAOFF\\Microsoft\\Windows\\CurrentVersion\\RunOnce');
-    // %% so the WinPE cmd writes %WINDIR% itself, not X:\Windows
-    expect(line).toContain('if not exist %%WINDIR%%\\Logs\\woa-setupcomplete.log call %%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd');
-    expect(CONFIGURE.indexOf('/v WoaSetupComplete')).toBeLessThan(CONFIGURE.indexOf('reg unload HKLM\\WOAOFF'));
+    expect(line).toContain('reg add HKLM\\WOAOFF\\Microsoft\\Windows\\CurrentVersion\\Run');
+    expect(CONFIGURE.indexOf('/v "Maskrom Studio first boot"')).toBeLessThan(CONFIGURE.indexOf('reg unload HKLM\\WOAOFF'));
+    expect(CONFIGURE.indexOf('/v "Maskrom Studio first boot"')).toBeGreaterThan(CONFIGURE.indexOf('reg load HKLM\\WOAOFF'));
   });
-  it('SetupComplete.cmd writes that log before anything else', () => {
-    const lines = setupComplete({ skipSetup: null, ssh: true, sshKey: '' }).split('\n');
-    expect(lines[2]).toBe('set LOG=%WINDIR%\\Logs\\woa-setupcomplete.log');
-    expect(lines[3]).toContain('> "%LOG%"');
+  it('run without arguments, SetupComplete.cmd writes its log first and only starts the script', () => {
+    const s = setupComplete({ skipSetup: null, ssh: true, sshKey: '', rkTools: true });
+    const head = s.slice(0, s.indexOf('exit /b 0'));
+    const lines = head.split('\n');
+    const at = lines.findIndex((l) => l === 'set LOG=%WINDIR%\\Logs\\woa-setupcomplete.log');
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toContain('> "%LOG%"');
+    expect(head).toContain('woa-firstboot.ps1" -Phase Machine -From SetupComplete');
+    // The step and phase entries come before anything that runs a step.
+    expect(head.indexOf('goto :step')).toBeLessThan(head.indexOf('set LOG='));
+    expect(head.indexOf('goto :phase')).toBeLessThan(head.indexOf('set LOG='));
+    expect(head).not.toMatch(/install-sshd|firstboot\.cmd|msiexec/);
   });
 });
 
 describe('RunOnce commands run natively', () => {
   // Windows 10 19045 started a RunOnce command as x86 on the CM5-IO (2026-11-28):
   // %ProgramFiles% was Program Files (x86) and pnputil was not found.
-  it('the SetupComplete fallback goes through Sysnative to a native cmd', () => {
-    const line = CONFIGURE.split('\n').find((l) => l.includes('/v WoaSetupComplete'))!;
-    expect(line).toContain('/d "cmd.exe /c if exist %%WINDIR%%\\Sysnative\\cmd.exe (%%WINDIR%%\\Sysnative\\cmd.exe /c if not exist');
-    expect(line).toContain(') else (if not exist %%WINDIR%%\\Logs\\woa-setupcomplete.log call %%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd)"');
-  });
-  it('the self-test RunOnce too', () => {
-    const sc = setupComplete({ skipSetup: null, ssh: false, sshKey: '' });
-    const line = sc.split('\n').find((l) => l.includes('/v WoaSelfTest'))!;
-    expect(line).toContain('/d "cmd.exe /c if exist %WINDIR%\\Sysnative\\cmd.exe (%WINDIR%\\Sysnative\\cmd.exe /c powershell.exe');
+  it('the Run value goes through Sysnative to a native cmd', () => {
+    const line = CONFIGURE.split('\n').find((l) => l.includes('/v "Maskrom Studio first boot"'))!;
+    // %% so the WinPE cmd writes %WINDIR% itself, not X:\Windows
+    expect(line).toContain('/d "cmd.exe /c if exist %%WINDIR%%\\Sysnative\\cmd.exe (%%WINDIR%%\\Sysnative\\cmd.exe /c %%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd phase User Run) else (%%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd phase User Run)"');
   });
 });
