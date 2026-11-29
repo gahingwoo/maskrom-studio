@@ -3,7 +3,9 @@
 // module, the WASM rkdeveloptool and its libusb WebUSB backend, the WinPE
 // image and a Windows ISO read with synchronous Range requests of
 // app://local/file/<token>, install.wim read through its UDF extents. Only
-// navigator.usb is replaced (test/fake-rockchip.ts).
+// navigator.usb is replaced (test/fake-rockchip.ts). A fresh install: the
+// pretend eMMC has a partition table but no firmware, and the job writes the
+// edk2-rk3576 image (test/edk2-fixture.ts) first.
 //   node scripts/electron-woa-e2e.mjs      (needs mkfs.vfat, mtools, sgdisk, xz)
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
@@ -32,11 +34,15 @@ execFileSync('sgdisk', ['-o', '-n', `1:2048:${2048 + (64 << 11) - 1}`, '-t', '1:
 const fd = openSync(winpe, 'r+');
 writeSync(fd, readFileSync(fat), 0, 64 << 20, 1 << 20);
 closeSync(fd);
+await build({ entryPoints: ['test/edk2-fixture.ts'], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'fixture.mjs'), logLevel: 'warning' });
+const { edk2Image } = await import(join(dir, 'fixture.mjs'));
+const firmware = join(dir, 'TaishanPi3M-emmc-edk2-0.5.0.img');
+writeFileSync(firmware, edk2Image({ version: '0.5.0', boot: true }));
 const iso = join(dir, 'w.iso');
 writeFileSync(iso, execFileSync('xz', ['-dc', 'test/fixtures/udf-small.iso.xz']));
 const head = Array.from(readFileSync('test/fixtures/tspi3m-emmc-head.bin'));
 
-const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_TEST_SERVE: winpe, WOA_IMAGER_TEST_SERVE_XZ: iso, WOA_IMAGER_TEST_PICK: iso };
+const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_TEST_SERVE: winpe, WOA_IMAGER_TEST_SERVE_XZ: iso, WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_TEST_SERVE_FW: firmware };
 delete env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ args: ['.'], env });
 let ok = false;
@@ -68,7 +74,8 @@ try {
         job: { kind: 'stage', boardId: 'tspi3m', appVersion: 'e2e', spotCheck: true, resetAfter: true,
           winpe: { url: `${o}/file/test`, size: winpeSize },
           image: { url: `${o}/file/xz`, size: win.fileSize, extents: win.extents, name: win.imageName, imageSize: win.imageSize,
-            sha256: null, index: 1, edition: 'Windows 11 Pro', build: 22631 } } });
+            sha256: null, index: 1, edition: 'Windows 11 Pro', build: 22631 },
+          fresh: { image: { url: `${o}/file/fw`, size: 32 * 1024 * 1024 }, keepSettings: true } } });
     });
     const dump = await new Promise((resolve) => {
       w.onmessage = (e) => { if (e.data.type === 'dump') resolve(e.data); };
@@ -84,11 +91,13 @@ try {
     && res.dump.parts[0].first === 64 && res.dump.parts[0].last === 131071
     && oem(res.dump.dataSector) === 'EXFAT   ' && res.dump.bootSector[510] === 0x55
     && res.dump.backupSig === 'EFI PART' && res.dump.resets === 1 && res.planned?.removed?.[0]?.name === 'data'
-    && res.backup?.files?.[0] === 'gpt-sectors-0-33.bin:17408' && res.backup.notes.includes('board: tspi3m');
+    && res.backup?.files?.[0] === 'gpt-sectors-0-33.bin:17408' && res.backup.notes.includes('board: tspi3m')
+    && res.dump.spl === 'RKNS' && res.dump.fit === 'd00dfeed'
+    && res.planned?.firmware?.mode === 'fresh' && res.planned.firmware.next === '0.5.0' && res.planned.firmware.settings === 'default';
 } finally {
   await app.close();
   rmSync('build/renderer/fake-woa-worker.js', { force: true });
   rmSync(dir, { recursive: true, force: true });
 }
-console.log(ok ? 'PASS: staged install written to the pretend eMMC through the Electron worker' : 'FAIL');
+console.log(ok ? 'PASS: fresh install (firmware first, then Windows) written to the pretend eMMC through the Electron worker' : 'FAIL');
 process.exit(ok ? 0 : 1);

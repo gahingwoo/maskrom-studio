@@ -33,8 +33,18 @@ import { boardSettingsRegion, readBoardArea, tryPlan, withFlashSettings, type Bo
 import type { BootChoice } from './boot-choice';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
+import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
 export interface FileRef { url: string; size: number }
+
+/**
+ * A fresh install on the eMMC ("Erase the eMMC first", fresh-firmware.ts): the chosen edk2-rk3576
+ * eMMC image written first, the board's saved UEFI settings kept when asked and valid. Without it
+ * the firmware on the board is kept, and checked before anything is written.
+ */
+export interface FreshChoice { image: FileRef; keepSettings: boolean;
+  /** The firmware must start Armbian from the SD card (CM5-IO hybrid): its SPL is checked for the tag. */
+  armbianOnce?: boolean }
 
 export type WoaJob =
   | { kind: 'stage'; boardId: string; winpe: FileRef;
@@ -45,10 +55,10 @@ export type WoaJob =
       /** Armbian next to Windows: Armbian's disk image (decompressed) and the size of its partition. */
       armbian?: FileRef & { partitionBytes: number; label: string };
       /** The default system and the boot list's timeout, set in the board's UEFI settings (boot-choice.ts). */
-      boot?: BootChoice }
+      boot?: BootChoice; fresh?: FreshChoice }
   | { kind: 'firmware'; boardId: string; targetId: string; image: FileRef; spotCheck: boolean; resetAfter: boolean; settings?: FlashSettings }
   /** A finished Windows built on a Windows PC into a VHD (host-build.ts), for the eMMC. */
-  | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean }
+  | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean; fresh?: FreshChoice }
   /** A whole-disk image (Armbian) from sector 0: replaces everything on the eMMC. */
   | { kind: 'whole'; boardId: string; image: FileRef; label: string; resetAfter: boolean }
   /** A factory update.img: its partition table, loader and partitions. */
@@ -109,6 +119,39 @@ async function bootRegion(board: WoaBoard, p: Probe, boot: BootChoice): Promise<
   }
   return { region: r.region, summary: { variables: r.variables, skipped: null } };
 }
+
+/** What a fix for a missing firmware says, by where the firmware lives. */
+const keepFix = (board: WoaBoard, erase = true) => (board.spi || !erase
+  ? `Write the UEFI firmware to the ${board.spi ? 'SPI NOR flash' : 'eMMC'} first. Nothing was written.`
+  : 'Turn on "Erase the eMMC first" so the install writes the firmware too, or write the UEFI firmware first. Nothing was written.');
+
+/**
+ * The firmware part of a Windows install on the eMMC: a fresh install plans the firmware written first;
+ * one that keeps the board's firmware checks it is there and this board's.
+ */
+async function firmwareStep(board: WoaBoard, p: Probe, fresh: FreshChoice | undefined, boot: BootChoice | undefined, log: (line: string) => void):
+  Promise<{ fresh: { firmware: FreshFirmware; summary: FreshSummary } | null; kept: string | null } | { stop: string }> {
+  if (!fresh) {
+    const c = await checkBoardFirmware(board, p.read, keepFix(board));
+    if (!c.ok) return { stop: c.reason };
+    log(`Firmware kept on the ${board.spi ? 'SPI NOR flash' : 'eMMC'}: edk2-rk3576 ${c.version ?? '(version not found)'} (${c.dt}); not written.`);
+    return { fresh: null, kept: c.version ?? '' };
+  }
+  log(`Fresh install: the firmware is written first, then the new partition table and Windows (UEFI settings: ${fresh.keepSettings ? 'keep the board\'s when valid' : 'defaults'}).`);
+  const image = xhrSource(fresh.image.url, fresh.image.size);
+  const f = await planFreshFirmware({ board, image, read: p.read, keepSettings: fresh.keepSettings, ...(boot ? { boot } : {}), log });
+  if ('stop' in f) return f;
+  if (fresh.armbianOnce) {
+    const tag = await checkArmbianOnce(board, async (lba, n) => image.read(lba * 512, n * 512));
+    if (!tag.ok) return { stop: tag.reason.replace(/^The firmware on this .+? cannot/, 'The chosen firmware cannot') };
+    log(`ArmbianOnce/1 found in the SPL of the firmware written, at byte 0x${tag.offset.toString(16)}.`);
+  }
+  return { fresh: f, kept: null };
+}
+
+const firmwareSummary = (s: { fresh: { summary: FreshSummary } | null; kept: string | null }) => (s.fresh
+  ? { mode: 'fresh' as const, ...s.fresh.summary }
+  : { mode: 'kept' as const, installed: s.kept });
 
 self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
@@ -176,18 +219,25 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         : file;
       result = await writeRegions(runner, {
         loader, readHead: true, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
+        // With the firmware written, everything in the first 32 MiB is read back and compared.
+        ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
           if (p.capacity === null) return { stop: 'The loader did not report the eMMC size, which the install layout needs. Nothing was written.' };
           if (!p.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
           try {
             const armbian = job.armbian ? { parts: readArmbianImage(xhrSource(job.armbian.url, job.armbian.size)), partitionBytes: job.armbian.partitionBytes } : undefined;
+            const fw = await firmwareStep(board, p, job.fresh, job.boot, hooks.log);
+            if ('stop' in fw) return fw;
             const plan = planStage({
               board, diskBytes: p.capacity, head: p.head, winpe, rand: random, appVersion: job.appVersion,
-              setup: job.setup, extras: job.extras, ...(armbian ? { armbian } : {}),
+              setup: job.setup, extras: job.extras, ...(armbian ? { armbian } : {}), ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}),
               image: { source: imageSrc, name: job.image.name, sha256: job.image.sha256, index: job.image.index, edition: job.image.edition, build: job.image.build },
             });
-            const boot = job.boot ? await bootRegion(board, p, job.boot) : undefined;
+            // A fresh install sets the default system in the settings written with the firmware.
+            const boot = fw.fresh
+              ? (job.boot ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } } : undefined)
+              : job.boot ? await bootRegion(board, p, job.boot) : undefined;
             // Before the two partition tables, which stay last.
             const regions = boot?.region ? [...plan.regions.slice(0, -2), boot.region, ...plan.regions.slice(-2)] : plan.regions;
             return {
@@ -197,7 +247,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
                 diskGuid: plan.diskGuid, certificates: plan.certificates, layout: plan.layout, chosen: !!job.setup?.layout,
                 armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label } : null,
-                ...(boot ? { boot: boot.summary } : {}),
+                ...(boot ? { boot: boot.summary } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -211,17 +261,21 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       const vhd = readVhd(xhrSource(job.vhd.url, job.vhd.size));
       result = await writeRegions(runner, {
         loader, readHead: true, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
+        ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
           if (p.capacity === null) return { stop: 'The loader did not report the eMMC size, which the install layout needs. Nothing was written.' };
           if (!p.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
           try {
-            const plan = planHostImage({ board, capacity: p.capacity, head: p.head, vhd });
+            const fw = await firmwareStep(board, p, job.fresh, undefined, hooks.log);
+            if ('stop' in fw) return fw;
+            const plan = planHostImage({ board, capacity: p.capacity, head: p.head, vhd, ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}) });
             return {
               regions: plan.regions,
               summary: {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
+                firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -259,6 +313,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         if (where) return { stop: where };
         const storage = board.spi ? 'SPI NOR' : 'eMMC';
         if (!p.read) return { stop: `The ${board.spi ? 'SPI NOR flash' : 'eMMC'} cannot be read over MaskROM. Nothing was written.` };
+        // The install relies on the firmware on the board: it must be there and this board's.
+        const fw = await checkBoardFirmware(board, p.read, keepFix(board, false));
+        if (!fw.ok) return { stop: fw.reason };
+        hooks.log(`Firmware on the ${storage}: edk2-rk3576 ${fw.version ?? '(version not found)'} (${fw.dt}).`);
         const r = await checkArmbianOnce(board, p.read);
         if (!r.ok) return { stop: r.reason };
         hooks.log(`ArmbianOnce/1 found in the SPL at ${storage} byte 0x${r.offset.toString(16)}.`);

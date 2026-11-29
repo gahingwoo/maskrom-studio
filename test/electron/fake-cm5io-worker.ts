@@ -2,13 +2,16 @@
 // of 31272730624 bytes with an SPL at sector 64, as the edk2-rk3576 image
 // writes it. For scripts/electron-cm5io-hybrid-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { edk2Image } from '../edk2-fixture';
 
 const board = new FakeBoard({ storages: { 1: 31272730624 }, defaultStorage: 1 });
 // ?spl=once: the SPL of edk2-rk3576 0.5.0 (U-Boot v2026.10 with the Armbian one-shot); else an older release's SPL.
 const once = new URL(self.location.href).searchParams.get('spl') === 'once';
-const spl = new Uint8Array(1024 * 1024).fill(0x11);
-spl.set(new TextEncoder().encode(once ? 'U-Boot SPL 2026.10-edk2-rk3576\0ArmbianOnce/1\0' : 'U-Boot SPL 2026.04-ge3405917a180\0'), 0x2f0a0);
-board.storages.get(1)!.write(64 * 512, spl);
+// The whole CM5-IO firmware (idblock header at 64, FIT at 16384), with the SPL's strings in it.
+const fw = edk2Image({ dt: 'rk3576-armsom-cm5-io', version: once ? '0.5.0' : '0.4.1', boot: true });
+fw.set(new TextEncoder().encode(once ? 'U-Boot SPL 2026.10-edk2-rk3576\0ArmbianOnce/1\0' : 'U-Boot SPL 2026.04-ge3405917a180\0'), 64 * 512 + 0x2f0a0);
+const spl = fw.slice(64 * 512, 64 * 512 + 1024 * 1024);
+board.storages.get(1)!.write(0, fw);
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
 
 self.addEventListener('message', (e: MessageEvent) => {

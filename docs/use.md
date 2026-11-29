@@ -36,8 +36,21 @@ missing.
 
 ## Install Windows on the eMMC
 
-The eMMC must hold the firmware written as the whole image. If it does not,
-write "UEFI firmware, whole image" first ([UEFI firmware](#uefi-firmware)).
+By default the install is a fresh one: it erases the eMMC, writes the
+chosen edk2-rk3576 firmware first (SPL at sector 64, FIT at 16384), then a
+new partition table and Windows. The board's saved UEFI settings are kept
+when they are valid, else the firmware's defaults; the install's own
+settings (the default system) are set on top. A copy of the partition
+table and the settings is saved on this computer first.
+
+Advanced mode has two switches on the Windows setup step:
+
+- **Erase the eMMC first (fresh install):** off keeps the firmware on the
+  board. Start then checks it over MaskROM (boot loader at sector 64, this
+  board's firmware at 16384) and stops, with nothing written, if it is
+  missing.
+- **Keep the firmware's UEFI settings:** off starts the new firmware with
+  its defaults.
 
 1. **Board.**
 2. **What to do:** "Install Windows" (Advanced: Windows onto the eMMC).
@@ -184,9 +197,11 @@ card (and the NVMe drive, if Windows goes there); Armbian takes the whole
 card. With the eMMC, one job checks the board, stages Windows on the eMMC
 and then writes the card.
 
-- **Needs edk2-rk3576 0.5.0 or later on the eMMC.** Installing Windows
-  keeps the firmware that is on the board. Start first reads the SPL from
-  the eMMC over MaskROM and stops, with nothing written, if it has no
+- **Needs edk2-rk3576 0.5.0 or later.** With Windows on the eMMC the
+  fresh install writes the chosen firmware and checks its SPL for the
+  Armbian one-shot first. With "Erase the eMMC first" off, or Windows on
+  NVMe, the firmware on the board is kept: Start first reads it over
+  MaskROM and stops, with nothing written, if it is missing or has no
   Armbian one-shot. Then write the UEFI firmware first.
 - How it starts: Windows as usual. Restart, press Esc or F2 during the
   countdown, open Boot Manager and choose **"Armbian (U-Boot)"**: the

@@ -3,6 +3,7 @@
 // nvdata images, and a UTF-16 build stamp in edk2. No Node APIs: the
 // pretend board's worker uses it too.
 import { FIT_LBA, IMAGE_BYTES, SECTOR } from '../src/woa/edk2-image';
+import { buildGpt, TYPE_RK_FIRMWARE } from '../src/woa/gpt';
 
 /** A flattened device tree with the nodes and properties a FIT has. */
 function fdt(tree: Record<string, unknown>): Uint8Array {
@@ -35,9 +36,19 @@ function fdt(tree: Record<string, unknown>): Uint8Array {
   return out;
 }
 
-export function edk2Image(opts: { dt?: string; stamp?: string; version?: string; nvOffset?: number; nvdata?: Uint8Array } = {}): Uint8Array {
+/**
+ * `boot`: also what a release image has before the FIT, as the real ones do: a GPT whose only
+ * entry is the firmware partition (sectors 64 to 131071) and the idblock header "RKNS" at sector 64.
+ */
+export function edk2Image(opts: { dt?: string; stamp?: string; version?: string; nvOffset?: number; nvdata?: Uint8Array; boot?: boolean } = {}): Uint8Array {
   const nvOffset = opts.nvOffset ?? 0xd4f000;
   const img = new Uint8Array(IMAGE_BYTES).fill(0x11);
+  if (opts.boot) {
+    const gpt = buildGpt({ diskSectors: 61079552, diskGuid: '11111111-2222-3333-4444-555555555555', keep: null,
+      parts: [{ type: TYPE_RK_FIRMWARE, guid: '66666666-7777-8888-9999-aaaaaaaaaaaa', firstLba: 64, lastLba: 131071, name: 'firmware' }] });
+    img.set(gpt.primary, 0);
+    img.set([0x52, 0x4b, 0x4e, 0x53], 64 * SECTOR);
+  }
   img.set(fdt({
     description: 'FIT Image with ATF/OP-TEE/UEFI for RK3576',
     images: { edk2: { 'data-size': 0xd00000, 'data-offset': 0x4f000 }, nvdata: { 'data-size': 0x30000, 'data-offset': nvOffset } },
@@ -62,6 +73,8 @@ export const store = () => { const b = new Uint8Array(0x30000).fill(0x5a); b.set
  */
 export function spiImage(opts: { dt?: string; stamp?: string; version?: string; settings?: Uint8Array; spl?: string } = {}): Uint8Array {
   const img = new Uint8Array(16 * 1024 * 1024).fill(0x11);
+  // The idblock header at sector 64, as every release image has it.
+  img.set([0x52, 0x4b, 0x4e, 0x53], 64 * SECTOR);
   // The SPL's strings, as U-Boot's SPL carries them (the tag ArmbianOnce/1 at 0x3807c in the rock4d-parity build).
   if (opts.spl) img.set(new TextEncoder().encode(opts.spl), 0x3807c);
   const fit = 768 * SECTOR;

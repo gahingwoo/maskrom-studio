@@ -7,6 +7,8 @@ import { buildGpt, parsePrimaryGpt, randomGuid, TYPE_BASIC_DATA, TYPE_ESP } from
 import { bytesSource, concatSource } from '../src/woa/pieces';
 import { woaBoard } from '../src/woa/boards';
 import { HOST_BUILD, INSTALL, CONFIGURE } from '../src/woa/stage-scripts';
+import { planFreshFirmware } from '../src/woa/fresh-firmware';
+import { edk2Image } from './edk2-fixture';
 
 const head = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'tspi3m-emmc-head.bin')));
 const rand = (() => { let x = 7; return (n: number) => Uint8Array.from({ length: n }, () => { x = (x * 1103515245 + 12345) >>> 0; return x >>> 24; }); })();
@@ -81,6 +83,19 @@ describe('the Windows host build for the eMMC', () => {
     expect(t.partitions.map((p) => [p.name, p.firstLba])).toEqual([['firmware', 64], ['EFI system partition', 131072], ['Basic data partition', 131072 + 532480 + 32768]]);
     expect(plan.removed.map((p) => p.name)).toEqual(['data']);
     expect(concatSource([{ kind: 'range', source: data[0].source, offset: 0, length: 8 }]).read(0, 8).every((b) => b === 0xe5)).toBe(true);
+  });
+
+  it('with a fresh install, writes the firmware first and needs no table on the eMMC', async () => {
+    const board = woaBoard('tspi3m')!;
+    const f = await planFreshFirmware({ board, image: bytesSource(edk2Image({ boot: true })), read: undefined, keepSettings: false, log: () => {} });
+    if ('stop' in f) throw new Error(f.stop);
+    const zeroed = new Uint8Array(34 * 512);
+    expect(() => planHostImage({ board, capacity: 62008590336, head: zeroed, vhd: readVhd(bytesSource(vhd)) })).toThrow(/Erase the eMMC first/);
+    const plan = planHostImage({ board, capacity: 62008590336, head: zeroed, vhd: readVhd(bytesSource(vhd)), firmware: f.firmware });
+    expect(plan.regions[0]).toBe(f.firmware.region);
+    const t = parsePrimaryGpt(plan.regions[plan.regions.length - 1].source.read(0, 34 * 512));
+    expect(t.partitions.map((p) => [p.name, p.firstLba])[0]).toEqual(['firmware', 64]);
+    expect(plan.removed).toEqual([]);
   });
 
   it('refuses a VHD larger than the eMMC', () => {
