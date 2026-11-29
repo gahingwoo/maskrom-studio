@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
+import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
 import { WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
@@ -103,6 +103,47 @@ describe('taking the board\'s drivers out of the package', () => {
   it('refuses a listed driver with no .inf', () => {
     const files = fakePackage().filter((f) => !f.path.endsWith('vdpu383.inf'));
     expect(() => selectPackage(files, 'tspi3m')).toThrow(/vdpu383/);
+  });
+});
+
+describe('the Wi-Fi firmware fetcher in the driver package (Windows 10)', () => {
+  // woa-rk3576 assemble.py --driver-file bcmwlwdi=install-firmware.ps1: the
+  // script is in the driver's folder as well as at the package root, and only
+  // driver folders are staged. CONFIGURE copies it from rk3576-drivers\bcmwl*.
+  const m = JSON.parse(manifestText);
+  const wifi = JSON.stringify({ ...m, drivers: [...m.drivers, { dir: 'bcmwlwdi', what: 'Wi-Fi', from: 'woa', default: ['tspi3m', 'cm5io'], optional: [], os: '19041-21999', builds: [19041, 21999], infs: ['bcmwlwdi.inf'] }] });
+  const fw = enc('param([string]$Chip)\r\n');
+  const withScript = (inFolder: boolean) => fakePackage(wifi, (fs) => {
+    fs.push({ path: 'rk3576-drivers/install-firmware.ps1', data: fw });
+    if (inFolder) fs.push({ path: 'rk3576-drivers/drivers/bcmwlwdi/install-firmware.ps1', data: fw });
+  });
+  // fakePackage sums the files before tamper: add the extra files' sums too.
+  const pkg = (inFolder: boolean) => {
+    const files = withScript(inFolder);
+    const sums = files.find((f) => f.path.endsWith('SHA256SUMS.txt'))!;
+    const extra = files.filter((f) => f.path.endsWith('install-firmware.ps1')).map((f) => `${bytesToHex(sha256(f.data))}  ${f.path.slice('rk3576-drivers/'.length)}`);
+    sums.data = enc(new TextDecoder().decode(sums.data) + extra.join('\n') + '\n');
+    return files;
+  };
+  const glob = /for \/d %%d in \("%STAGE%\\rk3576-drivers\\(bcmwl)\*"\) do if exist "%%d\\install-firmware\.ps1"/;
+
+  it('stages it inside bcmwlwdi on Windows 10, where the install script looks for it', () => {
+    expect(CONFIGURE).toMatch(glob);
+    for (const b of ['tspi3m', 'cm5io'] as const) {
+      const s = selectPackage(pkg(true), b, 19045);
+      expect(s.files.map((f) => f.path)).toContain('rk3576-drivers/bcmwlwdi/install-firmware.ps1');
+      expect(s.files.map((f) => f.path)).toContain('rk3576-drivers/bcmwlwdi/bcmwlwdi.inf');
+      // The first boot picks the chip from the stamp's board line.
+      const stamp = driverStamp({ release: 'ci', commit: null, file: 'x.zip', sha256: '0', selection: s, board: b, build: 19045 });
+      expect(stamp).toContain(`\r\nboard=${b}\r\n`);
+    }
+  });
+
+  it('never stages the root copy, and has no Wi-Fi on Windows 11 or the ROCK 4D', () => {
+    const old = selectPackage(pkg(false), 'tspi3m', 19045);
+    expect(old.files.some((f) => f.path.endsWith('install-firmware.ps1'))).toBe(false);
+    expect(selectPackage(pkg(true), 'tspi3m', 22631).files.some((f) => f.path.includes('bcmwl'))).toBe(false);
+    expect(selectPackage(pkg(true), 'rock4d', 19045).files.some((f) => f.path.includes('bcmwl'))).toBe(false);
   });
 });
 
