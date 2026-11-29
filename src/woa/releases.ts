@@ -7,7 +7,7 @@
 import type { BoardId } from './boards';
 import { WOA_BOARDS } from './boards';
 import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
-import { driverRanges, parseDriverTable, sortDriverReleases, type DriverRelease } from '../shared/driver-releases';
+import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
 import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
 
@@ -196,7 +196,9 @@ export async function loadDriverReleases(repo: string, fetchFn: Fetch, tables = 
       // The moving ci tag is never cached; a commit or a version tag is.
       if (text !== null && ref !== CI_TAG) tables.set(ref, text);
     }
-    x.info.ranges = driverRanges(text === null ? null : parseDriverTable(text));
+    const rows = text === null ? null : parseDriverTable(text);
+    x.info.ranges = driverRanges(rows);
+    x.info.optional = optionalRows(rows);
   }));
   return list;
 }

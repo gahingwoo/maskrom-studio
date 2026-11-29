@@ -9,6 +9,18 @@ confirm. **Advanced** mode has every option: firmware variants, disk
 layout, SD cards and USB drives, release tiers, the WinPE stick, the
 factory image.
 
+## Not tested on a board yet
+
+Advanced mode also offers what has not run on a board yet, each with a
+"Not tested on a board yet" warning: Windows 10 onto an NVMe drive,
+optional drivers ("Also install optional drivers" on the setup step),
+Armbian next to Windows, and the factory image. The review page lists
+the untested choices, and the install log records them (`untested=` in
+`woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Simple mode
+offers none of them. Refused in every mode: images that are not ARM64,
+24H2 and later, unreadable images, a disk that is too small, the wrong
+board, a driver package without the drivers Windows starts from.
+
 ## Before you start
 
 - For Windows, a Windows 11 23H2 ARM64 ISO ([Windows images](#windows-images)).
@@ -122,9 +134,10 @@ and later need ARMv8.1 atomics, which the RK3576's cores lack), previews,
 older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
 in place, never copied.
 
-Windows 10 for now: not onto an NVMe drive (starting Windows 10 from NVMe
-has not been tried on a board, so the NVMe target is off; an NVMe drive
-works as a data drive). Wi-Fi works on the TaishanPi 3M and CM5-IO with
+Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
+the install takes Microsoft's stornvme off NVMe drives, which faults on
+RK3576 under Windows 10. Windows 10 onto an NVMe drive is in Advanced mode
+only, with a "Not tested on a board yet" warning. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rk3576 0.6.0 or later. Windows 11 21H2 has run on these boards less
 than 22H2 and 23H2.
 

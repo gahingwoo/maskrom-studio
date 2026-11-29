@@ -32,6 +32,27 @@ export interface DriverRelease {
   size: number;
   /** The table's rows limited to some builds (driverRanges), or null when the table could not be read. */
   ranges: DriverRange[] | null;
+  /** The table's optional rows (optionalRows), or null when the table could not be read or this is not known. */
+  optional?: DriverOptional[] | null;
+}
+
+/** A row of drivers.tsv installed only when asked for: on these boards, for these builds. */
+export interface DriverOptional { dir: string; what: string; boards: string[]; builds: [number, number] }
+
+/** The rows with an optional column, what the setup page offers in Advanced mode. */
+export function optionalRows(rows: DriverRow[] | null): DriverOptional[] | null {
+  if (!rows) return null;
+  return rows.filter((r) => r.optional?.length).map((r) => ({ dir: r.dir, what: r.what ?? r.dir, boards: r.optional!, builds: r.builds }));
+}
+
+/**
+ * The optional drivers a release offers for this board and Windows build
+ * ("all" boards included): untested on that board, installed only when asked for.
+ */
+export function optionalFor(r: Pick<DriverRelease, 'optional'> | null, board: string | null | undefined, build?: number | null): DriverOptional[] {
+  if (!r?.optional || !board) return [];
+  const b = build ?? 22631;
+  return r.optional.filter((x) => (x.boards.includes(board) || x.boards.includes('all')) && x.builds[0] <= b && b <= x.builds[1]);
 }
 
 /** A row of drivers.tsv that is for some builds only: the boards it is installed on by default ("all" for every board) and the builds. */
@@ -55,7 +76,13 @@ export function osRange(tok: string): { builds: [number, number]; of: string | n
   return lo <= hi ? { builds: [lo, hi], of } : null;
 }
 
-export interface DriverRow { dir: string; boards: string[]; os: string | null; builds: [number, number]; of: string | null }
+export interface DriverRow {
+  dir: string; boards: string[]; os: string | null; builds: [number, number]; of: string | null;
+  /** The boards it is installed on only when asked for (the optional column; untested there). */
+  optional?: string[];
+  /** The what column. */
+  what?: string;
+}
 
 /** The rows of a drivers.tsv, or null when the text is not one. */
 export function parseDriverTable(text: string): DriverRow[] | null {
@@ -65,10 +92,12 @@ export function parseDriverTable(text: string): DriverRow[] | null {
     if (!s || s.startsWith('#')) continue;
     const parts = s.split(/\s+/);
     if (parts.length < 5) return null;
-    const [dir, dflt, , , first, ...rest] = parts;
+    const [dir, dflt, opt, , first, ...rest] = parts;
     const boards = dflt === '-' ? [] : dflt.split(',');
+    const optional = opt === '-' ? [] : opt.split(',');
     const r = rest.length ? osRange(first) : null;
-    rows.push(r ? { dir, boards, os: first, ...r } : { dir, boards, os: null, builds: [0, BUILD_MAX], of: null });
+    const what = (r ? rest : [first, ...rest]).join(' ');
+    rows.push(r ? { dir, boards, os: first, ...r, optional, what } : { dir, boards, os: null, builds: [0, BUILD_MAX], of: null, optional, what });
   }
   return rows.some((r) => r.dir === 'dwcsdhc') ? rows : null;
 }

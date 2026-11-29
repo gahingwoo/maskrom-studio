@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- Advanced mode offers what has not run on a board yet, with a short
+  "Not tested on a board yet" warning instead of a block: Windows 10 onto
+  an NVMe drive, optional drivers of the package ("Also install optional
+  drivers (untested on this board)"), Armbian next to Windows and the
+  factory image. The review lists them; `woa-stage.log` records
+  `untested=` and the driver stamp `optional=`. Simple mode is unchanged.
+- Windows 10 on the CM5-IO and ROCK 4D: every install that stages rk3xnvme
+  takes stornvme off PCI\CC_010802 in the image (as woa-rk3576's
+  win10-nvme.cmd does), so an NVMe drive no longer gets Microsoft's driver,
+  which bugchecks (0x7E) under Windows 10. Onto an NVMe drive, the install
+  also checks that rk3xnvme is a boot-start service and refuses a driver
+  package without rk3xnvme.
+
 ## 0.2.0
 
 First stable version. Installs Windows 10 or 11 (ARM64, builds 19041 to

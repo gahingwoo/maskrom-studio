@@ -363,8 +363,8 @@ export const MESSAGES: Dict = {
 
   // what a Windows version still lacks on these boards (shared/windows-version.ts)
   'ver.notes.title': d('{version} on this board', '{version} 在这块开发板上'),
-  'ver.note.nvme': d('NVMe drives: Windows 10 cannot use them on RK3576 yet. Microsoft\'s NVMe driver does not work on this chip under Windows 10, and Windows 10 starting from an NVMe drive with the RK3576 NVMe driver has not been tried on a board yet. Install it on {where}.',
-    'NVMe 硬盘：Windows 10 在 RK3576 上暂时不能使用。Microsoft 的 NVMe 驱动在 Windows 10 下不能用于这颗芯片，用 RK3576 的 NVMe 驱动从 NVMe 硬盘启动 Windows 10 还没有在开发板上试过。请装到 {where}。'),
+  'ver.note.nvme': d('NVMe drives: Windows 10 uses the RK3576 NVMe driver (rk3xnvme) for them, because Microsoft\'s NVMe driver does not work on this chip under Windows 10. Starting Windows 10 from an NVMe drive has not been tested on a board yet.',
+    'NVMe 硬盘：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme），因为 Microsoft 的 NVMe 驱动在 Windows 10 下不能用于这颗芯片。从 NVMe 硬盘启动 Windows 10 还没有在开发板上测试过。'),
   'ver.note.wifi': d('Wi-Fi: Windows 10 has no WiFiCx, so the Wi-Fi driver of the current driver package does not run there. The Windows 10 Wi-Fi driver comes with a later driver package.',
     'Wi-Fi：Windows 10 没有 WiFiCx，当前驱动包里的 Wi-Fi 驱动不能在上面运行。Windows 10 的 Wi-Fi 驱动会在以后的驱动包中提供。'),
   'ver.note.less': d('Windows 11 21H2 has run on these boards less than 22H2 and 23H2. Windows 11 23H2 is recommended.',
@@ -373,6 +373,19 @@ export const MESSAGES: Dict = {
     '暂时不能用于 {version}：Microsoft 的 NVMe 驱动在 Windows 10 下不能用于 RK3576，用 RK3576 的 NVMe 驱动从 NVMe 硬盘启动 Windows 10 还没有在开发板上试过。'),
   'ver.nvme.refused': d('Windows 10 cannot go onto an NVMe drive yet: starting it from NVMe has not been tried on a board. Nothing was written.',
     'Windows 10 暂时不能装到 NVMe 硬盘：从 NVMe 启动它还没有在开发板上试过。没有写入任何内容。'),
+  'ver.nvme.untested': d('{version} can go onto the NVMe drive, with the RK3576 NVMe driver (rk3xnvme) as its boot driver, but starting Windows 10 from an NVMe drive has not been tested on a board yet. If it does not start, install it on another disk.',
+    '{version} 可以装到 NVMe 硬盘上，用 RK3576 的 NVMe 驱动（rk3xnvme）作为启动驱动，但从 NVMe 硬盘启动 Windows 10 还没有在开发板上测试过。如果无法启动，请装到其他磁盘。'),
+  'ver.nvme.untested.here': d('Not tested on a board yet for {version}.', '{version} 尚未在开发板上测试。'),
+  'untested.title': d('Not tested on a board yet', '尚未在开发板上测试'),
+  'untested.item.win10-nvme': d('Windows 10 starting from an NVMe drive', '从 NVMe 硬盘启动 Windows 10'),
+  'untested.item.hybrid': d('Armbian next to Windows', 'Windows 旁边的 Armbian'),
+  'untested.item.factory-restore': d('the factory restore', '恢复出厂固件'),
+  'untested.item.optional': d('optional driver {dir}', '可选驱动 {dir}'),
+  'run.log.untested': d('Not tested on a board yet: {list}. Going ahead as chosen in Advanced mode.', '尚未在开发板上测试：{list}。按高级模式中的选择继续。'),
+  'drv.optional.label': d('Also install optional drivers (untested on this board)', '同时安装可选驱动（未在这块开发板上测试）'),
+  'drv.optional.help': d('The driver package lists these for this board but does not install them by default, because they have not been tested on it.',
+    '驱动包为这块开发板列出了这些驱动，但默认不安装，因为它们还没有在这块开发板上测试过。'),
+  'review.drivers.optional': d('. Also the optional drivers {list} (untested on this board)', '。另外安装可选驱动 {list}（未在这块开发板上测试）'),
   'ver.blocked.use': d('Install on {target} instead', '改为装到 {target}'),
   'ver.blocked.title': d('{version} cannot go onto {target} yet', '{version} 暂时不能装到 {target}'),
   'ver.nvme.blocked': d('Microsoft\'s NVMe driver does not work on RK3576 under Windows 10, and Windows 10 starting from an NVMe drive with the RK3576 NVMe driver has not been tried on a board yet. Install it on {where}, or choose a Windows 11 image.',
@@ -1235,6 +1248,8 @@ export const MESSAGES: Dict = {
  * (src/woa, src/main), shown in Chinese where a pattern knows them.
  */
 export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
+  [/^The driver package (\S+) has no rk3xnvme for this board and Windows build (\d+)/, d('', '驱动包 $1 中没有适用于这块开发板和 Windows 版本 $2 的 rk3xnvme：没有它 Windows 10 无法从 NVMe 硬盘启动。请使用 woa-rk3576 0.6.0 或更新版本。没有写入任何内容。')],
+  [/^The driver package (\S+) has no optional driver (\S+) for this board/, d('', '驱动包 $1 中没有适用于这块开发板的可选驱动 $2。请重新选择可选驱动。没有写入任何内容。')],
   [/^The UEFI settings on the board changed since they were read/, d('', '读取之后开发板上的 UEFI 设置发生了变化，请重新读取。没有写入任何内容。')],
   [/^(.+) is not one of the firmware's settings listed for this release/, d('', '$1 不在这个固件发布版列出的设置中，不会写入。没有写入任何内容。')],
   [/^(.+) is a Secure Boot variable/, d('', '$1 是安全启动变量，从不在这里修改。没有写入任何内容。')],

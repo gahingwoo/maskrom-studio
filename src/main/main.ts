@@ -31,7 +31,7 @@ import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restar
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
-import { driverStamp, DRIVERS_STAMP, selectPackage } from '../woa/driver-package';
+import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
 import { targetProblem } from '../shared/windows-version';
 import { FEATURE_KEYS } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type WinpeRelease } from '../woa/releases';
@@ -737,12 +737,12 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
  * under rk3576-drivers/. None when the release has no package: the install
  * then adds the WinPE image's drivers, as releases before it did.
  */
-async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string): Promise<Array<{ path: string; data: Uint8Array }>> {
+async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string, opts: SelectOptions = {}): Promise<Array<{ path: string; data: Uint8Array }>> {
   const p = await packageAsset(tag);
   if (!p) return [];
   const zip = await fetchImage({ ...p.asset, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
-  const selection = selectPackage(entries, board, build);
+  const selection = selectPackage(entries, board, build, opts);
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
   return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }];
 }
@@ -812,7 +812,7 @@ async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array
 /** Everything besides the image that goes onto the staging volume (or the PC build's folder). */
 async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) {
   return [
-    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build, o.driverTag) : []),
+    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build, o.driverTag, { optional: uiMode() === 'advanced' ? o.optional ?? [] : [], target: o.target }) : []),
     ...(o.ssh ? await opensshFiles(wc, signal) : []),
     ...(o.drivers ? driverFiles(o.drivers) : []),
     ...(o.chrome ? await chromeFiles(wc, signal) : []),
@@ -845,7 +845,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
-  const notHere = targetProblem(ed.version, req.target);
+  const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
   if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
   const dir = join(app.getPath('userData'), 'host-build');
   try {
@@ -862,7 +862,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
     }
     const pe = await winpeFile(wc, signal);
-    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
+    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const vhdPath = join(dir, 'woa-emmc.vhd');
@@ -986,11 +986,11 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
-      const notHere = targetProblem(ed.version, req.target);
+      const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
       if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
       bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1003,7 +1003,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
       bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1125,12 +1125,20 @@ ipcMain.handle('cache:clear', (_e, o: { nvdata: boolean }) => {
   return r;
 });
 
+/** The page's mode. Tests and screenshots (unpackaged builds) start in the mode they ask for. */
+function uiMode(): 'simple' | 'advanced' {
+  const forced = !app.isPackaged ? process.env.WOA_IMAGER_UI_MODE : undefined;
+  return forced === 'simple' || forced === 'advanced' ? forced : loadSettings().uiMode;
+}
+
+/** The untested choices a request may make (SetupOptions.untested): none unless the app is in Advanced mode. */
+function acceptedUntested(setup: { untested?: string[] }): string[] {
+  return uiMode() === 'advanced' ? setup.untested ?? [] : [];
+}
+
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  // Tests and screenshots (unpackaged builds) start in the mode they ask for.
-  const forced = !app.isPackaged ? process.env.WOA_IMAGER_UI_MODE : undefined;
-  const uiMode = forced === 'simple' || forced === 'advanced' ? forced : s.uiMode;
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode() };
 });
 ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
   const s = loadSettings();

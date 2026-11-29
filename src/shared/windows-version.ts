@@ -73,18 +73,28 @@ export function familyOfBuild(build: number): WindowsFamily {
  * What Windows 10 can use on these boards. Microsoft's stornvme faults on
  * this SoC under Windows 10; woa-rk3576 0.6.0 has rk3xnvme for it and
  * bcmwlwdi for Wi-Fi. Wi-Fi ran on the TaishanPi 3M and CM5-IO; NVMe ran as
- * a data drive only, so Windows 10 stays off the NVMe target until starting
- * from one has been tried on a board.
+ * a data drive only, so Windows 10 starting from an NVMe drive is not
+ * board-tested: Simple mode never offers it, Advanced mode offers it with a
+ * warning (UNTESTED_WIN10_NVME).
  */
 export const WIN10_DRIVERS = { nvme: false, wifi: true };
 
+/** The name an untested choice is recorded under (SetupOptions.untested, woa-stage.ini untested=). */
+export const UNTESTED_WIN10_NVME = 'win10-nvme';
+
+/** The untested choice this Windows on this target is, or null when it is board-tested. */
+export function targetUntested(x: WindowsVersion | null, target: WindowsTarget): typeof UNTESTED_WIN10_NVME | null {
+  return x?.family === 'win10' && target === 'nvme' && !WIN10_DRIVERS.nvme ? UNTESTED_WIN10_NVME : null;
+}
+
 /**
  * Why this Windows cannot go onto this target, as a message key, or null.
- * Only Windows 10 on an NVMe drive, until starting from one has been tried.
+ * Only Windows 10 on an NVMe drive, and only until it is accepted as
+ * untested (`accepted` holds UNTESTED_WIN10_NVME: Advanced mode).
  */
-export function targetProblem(x: WindowsVersion | null, target: WindowsTarget): 'ver.nvme.blocked' | null {
-  if (x?.family === 'win10' && target === 'nvme' && !WIN10_DRIVERS.nvme) return 'ver.nvme.blocked';
-  return null;
+export function targetProblem(x: WindowsVersion | null, target: WindowsTarget, accepted: readonly string[] = []): 'ver.nvme.blocked' | null {
+  const u = targetUntested(x, target);
+  return u && !accepted.includes(u) ? 'ver.nvme.blocked' : null;
 }
 
 /**

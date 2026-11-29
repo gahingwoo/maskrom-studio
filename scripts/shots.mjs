@@ -257,7 +257,7 @@ function versionWim(name, build, sp) {
 const win10 = versionWim('Windows 10 Pro', 19045, 6456);
 const win11old = versionWim('Windows 11 Pro', 22000, 2538);
 const chooseFile = (page) => page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file|选择文件/.test(b.textContent))?.click(); });
-// ROCK 4D, Windows 10 onto its NVMe drive: refused with the reason, then the NVMe choice off on the task step.
+// ROCK 4D, Windows 10 onto its NVMe drive: Advanced mode allows it with the "not tested on a board yet" warning.
 const rock4dWin10 = async (page, shot) => {
   await page.click('label[for="board-rock4d"]');
   await next(page);
@@ -266,14 +266,15 @@ const rock4dWin10 = async (page, shot) => {
   await next(page);
   await page.waitForSelector('.drop');
   await chooseFile(page);
-  await page.locator('#ver-blocked').scrollIntoViewIfNeeded();
+  await page.locator('#ver-untested').scrollIntoViewIfNeeded();
+  if (await page.locator('#ver-blocked').count()) throw new Error('Windows 10 onto NVMe is still refused in Advanced mode');
   await shot('13-win10-rock4d-nvme');
   // "Install on an SD card instead": the step then says what Windows 10 still lacks.
   await page.click('#ver-use-other');
   await page.locator('#ver-notes').scrollIntoViewIfNeeded();
   await shot('13-win10-rock4d-sd');
   await page.click('.pf-v6-c-wizard__footer button.pf-m-secondary');
-  await page.waitForSelector('#dest-nvme:disabled');
+  await page.waitForSelector('#dest-nvme:not(:disabled)');
   await page.locator('#dest-sd').scrollIntoViewIfNeeded();
   await shot('13-win10-rock4d-task');
 };
