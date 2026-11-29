@@ -11,6 +11,8 @@ import { crlf, LAUNCHER } from '../src/woa/stage-scripts';
 import { BROWSER_GPU_PS1 } from '../src/woa/browser-gpu-script';
 import { readArmbianImage, SLOT_LBA, resizeLeavesTableAlone } from '../src/woa/armbian-hybrid';
 import { fakeArmbian } from './armbian-fixture';
+import { edk2Image } from './edk2-fixture';
+import { planFreshFirmware } from '../src/woa/fresh-firmware';
 import { CHARSIU_SETUP_PATH, charsiuScript } from '../src/woa/charsiu-desktop';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -240,6 +242,38 @@ describe('staged install layout', () => {
     expect(() => planStage({ board, diskBytes, head, winpe, image, rand, appVersion: 't',
       setup: { skipSetup: null, ssh: false, sshKey: '', layout: { windowsBytes: 40 * GiB, rest: 'unallocated', dataLabel: 'Data', linuxReserveBytes: 0 } },
       armbian: { parts, partitionBytes: 24 * GiB } })).toThrow(/at most/);
+    execFileSync('rm', ['-rf', dir]);
+  }, 60000);
+
+  it('a fresh install writes the firmware first and takes its partition entry, even on an eMMC with no table', async () => {
+    if (!tools) return;
+    const dir = mkdtempSync(join(tmpdir(), 'stage-fresh-'));
+    const winpe = fileSource(fakeWinpe(dir));
+    const diskBytes = 62008590336;
+    const f = await planFreshFirmware({ board, image: bytesSource(edk2Image({ boot: true, version: '0.5.0' })), read: undefined, keepSettings: true, log: () => {} });
+    if ('stop' in f) throw new Error(f.stop);
+    const zeroed = new Uint8Array(34 * 512);
+    // Without the firmware the same eMMC is refused, and the message says how to get it.
+    expect(() => planStage({ board, diskBytes, head: zeroed, winpe, image, rand, appVersion: 't' })).toThrow(/Erase the eMMC first/);
+    const plan = planStage({ board, diskBytes, head: zeroed, winpe, image, rand, appVersion: 't', firmware: f.firmware });
+    // Order: the firmware, then WinPE and the image, then the backup table and the primary table last.
+    expect(plan.regions[0]).toBe(f.firmware.region);
+    expect(plan.regions.slice(1).every((r) => r.lba >= 131072 || r.lba === 0 || r.label === 'backup partition table')).toBe(true);
+    expect(plan.regions[plan.regions.length - 1].lba).toBe(0);
+    expect(plan.totalBytes).toBeGreaterThan(f.firmware.region.source.size);
+    const t = parsePrimaryGpt(plan.regions[plan.regions.length - 1].source.read(0, 34 * 512));
+    expect(t.partitions.map((p) => [p.name, p.firstLba, p.lastLba])[0]).toEqual(['firmware', 64, 131071]);
+    expect(t.partitions.slice(1).map((p) => p.name)).toEqual(['WOA-STAGE-BOOT', 'WOA-STAGE-DATA']);
+    expect(plan.removed).toEqual([]);
+    expect(plan.ini).toContain('\r\nfw_offset=32768\r\n');
+    // On the board's own table: what goes is listed, as without the firmware.
+    expect(planStage({ board, diskBytes, head, winpe, image, rand, appVersion: 't', firmware: f.firmware }).removed.map((p) => p.name)).toEqual(['data']);
+    // With Armbian too: its U-Boot goes into the slot after the firmware.
+    const parts = readArmbianImage(bytesSource(fakeArmbian()));
+    const hybrid = planStage({ board, diskBytes, head: zeroed, winpe, image, rand, appVersion: 't', firmware: f.firmware, armbian: { parts, partitionBytes: 24 * 1024 ** 3 } });
+    expect(hybrid.regions[0]).toBe(f.firmware.region);
+    expect(hybrid.regions.find((r) => r.label.startsWith('Armbian U-Boot'))!.lba).toBe(SLOT_LBA);
+    expect(() => planStage({ board, target: 'sd', diskBytes: 64e9, head: zeroed, winpe, image, rand, appVersion: 't', firmware: f.firmware })).toThrow(/eMMC only/);
     execFileSync('rm', ['-rf', dir]);
   }, 60000);
 

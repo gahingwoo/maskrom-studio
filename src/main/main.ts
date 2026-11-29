@@ -1180,6 +1180,7 @@ app.whenReady().then(() => {
   const vendorIds = Number.isInteger(testVid) ? [ROCKCHIP_VID, testVid] : [ROCKCHIP_VID];
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE) serveFileAs('test', process.env.WOA_IMAGER_TEST_SERVE);
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_XZ) serveFileAs('xz', process.env.WOA_IMAGER_TEST_SERVE_XZ);
+  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb);
   createWindow();
 });

@@ -20,6 +20,9 @@ self.addEventListener('message', (e: MessageEvent) => {
       bootSector: Array.from(st.read(boot.firstLba * 512, 512)),
       dataSector: Array.from(st.read(data.firstLba * 512, 512)),
       backupSig: new TextDecoder().decode(st.read((62008590336 / 512 - 1) * 512, 8)),
+      // The firmware a fresh install writes first: the idblock header and the FIT.
+      spl: new TextDecoder().decode(st.read(64 * 512, 4)),
+      fit: Array.from(st.read(16384 * 512, 4)).map((b) => b.toString(16).padStart(2, '0')).join(''),
     });
   }
 });

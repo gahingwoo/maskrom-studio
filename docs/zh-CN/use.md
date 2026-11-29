@@ -21,7 +21,12 @@
 
 ## 把 Windows 装到 eMMC
 
-eMMC 上要先有用完整映像写入的固件。没有的话，先写一次"UEFI 固件，完整映像"（见 [UEFI 固件](#uefi-固件)）。
+默认是全新安装：先清除 eMMC，先写入所选的 edk2-rk3576 固件（第 64 扇区的 SPL、第 16384 扇区的 FIT），再写新分区表和 Windows。开发板已保存的 UEFI 设置有效时保留，否则使用固件默认设置；安装自己的设置（默认系统）在此基础上设定。写入前先在这台电脑上保存分区表和设置的副本。
+
+高级模式在 Windows 设置一步有两个开关：
+
+- **先清除 eMMC（全新安装）：** 关闭后保留开发板上的固件。点开始后先通过 MaskROM 检查（第 64 扇区的引导程序、第 16384 扇区这块板的固件），没有就停下，什么都不写。
+- **保留固件的 UEFI 设置：** 关闭后新固件使用默认设置。
 
 1. **开发板。**
 2. **做什么：** "安装 Windows"（高级模式：把 Windows 装到 eMMC）。
@@ -80,7 +85,7 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 
 实验性功能，高级模式。Windows 选装到 eMMC（通过 MaskROM）或 NVMe 硬盘。在 Windows 设置一步勾选 **同时把 Armbian 写到一张 SD 卡上**，选一个 Armbian 映像。最后一页选 SD 卡（Windows 装到 NVMe 时也选 NVMe 硬盘）；Armbian 占用整张卡。选 eMMC 时，一次任务里先检查开发板，再把 Windows 暂存到 eMMC，最后写卡。
 
-- **eMMC 上需要 edk2-rk3576 0.5.0 或更新的固件。** 安装 Windows 会保留开发板上现有的固件。点开始后先通过 MaskROM 读取 eMMC 上的 SPL，没有 Armbian 单次启动就停下，什么都不写。这时请先写入 UEFI 固件。
+- **需要 edk2-rk3576 0.5.0 或更新的固件。** Windows 装到 eMMC 时，全新安装会写入所选固件，并先检查它的 SPL 是否带 Armbian 单次启动。关闭"先清除 eMMC"或 Windows 装到 NVMe 时保留开发板上的固件：点开始后先通过 MaskROM 读取它，没有固件或没有 Armbian 单次启动就停下，什么都不写。这时请先写入 UEFI 固件。
 - 启动方式：平时启动 Windows。重启，倒计时期间按 Esc 或 F2，打开 Boot Manager（启动管理器），选 **"Armbian (U-Boot)"**：固件在 eMMC 上写一个一次性的请求并重启，SPL 擦掉请求，从卡上加载 Armbian 的 U-Boot。下一次启动又回到 Windows。只有卡插着时才列出这一项。
 - 等 Windows 装完再插卡。Windows 提示格式化这张卡时选否。
 - 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 的引导程序更新：它们可能覆盖 eMMC 上的固件。

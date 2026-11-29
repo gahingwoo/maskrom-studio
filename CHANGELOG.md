@@ -7,6 +7,13 @@ Rockchip boards"): repository gahingwoo/maskrom-studio, app id
 com.gahingwoo.MaskromStudio. Settings from an earlier install are carried
 over on the first start.
 
+- Windows install on the eMMC: a fresh install by default. The chosen
+  edk2-rk3576 firmware is written first (keeping the board's saved UEFI
+  settings when valid, the default system set on top), then the new
+  partition table and Windows, so a board whose boot area was wiped starts
+  again. Advanced mode can keep the firmware instead; every install that
+  relies on the board's firmware now checks over MaskROM that it is there
+  (boot loader at sector 64, this board's FIT) before writing anything.
 - The Windows install can take its RK3576 driver package from another
   woa-rk3576 release than WinPE (Advanced mode: stable, pre-release or the
   CI build). A Windows 10 image defaults to the newest release whose

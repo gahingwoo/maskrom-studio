@@ -6,7 +6,8 @@
 // how to put the board in MaskROM; Start first reads the SPL from the board's
 // eMMC over MaskROM (test/electron/fake-cm5io-worker.ts). An older SPL stops
 // the job before anything is written; the 0.5.0 SPL lets it go on to the
-// Windows downloads (which then fail here: the releases are made up). With
+// Windows downloads (which then fail here: the releases are made up). These runs turn off "Erase the eMMC
+// first" (on by default), so the firmware on the board is what counts. With
 // Windows on the NVMe drive the box is offered too, with both drives to pick.
 // Screenshots go to shots/ (CI uploads them with the others).
 //   node scripts/electron-cm5io-hybrid-e2e.mjs
@@ -54,9 +55,14 @@ async function toSetup(page, lang, dest) {
   await page.waitForSelector('#hybrid-on');
 }
 
-/** Tick the box and pick an image; what the setup step then shows. */
-async function tick(page) {
+/**
+ * Tick the box and pick an image; what the setup step then shows. With `keepFirmware` (Windows on the
+ * eMMC) "Erase the eMMC first", on by default, is turned off, so the firmware on the board is kept and checked.
+ */
+async function tick(page, keepFirmware = false) {
   await page.click('label[for="first-oobe"]');
+  const freshDefault = await page.evaluate(() => document.getElementById('fresh-on')?.checked ?? null);
+  if (keepFirmware) await page.click('label[for="fresh-on"]');
   await page.click('label[for="hybrid-on"]');
   await page.waitForSelector('#hybrid-Trixie_vendor_minimal');
   await page.click('label[for="hybrid-Trixie_vendor_minimal"]');
@@ -64,6 +70,7 @@ async function tick(page) {
   // No default system is preselected: Windows (Armbian needs a release whose settings list can set it).
   await page.click('label[for="hybrid-default-windows"]');
   return {
+    freshDefault,
     sizeSlider: await page.$('#hybrid-size') !== null,
     sdSize: await text(page, '#hybrid-sd-size'),
     desc: await page.evaluate(() => document.getElementById('hybrid-on')?.closest('.pf-v6-c-check')?.textContent ?? ''),
@@ -81,7 +88,7 @@ async function toReview(page) {
 
 /** The review step with the card chosen, then Start; the run's result and stages. */
 async function startRun(page, shot) {
-  const setup = await tick(page);
+  const setup = await tick(page, true);
   await page.screenshot({ path: join(shots, `${shot}-setup.png`), fullPage: true });
   await toReview(page);
   await page.click('label[for="sd-/dev/sdy"]');
@@ -116,6 +123,8 @@ try {
   expect(/\(experimental\)/.test(await text(page, 'label[for="hybrid-on"]')) && /not yet been run from start to finish on a board/.test(await text(page, '#hybrid-experimental')), 'the box says it is experimental');
   const a = await startRun(page, 'cm5io-hybrid-emmc');
   console.log(JSON.stringify(a, null, 2));
+  expect(a.setup.freshDefault === true, '"Erase the eMMC first" is on by default (turned off here to check the board\'s firmware)');
+  expect(a.review.rows.some((r) => /Fresh install/.test(r) && /firmware on the board and its partition are kept/.test(r)), 'the review says the firmware is kept');
   expect(!a.setup.sizeSlider && /whole SD card/.test(a.setup.sdSize), 'no size slider: Armbian takes the card');
   expect(/Windows goes onto the eMMC, Armbian onto an SD card/.test(a.setup.desc), 'the box says Windows goes onto the eMMC');
   expect(a.setup.offers.includes('hybrid-Trixie_vendor_minimal'), 'Armbian images are offered');

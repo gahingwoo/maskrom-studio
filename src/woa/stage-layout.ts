@@ -38,6 +38,7 @@ import { desktopScripts } from './desktop-tools';
 import { BROWSER_GPU_FILE, browserGpuScript } from './browser-gpu';
 import { layoutIni, planLayout, WHOLE_DISK, type Layout, type LayoutChoice } from './windows-layout';
 import { ATTR_LEGACY_BOOTABLE, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts } from './armbian-hybrid';
+import type { FreshFirmware } from './fresh-firmware';
 
 const ALIGN = 2048; // 1 MiB
 /** Windows 11 23H2 applied with /Compact takes about 10 GB; leave room for updates and a page file. */
@@ -99,6 +100,11 @@ export interface StageInput {
    * into the firmware's slot. The layout is then planned on the space before it.
    */
   armbian?: { parts: ArmbianParts; partitionBytes: number };
+  /**
+   * A fresh install (eMMC only): the firmware written first (fresh-firmware.ts), and its partition
+   * entry used for the new table, so the eMMC's own table need not be edk2-rk3576's (or readable).
+   */
+  firmware?: FreshFirmware;
 }
 
 export interface StagePlan {
@@ -168,16 +174,22 @@ export function planStage(o: StageInput): StagePlan {
     if (o.diskBytes < minBytes || o.diskBytes > maxBytes) {
       throw new StageError(`The eMMC is ${o.diskBytes} bytes, not the size of the ${o.board.name}'s eMMC (${minBytes / 1e9} to ${maxBytes / 1e9} GB). Nothing was written.`);
     }
-    try {
-      table = parsePrimaryGpt(o.head);
-    } catch (e) {
-      throw new StageError(`${(e as Error).message} Write the firmware with "UEFI firmware, whole image" first.`);
+    if (o.firmware) {
+      fw = o.firmware.partition;
+      try { removed = parsePrimaryGpt(o.head).partitions.filter((p) => p.firstLba !== FIRMWARE_FIRST_LBA); } catch { /* no table: nothing to list */ }
+    } else {
+      try {
+        table = parsePrimaryGpt(o.head);
+      } catch (e) {
+        throw new StageError(`${(e as Error).message} Turn on "Erase the eMMC first" (or write the firmware with "UEFI firmware, whole image" first).`);
+      }
+      const found = findFirmwarePartition(table);
+      if (typeof found === 'string') throw new StageError(`${found} Turn on "Erase the eMMC first" (or write the firmware with "UEFI firmware, whole image" first).`);
+      fw = found;
+      removed = table.partitions.filter((p) => p !== fw);
     }
-    const found = findFirmwarePartition(table);
-    if (typeof found === 'string') throw new StageError(`${found} Write the firmware with "UEFI firmware, whole image" first.`);
-    fw = found;
-    removed = table.partitions.filter((p) => p !== fw);
   } else {
+    if (o.firmware) throw new StageError('The firmware is written with a Windows install on the eMMC only. Nothing was written.');
     if (o.diskBytes < MIN_DISK_BYTES) {
       throw new StageError(`The ${target === 'sd' ? 'SD card' : 'NVMe drive'} is ${(o.diskBytes / 1e9).toFixed(1)} GB; at least ${MIN_DISK_BYTES / 1e9} GB are needed. Nothing was written.`);
     }
@@ -309,7 +321,7 @@ export function planStage(o: StageInput): StagePlan {
   ]);
 
   const gpt = buildGpt({
-    diskSectors, diskGuid, keep: fw, ...(table && fw ? { mbr: table.mbr } : {}),
+    diskSectors, diskGuid, keep: fw, ...(o.firmware ? { mbr: o.firmware.mbr } : table && fw ? { mbr: table.mbr } : {}),
     parts: [
       { type: TYPE_BASIC_DATA, guid: bootGuid, firstLba: bootFirst, lastLba: bootFirst + bootSectors - 1, name: 'WOA-STAGE-BOOT' },
       { type: TYPE_BASIC_DATA, guid: dataGuid, firstLba: dataFirst, lastLba: dataFirst + dataSectors - 1, name: 'WOA-STAGE-DATA' },
@@ -317,7 +329,8 @@ export function planStage(o: StageInput): StagePlan {
     ],
   });
 
-  const regions: Region[] = [];
+  // The firmware first: everything after it needs a board that starts.
+  const regions: Region[] = o.firmware ? [o.firmware.region] : [];
   for (const [a, b] of fat.usedRanges()) {
     regions.push({ lba: bootFirst + a / SECTOR, source: sliceSource(pe, a, b - a), label: 'WinPE' });
   }
@@ -332,6 +345,10 @@ export function planStage(o: StageInput): StagePlan {
   for (const r of regions) {
     if (r.source.size % SECTOR) throw new StageError(`${r.label} is not a whole number of sectors`);
     const inSlot = !!o.armbian && r.lba === SLOT_LBA && r.lba + r.source.size / SECTOR <= SLOT_LBA + SLOT_SECTORS;
+    if (r === o.firmware?.region) {
+      if (r.lba !== FIRMWARE_FIRST_LBA || r.lba + r.source.size / SECTOR > SLOT_LBA) throw new StageError('The firmware does not fit the firmware partition before its slot.');
+      continue;
+    }
     if (r.lba !== 0 && r.lba < windowsFirst && !inSlot) throw new StageError(`${r.label} would overwrite the firmware`);
   }
   return {

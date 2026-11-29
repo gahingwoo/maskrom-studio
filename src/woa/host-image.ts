@@ -10,6 +10,8 @@ import { buildGpt, findFirmwarePartition, parsePrimaryGpt, SECTOR, type GptParti
 import { bytesSource, sliceSource } from './pieces';
 import { StageError, WINDOWS_FIRST_LBA, type Region } from './stage-layout';
 import type { VhdInfo } from './vhd';
+import type { FreshFirmware } from './fresh-firmware';
+import { SLOT_LBA } from './armbian-hybrid';
 
 export interface HostImagePlan {
   regions: Region[];
@@ -18,13 +20,27 @@ export interface HostImagePlan {
   windowsBytes: number;
 }
 
-export function planHostImage(o: { board: WoaBoard; capacity: number; head: Uint8Array; vhd: VhdInfo }): HostImagePlan {
-  let table;
-  try { table = parsePrimaryGpt(o.head); } catch (e) {
-    throw new StageError(`${(e as Error).message} Write the firmware with "UEFI firmware, whole image" first.`);
+/** `firmware`: a fresh install, the firmware written first and its partition entry used (fresh-firmware.ts). */
+export function planHostImage(o: { board: WoaBoard; capacity: number; head: Uint8Array; vhd: VhdInfo; firmware?: FreshFirmware }): HostImagePlan {
+  let fw: GptPartition | string;
+  let removed: GptPartition[] = [];
+  let mbr: Uint8Array;
+  if (o.firmware) {
+    fw = o.firmware.partition;
+    mbr = o.firmware.mbr;
+    if (o.firmware.region.lba + o.firmware.region.source.size / SECTOR > SLOT_LBA) throw new StageError('The firmware does not fit the firmware partition before its slot.');
+    try { removed = parsePrimaryGpt(o.head).partitions.filter((p) => p.firstLba !== o.firmware!.partition.firstLba); } catch { /* no table: nothing to list */ }
+  } else {
+    let table;
+    try { table = parsePrimaryGpt(o.head); } catch (e) {
+      throw new StageError(`${(e as Error).message} Turn on "Erase the eMMC first" (or write the firmware with "UEFI firmware, whole image" first).`);
+    }
+    fw = findFirmwarePartition(table);
+    if (typeof fw === 'string') throw new StageError(`${fw} Turn on "Erase the eMMC first" (or write the firmware with "UEFI firmware, whole image" first).`);
+    const keep = fw;
+    removed = table.partitions.filter((p) => p !== keep);
+    mbr = table.mbr;
   }
-  const fw = findFirmwarePartition(table);
-  if (typeof fw === 'string') throw new StageError(`${fw} Write the firmware with "UEFI firmware, whole image" first.`);
   if (o.vhd.diskBytes > o.capacity) {
     throw new StageError(`The Windows disk built here is ${o.vhd.diskBytes} bytes, larger than this eMMC (${o.capacity} bytes). Nothing was written.`);
   }
@@ -36,14 +52,14 @@ export function planHostImage(o: { board: WoaBoard; capacity: number; head: Uint
   }
   const diskSectors = Math.floor(o.capacity / SECTOR);
   const gpt = buildGpt({
-    diskSectors, diskGuid: vgpt.diskGuid, keep: fw, mbr: table.mbr,
+    diskSectors, diskGuid: vgpt.diskGuid, keep: fw, mbr,
     parts: parts.map((p) => ({ type: p.type, guid: p.guid, firstLba: p.firstLba, lastLba: p.lastLba, name: p.name, attributes: p.attributes })),
   });
 
   // The blocks of the VHD that hold data, from 64 MiB to the end of the last partition.
   const start = WINDOWS_FIRST_LBA * SECTOR;
   const end = Math.max(...parts.map((p) => (p.lastLba + 1) * SECTOR));
-  const regions: Region[] = [];
+  const regions: Region[] = o.firmware ? [o.firmware.region] : [];
   const bb = o.vhd.blockBytes;
   let run: [number, number] | null = null;
   const flush = () => {
@@ -64,6 +80,6 @@ export function planHostImage(o: { board: WoaBoard; capacity: number; head: Uint
   const win = parts.reduce((a, p) => Math.max(a, (p.lastLba - p.firstLba + 1) * SECTOR), 0);
   return {
     regions, totalBytes: regions.reduce((a, r) => a + r.source.size, 0),
-    removed: table.partitions.filter((p) => p !== fw), windowsBytes: win,
+    removed, windowsBytes: win,
   };
 }
