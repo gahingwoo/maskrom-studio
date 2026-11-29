@@ -7,6 +7,20 @@ Rockchip boards"): repository gahingwoo/maskrom-studio, app id
 com.gahingwoo.MaskromStudio. Settings from an earlier install are carried
 over on the first start.
 
+- Windows self-test: on a fresh install it no longer pops up for things
+  that are expected. Hardware with no Windows driver on purpose (the EC20
+  modem's interfaces, the Wi-Fi chip's extra SDIO functions FN_2 and FN_3,
+  SDIO Wi-Fi on Windows 11, the CM5-IO's optional Bluetooth, the ROCK 4D's
+  AIC8800) is listed in the report under "Known, no action needed" when no
+  driver is installed for it; a driver that is there and fails is still a
+  problem. A network that is not connected yet is a note. When nothing needs
+  a look, the first run shows nothing and saves the report under
+  %LOCALAPPDATA%\Maskrom Studio; otherwise a short message lists the
+  problems, offers the GitHub report and saves the full report on the
+  desktop. The Self-test shortcut always shows the report. The storage test
+  failed with "Access to the path 'C:\woa-selftest.bin' is denied": it ran
+  as the signed-in user and wrote to the root of C:. It now writes to the
+  user's TEMP folder and deletes the file.
 - Windows 10: OpenSSH, Chrome, the RK3576 tools, Charsiu Desktop, the
   self-test and automatic sign-in were never set up. Windows 10 IoT
   Enterprise with an OEM key does not run SetupComplete.cmd, and the RunOnce

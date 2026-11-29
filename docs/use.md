@@ -233,13 +233,20 @@ many seconds the firmware lists the systems at boot (3; 0 = no list).
 ## Self-test on Windows' first desktop
 
 A minute and a half after the first sign-in Windows checks: Device Manager
-without warnings (the EC20 modem's MI_04 having no driver is expected), the
-GPU on WDDM 2.0 at 594 MHz or more where the driver reports its clock, an
-audio output, network with name resolution, and 64 MiB written to the
-system disk and read back. A message box shows the whole report and can open a
-prefilled GitHub issue (no user name, computer name or serial numbers);
-nothing is sent unless you submit it. The report is also saved as
-`RK3576-selftest.txt` on the desktop.
+without warnings, the GPU on WDDM 2.0 at 594 MHz or more where the driver
+reports its clock, an audio output, a network adapter, and 64 MiB written to
+the system disk (your TEMP folder) and read back. Parts that have no Windows
+driver on purpose (the EC20 modem's interfaces, the Wi-Fi chip's extra SDIO
+functions, and on some boards optional Wi-Fi or Bluetooth) are listed as
+"Known, no action needed", not as problems.
+
+When everything passes nothing is shown; the report is saved as
+`%LOCALAPPDATA%\Maskrom Studio\RK3576-selftest.txt`. When something needs a
+look, a short message lists it and can open a prefilled GitHub issue (no user
+name, computer name or serial numbers; nothing is sent unless you submit it),
+and the full report is saved as `RK3576-selftest.txt` on the desktop. The
+**Self-test** shortcut in the RK3576 Tools folder runs it again and always
+shows the report.
 
 ## The RK3576 Tools folder on the desktop
 
