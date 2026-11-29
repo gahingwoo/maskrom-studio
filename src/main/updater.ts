@@ -16,7 +16,7 @@
 
 import { app, net, shell, type WebContents } from 'electron';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -28,7 +28,7 @@ import { loadSettings, saveSettings } from './settings';
 import { pickRelease, type Channel } from '../shared/channel';
 import { brewUpgrade, findBrew, NotInPlace, removeOldBundle, run, swapAppFromDmg } from './update-mac';
 import {
-  DOWNLOAD_PREFIX, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage,
+  cleanUpdateTemps, DOWNLOAD_PREFIX, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage,
   shellCommand, type Fetch,
 } from './update-install';
 
@@ -45,9 +45,15 @@ const output = (cmd: string, args: string[]) => {
 /** The app bundle on macOS: /Applications/Maskrom Studio.app. */
 const appBundle = () => app.getPath('exe').replace(/\/Contents\/MacOS\/[^/]+$/, '');
 
-/** At start: clear away the bundle a previous in-app update on macOS put aside. */
+/**
+ * At start: clear away what a previous in-app update left: the bundle macOS
+ * put aside, and the downloads in the temp folder (by now the installer or
+ * package manager that used them has finished).
+ */
 export function afterUpdateCleanup(): void {
-  if (process.platform === 'darwin' && app.isPackaged) removeOldBundle(appBundle());
+  if (!app.isPackaged) return;
+  if (process.platform === 'darwin') removeOldBundle(appBundle());
+  for (const p of cleanUpdateTemps(tmpdir())) console.log(`update cleanup: removed ${p}`);
 }
 
 let install: { kind: InstallKind; arch: string } | null = null;
@@ -209,6 +215,8 @@ export async function installUpdate(wc: WebContents): Promise<UpdateResult> {
       stage('install');
       try {
         const at = await swapAppFromDmg({ dmg: dest, appPath: appBundle(), home: homedir(), onLog: log });
+        // The new app is in place: the DMG in Downloads is no longer needed.
+        try { rmSync(dest, { force: true }); } catch { /* leave it */ }
         const moved = at !== appBundle();
         if (moved) relaunchExe = join(at, 'Contents', 'MacOS', app.getPath('exe').split('/').pop()!);
         return { ok: true, restart: true, message: moved
