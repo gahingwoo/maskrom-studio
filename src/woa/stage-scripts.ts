@@ -25,6 +25,7 @@
 // for labels and goto to work reliably).
 
 import { notepadFixCmd } from './trim';
+import { nativeRunOnce } from './native-run';
 
 export const LAUNCHER = String.raw`@echo off
 rem ---------------------------------------------------------------------------
@@ -115,6 +116,12 @@ reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 echo Letting OOBE finish without a network.
 reg load HKLM\WOAOFF W:\Windows\System32\config\SOFTWARE >> "%LOG%" 2>&1 || goto :faillog
 reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
+rem SetupComplete.cmd, again at the first sign-in if Windows did not run it: Windows 10
+rem IoT Enterprise 19045 logs "Not allowed to run the Setupcomplete.cmd" (the OEM key
+rem rule) and skips it, Windows 11 runs it. Its log is its first line, so this does
+rem nothing where it ran. HKLM RunOnce runs elevated for an administrator, and on Windows 10
+rem as an x86 process: the command goes through Sysnative to a native cmd (native-run.ts).
+reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\RunOnce /v WoaSetupComplete /t REG_SZ /d "${nativeRunOnce('if not exist %%WINDIR%%\\Logs\\woa-setupcomplete.log call %%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd', '%%')}" /f >> "%LOG%" 2>&1
 rem The drivers' test certificates in Root and TrustedPublisher, so Plug and
 rem Play installs them without asking (woa-rk3576 docs/INSTALL.md).
 if exist "%STAGE%\woa-certs.cmd" (
@@ -129,7 +136,7 @@ copy /y "%STAGE%\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete.cmd >
 if exist "%STAGE%\woa-selftest.ps1" copy /y "%STAGE%\woa-selftest.ps1" W:\Windows\Setup\Scripts\woa-selftest.ps1 >nul
 if exist "%STAGE%\rk3576-browser-gpu.ps1" copy /y "%STAGE%\rk3576-browser-gpu.ps1" W:\Windows\Setup\Scripts\rk3576-browser-gpu.ps1 >nul
 rem The desktop folder's scripts (desktop-tools.ts): they stay here, the folder holds shortcuts.
-for %%f in (woa-desktop-tools.ps1 woa-diag.ps1 woa-ssh-fix.ps1 woa-browser-gpu-switch.ps1) do if exist "%STAGE%\%%f" copy /y "%STAGE%\%%f" W:\Windows\Setup\Scripts\%%f >nul
+for %%f in (woa-desktop-tools.ps1 woa-diag.ps1 woa-ssh-fix.ps1) do if exist "%STAGE%\%%f" copy /y "%STAGE%\%%f" W:\Windows\Setup\Scripts\%%f >nul
 if exist "%STAGE%\unattend.xml" (
   echo Setting up the account, so Windows skips its setup screens.
   mkdir W:\Windows\Panther 2>nul
@@ -152,7 +159,7 @@ if exist "%STAGE%\openssh\sshd.exe" (
 
 rem --- 4c. Notepad: only on images whose Notepad app cannot start (trim.ts, notepadFixCmd)
 ${notepadFixCmd()}
-rem --- 4d. trimming and the RK3576 tools (each optional; neither stops the install)
+rem --- 4d. trimming, the RK3576 tools and Charsiu Desktop (each optional; none stops the install)
 if exist "%STAGE%\woa-trim.cmd" (
   echo Trimming Windows: apps and background services, as chosen.
   call "%STAGE%\woa-trim.cmd"
@@ -162,6 +169,13 @@ if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
   rem Its own cmd: the bundle's script keeps its variables to itself. No /hook:
   rem SetupComplete.cmd above already calls its first-boot step.
   cmd /c ""%STAGE%\rk3576-tools\offline-install.cmd" W:\" >> "%LOG%" 2>&1 || echo The RK3576 tools could not be installed ^(exit !errorlevel!^); Windows goes on without them. >> "%LOG%"
+)
+if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (
+  echo Charsiu Desktop: its installer, for the first sign-in.
+  rem charsiu-desktop.ts: it installs per user, so SetupComplete.cmd leaves it to the first sign-in.
+  mkdir "W:\ProgramData\Maskrom Studio" 2>nul
+  copy /y "%STAGE%\charsiu\charsiu-desktop-setup.exe" "W:\ProgramData\Maskrom Studio\charsiu-desktop-setup.exe" >> "%LOG%" 2>&1
+  if exist "%STAGE%\woa-charsiu.ps1" copy /y "%STAGE%\woa-charsiu.ps1" W:\Windows\Setup\Scripts\woa-charsiu.ps1 >nul
 )
 
 `;
@@ -203,7 +217,7 @@ set WIM=%STAGE%\%W_image%
 echo.
 echo ======================================================================
 echo  Maskrom Studio: installing %W_edition%
-echo  ^(build %W_build%, index %W_index%^) onto %TGT%.
+echo  ^(%W_windows_name%, build %W_build%, index %W_index%^) onto %TGT%.
 if not "%W_fw_offset%"=="none" echo  The firmware partition is kept.
 echo  Close this window or press Ctrl+C within 15 seconds to stop;
 echo  nothing has been changed yet.
@@ -281,8 +295,8 @@ if /i not "%ARCH%"=="arm64" (
 set BUILD=
 for /f "tokens=5 delims=. " %%v in ('type X:\woa-stage\img.txt ^| find /i "Version :"') do if not defined BUILD set BUILD=%%v
 set /a BNUM=%BUILD% 2>nul
-if %BNUM% GTR 25999 (
-  echo This image is build %BNUM%. Windows 11 24H2 and later cannot run on RK3576.
+if %BNUM% GTR 22631 (
+  echo This image is build %BNUM%. Builds above 22631 are not installed: Windows 11 24H2 and later need ARMv8.1 atomics, which RK3576 lacks.
   goto :faillog
 )
 if %BNUM% LSS 10000 (
@@ -508,8 +522,8 @@ type "%HERE%\img.txt" >> "%LOG%"
 set BUILD=
 for /f "tokens=5 delims=. " %%v in ('type "%HERE%\img.txt" ^| find /i "Version :"') do if not defined BUILD set BUILD=%%v
 set /a BNUM=%BUILD% 2>nul
-if %BNUM% GTR 25999 (
-  echo This image is build %BNUM%. Windows 11 24H2 and later cannot run on RK3576.
+if %BNUM% GTR 22631 (
+  echo This image is build %BNUM%. Builds above 22631 are not installed: Windows 11 24H2 and later need ARMv8.1 atomics, which RK3576 lacks.
   goto :faillog
 )
 

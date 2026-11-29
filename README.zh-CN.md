@@ -4,7 +4,7 @@
 
 <img src="resources/icons/maskrom-studio.svg" alt="Maskrom Studio 图标：一块存储芯片，一个箭头向它写入" width="96" height="96">
 
-一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像。装 Windows 不需要 U 盘。
+一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像。装 Windows 不需要 U 盘。
 
 第一次接触这些板子？[edk2-rk3576 的说明](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)里有从新板子到 Windows 或 Linux 的完整路径。
 
@@ -17,12 +17,12 @@
 | 开发板 | 固件位置 | Windows 装到 | MaskROM | Windows 和 Armbian 同时装 |
 |---|---|---|---|---|
 | 立创泰山派 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上（高级模式） |
-| ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | 不支持 |
+| ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式） |
 | Radxa ROCK 4D | SPI NOR | NVMe、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
 
 <!-- /generated -->
 
-由 `scripts/gen-docs` 根据 `src/woa/boards.ts` 生成。ROCK 4D 上的 Windows 需要比 0.4.1 新的 edk2-rk3576：`ci` 预发布版。
+由 `scripts/gen-docs` 根据 `src/woa/boards.ts` 生成。ROCK 4D 上的 Windows 需要 [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.5.0) 或更新。
 
 ## 现状
 
@@ -35,9 +35,9 @@
 | 把 Windows 写到电脑上的 SD 卡 | 仅 CI |
 | 在 Windows 电脑上用 DISM 生成 Windows | 仅 CI |
 | 同一块 eMMC 上装 Windows 和 Armbian（泰山派 3M，高级模式） | 默认关闭 |
-| ROCK 4D：Windows 装到 NVMe，Armbian 写到 SD 卡（高级模式） | 仅 CI，需要未发布的固件 |
+| ROCK 4D：Windows 装到 NVMe，Armbian 写到 SD 卡（高级模式） | 仅 CI |
 | 精简 Windows（推荐组合） | 仅 CI |
-| Edge、Chrome 和 WebView2 使用 GPU（浏览器 GPU 开关） | 仅 CI |
+| 浏览器开关清理（去掉旧版工具包加上的 `--disable-direct-composition`） | 仅 CI |
 | Windows 第一次进桌面时的自检 | 仅 CI |
 | 每次开机自动登录 | 默认关闭 |
 | UEFI 固件：完整映像、保留分区 | 仅 CI |

@@ -173,7 +173,7 @@ firmware at ExitBootServices). Windows from SD has not run on any board.
 
 **NVMe.** stornvme is inbox; the firmware must boot NVMe and describe PCIe
 in ACPI (done and verified on the CM5-IO and, since 2026-11-26, the ROCK
-4D, whose ACPI is on edk2-rk3576 main but in no release yet). The app
+4D, whose ACPI is in edk2-rk3576 0.5.0). The app
 still shows its "not started on this board yet" notice for the ROCK 4D.
 
 ## How the installed Windows comes out
@@ -262,11 +262,11 @@ Chosen on the Windows setup page:
   used.
 - **Desktop folder** (always). `src/woa/desktop-tools.ts`: SetupComplete.cmd
   runs `woa-desktop-tools.ps1` as SYSTEM after the RK3576 tools and the
-  browser switch; it makes "RK3576 Tools" / "RK3576 工具" (by the system UI
+  browser switch cleanup; it makes "RK3576 Tools" / "RK3576 工具" (by the system UI
   language) on the Public Desktop with .lnk/.url files only, each only when
   its target exists. The scripts stay in `\Windows\Setup\Scripts`:
-  `woa-diag.ps1` (read only), `woa-ssh-fix.ps1`, `woa-browser-gpu-switch.ps1`
-  (those three elevate through UAC). The drivers entry is a link to
+  `woa-diag.ps1` (read only) and `woa-ssh-fix.ps1` (both elevate through
+  UAC). The drivers entry is a link to
   woa-rk3576 docs/drivers.md: no driver installer is left on the board.
 - **RK3576 tools** (on when the release has them). `rk3576-tools-arm64*.zip`
   from the woa-rk3576 release (checked against SHA256SUMS.txt and GitHub's
@@ -277,6 +277,16 @@ Chosen on the Windows setup page:
   woa-rk3576's tools/rk3576-tools/README.md. For testing,
   `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
   build.
+- **Charsiu Desktop** (on). `src/woa/charsiu-desktop.ts`: the arm64
+  `charsiu-desktop_<version>_arm64-setup.exe` of charsiu-desktop's stable
+  release, checked against SHA256SUMS.txt and GitHub's digest like the other
+  downloads; while the stable release is v0.3.0 (stale SHA256SUMS.txt, other
+  file names) the pinned v0.3.0 setup.exe (URL, size, SHA-256) is used
+  instead. It goes to `\ProgramData\Maskrom Studio`. It installs per user,
+  so SetupComplete.cmd only adds an HKLM RunOnce value: at the first sign-in
+  `woa-charsiu.ps1` checks the SHA-256, runs it with `/S` and deletes both.
+  No model. The charsiu command line and engine come with the RK3576 tools
+  (`%ProgramFiles%\RK3576\npu`); Charsiu Desktop 0.3.1 and later find it.
 
 ## Trimming Windows
 
@@ -333,24 +343,22 @@ installs the arm64 Notepad app when wanted.
 
 ## Edge, Chrome and WebView2 on the GPU
 
-At WDDM 2.x (maliwddm's default) Chromium's DirectComposition presents fail
-on the Mali-G52 and the browsers fall back to software after three GPU
-process crashes; with `--disable-direct-composition` they render on the GPU
-(seen on a board). The browser process reads that switch too, so the
-driver cannot set it, and no Edge or Chrome policy sets command-line
-switches.
+They need no switch on the fixed maliwddm (wddm-mali-g52 2df1808 or later):
+DirectComposition runs at 60 fps at 1440p. Version 1 of woa-rk3576's
+`tools/rk3576-tools/setup/rk3576-browser-gpu.ps1` added
+`--disable-direct-composition` to every launch path, with a scheduled task;
+that switch never helped (wddm-mali-g52 `docs/EDGE-PRESENT.md`). Version 2
+only takes out what version 1 added; its `BROWSER-GPU.md` is the reference.
 
-woa-rk3576's `tools/rk3576-tools/setup/rk3576-browser-gpu.ps1` adds it to
-every launch path and keeps it there with a scheduled task; its
-`BROWSER-GPU.md` is the reference. A copy lives in `src/woa/browser-gpu/`
-(with its PowerShell tests), turned into `src/woa/browser-gpu-script.ts` by
-`scripts/sync-browser-gpu.mjs`; `test/browser-gpu.test.ts` fails when they
-disagree, and CI warns when the copy differs from woa-rk3576's main. Every
-install puts it in `\Windows\Setup\Scripts`; SetupComplete.cmd runs
-`-Action Install` after Chrome and the RK3576 tools, then deletes the copy.
-`browserGpu: false` in `SetupOptions` leaves it out (no UI switch; on the
-board, `Mode` 0 turns it off). The tools bundle installs the same script
-and task; the higher `$BgVersion` wins.
+A copy lives in `src/woa/browser-gpu/` (with its PowerShell tests), turned
+into `src/woa/browser-gpu-script.ts` by `scripts/sync-browser-gpu.mjs`;
+`test/browser-gpu.test.ts` fails when they disagree, and CI warns when the
+copy differs from woa-rk3576's main. Every install puts it in
+`\Windows\Setup\Scripts`; SetupComplete.cmd runs `-Action Install` after
+Chrome and the RK3576 tools, then deletes the copy. It stays because a tools
+bundle built before version 2 (the woa-rk3576 `ci` release has one) still
+installs version 1 at its first boot; on a Windows without the switch it
+changes nothing. `browserGpu: false` in `SetupOptions` leaves it out.
 
 ## Disk size for Windows
 
@@ -382,12 +390,17 @@ Read on the PC in TypeScript (`src/main/windows-image.ts`, `src/woa/wim.ts`,
   (UDF), or the file itself. Its XML (UTF-16, at the end, never compressed,
   also in solid ESDs) gives each edition's ARCH, BUILD, SPBUILD and
   languages. Setup and WinPE images in an ESD are skipped.
-- Per edition: ARCH must be 12 (ARM64). BUILD 26000 and above is refused
-  (24H2 26100, 25H2 26200 and later need ARMv8.1 LSE atomics; RK3576 is
-  ARMv8.0). 22621 and 22631 get no remark. 22000 (21H2) and 17763 to 19045
-  (Windows 10 1809 to 22H2) are allowed with a notice. Below 17763 or MAJOR
-  below 10 is refused. Builds in between are Insider: allowed with a
-  warning.
+- Per edition: ARCH must be 12 (ARM64). BUILD must be one of the releases
+  in `src/shared/windows-version.ts`: Windows 10 19041 to 19045 (2004 to
+  22H2, KMDF 1.31, no WiFiCx) and Windows 11 22000, 22621, 22631 (KMDF 1.33,
+  WiFiCx 1.0). 26000 and above is refused for needing ARMv8.1 LSE atomics
+  (RK3576 is ARMv8.0); below 19041 or MAJOR below 10 as too old; anything
+  else as a preview or server build. The same table gives the notes the
+  pages show (Windows 10: NVMe and Wi-Fi drivers pending; 21H2: run less),
+  turns off the NVMe target for Windows 10 (`WIN10_DRIVERS`), picks the
+  driver package's Windows 10 list below 22000 (its manifest's `os`), and
+  writes `windows_family`, `windows_name`, `windows_kmdf` and
+  `windows_wificx` into woa-stage.ini and host-build.ini.
 - An ISO with bootx64.efi or bootia32.efi and no bootaa64.efi is refused as
   a PC ISO; bootaa64.efi with no ARM64 edition is refused too.
 - No ISO checksum list: images come from many places and UUP dump builds
@@ -398,7 +411,10 @@ step lists come from `src/shared/windows-sources.json` (in order, each with
 a last-checked date; the app opens only those URLs): NTriver (recommended
 for everyone: direct downloads that also work from mainland China; 23H2
 ARM64 VL Pro and IoT Enterprise media, its Consumer 23H2 is x64 only),
-UUP dump, Visual Studio subscriptions (not checked) and Microsoft's
+UUP dump, the same two for Windows 10 22H2 ARM64 (NTriver's
+download-windows-10 page: 22H2 VL Pro and IoT Enterprise arm64; UUP dump's
+"Feature update to Windows 10, version 22H2 (19045.x) arm64"), Visual
+Studio subscriptions (not checked) and Microsoft's
 ARM64 ISO page, marked unsuitable (current release only).
 
 ## Armbian or the firmware onto an SD card or USB drive

@@ -26,7 +26,7 @@ import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { planUpgrade } from './upgrade-plan';
 import { readPreWriteBackup, readSpiPreWriteBackup } from './pre-write-backup';
 import { spiStorageProblem } from './spi-image';
-import { checkArmbianOnce } from './armbian-once';
+import { checkArmbianOnce, emmcStorageProblem } from './armbian-once';
 import { STORAGES } from '../maskrom/boards';
 import type { Probe } from './maskrom-regions';
 import { readBoardArea, tryPlan, withFlashSettings, type BoardArea, type FlashSettings } from './settings-board';
@@ -58,7 +58,7 @@ export type WoaJob =
    * `options` is the release's settings list, made for `firmwareVersion`.
    */
   | { kind: 'settings'; boardId: string; options: SettingOption[]; firmwareVersion: string | null; resetAfter: boolean }
-  /** Read only: does the SPL on the board's SPI NOR flash start Armbian once from the SD card (armbian-once.ts)? */
+  /** Read only: does the SPL on the board's SPI NOR flash or eMMC start Armbian once from the SD card (armbian-once.ts)? */
   | { kind: 'armbian-once-check'; boardId: string; resetAfter: boolean };
 
 export type WoaWorkerRequest =
@@ -234,12 +234,13 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         ...(board.spi ? { storage: { code: STORAGES.spinor.code, label: STORAGES.spinor.label } } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: async (p) => {
-          const where = spiStorageProblem(board, p.capacity);
+          const where = spiStorageProblem(board, p.capacity) ?? emmcStorageProblem(board, p.capacity);
           if (where) return { stop: where };
-          if (!p.read) return { stop: 'The SPI NOR flash cannot be read over MaskROM. Nothing was written.' };
+          const storage = board.spi ? 'SPI NOR' : 'eMMC';
+          if (!p.read) return { stop: `The ${board.spi ? 'SPI NOR flash' : 'eMMC'} cannot be read over MaskROM. Nothing was written.` };
           const r = await checkArmbianOnce(board, p.read);
           if (!r.ok) return { stop: r.reason };
-          hooks.log(`ArmbianOnce/1 found in the SPL at SPI NOR byte 0x${r.offset.toString(16)}.`);
+          hooks.log(`ArmbianOnce/1 found in the SPL at ${storage} byte 0x${r.offset.toString(16)}.`);
           return { regions: [], summary: { kind: 'armbian-once', offset: r.offset } };
         },
         confirm: async () => true,

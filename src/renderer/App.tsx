@@ -12,10 +12,10 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
 import { formatBytes } from '../shared/format';
-import type { ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
-import { firmwareTargets, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
+import { firmwareTargets, hybridOnSd, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
@@ -24,6 +24,7 @@ import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from 
 import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { WINDOWS_SOURCES } from '../shared/windows-sources';
+import { targetProblem, versionLabel, versionNotes } from '../shared/windows-version';
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
@@ -139,6 +140,8 @@ export function App() {
   const [trimSimple, setTrimSimple] = useState(true);
   const [trimPick, setTrimPick] = useState<TrimOptions>(RECOMMENDED_TRIM);
   const [rkToolsOn, setRkToolsOn] = useState(true);
+  // Charsiu Desktop, on by default (decided 2026-11-25; charsiu-desktop.ts): the app only, no model.
+  const [charsiuOn, setCharsiuOn] = useState(DEFAULT_SETUP.charsiuDesktop === true);
   const [driversError, setDriversError] = useState<string | null>(null);
   const [drives, setDrives] = useState<Target[] | null>(null);
   const [stick, setStick] = useState<string | null>(null);
@@ -239,6 +242,8 @@ export function App() {
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
+  // The chosen Windows cannot use the chosen target (Windows 10 on an NVMe drive until its driver is out): a message key.
+  const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest) : null;
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
   // The release's settings list for the board (FEATURES.json "settings"), for the settings editor and the firmware writes.
   useEffect(() => {
@@ -282,17 +287,26 @@ export function App() {
     return lang === 'en' ? original : (t(`fw.${b.id}.${tg.id}.${field}`) || original);
   };
   const maskromSteps = (b: WoaBoard): string[] => b.webflash.maskrom.map((s, i) => (lang === 'en' ? s : t(`maskrom.${b.id}.${i + 1}`) || s));
+  // Chinese text with a space between Han characters and Latin letters or digits, as the page writes it.
+  const spaced = (z: string): string => (lang === 'en' ? z
+    : z.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2').replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2'));
   // "the eMMC, an SD card or an NVMe drive", from the board's list (boards.ts).
   const whereText = (targets: WindowsTarget[]): string => {
     const w = targets.map((x) => t(`where.${x}`));
     if (lang === 'en') return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} or ${w[w.length - 1]}`;
-    const z = w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`;
-    return z.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2').replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
+    return spaced(w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`);
   };
   const boardDesc = (b: WoaBoard): string => t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
     firmware: t(`board.fw.${b.firmwareStorage}`), where: whereText(b.windowsTargets), maskrom: t(`board.maskrom.${b.maskromEntry}`),
   });
   const checkText = (e: EditionInfo): string | null => (e.check.level === 'ok' ? null : t(`win.check.${e.check.code}`, e.check.vars));
+  // "Windows 10 22H2 (19045)": the release the image's build is (shared/windows-version.ts).
+  const versionText = (e: EditionInfo): string => (e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
+  // Where this Windows can go on the board: the board's targets without the ones it cannot use yet.
+  const usableWhere = (b: WoaBoard, e: EditionInfo): string => whereText(b.windowsTargets.filter((x) => !targetProblem(e.version, x)));
+  // What this version still lacks on the board (versionNotes), as sentences; the NVMe one only where the board takes NVMe.
+  const noteTexts = (b: WoaBoard, e: EditionInfo, targets: WindowsTarget[]): string[] =>
+    versionNotes(e.version, targets).map((k) => t(k, { version: versionText(e), board: b.name, where: usableWhere(b, e) }));
   // The tier a release came from (Settings): nothing for Stable, a word for the others.
   const tierWord = (tr: ReleaseTier) => (tr.used === 'stable' ? '' : ` (${t(`tier.${tr.used}`)})`);
   const tierNotice = (() => {
@@ -318,17 +332,23 @@ export function App() {
   const staged = method === 'stage';
   const gbToBytes = (v: string) => (/^\d+(\.\d+)?$/.test(v.trim()) ? Math.round(Number(v) * 1024) * MiB : NaN);
   // Armbian next to Windows, started by the firmware's "Armbian (U-Boot)" (boards.ts hybrid): on the TaishanPi 3M
-  // both on the eMMC, staged over MaskROM; on the ROCK 4D Windows on the NVMe drive and Armbian on an SD card.
+  // both on the eMMC, staged over MaskROM; on the ROCK 4D Windows on the NVMe drive and Armbian on an SD card;
+  // on the CM5-IO Windows on the eMMC (staged over MaskROM) or the NVMe drive, and Armbian on an SD card.
   const hybridKind = board?.hybrid ?? null;
-  // Offered only when the chosen firmware release can start it (FEATURES.json armbianOnce); on the ROCK 4D the
-  // SPL on the board is still read over MaskROM before anything is written (armbian-once.ts).
+  const sdKind = hybridOnSd(hybridKind);
+  // Offered only when the chosen firmware release can start it (FEATURES.json armbianOnce); with Armbian on an
+  // SD card the SPL on the board is still read over MaskROM before anything is written (armbian-once.ts).
   const hybridFirmware = fwHas('armbianOnce') !== false;
-  const hybridPossible = !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
-    && (hybridKind === 'one-emmc' ? staged && dest === 'emmc' : dest === 'nvme');
-  const hybridNoFirmware = !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
+  // Experimental (never run end to end on a board): Advanced mode only.
+  const hybridPossible = mode === 'advanced' && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
+    && (hybridKind === 'one-emmc' ? staged && dest === 'emmc'
+      : hybridKind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme' : dest === 'nvme');
+  const hybridNoFirmware = mode === 'advanced' && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
   const hybridOn = hybridPossible && withArmbian;
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
-  const hybridSd = hybridOn && hybridKind === 'nvme-and-sd';
+  const hybridSd = hybridOn && sdKind;
+  // CM5-IO: Windows staged on the eMMC over MaskROM, Armbian on the SD card, in one job.
+  const hybridSdEmmc = hybridSd && dest === 'emmc';
   const layoutChoice: LayoutChoice | undefined = !staged || layoutMode === 'whole' || hybridEmmc ? undefined : {
     windowsBytes: gbToBytes(winGb), rest, dataLabel, linuxReserveBytes: linuxGb.trim() === '' ? 0 : gbToBytes(linuxGb),
   };
@@ -347,9 +367,11 @@ export function App() {
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
+  const charsiuThere = !!releases?.charsiu;
+  const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
   const setup: SetupOptions = { skipSetup: skipOn ? account : null, ssh, sshKey: ssh ? sshKey : '', ...(layoutChoice ? { layout: layoutChoice } : {}),
-    ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}) };
+    ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}) };
   const accountErr = skipOn ? accountProblem(account) : null;
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
@@ -370,7 +392,7 @@ export function App() {
     return () => { live = false; };
   }, [hybridOn, boardId, hybridId]);
 
-  const refreshDisks = () => refreshDrives(board?.hybrid === 'nvme-and-sd' && withArmbian ? SD_MIN : DISK_MIN);
+  const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : DISK_MIN);
   const refreshDrives = (min = 600e6) => { setDrives(null); api.listDrives(min).then((dl) => setDrives(dl.targets.filter((x) => !x.disabled))); };
   const onPc = task === 'windows' && dest !== 'emmc';
   const diskChoices = (drives ?? []).filter((x) => x.size >= DISK_MIN);
@@ -388,8 +410,8 @@ export function App() {
       const locale = defaultLanguage(api.systemLocale, [...new Set(r.editions.flatMap((e) => e.languages))]);
       setAccount((a) => ({ ...a, locale }));
     }
-    // 22H2 and 23H2 first; an untested or preview edition only when there is nothing else.
-    const clean = r.editions.filter((e) => !e.refuse && !e.warn);
+    // 22H2 and 23H2 first; a release run less on these boards (21H2) only when there is nothing else.
+    const clean = r.editions.filter((e) => !e.refuse && e.version?.tested === 'tested');
     const ok = clean.length ? clean : r.editions.filter((e) => !e.refuse);
     const pro = ok.find((e) => /\bpro\b/i.test(e.name) && !/workstation|education/i.test(e.name));
     setIndex((pro ?? ok[0])?.index ?? null);
@@ -439,7 +461,7 @@ export function App() {
   const STAGE_NEXT = ['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k));
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
-    prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; boardId?: BoardId } | null) => {
+    prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
     const served: Record<string, Served> = {};
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
@@ -450,7 +472,7 @@ export function App() {
       setStage(p.id, { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
     }
     let extraFiles: Array<{ path: string; data: Uint8Array }> = [];
-    if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.boardId)) {
+    if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
@@ -496,6 +518,12 @@ export function App() {
         w.terminate();
         worker.current = null;
         const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
+        if (m.result.ok && onWritten) {
+          // The run goes on (the Armbian card): the MaskROM part is done.
+          update((r) => ({ ...r, stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: 100 } : s)) }));
+          onWritten().catch((e: unknown) => finish({ ok: false, title: errorText(String((e as Error)?.message ?? e)) }));
+          return;
+        }
         const done = resultOf(m.result, job.kind === 'stage' ? t('result.staged') : job.kind === 'vhd' ? t('result.hostEmmc')
           : job.kind === 'upgrade' ? t('result.upgrade')
           : job.kind === 'settings' ? t(wroteSettings ? 'result.settings' : 'result.settings.none')
@@ -515,6 +543,34 @@ export function App() {
   };
 
   const storageWord = (b: WoaBoard, tk: Task) => t(tk === 'windows' || b.firmwareStorage === 'emmc' ? 'storage.emmc' : 'storage.spinor');
+
+  // The staged install over MaskROM: its stages, then the job (WinPE, the image, extras, Armbian on the eMMC).
+  const windowsStages = (): Stage[] => [
+    { id: 'winpe', label: t('run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
+    { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
+    ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
+    ...(hybridEmmc ? [{ id: 'armbian', label: t('run.restore.armbian'), percent: null }] : []),
+    { id: 'board', label: t('run.board'), percent: null },
+    { id: 'write', label: t('run.write'), percent: 0 },
+    { id: 'check', label: t('run.check'), percent: null },
+  ];
+  /** Stage Windows on the eMMC over MaskROM; `onWritten` runs after a good write instead of ending the run. */
+  const stageWindows = async (b: WoaBoard, onWritten?: () => Promise<void>) => {
+    const ed = edition!;
+    const hash = await withProgress('image', () => api.hashWindows(windows!.token));
+    if ('error' in hash) { finish({ ok: false, title: errorText(hash.error) }); return; }
+    await startMaskrom((s, extras) => ({
+      kind: 'stage', boardId: b.id, appVersion: api.version, spotCheck: true, resetAfter: true, setup, extras,
+      winpe: { url: s.winpe.url, size: s.winpe.size },
+      image: { url: s.image.url, size: s.image.size, extents: windows!.extents, name: windows!.imageName, imageSize: windows!.imageSize,
+        sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
+      ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
+    }), [
+      { id: 'winpe', get: () => api.prepareWinpe() },
+      { id: 'image', get: () => api.serveWindows(windows!.token) },
+      ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
+    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined } : {}) }, onWritten);
+  };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
   const start = () => startJob().catch((e: unknown) => {
@@ -612,29 +668,8 @@ export function App() {
       return;
     }
     if (task === 'windows') {
-      const ed = edition!;
-      setRun({ title: t('run.staging'), log: [], confirm: null, result: null, stages: [
-        { id: 'winpe', label: t('run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
-        { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
-        ...(ssh || drivers || trim.chrome || rkTools || packageThere ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
-        ...(hybridEmmc ? [{ id: 'armbian', label: t('run.restore.armbian'), percent: null }] : []),
-        { id: 'board', label: t('run.board'), percent: null },
-        { id: 'write', label: t('run.write'), percent: 0 },
-        { id: 'check', label: t('run.check'), percent: null },
-      ] });
-      const hash = await withProgress('image', () => api.hashWindows(windows!.token));
-      if ('error' in hash) { finish({ ok: false, title: errorText(hash.error) }); return; }
-      await startMaskrom((s, extras) => ({
-        kind: 'stage', boardId: board.id, appVersion: api.version, spotCheck: true, resetAfter: true, setup, extras,
-        winpe: { url: s.winpe.url, size: s.winpe.size },
-        image: { url: s.image.url, size: s.image.size, extents: windows!.extents, name: windows!.imageName, imageSize: windows!.imageSize,
-          sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
-        ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
-      }), [
-        { id: 'winpe', get: () => api.prepareWinpe() },
-        { id: 'image', get: () => api.serveWindows(windows!.token) },
-        ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(board.id, hybridId!) }] : []),
-      ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, ...(packageThere ? { boardId: board.id } : {}) });
+      setRun({ title: t('run.staging'), log: [], confirm: null, result: null, stages: windowsStages() });
+      await stageWindows(board);
       return;
     }
     setRun({ title: t('run.firmware'), log: [], confirm: null, result: null, stages: [
@@ -649,9 +684,10 @@ export function App() {
 
   /**
    * Read-only over MaskROM: does the board's SPL start Armbian once from the SD card (armbian-once.ts)?
-   * The run's 'board' stage shows it; the promise ends with the worker's result.
+   * The run's stage `stageId` shows it; the promise ends with the worker's result. With `resetAfter` false
+   * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
-  const checkArmbianOnce = async (b: WoaBoard): Promise<RegionResult> => {
+  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true): Promise<RegionResult> => {
     const loader = await api.getLoader(LOADER);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
@@ -662,21 +698,46 @@ export function App() {
       w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
         const m = e.data;
         if (m.type === 'log') addLog(m.line);
-        else if (m.type === 'stage' && m.stage !== 'write' && m.stage !== 'confirm') setStage('board', { note: t(m.stage === 'probe' ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
+        else if (m.type === 'stage' && m.stage !== 'write' && m.stage !== 'confirm') setStage(stageId, { note: t(m.stage === 'probe' && b.spi ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
         else if (m.type === 'result') done(m.result);
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
-      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter: true },
+      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter },
         moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
     });
   };
 
+  /** Armbian's own image onto the SD card (downloaded and checked as for "Armbian onto an SD card"). */
+  const writeArmbianSd = (b: WoaBoard) => withProgress('sd', () => api.writeDrive({ kind: 'armbian', board: b.id, id: hybridId!, device: sdDrive! }));
+  const keepNext = (b: WoaBoard) => t(b.spi ? 'next.hybridSd.keep' : 'next.hybridSd.keep.emmc');
+
   /**
-   * ROCK 4D, Armbian next to Windows: check the board's firmware over MaskROM (nothing is written when it
+   * CM5-IO, Windows on the eMMC: check the board's firmware over MaskROM (nothing is written when it cannot
+   * start Armbian; the loader keeps running), then Windows staged on the eMMC as without Armbian, then
+   * Armbian's own image onto the SD card. The firmware on the eMMC is kept and writes the request itself.
+   */
+  const startHybridSdEmmc = async (b: WoaBoard) => {
+    setRun({ title: t('run.hybridSd.emmc'), log: [], confirm: null, result: null, stages: [
+      { id: 'fwcheck', label: t('run.hybridSd.check', { board: b.name }), percent: null },
+      ...windowsStages(),
+      { id: 'sd', label: t('run.hybridSd.sd'), percent: 0 },
+    ] });
+    const c = await checkArmbianOnce(b, 'fwcheck', false);
+    if (!c.ok) { finish(resultOf(c, '')); return; }
+    setStage('fwcheck', { percent: 100, note: t('run.hybridSd.checked') });
+    await stageWindows(b, async () => {
+      const a = await writeArmbianSd(b);
+      finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
+    });
+  };
+
+  /**
+   * Armbian next to Windows on an SD card: check the board's firmware over MaskROM (nothing is written when it
    * cannot start Armbian), then Windows onto the NVMe drive as without Armbian, then Armbian's own image
-   * onto the SD card (downloaded and checked as for "Armbian onto an SD card").
+   * onto the SD card. On the CM5-IO with Windows on the eMMC, startHybridSdEmmc.
    */
   const startHybridSd = async (b: WoaBoard) => {
+    if (dest === 'emmc') { await startHybridSdEmmc(b); return; }
     const req = { target: dest, boardId: b.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null };
     setRun({ title: t('run.hybridSd'), log: [], confirm: null, result: null, stages: [
       { id: 'board', label: t('run.hybridSd.check', { board: b.name }), percent: null },
@@ -695,8 +756,8 @@ export function App() {
       if (!r.ok) { finish(resultOf(r, '')); return; }
     }
     setStage('write', { percent: 100, note: t('run.written') });
-    const a = await withProgress('sd', () => api.writeDrive({ kind: 'armbian', board: b.id, id: hybridId!, device: sdDrive! }));
-    finish(resultOf(a, t('result.hybridSd'), [t('next.disk.nvme'), t('next.hybridSd.windows'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), t('next.hybridSd.keep'), t('next.stage.4')]));
+    const a = await writeArmbianSd(b);
+    finish(resultOf(a, t('result.hybridSd'), [t('next.disk.nvme'), t('next.hybridSd.windows'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
   };
 
   // While a write runs, closing the window asks first (main.ts), in the page's language.
@@ -828,9 +889,10 @@ export function App() {
             {/* Only the places this board can take Windows (boards.ts windowsTargets). */}
             {board.windowsTargets.map((x) => (x === 'emmc'
               ? <Radio key={x} id="dest-emmc" name="dest" label={t('dest.emmc')} isChecked={dest === 'emmc'} onChange={() => setDest('emmc')} description={t('dest.emmc.desc')} />
-              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard}
+              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard || (!!edition && !!targetProblem(edition.version, x))}
                 onChange={() => { setDest(x); setDisk(null); refreshDisks(); }}
-                description={x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t('dest.nvme.desc', { board: board.name })} />))}
+                description={edition && targetProblem(edition.version, x) ? t(`${targetProblem(edition.version, x)!}.here`, { version: versionText(edition) })
+                  : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t('dest.nvme.desc', { board: board.name })} />))}
           </FormGroup>
           {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
           {WIN_HOST && !onBoard ? (
@@ -1027,10 +1089,7 @@ export function App() {
   // What was read from the chosen image, before anything is written.
   const windowsFound = (w: WindowsChoice) => {
     const uniq = (xs: string[]) => [...new Set(xs)];
-    const builds = uniq(w.editions.map((e) => {
-      const b = `${e.build ?? '?'}${e.spBuild ? `.${e.spBuild}` : ''}`;
-      return `${b} (${e.release ?? t('win.preview')})`;
-    }));
+    const builds = uniq(w.editions.map(versionText));
     const boot = w.container !== 'iso' ? null
       : !w.boot ? t('win.found.boot.none')
       : (['arm64', 'x64', 'x86'] as const).filter((k) => w.boot![k]).map((k) => t(`win.found.boot.${k}`)).join(', ') || t('win.found.boot.none');
@@ -1084,16 +1143,29 @@ export function App() {
           {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}
         </Alert>
       )}
-      {edition?.check.level === 'notice' && <Alert isInline variant="custom" title={t('win.untested')}>{checkText(edition)}</Alert>}
-      {edition?.check.level === 'warn' && <Alert isInline variant="warning" title={t('win.warned')}>{checkText(edition)}</Alert>}
+      {/* The chosen target cannot take this Windows: said here, and Next stays off until another image or target. */}
+      {board && edition && destProblem && (
+        <Alert isInline variant="danger" id="ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}
+          actionLinks={board.windowsTargets.filter((x) => !targetProblem(edition.version, x)).slice(0, 1).map((x) => (
+            <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
+          {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
+        </Alert>
+      )}
+      {/* What this version still lacks on the board (Windows 10: NVMe and Wi-Fi drivers; 21H2: run less). */}
+      {board && edition && !destProblem && noteTexts(board, edition, board.windowsTargets).length > 0 && (
+        <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: versionText(edition) })}>
+          {noteTexts(board, edition, board.windowsTargets).map((x) => <Content component="p" key={x}>{x}</Content>)}
+        </Alert>
+      )}
       {windows && (
         <Table aria-label={t('win.col.edition')} variant="compact">
-          <Thead><Tr><Th screenReaderText={t('restore.list.pick')} /><Th>{t('win.col.edition')}</Th><Th>{t('win.col.build')}</Th><Th>{t('win.col.installed')}</Th></Tr></Thead>
+          <Thead><Tr><Th screenReaderText={t('restore.list.pick')} /><Th>{t('win.col.edition')}</Th><Th>{t('win.col.version')}</Th><Th>{t('win.col.build')}</Th><Th>{t('win.col.installed')}</Th></Tr></Thead>
           <Tbody>
             {windows.editions.map((e) => (
               <Tr key={e.index}>
                 <Td select={{ rowIndex: e.index, isSelected: index === e.index, onSelect: () => setIndex(e.index), isDisabled: !!e.refuse, variant: 'radio' }} />
                 <Td dataLabel={t('win.col.edition')}>{e.name}{!windows.refuse && checkText(e) && <div className="muted">{checkText(e)}</div>}</Td>
+                <Td dataLabel={t('win.col.version')}>{e.version ? e.version.name : (e.release ?? t('win.preview'))}</Td>
                 <Td dataLabel={t('win.col.build')}>{e.build ?? '?'}{e.spBuild ? `.${e.spBuild}` : ''}</Td>
                 <Td dataLabel={t('win.col.installed')}>{e.totalBytes > 1e6 ? formatBytes(e.totalBytes) : ''}</Td>
               </Tr>
@@ -1148,14 +1220,21 @@ export function App() {
   const hybridOffers = offerList;
   const hybridGroup = hybridPossible && (
     <FormSection title={t('hybrid.title')} titleElement="h3">
-      <Checkbox id="hybrid-on" label={t(hybridKind === 'nvme-and-sd' ? 'hybrid.on.sd' : 'hybrid.on')}
-        description={t(hybridKind === 'nvme-and-sd' ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')} isChecked={withArmbian}
-        onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); if (dest !== 'emmc') refreshDrives(SD_MIN); } }} />
+      <Checkbox id="hybrid-on" label={t(sdKind ? 'hybrid.on.sd' : 'hybrid.on')}
+        description={hybridKind === 'windows-and-sd' ? spaced(t('hybrid.wsd.on.desc', { where: t(`where.${dest}`) })) : t(sdKind ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')} isChecked={withArmbian}
+        onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); if (sdKind) refreshDrives(SD_MIN); } }} />
+      <Content component="p" id="hybrid-experimental">{t('hybrid.experimental')}</Content>
       {/* The ROCK 4D: what the firmware must have, said before anything is chosen; the app checks it over MaskROM. */}
       {hybridKind === 'nvme-and-sd' && (
         <Alert isInline variant="warning" id="hybrid-firmware" title={t('hybrid.sd.fw.title')}>
           <Content component="p">{t('hybrid.sd.fw.text', { board: board?.name ?? '' })}</Content>
           <Content component="p">{t('hybrid.sd.flow', { board: board?.name ?? '' })}</Content>
+        </Alert>
+      )}
+      {hybridKind === 'windows-and-sd' && (
+        <Alert isInline variant="warning" id="hybrid-firmware" title={t('hybrid.sd.fw.title')}>
+          <Content component="p">{t('hybrid.wsd.fw.text', { board: board?.name ?? '' })}</Content>
+          <Content component="p">{spaced(t('hybrid.wsd.flow', { board: board?.name ?? '', where: t(`where.${dest}`) }))}</Content>
         </Alert>
       )}
       {hybridOn && (
@@ -1233,6 +1312,8 @@ export function App() {
     <FormGroup label={t('tools.label')} fieldId="rk-tools" role="group">
       <Checkbox id="rk-tools" label={t('tools.on')} isChecked={rkTools} isDisabled={!toolsThere} onChange={(_e, v) => setRkToolsOn(v)}
         description={toolsThere ? t('tools.desc') : t('tools.missing')} />
+      <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={charsiuDesktop} isDisabled={!charsiuThere} onChange={(_e, v) => setCharsiuOn(v)}
+        description={releases?.charsiu ? t('charsiu.desc', { tag: releases.charsiu.tag, size: formatBytes(releases.charsiu.size) }) : t('charsiu.missing')} />
     </FormGroup>
   );
   const setupStep = (
@@ -1319,7 +1400,7 @@ export function App() {
     </StepPage>
   );
 
-  // The ROCK 4D's Armbian next to Windows reads the board's firmware over MaskROM first, though Windows goes to a drive.
+  // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
   const maskromCard = board && !onBoard && task !== 'stick' && !driveTask && (!onPc || hybridSd) && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
@@ -1341,7 +1422,7 @@ export function App() {
     reviewRows.push([t('review.board'), onBoard ? t('review.board.here', { board: board.name }) : t('review.board.maskrom', { board: board.name })]);
     if (task === 'windows') {
       reviewRows = reviewRows.concat(([
-        [t('review.windows'), edition ? t('review.windows.value', { edition: edition.name, build: `${edition.build}${edition.spBuild ? `.${edition.spBuild}` : ''}`, file: windows!.fileName }) : t('review.notChosen')],
+        [t('review.windows'), edition ? t('review.windows.value', { edition: edition.name, version: versionText(edition), build: `${edition.build}${edition.spBuild ? `.${edition.spBuild}` : ''}`, file: windows!.fileName }) : t('review.notChosen')],
         [t('review.winpe'), releases?.winpe ? `woa-rk3576 ${releases.winpe.tier.label} (${releases.winpe.file})${tierWord(releases.winpe.tier)}` : t('review.unavailable')],
         [t('review.setup'), skipOn ? t('review.setup.skip', { user: account.user, auto: account.autoLogonAlways ? t('review.setup.auto') : '' }) : t('review.setup.oobe')],
         // The codes the answer file gets, as picked on the setup step.
@@ -1354,6 +1435,7 @@ export function App() {
         [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { file: releases?.winpe?.drivers?.file ?? '', extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })],
         [t('review.trim'), anyTrim(trim) ? TRIM_KEYS.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
         [t('review.tools'), rkTools ? t('tools.on') : t('review.trim.none')],
+        [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],
         [t('review.target'), t(`review.target.${dest}.${method}`)],
         ...(hybridOn ? [[t('review.armbian'), hybridChoice ? t('review.armbian.value', { what: `${offerWords(hybridChoice)}, ${distroWords(hybridChoice.distro)}`, version: hybridChoice.version, kernel: hybridChoice.kernel }) : t('review.notChosen')] as [string, string]] : []),
         ...(staged ? [[t('layout.label'), layoutDisk ? layoutRows().map(([k, v]) => `${k}: ${v}`).join('; ') : t('layout.preview.later')] as [string, string]] : []),
@@ -1372,6 +1454,7 @@ export function App() {
         ] as Array<[string, string]>),
       ] as Array<[string, string]>));
       if (!edition) why = t('why.windows');
+      else if (destProblem) why = t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) });
       else if (hybridOn && !hybridId) why = t('why.hybrid.pick');
       else if (!setupOk) why = t('why.setup');
       if (!releases?.winpe) why = t('why.winpe');
@@ -1452,11 +1535,12 @@ export function App() {
 
   const erases = task !== 'upgrade' && task !== 'settings';
   const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
-    : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
+    : hybridSdEmmc ? t('ask.hybridSd.emmc.title') : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
     : onBoard ? t('ask.here.title', { storage: storageWord(board, task) }) : t('ask.connect.title');
   const askText = !board || !task ? '' : driveTask ? t('ask.drive.text', { drive: drives?.find((x) => x.device === stick)?.description ?? stick ?? '' })
     : restoreTask ? t('ask.restore.text')
     : task === 'stick' ? t('ask.stick.text')
+    : hybridSdEmmc ? t('ask.hybridSd.emmc.text', { board: board.name, card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
     : hybridSd ? t('ask.hybridSd.text', { board: board.name, drive: drives?.find((x) => x.device === disk)?.description ?? disk ?? '', card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
     : onPc ? t('ask.disk.text', { drive: drives?.find((x) => x.device === disk)?.description ?? disk ?? '' })
       : task === 'windows' && method === 'host' ? t('ask.host.text')
@@ -1477,7 +1561,7 @@ export function App() {
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
         </FormGroup>
       )}
-      {/* ROCK 4D: the second drive, the SD card Armbian goes onto. */}
+      {/* ROCK 4D and CM5-IO: the SD card Armbian goes onto (beside the NVMe drive, or alone with Windows on the eMMC). */}
       {hybridSd && (
         <FormGroup role="radiogroup" fieldId="sd-drive" label={t('review.drive.armbianSd')} isStack>
           {drives === null ? <Content component="p">{t('review.usb.looking')}</Content>
@@ -1541,12 +1625,13 @@ export function App() {
     if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) out.push(t('mode.reset.branch'));
     if (!keepSettings) out.push(t('mode.reset.keep'));
     if (via === 'here') out.push(t('mode.reset.here'));
+    if (withArmbian) out.push(t('mode.reset.hybrid'));
     return out;
   };
   const toSimple = async () => {
     if (boardId && !SIMPLE_BOARDS.includes(boardId)) setBoardId(null);
     if (task && !SIMPLE_TASKS.includes(task)) setTask(null);
-    setLayoutMode('whole'); setRestoreTo('emmc'); setDest('emmc'); setMethod('stage');
+    setLayoutMode('whole'); setRestoreTo('emmc'); setDest('emmc'); setMethod('stage'); setWithArmbian(false);
     if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); setKeepSettings(true); setVia('maskrom');
     const st = await api.getSettings();
     if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); api.releases(true).then(setReleases); }
@@ -1611,9 +1696,10 @@ export function App() {
             <FormHelperText><HelperText>
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
-                : edition ? <HelperTextItem variant="success">{t('s.windows.ok', { edition: edition.name, release: (edition.release ?? String(edition.build)).replace(/^Windows 1[01] /, '') })}</HelperTextItem>
-                : <HelperTextItem>{t('win.24h2.text')}</HelperTextItem>}
-              {edition?.warn && <HelperTextItem variant="warning">{checkText(edition)}</HelperTextItem>}
+                : edition ? <HelperTextItem variant="success">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
+                : <HelperTextItem>{t('s.windows.which')}</HelperTextItem>}
+              {/* Simple mode writes the eMMC: no NVMe note, only what the version lacks there. */}
+              {edition && noteTexts(board, edition, ['emmc']).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
             <ExpandableSection toggleText={t('win.get')} className="sources">
               <Content component="p">{t('win.get.text')}</Content>
@@ -1717,6 +1803,7 @@ export function App() {
         [t('s.confirm.board'), board.name],
         [t('s.confirm.what'), t(`s.what.${task}`)],
         [t('s.confirm.file'), simpleFrom ?? ''],
+        ...(task === 'windows' && edition ? [[t('s.confirm.version'), `${edition.name}, ${versionText(edition)}`] as [string, string]] : []),
         [t('s.confirm.erased'), eraseText],
         [t('s.confirm.checked'), t('s.confirm.checked.value')],
         ...(task === 'windows' ? [[t('s.confirm.time'), t('s.time.windows')] as [string, string]]
@@ -1913,11 +2000,11 @@ export function App() {
           {mode === 'simple' ? simpleWizard : mode === 'advanced' && <Wizard navAriaLabel={t('steps')} isVisitRequired startIndex={wizardStart}>
             <WizardStep name={t('step.board')} id="board" footer={{ isNextDisabled: !board, isCancelHidden: true, isBackHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{boardStep}</WizardStep>
             <WizardStep name={t('step.task')} id="task" isDisabled={!board} footer={{ isNextDisabled: !task, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{taskStep}</WizardStep>
-            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
-            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition || !!destProblem, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition || !!destProblem} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
             {task === 'upgrade' && (<WizardStep name={t('step.upgrade')} id="upgrade" footer={{ isNextDisabled: !upgradeReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{upgradeStep}</WizardStep>)}
             {restoreTask && (<WizardStep name={t('step.restore')} id="restore" footer={{ isNextDisabled: !restoreReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{restoreStep}</WizardStep>)}
-            <WizardStep name={t('step.review')} id="review" isDisabled={!task || (windowsNeeded && (!edition || !setupOk)) || (restoreTask && !restoreReady) || (task === 'upgrade' && !upgradeReady)}
+            <WizardStep name={t('step.review')} id="review" isDisabled={!task || (windowsNeeded && (!edition || !!destProblem || !setupOk)) || (restoreTask && !restoreReady) || (task === 'upgrade' && !upgradeReady)}
               footer={<ReviewFooter label={goLabel} disabled={!!why || (erases && !understood)} why={why ?? (erases && !understood ? t('review.tick') : null)} onGo={() => { setUnderstood(false); start(); }} />}>
               {reviewStep}
             </WizardStep>

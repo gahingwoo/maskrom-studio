@@ -11,6 +11,9 @@ import { crlf, LAUNCHER } from '../src/woa/stage-scripts';
 import { BROWSER_GPU_PS1 } from '../src/woa/browser-gpu-script';
 import { readArmbianImage, SLOT_LBA, resizeLeavesTableAlone } from '../src/woa/armbian-hybrid';
 import { fakeArmbian } from './armbian-fixture';
+import { CHARSIU_SETUP_PATH, charsiuScript } from '../src/woa/charsiu-desktop';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']) && has('sfdisk', ['--version']);
@@ -131,10 +134,23 @@ describe('staged install layout', () => {
     expect(t.partitions.map((p) => p.name)).toEqual(['WOA-STAGE-BOOT', 'WOA-STAGE-DATA']);
     expect(plan.ini).toMatch(/target=nvme\r\nfw_offset=none\r\nfw_size=none\r\nwindows_offset_kb=1024\r\n/);
     expect(plan.ini).not.toMatch(/armbian_sd/);
+    // The version as data for the scripts: Windows 11 23H2 here, Windows 10 22H2 onto an SD card below.
+    expect(plan.ini).toMatch(/\r\nbuild=22631\r\nwindows_family=win11\r\nwindows_name=Windows 11 23H2\r\nwindows_kmdf=1\.33\r\nwindows_wificx=1\.0\r\n/);
+    const ten = planStage({ board: woaBoard('rock4d')!, target: 'sd', diskBytes: 64e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)),
+      image: { ...image, edition: 'Windows 10 Pro', build: 19045 }, rand, appVersion: 't' });
+    expect(ten.ini).toMatch(/\r\nbuild=19045\r\nwindows_family=win10\r\nwindows_name=Windows 10 22H2\r\nwindows_kmdf=1\.31\r\nwindows_wificx=none\r\n/);
     // ROCK 4D with Armbian on an SD card in the same job: WinPE is told, to say how Armbian starts.
     const withSd = planStage({ board: woaBoard('rock4d')!, target: 'nvme', diskBytes: 256e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't',
       setup: { skipSetup: null, ssh: false, sshKey: '', armbianOnSd: true } });
     expect(withSd.ini).toMatch(/\r\nlinux_offset=none\r\narmbian_sd=1\r\n/);
+    // CM5-IO with Windows on the eMMC and Armbian on an SD card: the firmware partition stays (its SPL takes the
+    // request on the eMMC), nothing goes into the slot, and WinPE is told about the card.
+    const cm = planStage({ board: woaBoard('cm5io')!, diskBytes: 31272730624, head, winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't',
+      setup: { skipSetup: null, ssh: false, sshKey: '', armbianOnSd: true } });
+    expect(cm.ini).toMatch(/\r\ntarget=emmc\r\nfw_offset=\d+\r\n/);
+    expect(cm.ini).toMatch(/\r\nlinux_offset=none\r\narmbian_sd=1\r\n/);
+    expect(cm.armbian).toBeNull();
+    expect(cm.regions.filter((r) => r.lba !== 0 && r.lba < 131072)).toEqual([]);
     expect(() => planStage({ board: woaBoard('tspi3m')!, target: 'sd', diskBytes: 16e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't' })).toThrow(/at least/);
     execFileSync('rm', ['-rf', dir]);
   }, 60000);
@@ -150,6 +166,21 @@ describe('staged install layout', () => {
     expect(plan.certificates.length).toBe(2);
     expect(() => planStage({ board: woaBoard('rock4d')!, target: 'nvme', diskBytes: 256e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't',
       extras: [{ path: 'rk3576-drivers/../x.inf', data: new Uint8Array(1) }] })).toThrow(/cannot go on the staging volume/);
+    execFileSync('rm', ['-rf', dir]);
+  }, 60000);
+
+  it('stages Charsiu Desktop\'s installer and its first sign-in script, and refuses the choice without the installer', () => {
+    if (!tools) return;
+    const dir = mkdtempSync(join(tmpdir(), 'stage-charsiu-'));
+    const setup = { skipSetup: null, ssh: false, sshKey: '', charsiuDesktop: true };
+    const rock4d = { board: woaBoard('rock4d')!, target: 'nvme' as const, diskBytes: 256e9, head: new Uint8Array(34 * 512), image, rand, appVersion: 't' };
+    expect(() => planStage({ ...rock4d, winpe: fileSource(fakeWinpe(dir)), setup })).toThrow(/Charsiu Desktop is chosen, but its installer is missing/);
+    const installer = new Uint8Array(70000).fill(0x4d);
+    const plan = planStage({ ...rock4d, winpe: fileSource(fakeWinpe(dir)), setup, extras: [{ path: CHARSIU_SETUP_PATH, data: installer }] });
+    const vol = plan.regions.find((r) => r.label === 'Windows image')!.source;
+    const raw = Buffer.from(vol.read(0, vol.size));
+    expect(raw.indexOf(Buffer.from(crlf(charsiuScript(bytesToHex(sha256(installer)))).subarray(0, 300)))).toBeGreaterThan(0);
+    expect(raw.indexOf(Buffer.from(installer))).toBeGreaterThan(0);
     execFileSync('rm', ['-rf', dir]);
   }, 60000);
 

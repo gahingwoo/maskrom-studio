@@ -92,14 +92,22 @@ does), then deletes itself and its copy.
 
 ## Windows images
 
-Windows 11 23H2 (build 22631) is the tested version. Refused: images that
-are not ARM64, builds above 25999 (24H2 and later need ARMv8.1), builds
-before Windows 10 1809, and PC ISOs (bootx64.efi without bootaa64.efi).
-Windows 11 21H2 and Windows 10 are allowed with a notice that they were not
-tested with the current drivers. An ISO is read in place, never copied.
+Installed: Windows 10 2004 to 22H2 (builds 19041 to 19045) and Windows 11
+21H2, 22H2 and 23H2 (22000, 22621, 22631), ARM64. Windows 11 23H2 is
+recommended. The app shows the version it read, for example "Windows 10
+22H2 (19045)". Refused: images that are not ARM64, builds above 22631 (24H2
+and later need ARMv8.1 atomics, which the RK3576's cores lack), previews,
+older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
+in place, never copied.
+
+Windows 10 for now: no NVMe drive (the RK3576 NVMe driver for Windows 10 is
+not released, so the NVMe target is off) and no Wi-Fi (Windows 10 has no
+WiFiCx; its driver comes with a later driver package). Windows 11 21H2 has
+run on these boards less than 22H2 and 23H2.
 
 Microsoft's ARM64 ISO page offers only the current release, which is too
-new. The Windows step lists sources for 23H2 ARM64:
+new. The Windows step lists sources for 23H2 ARM64 (and, further down,
+Windows 10 22H2 ARM64 from the same two sites):
 [NTriver](https://ntriver.org/download-windows-11) (recommended: direct
 downloads that also work from mainland China; volume licence Pro and IoT
 Enterprise media) and
@@ -133,7 +141,8 @@ Windows gets the rest, at least 32 GB).
   SD card in the board as well: both have the same file system UUID.
 - Do not run `armbian-install` or a bootloader update on this eMMC: it
   would overwrite the UEFI firmware.
-- Not on the CM5-IO (eMMC too small, no boot option in its firmware yet).
+- Not on the CM5-IO (eMMC too small): there Armbian goes onto an SD card,
+  see below.
 
 ## ROCK 4D: Windows on NVMe, Armbian on an SD card
 
@@ -144,8 +153,7 @@ the NVMe drive and the SD card; Armbian takes the whole card.
 
 - **Needs new firmware.** The ROCK 4D starts Armbian from the card only
   with firmware built with the new U-Boot SPL (U-Boot v2026.10 with the
-  one-shot request on the SD card). On 2026-11-26 no edk2-rk3576 release
-  has it (branch `rock4d-parity`). Start first reads the SPL from the board
+  one-shot request on the SD card), edk2-rk3576 0.5.0 or later. Start first reads the SPL from the board
   over MaskROM and stops, with nothing written, if it is not there.
 - How it starts: Windows from the NVMe drive, as usual. Choose
   **"Armbian (U-Boot)"** in the boot manager (Esc or F2 during the
@@ -157,6 +165,29 @@ the NVMe drive and the SD card; Armbian takes the whole card.
   to format it, say no.
 - In Armbian, do not run `armbian-install` or the boot loader update of
   `armbian-config`: they can write over the firmware on the SPI NOR flash.
+
+## CM5-IO: Windows on the eMMC or NVMe, Armbian on an SD card
+
+Experimental, Advanced mode. Choose the eMMC (over MaskROM) or the NVMe
+drive for Windows. On the Windows setup step tick **Also write Armbian to
+an SD card** and choose an Armbian image. On the last page choose the SD
+card (and the NVMe drive, if Windows goes there); Armbian takes the whole
+card. With the eMMC, one job checks the board, stages Windows on the eMMC
+and then writes the card.
+
+- **Needs edk2-rk3576 0.5.0 or later on the eMMC.** Installing Windows
+  keeps the firmware that is on the board. Start first reads the SPL from
+  the eMMC over MaskROM and stops, with nothing written, if it has no
+  Armbian one-shot. Then write the UEFI firmware first.
+- How it starts: Windows as usual. Restart, press Esc or F2 during the
+  countdown, open Boot Manager and choose **"Armbian (U-Boot)"**: the
+  firmware writes a one-time request to the eMMC and restarts, the SPL
+  erases it and loads Armbian's U-Boot from the card. The next start is
+  Windows again. The entry is listed only while the card is in.
+- Put the card in after Windows has finished installing. If Windows offers
+  to format it, say no.
+- In Armbian, do not run `armbian-install` or the boot loader update of
+  `armbian-config`: they can write over the firmware on the eMMC.
 
 ## Self-test on Windows' first desktop
 
@@ -185,10 +216,9 @@ is installed.
   addresses: check it before posting it.
 - **Fix SSH** (with SSH on): registers and starts the OpenSSH server and
   opens port 22 on every network.
-- **Browser GPU switch:** turns GPU rendering for Edge and Chrome on or off.
 - **User guide:** this page.
 
-Collect diagnostics, Fix SSH and the browser switch ask for administrator
+Collect diagnostics and Fix SSH ask for administrator
 rights. To bring the folder back, run as administrator:
 `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-desktop-tools.ps1`
 
@@ -207,19 +237,13 @@ drivers and WebView2 are not touched. Each item and how to undo it:
 
 ## Edge, Chrome and WebView2 on the GPU
 
-At WDDM 2.x (the GPU driver's default) Edge and Chrome render on the GPU
-only when started with `--disable-direct-composition`. Every install adds
-woa-rk3576's switch: the flag goes onto their Start menu, desktop and
-taskbar shortcuts, the link and PDF handlers and WebView2's arguments;
-Edge's startup boost and both browsers' background mode are turned off. A
-scheduled task (`\RK3576\Browser GPU`) puts the flag back after browser
-updates and removes it when the GPU is not at WDDM 2.x. It also covers a
-Chrome you install yourself.
+They render on the GPU without any switch on the current GPU driver. An
+older RK3576 tools bundle added `--disable-direct-composition` to their
+shortcuts and a scheduled task that kept it there; it never helped. Every
+install takes that out again at the first start.
 
-Turn it off on the board: `HKLM\SOFTWARE\RK3576\BrowserGpu`, `Mode` = 0
-(DWORD), or from an administrator prompt
-`powershell -ExecutionPolicy Bypass -File "%ProgramFiles%\RK3576\browser-gpu\rk3576-browser-gpu.ps1" -Action Disable`
-(`-Action Uninstall` removes it). Details:
+On a board that already has the switch, install the current RK3576 tools
+(`install.cmd`): that takes it out too. Details:
 [woa-rk3576, BROWSER-GPU.md](https://github.com/gahingwoo/woa-rk3576/blob/main/tools/rk3576-tools/BROWSER-GPU.md).
 
 ## Other targets: an SD card or an NVMe drive

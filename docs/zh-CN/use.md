@@ -46,9 +46,11 @@ eMMC 上要先有用完整映像写入的固件。没有的话，先写一次"UE
 
 ## Windows 映像
 
-测试过的版本是 Windows 11 23H2（版本号 22631）。会被拒绝：不是 ARM64 的映像、版本号大于 25999 的（24H2 及以后需要 ARMv8.1）、早于 Windows 10 1809 的、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。Windows 11 21H2 和 Windows 10 可以装，但会提示没有用当前驱动测试过。ISO 原地读取，不会复制。
+可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
-Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
+Windows 10 目前：不能装到 NVMe 硬盘（RK3576 的 Windows 10 NVMe 驱动还没有发布，NVMe 选项会关闭），没有 Wi-Fi（Windows 10 没有 WiFiCx，它的驱动会在以后的驱动包中提供）。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
+
+Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
 ## 磁盘布局
 
@@ -62,16 +64,25 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 - 默认启动 Windows。要启动 Armbian，在固件的启动管理器里选 **"Armbian (U-Boot)"**；这次运行 Armbian 自己的 U-Boot、内核和设备树，下一次启动又回到 Windows。
 - Armbian 第一次启动时和普通映像一样询问 root 密码、用户和时区。不要同时在开发板上插一张写有同一个 Armbian 映像的 SD 卡：两者的文件系统 UUID 相同。
 - 不要在这块 eMMC 的 Armbian 里运行 `armbian-install` 或更新引导程序：会覆盖 UEFI 固件。
-- CM5-IO 不支持（eMMC 太小，固件也还没有这个启动项）。
+- CM5-IO 不支持（eMMC 太小）：CM5-IO 上 Armbian 写到 SD 卡，见下文。
 
 ## ROCK 4D：Windows 装到 NVMe，Armbian 写到 SD 卡
 
 高级模式，把 Windows 装到 NVMe 硬盘（装在硬盘盒里接到电脑）。在 Windows 设置一步勾选 **同时把 Armbian 写到一张 SD 卡上**，选一个 Armbian 映像（厂商或 edge 内核）。最后一页选 NVMe 硬盘和 SD 卡；Armbian 占用整张卡。
 
-- **需要新固件。** 只有用新版 U-Boot SPL（U-Boot v2026.10，单次启动请求放在 SD 卡上）构建的固件，ROCK 4D 才能从卡启动 Armbian。截至 2026-11-26，edk2-rk3576 还没有带它的发布版（在 `rock4d-parity` 分支上）。点开始后先通过 MaskROM 读取开发板上的 SPL，没有就停下，什么都不写。
+- **需要新固件。** 只有用新版 U-Boot SPL（U-Boot v2026.10，单次启动请求放在 SD 卡上）构建的固件，ROCK 4D 才能从卡启动 Armbian。edk2-rk3576 0.5.0 及以后的版本带它。点开始后先通过 MaskROM 读取开发板上的 SPL，没有就停下，什么都不写。
 - 启动方式：平时从 NVMe 硬盘启动 Windows。在启动管理器（倒计时期间按 Esc 或 F2）里选 **"Armbian (U-Boot)"**：固件在卡上写一个一次性的请求并重启，SPL 擦掉请求，从卡上加载 Armbian 的 U-Boot。下一次启动又回到 Windows。只有卡插着时才列出这一项。
 - 等 Windows 装完再插卡。Windows 提示格式化这张卡时选否。
 - 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 的引导程序更新：它们可能覆盖 SPI NOR 闪存上的固件。
+
+## CM5-IO：Windows 装到 eMMC 或 NVMe，Armbian 写到 SD 卡
+
+实验性功能，高级模式。Windows 选装到 eMMC（通过 MaskROM）或 NVMe 硬盘。在 Windows 设置一步勾选 **同时把 Armbian 写到一张 SD 卡上**，选一个 Armbian 映像。最后一页选 SD 卡（Windows 装到 NVMe 时也选 NVMe 硬盘）；Armbian 占用整张卡。选 eMMC 时，一次任务里先检查开发板，再把 Windows 暂存到 eMMC，最后写卡。
+
+- **eMMC 上需要 edk2-rk3576 0.5.0 或更新的固件。** 安装 Windows 会保留开发板上现有的固件。点开始后先通过 MaskROM 读取 eMMC 上的 SPL，没有 Armbian 单次启动就停下，什么都不写。这时请先写入 UEFI 固件。
+- 启动方式：平时启动 Windows。重启，倒计时期间按 Esc 或 F2，打开 Boot Manager（启动管理器），选 **"Armbian (U-Boot)"**：固件在 eMMC 上写一个一次性的请求并重启，SPL 擦掉请求，从卡上加载 Armbian 的 U-Boot。下一次启动又回到 Windows。只有卡插着时才列出这一项。
+- 等 Windows 装完再插卡。Windows 提示格式化这张卡时选否。
+- 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 的引导程序更新：它们可能覆盖 eMMC 上的固件。
 
 ## Windows 第一次进桌面：自检
 
@@ -86,10 +97,9 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 - **驱动安装与更新**：如何安装或更新驱动。
 - **收集诊断信息**：在桌面写入 `RK3576-diag-<日期>-<时间>.txt`（网络、设备、驱动、GPU、温度、SSH、启动设置、首次启动日志），不做任何修改。文件里有开发板的地址，发出去之前请先检查。
 - **修复 SSH**（开了 SSH 时）：注册并启动 OpenSSH 服务器，在所有网络上开放 22 端口。
-- **浏览器 GPU 开关**：打开或关闭 Edge 和 Chrome 的 GPU 渲染。
 - **使用说明**：本页。
 
-收集诊断信息、修复 SSH 和浏览器开关会请求管理员权限。要找回这个文件夹，以管理员身份运行：
+收集诊断信息和修复 SSH 会请求管理员权限。要找回这个文件夹，以管理员身份运行：
 `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-desktop-tools.ps1`
 
 ## 精简 Windows
@@ -98,9 +108,9 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 
 ## 让 Edge、Chrome 和 WebView2 用上 GPU
 
-GPU 驱动处于 WDDM 2.x（默认）时，Edge 和 Chrome 只有用 `--disable-direct-composition` 启动才会用 GPU 渲染。每次安装都带上 woa-rk3576 的开关：把这个参数加到开始菜单、桌面和任务栏快捷方式、打开链接和 PDF 的命令以及 WebView2 的参数里，并关掉 Edge 的启动增强和两个浏览器的后台运行。计划任务（`\RK3576\Browser GPU`）在浏览器更新后把参数加回去，GPU 不是 WDDM 2.x 时把它去掉。你自己装的 Chrome 也一样适用。
+在当前的 GPU 驱动上，它们不需要任何开关就用 GPU 渲染。旧版 RK3576 工具包把 `--disable-direct-composition` 加到了它们的快捷方式上，并用一个计划任务一直保持；这个开关从来没有起作用。每次安装都会在首次启动时把它去掉。
 
-在板子上关掉：`HKLM\SOFTWARE\RK3576\BrowserGpu` 中 `Mode` = 0（DWORD），或在管理员命令提示符中运行 `powershell -ExecutionPolicy Bypass -File "%ProgramFiles%\RK3576\browser-gpu\rk3576-browser-gpu.ps1" -Action Disable`（`-Action Uninstall` 卸掉）。详情见 [woa-rk3576 的 BROWSER-GPU.zh-CN.md](https://github.com/gahingwoo/woa-rk3576/blob/main/tools/rk3576-tools/BROWSER-GPU.zh-CN.md)。
+如果板子上已经有这个开关，安装当前的 RK3576 工具（`install.cmd`）也会把它去掉。详情见 [woa-rk3576 的 BROWSER-GPU.zh-CN.md](https://github.com/gahingwoo/woa-rk3576/blob/main/tools/rk3576-tools/BROWSER-GPU.zh-CN.md)。
 
 ## 其他位置：SD 卡或 NVMe 硬盘
 

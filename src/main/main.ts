@@ -18,7 +18,7 @@ import { checkNewImage } from '../woa/upgrade-plan';
 import type { UpgradeImage } from '../shared/ipc';
 import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer } from '../woa/armbian-restore';
 import type { ArmbianChoice, DriveWriteRequest, FactoryChoice } from '../shared/ipc';
-import type { BoardHereInfo, BoardJobRequest, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
@@ -32,8 +32,10 @@ import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { selectPackage } from '../woa/driver-package';
+import { targetProblem } from '../shared/windows-version';
 import { FEATURE_KEYS } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadFirmwareFeatures, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type WinpeRelease } from '../woa/releases';
+import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
 import type { SettingsSchema } from '../shared/ipc';
@@ -150,6 +152,8 @@ let winpe: WinpeRelease | null = null;
 interface Tier { asked: Channel; used: Channel; label: string; commit: string | null }
 let firmwareTier: Tier | null = null;
 let winpeTier: Tier | null = null;
+/** Charsiu Desktop's installer: its stable release's, else the pin (charsiu-desktop.ts). */
+let charsiuInstaller: CharsiuInstaller | null = null;
 
 /**
  * The release of `repo` for `channel`. A repository without a CI release yet
@@ -201,6 +205,16 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       winpeTier = tier;
     } catch (e) { problems.push(`woa-rk3576: ${(e as Error).message}`); winpe = null; winpeTier = null; }
   }
+  if (!FAKE_RELEASES && (!charsiuInstaller || force)) {
+    let found: CharsiuInstaller | string | null = null;
+    try {
+      const { rel, sums } = await tierRelease(CHARSIU_REPO, 'stable', fetchFn);
+      found = charsiuFromRelease(rel, sums);
+    } catch (e) { found = (e as Error).message; }
+    const { installer, why } = chooseCharsiu(found);
+    if (why) console.log(`Charsiu Desktop: the pinned ${installer.file} (${why})`);
+    charsiuInstaller = installer;
+  }
   return {
     firmware: firmware ? {
       tag: firmware.tag, url: firmware.url,
@@ -213,6 +227,8 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
     winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!,
       tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size } : null,
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
+    // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
+    charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
     problems: [...problems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
   };
 });
@@ -292,8 +308,8 @@ function describeWindows(path: string): WindowsChoice | { error: string } {
       token, fileName: img.fileName, container: img.container, imageName: img.imageName, imageSize: img.imageSize,
       fileSize: img.fileSize, extents: img.extents, boot: img.boot, refuse: img.refuse,
       editions: img.editions.map((x) => ({
-        index: x.index, name: x.name, build: x.build, spBuild: x.spBuild, archName: x.archName, release: x.release, languages: x.languages,
-        refuse: x.refuse, warn: x.warn, check: { level: x.check.level, code: x.check.code, vars: x.check.vars }, totalBytes: x.totalBytes,
+        index: x.index, name: x.name, build: x.build, spBuild: x.spBuild, archName: x.archName, release: x.release, version: x.version, languages: x.languages,
+        refuse: x.refuse, check: { level: x.check.level, code: x.check.code, vars: x.check.vars }, totalBytes: x.totalBytes,
       })),
     };
   } catch (e) {
@@ -306,7 +322,7 @@ const TEST_PICK = !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK : undefined
 ipcMain.handle('woa:pick-windows', async () => {
   if (TEST_PICK) return describeWindows(TEST_PICK);
   const r = await dialog.showOpenDialog(win!, {
-    title: 'Choose the Windows 11 23H2 ARM64 image',
+    title: 'Choose the Windows ARM64 image',
     properties: ['openFile'],
     filters: [{ name: 'Windows images', extensions: ['iso', 'wim', 'esd'] }, { name: 'All files', extensions: ['*'] }],
   });
@@ -710,12 +726,12 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
  * under rk3576-drivers/. None when the release has no package: the install
  * then adds the WinPE image's drivers, as releases before it did.
  */
-async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId): Promise<Array<{ path: string; data: Uint8Array }>> {
+async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = driversAsset();
   if (!a) return [];
   const zip = await fetchImage({ ...a, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
-  return selectPackage(entries, board).files;
+  return selectPackage(entries, board, build).files;
 }
 
 /**
@@ -755,14 +771,22 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
   ];
 }
 
+/** Charsiu Desktop's installer (charsiu-desktop.ts: the release's, else the pin), downloaded once and checked against its SHA-256. */
+async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
+  const c = charsiuInstaller ?? CHARSIU_PINNED;
+  const file = await fetchImage({ file: c.file, url: c.url, size: c.size, sha256: c.sha256, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  return [{ path: CHARSIU_SETUP_PATH, data: new Uint8Array(readFileSync(file)) }];
+}
+
 /** Everything besides the image that goes onto the staging volume (or the PC build's folder). */
-async function extrasFor(wc: WebContents, signal: AbortSignal, o: { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; boardId?: BoardId }) {
+async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) {
   return [
-    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId) : []),
+    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build) : []),
     ...(o.ssh ? await opensshFiles(wc, signal) : []),
     ...(o.drivers ? driverFiles(o.drivers) : []),
     ...(o.chrome ? await chromeFiles(wc, signal) : []),
     ...(o.rkTools ? await toolsFiles(wc, signal) : []),
+    ...(o.charsiu ? await charsiuFiles(wc, signal) : []),
   ];
 }
 
@@ -772,7 +796,7 @@ ipcMain.handle('woa:pick-drivers', async () => {
   return readDriverFolder(r.filePaths[0]);
 });
 
-ipcMain.handle('woa:prepare-extras', (e, o: { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; boardId?: BoardId }) => exclusive(async (signal) => {
+ipcMain.handle('woa:prepare-extras', (e, o: ExtrasWanted) => exclusive(async (signal) => {
   try {
     const files = await extrasFor(e.sender, signal, o);
     return { files };
@@ -790,6 +814,8 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
+  const notHere = targetProblem(ed.version, req.target);
+  if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
   const dir = join(app.getPath('userData'), 'host-build');
   try {
     let diskNumber: number | undefined;
@@ -805,7 +831,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
     }
     const pe = await winpeFile(wc, signal);
-    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, boardId: req.boardId });
+    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const vhdPath = join(dir, 'woa-emmc.vhd');
@@ -929,9 +955,11 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
+      const notHere = targetProblem(ed.version, req.target);
+      if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, boardId: req.boardId });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
       bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -944,7 +972,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, boardId: req.boardId });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
       bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
