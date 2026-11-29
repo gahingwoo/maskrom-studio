@@ -13,8 +13,9 @@ import { readSpiFirmware } from './spi-image';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { bytesSource, patchedSource, type ByteSource } from './pieces';
 import { isErasedArea, NV_REGION_BYTES, parseVarStore, VarStoreError } from './uefi-vars';
-import { planSettings, SettingsError, type SettingOption, type SettingsPlan, type SettingsRequest } from './uefi-settings';
+import { planSettings, sameFirmware, SettingsError, type SettingOption, type SettingsPlan, type SettingsRequest } from './uefi-settings';
 import type { Region } from './stage-layout';
+import type { BootChoice } from './boot-choice';
 import type { WoaBoard } from './boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 
@@ -114,4 +115,25 @@ export async function withFlashSettings(board: WoaBoard, target: WebflashTarget,
   if (!p.bytes) { log('The board\'s UEFI settings already have the values asked for.'); return { regions, variables: [] }; }
   log(`The board's UEFI settings are written back with ${p.variables.join(', ')} changed${p.reclaimed ? ' (the store was compacted to make room)' : ''}.`);
   return { regions: [...regions, { lba: slotLba, source: bytesSource(p.bytes), label: 'The UEFI settings' }], variables: p.variables };
+}
+
+/**
+ * The board's settings area with `s.edits` applied, as one more region for a
+ * job that writes the board anyway (the staged install on the eMMC, the
+ * Armbian check on the SPI NOR flash or eMMC). It never stops the job: when
+ * the area cannot be read or the settings cannot be set (the firmware on the
+ * board is older than the release's list and does not have them yet), the
+ * reason comes back and nothing is added.
+ */
+export async function boardSettingsRegion(board: WoaBoard, read: Read | undefined, s: BootChoice,
+  log: (line: string) => void): Promise<{ region: Region | null; variables: string[] } | { skipped: string }> {
+  if (!read) return { skipped: 'The board cannot be read over MaskROM.' };
+  const a = await readBoardArea(board, read);
+  if (typeof a === 'string') return { skipped: a };
+  if (a.problem && a.problem !== 'erased') return { skipped: `The UEFI settings on the board cannot be changed: ${a.problem}` };
+  const p = tryPlan(a.area, { kind: 'edit', edits: s.edits }, s.options, sameFirmware(a.stamp, s.firmwareVersion));
+  if ('stop' in p) return { skipped: p.stop.replace(/ Nothing was written\.$/, '') };
+  if (!p.bytes) { log(`The board's UEFI settings already have ${Object.keys(s.edits).join(', ')} as asked.`); return { region: null, variables: [] }; }
+  log(`The board's UEFI settings are written with ${p.variables.join(', ')} set${p.reclaimed ? ' (the store was compacted to make room)' : ''}.`);
+  return { region: { lba: a.lba, source: bytesSource(p.bytes), label: 'The UEFI settings' }, variables: p.variables };
 }

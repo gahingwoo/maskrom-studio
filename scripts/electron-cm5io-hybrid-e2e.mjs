@@ -61,6 +61,8 @@ async function tick(page) {
   await page.waitForSelector('#hybrid-Trixie_vendor_minimal');
   await page.click('label[for="hybrid-Trixie_vendor_minimal"]');
   await page.waitForSelector('#hybrid-sd-size');
+  // No default system is preselected: Windows (Armbian needs a release whose settings list can set it).
+  await page.click('label[for="hybrid-default-windows"]');
   return {
     sizeSlider: await page.$('#hybrid-size') !== null,
     sdSize: await text(page, '#hybrid-sd-size'),

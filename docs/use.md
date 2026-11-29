@@ -133,9 +133,9 @@ Windows gets the rest, at least 32 GB).
 - The image is checked against Armbian's SHA-256 and signature. Only its
   root partition is written, at the end of the eMMC; its U-Boot goes into
   the firmware's slot at 32 MiB. The UEFI firmware and its settings stay.
-- Windows starts by default. To start Armbian, choose **"Armbian
-  (U-Boot)"** in the firmware's boot manager; it runs Armbian's own U-Boot,
-  kernel and device tree, and the next boot is Windows again.
+- Armbian runs through **"Armbian (U-Boot)"**: Armbian's own U-Boot,
+  kernel and device tree. Which system starts:
+  [below](#which-system-starts).
 - Armbian's first start asks for the root password, a user and the time
   zone, as on any Armbian image. Do not put the same Armbian image on an
   SD card in the board as well: both have the same file system UUID.
@@ -188,6 +188,23 @@ and then writes the card.
   to format it, say no.
 - In Armbian, do not run `armbian-install` or the boot loader update of
   `armbian-config`: they can write over the firmware on the eMMC.
+
+## Which system starts
+
+With Armbian next to Windows (all three above), the Windows setup step
+asks which system **Starts by default** (nothing is preselected) and how
+many seconds the firmware lists the systems at boot (3; 0 = no list).
+
+- Both are written into the board's UEFI settings in the MaskROM step
+  (the eMMC, or the ROCK 4D's SPI NOR flash), after a copy of the board's
+  settings is saved on this computer. The review page shows what is set.
+- They need firmware with "Default Boot Entry" and "OS Selection Timeout"
+  on the board (edk2-rk3576, not in a release yet). With older firmware
+  nothing is set, the board starts Windows, and the run says so.
+- With Armbian as the default, Windows still gets every start until its
+  setup has finished.
+- At boot: Up/Down and Enter start a system once; Esc opens Setup. Change
+  the default later in Setup: RK3576 Platform Configuration > Boot.
 
 ## Self-test on Windows' first desktop
 

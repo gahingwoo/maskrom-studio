@@ -38,8 +38,20 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   image onto the SD card. Board-tested by hand 2026-11-27 (0.5.0 SPL,
   request on the eMMC, one-shot SD boot, back to Windows); the app's job
   has not run on a board.
-- **Default system:** Windows only, until the firmware has a default-system
-  option; the page shows Armbian as default greyed out with the reason.
+- **Default system** (`src/woa/boot-choice.ts`): the user picks Windows or
+  Armbian (none preselected) and the boot list's timeout. The values go
+  into the board's settings area through the settings writer
+  (`boardSettingsRegion`): in the staged install's MaskROM write (one eMMC)
+  or in the Armbian check's (ROCK 4D SPI NOR, CM5-IO eMMC), after the
+  pre-write backup, never stopping the job: a board whose firmware lacks the
+  options (release list newer than the board, variable missing) gets
+  nothing and the log says so. Armbian is offered only when the release's
+  settings list has DefaultBootOs = 5 (edk2-rk3576 branch `os-picker`).
+  With Armbian as the default the install script writes
+  `\EFI\Rockchip\os-setup-pending` to the new ESP after bcdboot and
+  SetupComplete.cmd deletes it; the firmware follows the boot order unasked
+  while that file or `\sources\boot.wim` (the staged WinPE) is on a FAT
+  volume, so Windows setup's restarts are not taken by Armbian.
 - **No presets:** Armbian's first login asks for passwords, user and time
   zone. So no ext4 writes: the file system UUID is the image's (do not keep
   the same image on an SD card in the board), no read-only NTFS mount, no

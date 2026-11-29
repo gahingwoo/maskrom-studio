@@ -18,6 +18,11 @@ over on the first start.
   settings, change them, reset them to defaults or write back a saved copy;
   or set them with a firmware write. Not tried on a board yet.
 - About Maskrom Studio.
+- Windows and Armbian on one board: the install asks which system starts
+  by default (none preselected) and how long the firmware lists the
+  systems at boot, and writes both into the board's UEFI settings. Needs
+  edk2-rk3576 with "Default Boot Entry" Armbian and "OS Selection Timeout"
+  (not released yet); with older firmware the board starts Windows.
 - Windows and Armbian on one eMMC (TaishanPi 3M, Advanced mode): Armbian's
   root partition at the end of the eMMC, its U-Boot in the firmware slot,
   started from the firmware's "Armbian (U-Boot)" boot option.

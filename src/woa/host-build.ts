@@ -60,6 +60,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     edition: o.edition.replace(/[^\x20-\x7e]/g, '?'),
     build: o.build,
     ...versionIni(o.build),
+    ...(o.setup.osSetupPending ? { os_setup_pending: 1 } : {}),
   };
   if (o.mode === 'disk') {
     if (o.diskNumber === undefined || !o.diskBytes) throw new StageError('No disk was chosen.');
