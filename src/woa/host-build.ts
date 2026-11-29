@@ -8,7 +8,8 @@ import { certsCmd, trustedCerts } from './certs';
 import { FatVolume } from './fat32';
 import { versionIni } from '../shared/windows-version';
 import type { ByteSource } from './pieces';
-import { AUTOLOGON_FILE, autoLogonScript, setupComplete, unattendXml, type SetupOptions } from './setup-files';
+import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
+import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { stageIni, StageError, winpeVolume, type DiskTarget } from './stage-layout';
 import { crlf, HOST_BUILD } from './stage-scripts';
 import { anyTrim, trimCmd } from './trim';
@@ -75,12 +76,13 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     { path: 'host-build.cmd', data: crlf(HOST_BUILD) },
     { path: 'host-build.ini', data: new TextEncoder().encode(stageIni(ini)) },
     { path: 'SetupComplete.cmd', data: crlf(setupComplete(o.setup)) },
+    { path: FIRSTBOOT_FILE, data: crlf(firstBootScript()) },
     { path: SELFTEST_FILE, data: crlf(selfTestScript({ appVersion: o.appVersion })) },
     ...desktopScripts().map((f) => ({ path: f.name, data: crlf(f.text) })),
     ...(o.setup.browserGpu !== false ? [{ path: BROWSER_GPU_FILE, data: crlf(browserGpuScript()) }] : []),
     ...(o.setup.charsiuDesktop ? charsiuGenerated(o.extras).map((f) => ({ path: f.name, data: crlf(f.text) })) : []),
     ...(certs.length ? [{ path: 'woa-certs.cmd', data: crlf(certsCmd(certs)) }] : []),
-    ...(o.setup.skipSetup ? [{ path: 'unattend.xml', data: crlf(unattendXml(o.setup.skipSetup)) }] : []),
+    { path: 'unattend.xml', data: crlf(answerFile(o.setup)) },
     ...(o.setup.skipSetup?.autoLogonAlways ? [{ path: AUTOLOGON_FILE, data: crlf(autoLogonScript(o.setup.skipSetup)) }] : []),
     ...(anyTrim(o.setup.trim) ? [{ path: 'woa-trim.cmd', data: crlf(trimCmd(o.setup.trim!)) }] : []),
     ...(o.setup.ssh && o.setup.sshKey.trim() ? [{ path: 'ssh-key/administrators_authorized_keys', data: crlf(`${o.setup.sshKey.trim()}\n`) }] : []),

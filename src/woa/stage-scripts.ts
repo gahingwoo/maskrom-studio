@@ -25,7 +25,7 @@
 // for labels and goto to work reliably).
 
 import { notepadFixCmd } from './trim';
-import { nativeRunOnce } from './native-run';
+import { firstBootRunLine } from './firstboot';
 
 export const LAUNCHER = String.raw`@echo off
 rem ---------------------------------------------------------------------------
@@ -129,12 +129,10 @@ reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 echo Letting OOBE finish without a network.
 reg load HKLM\WOAOFF W:\Windows\System32\config\SOFTWARE >> "%LOG%" 2>&1 || goto :faillog
 reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
-rem SetupComplete.cmd, again at the first sign-in if Windows did not run it: Windows 10
-rem IoT Enterprise 19045 logs "Not allowed to run the Setupcomplete.cmd" (the OEM key
-rem rule) and skips it, Windows 11 runs it. Its log is its first line, so this does
-rem nothing where it ran. HKLM RunOnce runs elevated for an administrator, and on Windows 10
-rem as an x86 process: the command goes through Sysnative to a native cmd (native-run.ts).
-reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\RunOnce /v WoaSetupComplete /t REG_SZ /d "${nativeRunOnce('if not exist %%WINDIR%%\\Logs\\woa-setupcomplete.log call %%WINDIR%%\\Setup\\Scripts\\SetupComplete.cmd', '%%')}" /f >> "%LOG%" 2>&1
+rem The first-boot steps at every sign-in until they are finished (firstboot.ts): Windows 10
+rem with an OEM key never runs SetupComplete.cmd, and a RunOnce value written here never ran
+rem there; the RK3576 tools' Run value, written the same way, did.
+${firstBootRunLine()}
 rem The drivers' test certificates in Root and TrustedPublisher, so Plug and
 rem Play installs them without asking (woa-rk3576 docs/INSTALL.md).
 if exist "%STAGE%\woa-certs.cmd" (
@@ -143,15 +141,20 @@ if exist "%STAGE%\woa-certs.cmd" (
 )
 reg unload HKLM\WOAOFF >> "%LOG%" 2>&1
 
-rem --- 4b. first start: SetupComplete.cmd, the answer file, OpenSSH -----------
+rem --- 4b. first start: SetupComplete.cmd, woa-firstboot.ps1, the answer file, OpenSSH -----------
 mkdir W:\Windows\Setup\Scripts 2>nul
 copy /y "%STAGE%\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete.cmd >nul || goto :faillog
+copy /y "%STAGE%\woa-firstboot.ps1" W:\Windows\Setup\Scripts\woa-firstboot.ps1 >nul || goto :faillog
 if exist "%STAGE%\woa-selftest.ps1" copy /y "%STAGE%\woa-selftest.ps1" W:\Windows\Setup\Scripts\woa-selftest.ps1 >nul
 if exist "%STAGE%\rk3576-browser-gpu.ps1" copy /y "%STAGE%\rk3576-browser-gpu.ps1" W:\Windows\Setup\Scripts\rk3576-browser-gpu.ps1 >nul
+rem The Wi-Fi driver's firmware fetcher, for woa-firstboot.ps1's wifi-firmware step (firstboot.ts):
+rem Broadcom's firmware is not in the driver package, the script downloads and checks it.
+for /d %%d in ("%STAGE%\rk3576-drivers\bcmwl*") do if exist "%%d\install-firmware.ps1" copy /y "%%d\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul
 rem The desktop folder's scripts (desktop-tools.ts): they stay here, the folder holds shortcuts.
 for %%f in (woa-desktop-tools.ps1 woa-diag.ps1 woa-ssh-fix.ps1) do if exist "%STAGE%\%%f" copy /y "%STAGE%\%%f" W:\Windows\Setup\Scripts\%%f >nul
 if exist "%STAGE%\unattend.xml" (
-  echo Setting up the account, so Windows skips its setup screens.
+  rem With an account: Windows skips its setup screens. Always: FirstLogonCommands start the first-boot steps.
+  echo Writing the answer file.
   mkdir W:\Windows\Panther 2>nul
   copy /y "%STAGE%\unattend.xml" W:\Windows\Panther\unattend.xml >nul || goto :faillog
   rem It holds the password (encoded): zero the staging copy.

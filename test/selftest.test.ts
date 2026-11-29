@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ISSUES_URL, selfTestRunOnce, selfTestScript } from '../src/woa/selftest';
+import { ISSUES_URL, SELFTEST_FILE, selfTestScript } from '../src/woa/selftest';
+import { firstBootScript } from '../src/woa/firstboot';
 import { setupComplete } from '../src/woa/setup-files';
 
 describe('first-desktop self-test', () => {
@@ -33,10 +34,12 @@ describe('first-desktop self-test', () => {
     expect(ps).not.toMatch(/USERNAME|COMPUTERNAME|\$env:USER/);
   });
 
-  it('is started once from RunOnce by SetupComplete.cmd', () => {
+  it('is started once, for the first user, by the first-boot script, not by SetupComplete.cmd', () => {
     const sc = setupComplete({ skipSetup: null, ssh: false, sshKey: '' });
-    expect(sc).toContain(selfTestRunOnce()[1]);
-    expect(sc).toMatch(/RunOnce" \/v WoaSelfTest/);
+    expect(sc).not.toContain(SELFTEST_FILE);
+    const fb = firstBootScript();
+    expect(fb).toContain(`'selftest' = @{`);
+    expect(fb).toContain(`Join-Path $Scripts '${SELFTEST_FILE}'`);
   });
 
   it('parses in PowerShell where pwsh is installed', () => {

@@ -18,8 +18,10 @@
 // becomes Winlogon's AutoLogonCount, which Winlogon counts down at each
 // automatic sign-in and, when it runs out, sets AutoAdminLogon to 0 and
 // drops the stored password. So the lasting setting is written after the
-// first sign-in, when Setup is done with Winlogon: SetupComplete.cmd makes
-// a SYSTEM scheduled task that runs woa-autologon.ps1 once at that sign-in.
+// first sign-in, when Setup is done with Winlogon: woa-firstboot.ps1's
+// autologon step (firstboot.ts) runs woa-autologon.ps1 as SYSTEM once a user
+// has signed in. It writes the 64-bit registry view: Windows PowerShell is
+// x86 on Windows 10 on Arm, where HKLM:\SOFTWARE would be WOW6432Node.
 // The script deletes AutoLogonCount (nothing counts down any more), stores
 // the password as the LSA secret DefaultPassword (LsaStorePrivateData, as
 // Sysinternals Autologon does) instead of the plain-text Winlogon
@@ -47,13 +49,12 @@
 // minutes on a fresh install here and is not used. The default shell stays
 // sshd's default, cmd.exe.
 
-import { selfTestRunOnce } from './selftest';
 import { clearSetupPending } from './boot-choice';
 import type { LayoutChoice } from './windows-layout';
 import { chromeFirstStart, type TrimOptions } from './trim';
 import { browserGpuFirstStart } from './browser-gpu';
 import { desktopToolsFirstStart, SSH_RULE } from './desktop-tools';
-import { charsiuRunOnce } from './charsiu-desktop';
+import { FIRSTBOOT_FILE, FIRSTBOOT_LOG, firstLogonXml, type MachineStep } from './firstboot';
 
 export const OPENSSH = {
   version: '9.5.0.0p1-Beta',
@@ -151,6 +152,28 @@ export function encodePassword(password: string, suffix = 'Password'): string {
 
 const COMPONENT = (name: string) => `<component name="${name}" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`;
 
+/**
+ * The answer file when Windows' own setup screens stay: only the
+ * FirstLogonCommands that start the first-boot steps (firstboot.ts), for the
+ * account the user makes in those screens.
+ */
+export function firstLogonUnattendXml(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by Maskrom Studio. It only starts the first-boot steps; they delete this file. -->
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="oobeSystem">
+    ${COMPONENT('Microsoft-Windows-Shell-Setup')}
+${firstLogonXml()}    </component>
+  </settings>
+</unattend>
+`;
+}
+
+/** The answer file for this install: the account and its first sign-in, or only the first-boot steps. */
+export function answerFile(o: SetupOptions): string {
+  return o.skipSetup ? unattendXml(o.skipSetup) : firstLogonUnattendXml();
+}
+
 export function unattendXml(a: Account): string {
   const pw = encodePassword(a.password);
   const kb = a.keyboard || a.locale;
@@ -181,7 +204,7 @@ ${intl}    ${COMPONENT('Microsoft-Windows-Shell-Setup')}
           <PlainText>false</PlainText>
         </Password>
       </AutoLogon>
-      <OOBE>
+${firstLogonXml()}      <OOBE>
         <HideEULAPage>true</HideEULAPage>
         <HideLocalAccountScreen>true</HideLocalAccountScreen>
         <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
@@ -222,9 +245,10 @@ const utf16Base64 = (s: string) => {
  * answer file's), and deletes itself whatever happens.
  */
 export function autoLogonScript(a: Account): string {
-  return String.raw`# Written by Maskrom Studio (src/woa/setup-files.ts). Run once as SYSTEM by the
-# scheduled task "${AUTOLOGON_TASK}" after the first sign-in.
-# It turns on automatic sign-in for good, then deletes the task and itself.
+  return String.raw`# Written by Maskrom Studio (src/woa/setup-files.ts). Run once as SYSTEM by
+# woa-firstboot.ps1 after the first sign-in (older installs: by the scheduled
+# task "${AUTOLOGON_TASK}"). It turns on automatic sign-in for good, then
+# deletes that task, if there is one, and itself.
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $env:WINDIR 'Logs\woa-autologon.log'
 function Log($m) { Add-Content -Path $Log -Value "$(Get-Date -Format s) $m" }
@@ -283,25 +307,29 @@ public static class WoaLsa {
   }
 }
 '@
-  $Winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  # Windows PowerShell is an x86 program on Windows 10 on Arm, where HKLM:\SOFTWARE is
+  # WOW6432Node: Winlogon reads the 64-bit view, so that is the one written (2026-11-29).
+  $Hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+  $Winlogon = $Hklm.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon')
   # The answer file's LogonCount: Winlogon would turn automatic sign-in off when it runs out.
-  Remove-ItemProperty -Path $Winlogon -Name AutoLogonCount -ErrorAction SilentlyContinue
+  $Winlogon.DeleteValue('AutoLogonCount', $false)
   if ($Password.Length -gt 0) {
     # The password as the LSA secret DefaultPassword, and not in plain text in the registry.
     [WoaLsa]::Store('DefaultPassword', $Password)
-    Remove-ItemProperty -Path $Winlogon -Name DefaultPassword -ErrorAction SilentlyContinue
+    $Winlogon.DeleteValue('DefaultPassword', $false)
   } else {
     # No password: no secret, and an empty DefaultPassword so Winlogon keeps AutoAdminLogon on.
     [WoaLsa]::Store('DefaultPassword', $null)
-    New-ItemProperty -Path $Winlogon -Name DefaultPassword -Value '' -PropertyType String -Force | Out-Null
+    $Winlogon.SetValue('DefaultPassword', '', [Microsoft.Win32.RegistryValueKind]::String)
   }
-  New-ItemProperty -Path $Winlogon -Name DefaultUserName -Value $User -PropertyType String -Force | Out-Null
-  New-ItemProperty -Path $Winlogon -Name DefaultDomainName -Value '.' -PropertyType String -Force | Out-Null
-  New-ItemProperty -Path $Winlogon -Name AutoAdminLogon -Value '1' -PropertyType String -Force | Out-Null
+  $Winlogon.SetValue('DefaultUserName', $User, [Microsoft.Win32.RegistryValueKind]::String)
+  $Winlogon.SetValue('DefaultDomainName', '.', [Microsoft.Win32.RegistryValueKind]::String)
+  $Winlogon.SetValue('AutoAdminLogon', '1', [Microsoft.Win32.RegistryValueKind]::String)
+  $Winlogon.Close()
   # Windows 11 hides password sign-in, and with it automatic sign-in, unless this is 0.
-  $Device = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
-  if (-not (Test-Path $Device)) { New-Item -Path $Device -Force | Out-Null }
-  New-ItemProperty -Path $Device -Name DevicePasswordLessBuildVersion -Value 0 -PropertyType DWord -Force | Out-Null
+  $Device = $Hklm.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device')
+  $Device.SetValue('DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)
+  $Device.Close()
   Log 'automatic sign-in is on for every start'
 } catch {
   Log "automatic sign-in could not be set: $($_.Exception.Message)"
@@ -316,16 +344,40 @@ public static class WoaLsa {
 `;
 }
 
-/** \Windows\Setup\Scripts\SetupComplete.cmd: runs once as SYSTEM when Windows Setup has finished. */
+/**
+ * \Windows\Setup\Scripts\SetupComplete.cmd. Run without arguments (by Windows
+ * 11, once, as SYSTEM, when setup is done) it starts woa-firstboot.ps1
+ * (firstboot.ts), which registers itself to finish at later starts. Run as
+ * "SetupComplete.cmd step <name>" (by that script) it runs one machine step's
+ * section; the script checks the step's end state before and after.
+ */
 export function setupComplete(o: SetupOptions): string {
   const l: string[] = [
     '@echo off',
-    'rem Written by Maskrom Studio. Windows runs this once, as SYSTEM, when setup is done.',
+    'rem Written by Maskrom Studio. Windows 11 runs this once, as SYSTEM, when setup is done;',
+    'rem Windows 10 with an OEM key does not, and the answer file\'s FirstLogonCommands start',
+    `rem ${FIRSTBOOT_FILE} instead (firstboot.ts). Each section below is one first-boot step.`,
+    'if /i "%~1"=="step" goto :step',
+    'if /i "%~1"=="phase" goto :phase',
     'set LOG=%WINDIR%\\Logs\\woa-setupcomplete.log',
     'echo Maskrom Studio first start, %DATE% %TIME% > "%LOG%"',
+    `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%WINDIR%\\Setup\\Scripts\\${FIRSTBOOT_FILE}" -Phase Machine -From SetupComplete >> "%LOG%" 2>&1`,
+    'echo done >> "%LOG%"',
+    'exit /b 0',
+    '',
+    'rem "phase <Phase> <From>": the answer file\'s FirstLogonCommands and the Run value start the script here.',
+    ':phase',
+    `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%WINDIR%\\Setup\\Scripts\\${FIRSTBOOT_FILE}" -Phase %~2 -From %~3`,
+    'exit /b %errorlevel%',
+    '',
+    ':step',
+    `set LOG=${FIRSTBOOT_LOG}`,
+    'echo [%~2] %DATE% %TIME% >> "%LOG%"',
+    'goto :step_%~2',
   ];
+  const step = (name: MachineStep, body: string[]) => l.push('', `:step_${name}`, ...body, 'exit /b 0');
   if (o.ssh) {
-    l.push(
+    step('ssh', [
       'rem OpenSSH server: the release files are already in Program Files\\OpenSSH.',
       'echo [ssh] registering sshd with install-sshd.ps1 >> "%LOG%"',
       'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramFiles%\\OpenSSH\\install-sshd.ps1" >> "%LOG%" 2>&1',
@@ -345,49 +397,46 @@ export function setupComplete(o: SetupOptions): string {
       'echo [ssh] starting sshd >> "%LOG%"',
       'net start sshd >> "%LOG%" 2>&1',
       'sc.exe query sshd >> "%LOG%" 2>&1',
-    );
+    ]);
   }
-  l.push(
+  step('timesync', [
     'rem The clock: the RTC is not to be trusted, so sync over the network a minute',
     'rem after every start. Test-signed drivers are refused while the clock is behind.',
     'schtasks.exe /create /f /tn "WoA RK3576 time sync" /sc onstart /delay 0001:00 /ru SYSTEM /tr "%WINDIR%\\System32\\w32tm.exe /resync /force" >> "%LOG%" 2>&1',
+    'rem w32tm /resync fails while the service is stopped (0x80070426, TaishanPi 3M 2026-11-29).',
+    'sc.exe start w32time >nul 2>&1',
     'w32tm.exe /resync /force >> "%LOG%" 2>&1',
-  );
-  if (o.osSetupPending) l.push(...clearSetupPending());
-  if (o.trim?.chrome) l.push(...chromeFirstStart());
+  ]);
+  if (o.osSetupPending) step('setup-pending', clearSetupPending());
+  if (o.trim?.chrome) step('chrome', chromeFirstStart());
   if (o.rkTools) {
-    l.push(
+    step('rk3576-tools', [
       'rem The RK3576 tools (woa-rk3576 tools/rk3576-tools): shortcuts, the counters task, counter registration.',
       'if exist "%ProgramFiles%\\RK3576\\setup\\firstboot.cmd" call "%ProgramFiles%\\RK3576\\setup\\firstboot.cmd" >> "%LOG%" 2>&1',
-    );
+    ]);
   }
-  if (o.browserGpu !== false) l.push(...browserGpuFirstStart());
-  if (o.charsiuDesktop) l.push(...charsiuRunOnce());
-  l.push(...selfTestRunOnce());
-  l.push(...desktopToolsFirstStart());
+  if (o.browserGpu !== false) step('browser-gpu', browserGpuFirstStart());
+  step('desktop-tools', desktopToolsFirstStart());
   if (o.skipSetup?.autoLogonAlways) {
     const ps = `%WINDIR%\\Setup\\Scripts\\${AUTOLOGON_FILE}`;
-    l.push(
-      'rem Automatic sign-in on every start: a task runs the script once, as SYSTEM, half a',
-      'rem minute after the first sign-in, when the answer file\'s LogonCount is used up.',
+    step('autologon', [
+      'rem Automatic sign-in on every start. woa-firstboot.ps1 runs this only after the first',
+      'rem sign-in, when the answer file\'s LogonCount is used up; the script deletes itself.',
       `if exist "${ps}" (`,
       '  rem It holds the password: only SYSTEM and Administrators may read it.',
       `  icacls "${ps}" /inheritance:r /grant "*S-1-5-18:F" /grant "*S-1-5-32-544:F" >> "%LOG%" 2>&1`,
       '  reg add "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device" /v DevicePasswordLessBuildVersion /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1',
-      `  schtasks.exe /create /f /tn "${AUTOLOGON_TASK}" /sc onlogon /delay 0000:30 /ru SYSTEM /rl highest /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ${ps}" >> "%LOG%" 2>&1`,
-      '  rem Without the task nothing would delete the script, so delete it now.',
-      `  if errorlevel 1 del /f /q "${ps}"`,
+      `  powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${ps}" >> "%LOG%" 2>&1`,
       ')',
-    );
+    ]);
   }
-  l.push(
+  step('unattend', [
     'rem The answer file holds the password (encoded, not encrypted): remove every copy.',
+    'rem Its FirstLogonCommands were read when the first sign-in started.',
     'del /f /q "%WINDIR%\\Panther\\unattend.xml" 2>nul',
     'del /f /q "%WINDIR%\\Panther\\Unattend\\unattend.xml" 2>nul',
+    'del /f /q "%WINDIR%\\Panther\\unattend-original.xml" 2>nul',
     'del /f /q "%WINDIR%\\System32\\Sysprep\\unattend.xml" 2>nul',
-    'rem And once more after the first sign-in, in case setup left a copy under Panther after this ran.',
-    'reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce" /v WoaUnattendCleanup /t REG_SZ /d "cmd.exe /c del /f /q %WINDIR%\\Panther\\unattend.xml %WINDIR%\\Panther\\Unattend\\unattend.xml %WINDIR%\\Panther\\unattend-original.xml %WINDIR%\\System32\\Sysprep\\unattend.xml" /f >> "%LOG%" 2>&1',
-    'echo done >> "%LOG%"',
-  );
+  ]);
   return `${l.join('\n')}\n`;
 }

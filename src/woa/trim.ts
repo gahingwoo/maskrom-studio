@@ -322,7 +322,7 @@ export function trimCmd(o: TrimOptions): string {
   return `${l.join('\n')}\n`;
 }
 
-/** SetupComplete.cmd lines: Chrome from the MSI copied into the image, only when Google signed it. */
+/** SetupComplete.cmd's chrome step: Chrome from the MSI copied into the image, only when Google signed it. */
 export function chromeFirstStart(): string[] {
   return [
     'rem Google Chrome (arm64), from Google\'s MSI downloaded when the board was written: installed only',
@@ -331,7 +331,8 @@ export function chromeFirstStart(): string[] {
     'if exist "%CHROME%" (',
     '  powershell.exe -NoProfile -Command "$s = Get-AuthenticodeSignature -LiteralPath $env:CHROME; if ($s.Status -eq \'Valid\' -and $s.SignerCertificate.Subject -match \'O=Google LLC\') { exit 0 } else { Write-Output (\'signature: \' + $s.Status + \' \' + $s.SignerCertificate.Subject); exit 1 }" >> "%LOG%" 2>&1',
     '  if not errorlevel 1 msiexec.exe /i "%CHROME%" /qn /norestart >> "%LOG%" 2>&1',
-    '  del /f /q "%CHROME%" 2>nul',
+    '  rem Kept until Chrome is there, so a failed install is tried again (firstboot.ts).',
+    '  if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" del /f /q "%CHROME%" 2>nul',
     ')',
   ];
 }

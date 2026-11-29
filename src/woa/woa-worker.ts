@@ -114,7 +114,7 @@ async function bootRegion(board: WoaBoard, p: Probe, boot: BootChoice): Promise<
   const log = (line: string) => post({ type: 'log', line });
   const r = await boardSettingsRegion(board, p.read, boot, log);
   if ('skipped' in r) {
-    log(`The default system was not set in the UEFI settings: ${r.skipped} Set it in the firmware's Setup (RK3576 Platform Configuration > Boot).`);
+    log(`The UEFI settings (${Object.keys(boot.edits).join(', ')}) were not written: ${r.skipped} Set them in the firmware's Setup (RK3576 Platform Configuration).`);
     return { region: null, summary: { variables: [], skipped: r.skipped } };
   }
   return { region: r.region, summary: { variables: r.variables, skipped: null } };
