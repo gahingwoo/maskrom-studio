@@ -122,10 +122,11 @@ and later need ARMv8.1 atomics, which the RK3576's cores lack), previews,
 older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
 in place, never copied.
 
-Windows 10 for now: no NVMe drive (the RK3576 NVMe driver for Windows 10 is
-not released, so the NVMe target is off) and no Wi-Fi (Windows 10 has no
-WiFiCx; its driver comes with a later driver package). Windows 11 21H2 has
-run on these boards less than 22H2 and 23H2.
+Windows 10 for now: not onto an NVMe drive (starting Windows 10 from NVMe
+has not been tried on a board, so the NVMe target is off; an NVMe drive
+works as a data drive). Wi-Fi works on the TaishanPi 3M and CM5-IO with
+woa-rk3576 0.6.0 or later. Windows 11 21H2 has run on these boards less
+than 22H2 and 23H2.
 
 Microsoft's ARM64 ISO page offers only the current release, which is too
 new. The Windows step lists sources for 23H2 ARM64 (and, further down,

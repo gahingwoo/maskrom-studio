@@ -70,16 +70,17 @@ export function familyOfBuild(build: number): WindowsFamily {
 }
 
 /**
- * Drivers the Windows 10 builds do not have yet (woa-rk3576 branches
- * win10-nvme, win10-wifi). Microsoft's stornvme faults on this SoC under
- * Windows 10, so an NVMe drive cannot hold Windows 10 until ours is in the
- * driver package. Set an entry to true when its driver is released.
+ * What Windows 10 can use on these boards. Microsoft's stornvme faults on
+ * this SoC under Windows 10; woa-rk3576 0.6.0 has rk3xnvme for it and
+ * bcmwlwdi for Wi-Fi. Wi-Fi ran on the TaishanPi 3M and CM5-IO; NVMe ran as
+ * a data drive only, so Windows 10 stays off the NVMe target until starting
+ * from one has been tried on a board.
  */
-export const WIN10_DRIVERS = { nvme: false, wifi: false };
+export const WIN10_DRIVERS = { nvme: false, wifi: true };
 
 /**
  * Why this Windows cannot go onto this target, as a message key, or null.
- * Only Windows 10 on an NVMe drive, until its NVMe driver is released.
+ * Only Windows 10 on an NVMe drive, until starting from one has been tried.
  */
 export function targetProblem(x: WindowsVersion | null, target: WindowsTarget): 'ver.nvme.blocked' | null {
   if (x?.family === 'win10' && target === 'nvme' && !WIN10_DRIVERS.nvme) return 'ver.nvme.blocked';

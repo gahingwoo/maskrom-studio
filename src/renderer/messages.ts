@@ -363,20 +363,20 @@ export const MESSAGES: Dict = {
 
   // what a Windows version still lacks on these boards (shared/windows-version.ts)
   'ver.notes.title': d('{version} on this board', '{version} 在这块开发板上'),
-  'ver.note.nvme': d('NVMe drives: Windows 10 cannot use them on RK3576 yet. Microsoft\'s NVMe driver does not work on this chip under Windows 10, and the RK3576 NVMe driver for Windows 10 is not released yet. Install it on {where}.',
-    'NVMe 硬盘：Windows 10 在 RK3576 上暂时不能使用。Microsoft 的 NVMe 驱动在 Windows 10 下不能用于这颗芯片，RK3576 的 Windows 10 NVMe 驱动还没有发布。请装到 {where}。'),
+  'ver.note.nvme': d('NVMe drives: Windows 10 cannot use them on RK3576 yet. Microsoft\'s NVMe driver does not work on this chip under Windows 10, and Windows 10 starting from an NVMe drive with the RK3576 NVMe driver has not been tried on a board yet. Install it on {where}.',
+    'NVMe 硬盘：Windows 10 在 RK3576 上暂时不能使用。Microsoft 的 NVMe 驱动在 Windows 10 下不能用于这颗芯片，用 RK3576 的 NVMe 驱动从 NVMe 硬盘启动 Windows 10 还没有在开发板上试过。请装到 {where}。'),
   'ver.note.wifi': d('Wi-Fi: Windows 10 has no WiFiCx, so the Wi-Fi driver of the current driver package does not run there. The Windows 10 Wi-Fi driver comes with a later driver package.',
     'Wi-Fi：Windows 10 没有 WiFiCx，当前驱动包里的 Wi-Fi 驱动不能在上面运行。Windows 10 的 Wi-Fi 驱动会在以后的驱动包中提供。'),
   'ver.note.less': d('Windows 11 21H2 has run on these boards less than 22H2 and 23H2. Windows 11 23H2 is recommended.',
     'Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。推荐使用 Windows 11 23H2。'),
-  'ver.nvme.blocked.here': d('Not for {version} yet: Microsoft\'s NVMe driver does not work on RK3576 under Windows 10, and the RK3576 NVMe driver for Windows 10 is not released yet.',
-    '暂时不能用于 {version}：Microsoft 的 NVMe 驱动在 Windows 10 下不能用于 RK3576，RK3576 的 Windows 10 NVMe 驱动还没有发布。'),
-  'ver.nvme.refused': d('Windows 10 cannot go onto an NVMe drive yet: the RK3576 NVMe driver for Windows 10 is not released. Nothing was written.',
-    'Windows 10 暂时不能装到 NVMe 硬盘：RK3576 的 Windows 10 NVMe 驱动还没有发布。没有写入任何内容。'),
+  'ver.nvme.blocked.here': d('Not for {version} yet: Microsoft\'s NVMe driver does not work on RK3576 under Windows 10, and Windows 10 starting from an NVMe drive with the RK3576 NVMe driver has not been tried on a board yet.',
+    '暂时不能用于 {version}：Microsoft 的 NVMe 驱动在 Windows 10 下不能用于 RK3576，用 RK3576 的 NVMe 驱动从 NVMe 硬盘启动 Windows 10 还没有在开发板上试过。'),
+  'ver.nvme.refused': d('Windows 10 cannot go onto an NVMe drive yet: starting it from NVMe has not been tried on a board. Nothing was written.',
+    'Windows 10 暂时不能装到 NVMe 硬盘：从 NVMe 启动它还没有在开发板上试过。没有写入任何内容。'),
   'ver.blocked.use': d('Install on {target} instead', '改为装到 {target}'),
   'ver.blocked.title': d('{version} cannot go onto {target} yet', '{version} 暂时不能装到 {target}'),
-  'ver.nvme.blocked': d('Microsoft\'s NVMe driver does not work on RK3576 under Windows 10, and the RK3576 NVMe driver for Windows 10 is not released yet. Install it on {where}, or choose a Windows 11 image.',
-    'Microsoft 的 NVMe 驱动在 Windows 10 下不能用于 RK3576，RK3576 的 Windows 10 NVMe 驱动还没有发布。请装到 {where}，或改用 Windows 11 映像。'),
+  'ver.nvme.blocked': d('Microsoft\'s NVMe driver does not work on RK3576 under Windows 10, and Windows 10 starting from an NVMe drive with the RK3576 NVMe driver has not been tried on a board yet. Install it on {where}, or choose a Windows 11 image.',
+    'Microsoft 的 NVMe 驱动在 Windows 10 下不能用于 RK3576，用 RK3576 的 NVMe 驱动从 NVMe 硬盘启动 Windows 10 还没有在开发板上试过。请装到 {where}，或改用 Windows 11 映像。'),
 
   // upgrading the firmware
   'task.upgrade': d('Upgrade the UEFI firmware, keep Windows and the settings', '升级 UEFI 固件，保留 Windows 和设置'),

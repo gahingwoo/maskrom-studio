@@ -37,7 +37,7 @@ describe('the Windows releases', () => {
 });
 
 describe('where each release can go', () => {
-  it('keeps Windows 10 off NVMe drives until its NVMe driver is out, and nothing else', () => {
+  it('keeps Windows 10 off NVMe drives until starting from one is tried, and nothing else', () => {
     for (const b of WOA_BOARDS) {
       for (const tg of b.windowsTargets) {
         for (const x of WINDOWS_VERSIONS) {
@@ -53,11 +53,11 @@ describe('where each release can go', () => {
     expect(left('cm5io')).toEqual(['emmc', 'sd']);
     expect(left('tspi3m')).toEqual(['emmc', 'sd']);
   });
-  it('notes NVMe only where the board takes NVMe, Wi-Fi on every Windows 10, and 21H2 as run less', () => {
-    expect(versionNotes(v(19045), woaBoard('rock4d')!.windowsTargets)).toEqual(['ver.note.nvme', 'ver.note.wifi']);
-    expect(versionNotes(v(19041), woaBoard('cm5io')!.windowsTargets)).toEqual(['ver.note.nvme', 'ver.note.wifi']);
-    expect(versionNotes(v(19045), woaBoard('tspi3m')!.windowsTargets)).toEqual(['ver.note.wifi']);
-    expect(versionNotes(v(19045), ['emmc'])).toEqual(['ver.note.wifi']);
+  it('notes NVMe only where the board takes NVMe, no Wi-Fi note, and 21H2 as run less', () => {
+    expect(versionNotes(v(19045), woaBoard('rock4d')!.windowsTargets)).toEqual(['ver.note.nvme']);
+    expect(versionNotes(v(19041), woaBoard('cm5io')!.windowsTargets)).toEqual(['ver.note.nvme']);
+    expect(versionNotes(v(19045), woaBoard('tspi3m')!.windowsTargets)).toEqual([]);
+    expect(versionNotes(v(19045), ['emmc'])).toEqual([]);
     expect(versionNotes(v(22000), ['emmc', 'nvme'])).toEqual(['ver.note.less']);
     expect(versionNotes(v(22621), ['emmc', 'nvme'])).toEqual([]);
     expect(versionNotes(v(22631), ['emmc', 'sd', 'nvme'])).toEqual([]);

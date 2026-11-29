@@ -31,6 +31,11 @@
   <url type="bugtracker">https://github.com/gahingwoo/maskrom-studio/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-11-29">
+      <description>
+        <p>First stable version: Windows 10 and 11 on the TaishanPi 3M, CM5-IO and ROCK 4D with the RK3576 driver package, firmware upgrades that keep the settings, and Windows with Armbian on one board (experimental).</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-21">
       <description>
         <p>First version, forked from Roxora Imager 0.1.10: Windows on the eMMC without a USB stick, firmware writes, and writing the board it runs on.</p>
