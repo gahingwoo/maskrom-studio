@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ISSUES_URL, SELFTEST_FILE, selfTestScript } from '../src/woa/selftest';
+import { ISSUES_URL, KNOWN_NO_DRIVER, SELFTEST_FILE, selfTestScript } from '../src/woa/selftest';
+import { WOA_BOARDS } from '../src/woa/boards';
 import { firstBootScript } from '../src/woa/firstboot';
 import { setupComplete } from '../src/woa/setup-files';
 
@@ -15,8 +16,7 @@ describe('first-desktop self-test', () => {
     expect(ps).toContain('RK3576 自检');
   });
 
-  it('checks what was decided, and lets the EC20 modem interface MI_04 pass', () => {
-    expect(ps).toContain("'USB\\VID_2C7C&PID_0125&MI_04'");
+  it('checks what was decided', () => {
     expect(ps).toContain("'WDDM 2.0'");
     expect(ps).toContain('GpuClkHz');
     expect(ps).toContain('594000000');
@@ -24,6 +24,51 @@ describe('first-desktop self-test', () => {
     expect(ps).toContain('Resolve-DnsName');
     expect(ps).toContain('WriteThrough');
     expect(ps).not.toMatch(/npu/i);
+  });
+
+  it('lists hardware with no driver on purpose as known, only when no driver is installed', () => {
+    // The photo of 2026-11-29: EC20 MI_00..MI_03 and the Wi-Fi chip's FN_2/FN_3, code 28.
+    const like = (id: string, pat: string) => new RegExp('^' + pat.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$').test(id);
+    const match = (id: string, board: string, build: number) => KNOWN_NO_DRIVER.find((k) => like(id, k.id) && build >= (k.minBuild ?? 0)
+      && (k.boards === null || k.boards.includes(board as never)));
+    for (const mi of ['00', '01', '02', '03', '04']) expect(match(`USB\\VID_2C7C&PID_0125&MI_${mi}`, 'tspi3m', 19045)).toBeTruthy();
+    for (const fn of ['2', '3']) {
+      expect(match(`SD\\VID_02D0&PID_A9BF&FN_${fn}`, 'tspi3m', 19045)).toBeTruthy();
+      expect(match(`SD\\VID_02D0&PID_AAE8&FN_${fn}`, 'cm5io', 19045)).toBeTruthy();
+    }
+    // The Wi-Fi function itself has a driver on Windows 10 (bcmwlwdi), none on Windows 11.
+    expect(match('SD\\VID_02D0&PID_A9BF&FN_1', 'tspi3m', 19045)).toBeFalsy();
+    expect(match('SD\\VID_02D0&PID_A9BF&FN_1', 'tspi3m', 22631)).toBeTruthy();
+    // Board-specific entries do not cover other boards; the NPU never is known.
+    expect(match('SD\\VID_02D0&PID_A9BF&FN_2', 'rock4d', 19045)).toBeFalsy();
+    expect(match('ACPI\\RKCP4362', 'tspi3m', 19045)).toBeFalsy();
+    expect(match('ACPI\\RKNN3576', 'tspi3m', 19045)).toBeFalsy();
+    // In the script: the table with the SMBIOS names, and the code 28 condition.
+    expect(ps).toContain("@{ Boards = @('TaishanPi 3M', 'CM5-IO'); Id = 'SD\\VID_02D0&PID_*&FN_[23]'; MinBuild = 0;");
+    expect(ps).toContain("@{ Boards = @(); Id = 'USB\\VID_2C7C&PID_0125*'; MinBuild = 0;");
+    expect(ps).toMatch(/if \(\[int\]\$d\.ConfigManagerErrorCode -eq 28\) \{\s*\$k = \$noDriver/);
+    expect(ps).toContain("'Known, no action needed:'");
+    for (const k of KNOWN_NO_DRIVER) for (const b of k.boards ?? []) expect(WOA_BOARDS.some((x) => x.id === b)).toBe(true);
+  });
+
+  it('writes the storage test to TEMP and deletes it, never to the drive root', () => {
+    expect(ps).toContain("$f = Join-Path $env:TEMP ('woa-selftest-'");
+    expect(ps).not.toContain('SystemDrive');
+    expect(ps).toMatch(/finally \{ Remove-Item -LiteralPath \$f -Force/);
+  });
+
+  it('shows nothing on the first run when there is nothing to act on', () => {
+    const from = ps.indexOf('if ($problems.Count -eq 0) {');
+    const block = ps.slice(from, ps.indexOf('\n  return\n', from));
+    expect(from).toBeGreaterThan(0);
+    expect(block).toContain("Join-Path $env:LOCALAPPDATA 'Maskrom Studio'");
+    // The only message box there is behind -Now, and there is no issue link.
+    expect(block).toMatch(/if \(\$Now\) \{[\s\S]*MessageBox\]::Show/);
+    expect(block.split('MessageBox]::Show').length).toBe(2);
+    expect(block).not.toContain(ISSUES_URL);
+    expect(block).not.toContain("GetFolderPath('Desktop')");
+    // Not connected yet is a note, not a problem.
+    expect(ps).toContain("$notes.Add((T 'Network: not connected");
   });
 
   it('only opens a prefilled issue when asked, never sends anything itself', () => {
