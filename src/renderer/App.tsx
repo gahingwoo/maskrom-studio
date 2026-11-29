@@ -1197,12 +1197,19 @@ export function App() {
           {hybridChoice && <Content component="p" className="muted">{t('hybrid.found', { file: hybridChoice.file, image: hybridChoice.imageBytes === null ? '?' : formatBytes(hybridChoice.imageBytes) })}</Content>}
           {hybridEmmc && <FormGroup label={t('hybrid.size')} fieldId="hybrid-size" isRequired>
             {armbianMax !== null && armbianMax > armbianMin && (
-              <Slider id="hybrid-slider" value={Number.isNaN(armbianBytes) ? armbianMin / GiB : armbianBytes / GiB} min={Math.floor(armbianMin / GiB)} max={armbianMax / GiB} step={1}
-                showBoundaries onChange={(_e, v) => setArmbianGb(String(Math.round(v)))} aria-label={t('hybrid.size')} />
+              <>
+                <Slider id="hybrid-slider" value={Number.isNaN(armbianBytes) ? armbianMin / GiB : armbianBytes / GiB} min={Math.floor(armbianMin / GiB)} max={Math.floor(armbianMax / GiB)} step={1}
+                  showBoundaries={false} onChange={(_e, v) => setArmbianGb(String(Math.round(v)))} aria-label={t('hybrid.size')} />
+                {/* Our own end labels: the slider's boundary labels were clipped to their first digit. */}
+                <Flex id="hybrid-slider-ends" justifyContent={{ default: 'justifyContentSpaceBetween' }} className="muted">
+                  <FlexItem>{`${Math.floor(armbianMin / GiB)} GB`}</FlexItem>
+                  <FlexItem>{`${Math.floor(armbianMax / GiB)} GB`}</FlexItem>
+                </Flex>
+              </>
             )}
             <TextInput id="hybrid-size" value={armbianGb} onChange={(_e, v) => setArmbianGb(v)} type="text" inputMode="decimal" validated={hybridErr ? 'error' : 'default'} />
             <FormHelperText><HelperText><HelperTextItem variant={hybridErr ? 'error' : 'default'}>{hybridErr
-              ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${(armbianMax / GiB).toFixed(0)} GB` })}</HelperTextItem></HelperText></FormHelperText>
+              ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${Math.floor(armbianMax / GiB)} GB` })}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>}
           {hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: hybridChoice?.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</Content>}
           <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isStack>
