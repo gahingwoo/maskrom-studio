@@ -98,6 +98,18 @@ describe('the version as data for the install', () => {
     // Rows without the column (packages before it) are for every Windows.
     expect(dirs(19045)).toEqual(expect.arrayContaining(['dwcsdhc', 'dwcmshc']));
     expect(man.drivers.find((d) => d.dir === 'dwcsdhc')!.os).toBe('all');
+    // Build ranges and stand-ins, as woa-rk3576 packages write them since 2026-11-28.
+    m.drivers.push({ dir: 'nvme10', what: 'NVMe', from: 'woa', default: ['tspi3m'], optional: [], os: '19041-21999', builds: [19041, 21999], infs: [] });
+    m.drivers.push({ dir: 'eth10', what: 'Ethernet', from: 'woa', default: ['tspi3m'], optional: [], os: 'win10:dwc_eqos', builds: [0, 21999], of: 'dwc_eqos', infs: [] });
+    m.drivers.push({ dir: 'new24h2', what: 'x', from: 'woa', default: ['tspi3m'], optional: [], os: '26100-', infs: [] });
+    const ranged = parseManifest(JSON.stringify(m));
+    const rdirs = (b?: number) => boardDrivers(ranged, 'tspi3m', b).map((d) => d.dir);
+    expect(rdirs(19045)).toEqual(expect.arrayContaining(['nvme10', 'eth10']));
+    expect(rdirs(22631)).not.toEqual(expect.arrayContaining(['nvme10']));
+    expect(rdirs(22631)).not.toContain('eth10');
+    expect(rdirs(22631)).not.toContain('new24h2');
+    expect(rdirs(26100)).toContain('new24h2');
+    expect(ranged.drivers.find((d) => d.dir === 'new24h2')!.builds).toEqual([26100, 99999]);
     m.drivers.push({ dir: 'odd', what: 'x', from: 'woa', default: [], optional: [], os: 'win12', infs: [] });
     expect(() => parseManifest(JSON.stringify(m))).toThrow(/win12/);
   });
