@@ -333,7 +333,11 @@ export function App() {
     : layoutChoice && (Number.isNaN(layoutChoice.windowsBytes) || Number.isNaN(layoutChoice.linuxReserveBytes)) ? { problem: 'layout.number' } : null;
   const layoutErr = layoutChoice && (Number.isNaN(layoutChoice.windowsBytes!) || Number.isNaN(layoutChoice.linuxReserveBytes)) ? t('layout.number')
     : layoutPlan && 'problem' in layoutPlan ? (layoutPlan.problem === 'layout.number' ? t('layout.number') : msg(layoutPlan.problem)) : null;
-  const trim = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
+  // Windows 10 already has the classic right-click menu: the option is neither shown nor applied there.
+  const isWin10 = edition?.build != null && edition.build < 22000;
+  const trimKeys = isWin10 ? TRIM_KEYS.filter((k) => k !== 'classicMenu') : TRIM_KEYS;
+  const trimChosen = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
+  const trim = isWin10 ? { ...trimChosen, classicMenu: false } : trimChosen;
   const toolsThere = !!releases?.winpe?.tools;
   // The release's RK3576 driver package: installed for the board without asking (driver-package.ts).
   const packageThere = !!releases?.winpe?.drivers;
@@ -1337,7 +1341,7 @@ export function App() {
         {toolsGroup}
         <FormGroup label={t('trim.label')} fieldId="trim" role="group" isStack>
           <Content component="p" className="muted">{t('trim.desc')}</Content>
-          {TRIM_KEYS.map((k) => (
+          {trimKeys.map((k) => (
             <Checkbox key={k} id={`trim-${k}`} label={t(`trim.${k}`)} description={t(`trim.${k}.desc`)} isChecked={trimPick[k]}
               onChange={(_e, v) => setTrimPick((x) => ({ ...x, [k]: v }))} />
           ))}
@@ -1383,7 +1387,7 @@ export function App() {
         })] as [string, string]] : []),
         [t('review.ssh'), ssh ? t('review.ssh.on', { key: sshKey.trim() ? t('review.ssh.key') : '' }) : t('review.ssh.off')],
         [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { file: releases?.winpe?.drivers?.file ?? '', extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })],
-        [t('review.trim'), anyTrim(trim) ? TRIM_KEYS.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
+        [t('review.trim'), anyTrim(trim) ? trimKeys.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
         [t('review.tools'), rkTools ? t('tools.on') : t('review.trim.none')],
         [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],
         [t('review.target'), t(`review.target.${dest}.${method}`)],
