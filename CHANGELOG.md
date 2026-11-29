@@ -52,6 +52,9 @@ over on the first start.
   with names (Microsoft's language and input profile tables, CLDR's
   Windows zones) instead of typed codes, preselected from this computer.
   The answer file gets the same codes as before.
+- An in-app update no longer leaves files behind: the DMG in Downloads is
+  removed once the new app is in place (macOS), and the download folders an
+  update used are cleared at the next start (all systems).
 - Stable releases: edk2-rk3576 0.5.0 and woa-rk3576 0.5.0. Windows on the
   Radxa ROCK 4D with that firmware, whose image has ACPI tables.
 - What the chosen firmware supports, per board, from the release's
