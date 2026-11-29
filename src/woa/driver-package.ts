@@ -13,7 +13,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { BoardId } from './boards';
-import { familyOfBuild } from '../shared/windows-version';
 
 /** The package's asset name on a woa-rk3576 release. */
 export const DRIVERS_ASSET = /^rk3576-drivers-arm64.*\.zip$/;
@@ -28,8 +27,14 @@ export interface PackageDriver {
   from: string;
   default: string[];
   optional: string[];
-  /** Which Windows it is for (woa-rk3576 drivers.tsv's os column): every one, Windows 10 only (below 22000) or Windows 11 only. */
-  os: 'all' | 'win10' | 'win11';
+  /**
+   * Which Windows it is for, as woa-rk3576 drivers.tsv's os column says it:
+   * "all", "win10" (below 22000), "win11", "N-" or "N-M" (builds), each
+   * optionally ":<dir>" (the build of <dir> for those builds).
+   */
+  os: string;
+  /** The builds it is for, lowest and highest; filled in from os when the package leaves it out. */
+  builds: [number, number];
   infs: string[];
 }
 
@@ -61,7 +66,9 @@ export function parseManifest(text: string): DriverManifest {
     if (!strs(d.infs)) d.infs = [];
     // Packages before the os column are for every Windows (they were built and tested on Windows 11).
     if (d.os === undefined) d.os = 'all';
-    if (d.os !== 'all' && d.os !== 'win10' && d.os !== 'win11') throw new Error(`The driver package says ${d.dir} is for "${String(d.os)}", which this version does not know. Update Maskrom Studio.`);
+    const builds = buildRange(d as { os?: unknown; builds?: unknown });
+    if (!builds) throw new Error(`The driver package says ${d.dir} is for "${String(d.os)}", which this version does not know. Update Maskrom Studio.`);
+    d.builds = builds;
   }
   return { format: 1, version: o.version, boards: strs(o.boards) ? o.boards! : [], sources: o.sources && typeof o.sources === 'object' ? o.sources : {}, drivers: o.drivers };
 }
@@ -72,8 +79,32 @@ export function parseManifest(text: string): DriverManifest {
  * picks: Windows 10 below 22000). No build: the Windows 11 list.
  */
 export function boardDrivers(m: DriverManifest, board: BoardId, build?: number): PackageDriver[] {
-  const family = build ? familyOfBuild(build) : 'win11';
-  return m.drivers.filter((d) => d.default.includes(board) && (d.os === 'all' || d.os === family));
+  const b = build ?? WIN11_REFERENCE;
+  return m.drivers.filter((d) => d.default.includes(board) && d.builds[0] <= b && b <= d.builds[1]);
+}
+
+/** No build known: pick as for Windows 11 23H2, the newest build installed. */
+const WIN11_REFERENCE = 22631;
+const BUILD_MAX = 99999;
+const NAMED: Record<string, [number, number]> = { all: [0, BUILD_MAX], win10: [0, 21999], win11: [22000, BUILD_MAX] };
+
+/**
+ * The builds an entry is for: the package's own "builds" pair when it has
+ * one (woa-rk3576 packages since the os column took ranges), else read from
+ * the os text ("all", "win10", "win11", "N-", "N-M", each with an optional
+ * ":<dir>"). Null when neither can be read.
+ */
+export function buildRange(d: { os?: unknown; builds?: unknown }): [number, number] | null {
+  const b = d.builds;
+  if (Array.isArray(b) && b.length === 2 && b.every((x) => Number.isInteger(x) && x >= 0) && b[0] <= b[1]) return [b[0], b[1]];
+  if (typeof d.os !== 'string') return null;
+  const base = d.os.split(':')[0];
+  if (NAMED[base]) return NAMED[base];
+  const x = /^(\d+)-(\d*)$/.exec(base);
+  if (!x) return null;
+  const lo = Number(x[1]);
+  const hi = x[2] ? Number(x[2]) : BUILD_MAX;
+  return lo <= hi ? [lo, hi] : null;
 }
 
 export interface PackageSelection {
