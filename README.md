@@ -41,6 +41,8 @@ only in CI, against a pretend board. Board checks still to do:
 |---|---|
 | Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CI only |
 | Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
+| Windows 10 onto an NVMe drive (Advanced mode) | not tested on a board |
+| Optional drivers of the package (Advanced mode) | not tested on a board |
 | Windows onto an SD card in the PC | CI only |
 | Windows built on a Windows PC with DISM | CI only |
 | Windows and Armbian on one eMMC (TaishanPi 3M, Advanced mode) | off by default |

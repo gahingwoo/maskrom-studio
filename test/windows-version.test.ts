@@ -37,7 +37,7 @@ describe('the Windows releases', () => {
 });
 
 describe('where each release can go', () => {
-  it('keeps Windows 10 off NVMe drives until starting from one is tried, and nothing else', () => {
+  it('keeps Windows 10 off NVMe drives unless accepted as untested (Advanced mode), and nothing else', () => {
     for (const b of WOA_BOARDS) {
       for (const tg of b.windowsTargets) {
         for (const x of WINDOWS_VERSIONS) {

@@ -8,7 +8,7 @@ import { certsCmd, trustedCerts } from './certs';
 import { FatVolume } from './fat32';
 import { versionIni } from '../shared/windows-version';
 import type { ByteSource } from './pieces';
-import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
+import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, untestedIni, type SetupOptions } from './setup-files';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { stageIni, StageError, winpeVolume, type DiskTarget } from './stage-layout';
 import { crlf, HOST_BUILD } from './stage-scripts';
@@ -62,6 +62,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     build: o.build,
     ...versionIni(o.build),
     ...(o.setup.osSetupPending ? { os_setup_pending: 1 } : {}),
+    ...untestedIni(o.setup),
   };
   if (o.mode === 'disk') {
     if (o.diskNumber === undefined || !o.diskBytes) throw new StageError('No disk was chosen.');

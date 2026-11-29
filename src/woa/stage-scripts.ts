@@ -62,6 +62,11 @@ echo Maskrom Studio: could not copy the install script from %STAGE% to X:.
  */
 export const CONFIGURE = String.raw`rem --- 4. apply, drivers, boot (deploy-windows.cmd) ----------------------------
 echo.
+rem Choices made in Advanced mode that have not run on a board yet (setup-files.ts untestedIni): said first.
+if defined W_untested (
+  echo Not tested on a board yet: %W_untested%. Installing anyway, as chosen in Advanced mode.
+  echo untested=%W_untested% ^(chosen in Advanced mode, not tested on a board yet^) >> "%LOG%"
+)
 rem Only the eMMC install on the board has been timed (20 to 40 minutes).
 if /i "%W_target%"=="emmc" if /i not "%W_mode%"=="vhd" echo Applying the image. This takes a while ^(20 to 40 minutes on eMMC^).
 if /i "%W_target%"=="emmc" if /i "%W_mode%"=="vhd" echo Applying the image. This takes a while.
@@ -90,6 +95,36 @@ if exist "%STAGE%\extra-drivers" (
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\extra-drivers" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
 )
 
+rem Windows 10 with rk3xnvme staged (CM5-IO, ROCK 4D), or going onto an NVMe drive:
+rem woa-rk3576's tools/rk3576-drivers/win10-nvme.cmd, inline and with find.exe
+rem (WinPE lacks the tool that script uses). stornvme.inf matches PCI\CC_010802 like rk3xnvme.inf, and an inbox
+rem driver outranks a test-signed one, so Plug and Play would give any NVMe drive
+rem stornvme, which faults on RK3576 under Windows 10 (bugcheck 0x7E), whatever
+rem disk Windows is on. Its value under DriverDatabase\DeviceIds\PCI\CC_010802
+rem of the DRIVERS hive goes; the stornvme service stays. Windows 11 keeps
+rem stornvme (the package has no rk3xnvme for it) and is not touched.
+set NVME10=
+if /i "%W_windows_family%"=="win10" if exist "%STAGE%\rk3576-drivers\rk3xnvme" set NVME10=1
+if /i "%W_windows_family%"=="win10" if /i "%W_target%"=="nvme" set NVME10=1
+if defined NVME10 (
+  echo Giving NVMe drives the RK3576 NVMe driver ^(rk3xnvme^) instead of stornvme.
+  reg load HKLM\WOANVDB W:\Windows\System32\config\DRIVERS >> "%LOG%" 2>&1 || goto :faillog
+  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 >> "%LOG%" 2>&1
+  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 2>nul | find /i "oem" >nul || (
+    echo No added driver is registered for PCI\CC_010802: rk3xnvme is not in the image. >> "%LOG%"
+    reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
+    goto :faillog
+  )
+  reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f >> "%LOG%" 2>&1
+  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && (
+    echo Could not remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802. >> "%LOG%"
+    reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
+    goto :faillog
+  )
+  reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
+  echo stornvme.inf is off PCI\CC_010802: NVMe drives take rk3xnvme >> "%LOG%"
+)
+
 echo Writing the boot files.
 bcdboot W:\Windows /s S: /f UEFI >> "%LOG%" 2>&1 || goto :faillog
 bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || goto :faillog
@@ -116,6 +151,17 @@ reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdstor /v Start /t REG_DWORD /d 0 
 rem Windows on the SD card: the SD slot's controller driver must start at boot too.
 if /i "%W_target%"=="sd" reg add HKLM\WOASYS\ControlSet00!CS!\Services\dwcmshc /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdbus /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1
+rem Windows 10 on an NVMe drive starts from rk3xnvme: DISM installed it as a boot-critical
+rem driver (its INF: StartType 0); without its service the first start stops at
+rem INACCESSIBLE_BOOT_DEVICE, so the install stops here instead.
+if /i "%W_target%"=="nvme" if /i "%W_windows_family%"=="win10" (
+  reg query HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme >> "%LOG%" 2>&1 || (
+    echo The rk3xnvme service is not in the image: Windows 10 could not start from the NVMe drive. >> "%LOG%"
+    reg unload HKLM\WOASYS >> "%LOG%" 2>&1
+    goto :faillog
+  )
+  reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
+)
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1

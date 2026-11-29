@@ -32,6 +32,8 @@
 |---|---|
 | 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | 仅 CI |
 | 把 Windows 写到电脑上的 NVMe 硬盘 | 上板测试通过（ROCK 4D） |
+| 把 Windows 10 装到 NVMe 硬盘（高级模式） | 尚未上板测试 |
+| 驱动包中的可选驱动（高级模式） | 尚未上板测试 |
 | 把 Windows 写到电脑上的 SD 卡 | 仅 CI |
 | 在 Windows 电脑上用 DISM 生成 Windows | 仅 CI |
 | 同一块 eMMC 上装 Windows 和 Armbian（泰山派 3M，高级模式） | 默认关闭 |

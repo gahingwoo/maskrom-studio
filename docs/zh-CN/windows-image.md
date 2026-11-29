@@ -32,4 +32,4 @@ Maskrom Studio 需要 **ARM64** 版 Windows 11 **23H2**（版本号 22631）。�
 
 ## Windows 10 22H2
 
-步骤相同，从 <https://uupdump.net/known.php?q=19045+arm64> 开始：选最新的 **"Feature update to Windows 10, version 22H2 (19045.xxxx) arm64"**。Windows 10 暂时不能装到 NVMe 硬盘（还没有在开发板上试过）；推荐 Windows 11 23H2。
+步骤相同，从 <https://uupdump.net/known.php?q=19045+arm64> 开始：选最新的 **"Feature update to Windows 10, version 22H2 (19045.xxxx) arm64"**。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供（尚未在开发板上测试）；推荐 Windows 11 23H2。

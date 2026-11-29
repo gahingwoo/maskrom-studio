@@ -24,7 +24,7 @@ import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from 
 import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { WINDOWS_SOURCES } from '../shared/windows-sources';
-import { targetProblem, versionLabel, versionNotes } from '../shared/windows-version';
+import { targetProblem, targetUntested, UNTESTED_WIN10_NVME, versionLabel, versionNotes } from '../shared/windows-version';
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
@@ -33,7 +33,7 @@ import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { BOARD_EXTRA_KINDS } from '../woa/driver-package';
-import { defaultDriverRelease, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
+import { defaultDriverRelease, optionalFor, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
@@ -145,6 +145,8 @@ export function App() {
   const [drivers, setDrivers] = useState<DriverFolder | null>(null);
   // The release whose driver package is installed, picked by hand (Advanced mode); null: the default (driver-releases.ts).
   const [driverPick, setDriverPick] = useState<string | null>(null);
+  // Advanced mode: optional drivers of the package (untested on the board) to install as well, by folder name.
+  const [optPick, setOptPick] = useState<string[]>([]);
   // Trimming Windows (trim.ts): Simple mode's one switch, Advanced mode's list; both start at the recommended set.
   const [trimSimple, setTrimSimple] = useState(true);
   const [trimPick, setTrimPick] = useState<TrimOptions>(RECOMMENDED_TRIM);
@@ -258,8 +260,11 @@ export function App() {
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
-  // The chosen Windows cannot use the chosen target (Windows 10 on an NVMe drive until its driver is out): a message key.
-  const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest) : null;
+  // Choices not tested on a board yet (Windows 10 on an NVMe drive): Advanced mode allows them with a warning, Simple mode never offers them.
+  const acceptUntested: string[] = mode === 'advanced' ? [UNTESTED_WIN10_NVME] : [];
+  // The chosen Windows cannot use the chosen target (Windows 10 on an NVMe drive, in Simple mode): a message key.
+  const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest, acceptUntested) : null;
+  const destUntested = task === 'windows' && edition && !destProblem ? targetUntested(edition.version, dest) : null;
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
   // The release's settings list for the board (FEATURES.json "settings"), for the settings editor and the firmware writes.
   useEffect(() => {
@@ -319,7 +324,7 @@ export function App() {
   // "Windows 10 22H2 (19045)": the release the image's build is (shared/windows-version.ts).
   const versionText = (e: EditionInfo): string => (e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
   // Where this Windows can go on the board: the board's targets without the ones it cannot use yet.
-  const usableWhere = (b: WoaBoard, e: EditionInfo): string => whereText(b.windowsTargets.filter((x) => !targetProblem(e.version, x)));
+  const usableWhere = (b: WoaBoard, e: EditionInfo): string => whereText(b.windowsTargets.filter((x) => !targetProblem(e.version, x, acceptUntested)));
   // What this version still lacks on the board (versionNotes), as sentences; the NVMe one only where the board takes NVMe.
   const noteTexts = (b: WoaBoard, e: EditionInfo, targets: WindowsTarget[]): string[] =>
     versionNotes(e.version, targets).map((k) => t(k, { version: versionText(e), board: b.name, where: usableWhere(b, e) }));
@@ -411,16 +416,28 @@ export function App() {
   const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
   const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
   // The install log's first line about the drivers (the board's woa-stage.log gets the package's own stamp).
-  const driversLog = () => (packageThere ? [t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile })] : []);
+  const driversLog = () => [...untestedLog(), ...(packageThere ? [t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile })] : [])];
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
   const charsiuThere = !!releases?.charsiu;
   const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
+  // Optional drivers (Advanced mode): what the chosen package offers for this board and build, and what is ticked of it.
+  const optOffered = mode === 'advanced' && task === 'windows' && packageThere ? optionalFor(driverRel, boardId, edition?.build) : [];
+  const optChosen = optPick.filter((d) => optOffered.some((x) => x.dir === d));
+  // What this job does that has not run on a board yet: recorded in woa-stage.ini (untested=), the review and the run log.
+  const untested: string[] = task === 'factory' ? ['factory-restore'] : task !== 'windows' ? [] : [
+    ...(destUntested ? [destUntested] : []),
+    ...(hybridOn ? ['hybrid'] : []),
+    ...optChosen.map((d) => `optional-driver:${d}`),
+  ];
+  const untestedWords = untested.map((u) => (u.startsWith('optional-driver:') ? t('untested.item.optional', { dir: u.slice(16) }) : t(`untested.item.${u}`))).join('; ');
+  const untestedLog = (): string[] => (untested.length ? [t('run.log.untested', { list: untestedWords })] : []);
   const setup: SetupOptions = { skipSetup: skipOn ? account : null, ssh, sshKey: ssh ? sshKey : '', ...(layoutChoice ? { layout: layoutChoice } : {}),
     ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}),
-    ...(hybridOn && hybridDefault === 'armbian' ? { osSetupPending: true } : {}) };
+    ...(hybridOn && hybridDefault === 'armbian' ? { osSetupPending: true } : {}),
+    ...(untested.length ? { untested } : {}), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
   const accountErr = skipOn ? accountProblem(account) : null;
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
@@ -625,7 +642,7 @@ export function App() {
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
-    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}) }, onWritten);
+    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, target: 'emmc' as const, ...(optChosen.length ? { optional: optChosen } : {}), ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}) }, onWritten);
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
@@ -698,7 +715,7 @@ export function App() {
     if (restoreTask) {
       const isArmbian = task === 'armbian';
       const what = isArmbian && armbian && typeof armbian === 'object' && 'file' in armbian ? armbian.file : factory?.fileName ?? '';
-      setRun({ title: t('run.restore', { what }), log: [], confirm: null, result: null, stages: [
+      setRun({ title: t('run.restore', { what }), log: untestedLog(), confirm: null, result: null, stages: [
         { id: 'img', label: isArmbian ? t('run.restore.armbian') : t('run.restore.factory'), percent: null },
         { id: 'board', label: t('run.board'), percent: null },
         { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
@@ -724,7 +741,7 @@ export function App() {
       return;
     }
     if (task === 'windows') {
-      setRun({ title: t('run.staging'), log: [], confirm: null, result: null, stages: windowsStages() });
+      setRun({ title: t('run.staging'), log: untestedLog(), confirm: null, result: null, stages: windowsStages() });
       await stageWindows(board);
       return;
     }
@@ -954,9 +971,10 @@ export function App() {
             {/* Only the places this board can take Windows (boards.ts windowsTargets). */}
             {board.windowsTargets.map((x) => (x === 'emmc'
               ? <Radio key={x} id="dest-emmc" name="dest" label={t('dest.emmc')} isChecked={dest === 'emmc'} onChange={() => setDest('emmc')} description={t('dest.emmc.desc')} />
-              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard || (!!edition && !!targetProblem(edition.version, x))}
+              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard || (!!edition && !!targetProblem(edition.version, x, acceptUntested))}
                 onChange={() => { setDest(x); setDisk(null); refreshDisks(); }}
-                description={edition && targetProblem(edition.version, x) ? t(`${targetProblem(edition.version, x)!}.here`, { version: versionText(edition) })
+                description={edition && targetProblem(edition.version, x, acceptUntested) ? t(`${targetProblem(edition.version, x, acceptUntested)!}.here`, { version: versionText(edition) })
+                  : edition && targetUntested(edition.version, x) ? t('ver.nvme.untested.here', { version: versionText(edition) })
                   : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t('dest.nvme.desc', { board: board.name })} />))}
           </FormGroup>
           {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
@@ -1216,8 +1234,16 @@ export function App() {
           {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
         </Alert>
       )}
+      {/* Advanced mode: allowed, but not tested on a board yet (Windows 10 starting from an NVMe drive). */}
+      {board && edition && destUntested && (
+        <Alert isInline variant="warning" id="ver-untested" title={t('untested.title')}
+          actionLinks={board.windowsTargets.filter((x) => !targetUntested(edition.version, x)).slice(0, 1).map((x) => (
+            <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
+          {t('ver.nvme.untested', { version: versionText(edition) })}
+        </Alert>
+      )}
       {/* What this version still lacks on the board (Windows 10: NVMe and Wi-Fi drivers; 21H2: run less). */}
-      {board && edition && !destProblem && noteTexts(board, edition, board.windowsTargets).length > 0 && (
+      {board && edition && !destProblem && !destUntested && noteTexts(board, edition, board.windowsTargets).length > 0 && (
         <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: versionText(edition) })}>
           {noteTexts(board, edition, board.windowsTargets).map((x) => <Content component="p" key={x}>{x}</Content>)}
         </Alert>
@@ -1489,6 +1515,15 @@ export function App() {
             </>
           )}
           {driverAlert}
+          {optOffered.length > 0 && (
+            <FormGroup role="group" fieldId="opt-drivers" label={t('drv.optional.label')} isStack>
+              {optOffered.map((o) => (
+                <Checkbox key={o.dir} id={`opt-driver-${o.dir}`} label={`${o.what} (${o.dir})`} isChecked={optChosen.includes(o.dir)}
+                  onChange={(_e, v) => setOptPick((p) => (v ? [...p.filter((d) => d !== o.dir), o.dir] : p.filter((d) => d !== o.dir)))} />
+              ))}
+              <FormHelperText><HelperText><HelperTextItem variant={optChosen.length ? 'warning' : 'default'}>{t('drv.optional.help')}</HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
           <Content component="p" id="drivers-auto">{packageThere
             ? t('setup.drivers.auto', { all: t('drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
@@ -1548,6 +1583,7 @@ export function App() {
   let goLabel = t('go.connect');
   if (board && task) {
     reviewRows.push([t('review.board'), onBoard ? t('review.board.here', { board: board.name }) : t('review.board.maskrom', { board: board.name })]);
+    if (untested.length) reviewRows.push([t('untested.title'), untestedWords]);
     if (task === 'windows') {
       reviewRows = reviewRows.concat(([
         [t('review.windows'), edition ? t('review.windows.value', { edition: edition.name, version: versionText(edition), build: `${edition.build}${edition.spBuild ? `.${edition.spBuild}` : ''}`, file: windows!.fileName }) : t('review.notChosen')],
@@ -1561,7 +1597,7 @@ export function App() {
         })] as [string, string]] : []),
         [t('review.ssh'), ssh ? t('review.ssh.on', { key: sshKey.trim() ? t('review.ssh.key') : '' }) : t('review.ssh.off')],
         [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { label: driverWords, file: driverFile, extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })
-          + (driverNotice === 'warn' ? t('review.drivers.win10') : '')],
+          + (driverNotice === 'warn' ? t('review.drivers.win10') : '') + (optChosen.length ? t('review.drivers.optional', { list: optChosen.join(', ') }) : '')],
         [t('review.trim'), anyTrim(trim) ? trimKeys.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
         [t('review.tools'), rkTools ? t('tools.on') : t('review.trim.none')],
         [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],

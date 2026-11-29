@@ -109,6 +109,21 @@ export interface SetupOptions {
    * os-setup-pending marker until SetupComplete.cmd removes it.
    */
   osSetupPending?: boolean;
+  /**
+   * Choices made in Advanced mode that have not been run on a board yet
+   * (untestedChoices: "win10-nvme", "hybrid", "optional-drivers"). They are
+   * allowed; woa-stage.ini and host-build.ini carry them as untested= and the
+   * install log says them first.
+   */
+  untested?: string[];
+  /** Optional drivers of the package to install as well (driver-package.ts selectPackage); Advanced mode only. */
+  optionalDrivers?: string[];
+}
+
+/** untested= for the ini files: the names, space separated, only characters the scripts can carry. */
+export function untestedIni(setup: Pick<SetupOptions, 'untested'>): Record<string, string> {
+  const u = (setup.untested ?? []).map((x) => x.replace(/[^A-Za-z0-9._:-]/g, '')).filter(Boolean);
+  return u.length ? { untested: u.join(' ') } : {};
 }
 
 /** The setup page's starting point: SSH on, Charsiu Desktop on (decided 2026-11-25). */

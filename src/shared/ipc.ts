@@ -1,7 +1,7 @@
 // What the preload script exposes to the page as window.imager.
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
-import type { BoardId } from '../woa/boards';
+import type { BoardId, WindowsTarget } from '../woa/boards';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import type { Extent } from '../woa/udf';
 import type { SetupOptions } from '../woa/setup-files';
@@ -44,7 +44,13 @@ export interface Releases {
  * boardId: the driver package's list for that board; build: which Windows it is for (Windows 10 lists below 22000);
  * driverTag: the woa-rk3576 release whose package is used (default: the WinPE release's).
  */
-export interface ExtrasWanted { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number; driverTag?: string }
+export interface ExtrasWanted {
+  ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number; driverTag?: string;
+  /** Optional drivers of the package to add (Advanced mode only; driver-package.ts selectPackage). */
+  optional?: string[];
+  /** Where Windows goes: Windows 10 on an NVMe drive needs rk3xnvme in the package. */
+  target?: WindowsTarget;
+}
 
 /** Which tier a release came from: asked for, used (CI falls back to Prerelease where there is no CI release), its label and commit. */
 export interface ReleaseTier { asked: 'stable' | 'prerelease' | 'ci'; used: 'stable' | 'prerelease' | 'ci'; label: string; commit: string | null }

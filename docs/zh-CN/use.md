@@ -4,6 +4,10 @@
 
 界面有英文和简体中文，默认跟随系统语言，顶部可以切换。**简单模式**（默认）四个步骤，全部用推荐设置：开发板、做什么、准备、确认。**高级模式**有全部选项：固件的各种写法、磁盘布局、SD 卡和 U 盘、发布类型、WinPE 启动 U 盘、出厂映像。
 
+## 尚未在开发板上测试的功能
+
+高级模式也提供还没有在开发板上运行过的功能，每项都会提示“尚未在开发板上测试”：把 Windows 10 装到 NVMe 硬盘、可选驱动（设置一步的“同时安装可选驱动”）、Windows 旁边的 Armbian、出厂映像。确认页列出这些选择，安装日志也会记录（`woa-stage.log` 中的 `untested=`，`rk3576-drivers-VERSION.txt` 中的 `optional=`）。简单模式不提供这些功能。任何模式都会拒绝：不是 ARM64 的映像、24H2 及以后、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
+
 ## 开始之前
 
 - 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO（见 [Windows 映像](#windows-映像)）。
@@ -54,7 +58,7 @@
 
 可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
-Windows 10 目前：不能装到 NVMe 硬盘（从 NVMe 启动 Windows 10 还没有在开发板上试过，NVMe 选项会关闭；NVMe 硬盘可以作为数据盘使用）。woa-rk3576 0.6.0 起，泰山派 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
+Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供，并提示“尚未在开发板上测试”。woa-rk3576 0.6.0 起，泰山派 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
 
 Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 

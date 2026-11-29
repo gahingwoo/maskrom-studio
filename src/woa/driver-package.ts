@@ -5,7 +5,8 @@
 // release's SHA-256 like every other asset), takes the chosen board's
 // default list out of it, checks each file against the package's own
 // SHA256SUMS.txt, and stages the drivers as rk3576-drivers/<dir>/... for
-// DISM. Optional entries (untested on that board) are never installed here.
+// DISM. Optional entries (untested on that board) are installed only when
+// asked for by name (Advanced mode, SelectOptions.optional).
 //
 // A release without the package (0.1.1 and older) installs the drivers the
 // WinPE image carries instead (woa-drivers and woa-audio), as before.
@@ -107,9 +108,30 @@ export function buildRange(d: { os?: unknown; builds?: unknown }): [number, numb
   return lo <= hi ? [lo, hi] : null;
 }
 
+/**
+ * The optional entries of the package for this board and Windows build:
+ * not installed by default because they have not run on that board.
+ */
+export function optionalDrivers(m: DriverManifest, board: BoardId, build?: number): PackageDriver[] {
+  const b = build ?? WIN11_REFERENCE;
+  return m.drivers.filter((d) => d.optional.includes(board) && !d.default.includes(board) && d.builds[0] <= b && b <= d.builds[1]);
+}
+
+/** The driver Windows 10 starts from on an NVMe drive (woa-rk3576 rk3xnvme): required for that target. */
+export const WIN10_NVME_DRIVER = 'rk3xnvme';
+
+export interface SelectOptions {
+  /** Optional entries to install as well, by folder name (optionalDrivers); each must be one for this board and build. */
+  optional?: readonly string[];
+  /** Where Windows goes: on an NVMe drive, Windows 10 needs WIN10_NVME_DRIVER. */
+  target?: string;
+}
+
 export interface PackageSelection {
   version: string;
   drivers: PackageDriver[];
+  /** The optional entries among drivers (asked for, untested on this board). */
+  optional: string[];
   files: Array<{ path: string; data: Uint8Array }>;
 }
 
@@ -119,7 +141,7 @@ export interface PackageSelection {
  * manifest, the board, a required driver or a listed driver's files, or when a
  * file does not match the package's SHA256SUMS.txt.
  */
-export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>, board: BoardId, build?: number): PackageSelection {
+export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>, board: BoardId, build?: number, opts: SelectOptions = {}): PackageSelection {
   const man = entries.find((e) => /(^|\/)rk3576-drivers\/manifest\.json$/.test(e.path));
   if (!man) throw new Error('The driver package has no rk3576-drivers/manifest.json.');
   const root = man.path.slice(0, man.path.length - 'manifest.json'.length);
@@ -128,6 +150,16 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   const picked = boardDrivers(m, board, build);
   for (const r of REQUIRED_DRIVERS) {
     if (!picked.some((d) => d.dir === r)) throw new Error(`The driver package ${m.version} has no ${r} for this board${build ? ` and Windows build ${build}` : ''}. Nothing was written.`);
+  }
+  if (opts.target === 'nvme' && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
+    throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rk3576 0.6.0 or later. Nothing was written.`);
+  }
+  const offered = optionalDrivers(m, board, build);
+  const optional: string[] = [];
+  for (const dir of opts.optional ?? []) {
+    const d = offered.find((x) => x.dir === dir);
+    if (!d) throw new Error(`The driver package ${m.version} has no optional driver ${dir} for this board${build ? ` and Windows build ${build}` : ''}. Choose the optional drivers again. Nothing was written.`);
+    if (!optional.includes(dir)) { optional.push(dir); picked.push(d); }
   }
   const sumsEntry = entries.find((e) => e.path === `${root}SHA256SUMS.txt`);
   const sums = new Map<string, string>();
@@ -154,7 +186,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
       files.push({ path: `${DRIVERS_STAGE_DIR}/${d.dir}/${rest}`, data: e.data });
     }
   }
-  return { version: m.version, drivers: picked, files };
+  return { version: m.version, drivers: picked, optional, files };
 }
 
 /**
@@ -183,6 +215,7 @@ export function driverStamp(o: { release: string; commit: string | null; file: s
     `board=${o.board}`,
     `windows_build=${o.build ?? 'not known'}`,
     `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
+    ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode, not tested on this board)`] : []),
     '',
   ].join('\r\n');
 }
