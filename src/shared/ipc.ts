@@ -8,6 +8,7 @@ import type { SetupOptions } from '../woa/setup-files';
 import type { CacheInfo, ClearResult } from '../main/cache';
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import type { WindowsVersion } from './windows-version';
+import type { DriverRelease } from './driver-releases';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -30,12 +31,17 @@ export interface Releases {
     drivers?: { file: string; size: number } | null } | null;
   /** Charsiu Desktop's Windows installer (charsiu-desktop.ts: its stable release's, else the pin); null: not offered. */
   charsiu?: { tag: string; file: string; size: number } | null;
+  /** The woa-rk3576 releases with a driver package, newest first (driver-releases.ts); empty when they could not be listed. */
+  driverReleases?: DriverRelease[];
   problems: string[];
 }
 
 /** What goes onto the staging volume besides the image (prepareExtras). */
-/** boardId: the driver package's list for that board; build: which Windows it is for (Windows 10 lists below 22000). */
-export interface ExtrasWanted { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number }
+/**
+ * boardId: the driver package's list for that board; build: which Windows it is for (Windows 10 lists below 22000);
+ * driverTag: the woa-rk3576 release whose package is used (default: the WinPE release's).
+ */
+export interface ExtrasWanted { ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number; driverTag?: string }
 
 /** Which tier a release came from: asked for, used (CI falls back to Prerelease where there is no CI release), its label and commit. */
 export interface ReleaseTier { asked: 'stable' | 'prerelease' | 'ci'; used: 'stable' | 'prerelease' | 'ci'; label: string; commit: string | null }
@@ -160,13 +166,15 @@ export interface HostBuildRequest {
   index: number;
   setup: SetupOptions;
   drivers: string | null;
+  /** The woa-rk3576 release whose driver package is used (default: the WinPE release's). */
+  driverTag?: string;
 }
 
 export type HostBuildResult = { ok: true; vhd?: Served } | { ok: false; reason: string; detail?: string };
 
 export type BoardJobRequest =
-  | { kind: 'stage-disk'; target: 'sd' | 'nvme'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null }
-  | { kind: 'stage'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null }
+  | { kind: 'stage-disk'; target: 'sd' | 'nvme'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
+  | { kind: 'stage'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
   | { kind: 'firmware'; boardId: BoardId; device: string; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
 

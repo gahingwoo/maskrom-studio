@@ -74,6 +74,12 @@ rem or, from a release without one, the drivers the WinPE image carries.
 if exist "%STAGE%\rk3576-drivers\dwcsdhc" (
   echo Adding the RK3576 driver package for this board.
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\rk3576-drivers" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+  rem Which release and package, from driver-package.ts driverStamp: into the log, and kept on the board.
+  if exist "%STAGE%\rk3576-drivers\VERSION.txt" (
+    type "%STAGE%\rk3576-drivers\VERSION.txt" >> "%LOG%"
+    mkdir "W:\ProgramData\Maskrom Studio" 2>nul
+    copy /y "%STAGE%\rk3576-drivers\VERSION.txt" "W:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt" >> "%LOG%" 2>&1
+  )
 ) else (
   echo Adding the RK3576 drivers of the WinPE image.
   dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog

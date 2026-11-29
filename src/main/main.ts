@@ -31,10 +31,10 @@ import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restar
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
-import { selectPackage } from '../woa/driver-package';
+import { driverStamp, DRIVERS_STAMP, selectPackage } from '../woa/driver-package';
 import { targetProblem } from '../shared/windows-version';
 import { FEATURE_KEYS } from '../woa/firmware-features';
-import { firmwareRelease, FIRMWARE_REPO, loadFirmwareFeatures, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type WinpeRelease } from '../woa/releases';
+import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
@@ -153,6 +153,9 @@ let firmwareTier: Tier | null = null;
 let winpeTier: Tier | null = null;
 /** Charsiu Desktop's installer: its stable release's, else the pin (charsiu-desktop.ts). */
 let charsiuInstaller: CharsiuInstaller | null = null;
+/** The woa-rk3576 releases with a driver package (driver-releases.ts), and their drivers.tsv by ref. */
+let driverRels: Awaited<ReturnType<typeof loadDriverReleases>> | null = null;
+const driverTables = new Map<string, string>();
 
 /**
  * The release of `repo` for `channel`. A repository without a CI release yet
@@ -204,6 +207,13 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       winpeTier = tier;
     } catch (e) { problems.push(`woa-rk3576: ${(e as Error).message}`); winpe = null; winpeTier = null; }
   }
+  // Which releases' driver packages can be chosen; none with the made-up releases, so e2e runs stay offline.
+  if (!FAKE_RELEASES && (!driverRels || force)) {
+    try { driverRels = await loadDriverReleases(WINPE_REPO, fetchFn, driverTables); } catch (e) {
+      driverRels = null;
+      problems.push(`woa-rk3576 driver packages: ${(e as Error).message}`);
+    }
+  }
   if (!FAKE_RELEASES && (!charsiuInstaller || force)) {
     let found: CharsiuInstaller | string | null = null;
     try {
@@ -228,6 +238,7 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
+    driverReleases: driverRels?.map((x) => x.info) ?? [],
     problems: [...problems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
   };
 });
@@ -700,12 +711,32 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
  * under rk3576-drivers/. None when the release has no package: the install
  * then adds the WinPE image's drivers, as releases before it did.
  */
-async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number): Promise<Array<{ path: string; data: Uint8Array }>> {
-  const a = driversAsset();
-  if (!a) return [];
-  const zip = await fetchImage({ ...a, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string): Promise<Array<{ path: string; data: Uint8Array }>> {
+  const p = await packageAsset(tag);
+  if (!p) return [];
+  const zip = await fetchImage({ ...p.asset, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
-  return selectPackage(entries, board, build).files;
+  const selection = selectPackage(entries, board, build);
+  const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
+  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }];
+}
+
+/**
+ * The driver package to install: the test override (driversAsset), the
+ * chosen release's (`tag`, checked against that release's SHA256SUMS.txt
+ * and GitHub's digest), else the WinPE release's. Null: none, the WinPE's
+ * own drivers are installed.
+ */
+async function packageAsset(tag?: string): Promise<{ asset: { file: string; url: string; size: number; sha256: string }; label: string; commit: string | null } | null> {
+  if (process.env.WOA_IMAGER_RK3576_DRIVERS_URL || !tag || tag === winpe?.tag) {
+    const a = driversAsset();
+    return a ? { asset: a, label: process.env.WOA_IMAGER_RK3576_DRIVERS_URL ? 'test override' : winpeTier?.label ?? winpe?.tag ?? '?', commit: winpeTier?.commit ?? null } : null;
+  }
+  const x = driverRels?.find((r) => r.info.tag === tag);
+  if (!x) throw new Error(`woa-rk3576 ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
+  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => net.fetch(u)), x.info.file);
+  if (typeof a === 'string') throw new Error(`${a}. Nothing was written.`);
+  return { asset: a, label: x.info.label, commit: x.info.commit };
 }
 
 /**
@@ -755,7 +786,7 @@ async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array
 /** Everything besides the image that goes onto the staging volume (or the PC build's folder). */
 async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) {
   return [
-    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build) : []),
+    ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build, o.driverTag) : []),
     ...(o.ssh ? await opensshFiles(wc, signal) : []),
     ...(o.drivers ? driverFiles(o.drivers) : []),
     ...(o.chrome ? await chromeFiles(wc, signal) : []),
@@ -805,7 +836,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
     }
     const pe = await winpeFile(wc, signal);
-    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
+    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const vhdPath = join(dir, 'woa-emmc.vhd');
@@ -933,7 +964,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
       bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -946,7 +977,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined });
+      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag });
       bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
