@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, AlertActionCloseButton, AlertActionLink, Button, Card, CardBody,
-  CardHeader, CardTitle, Checkbox, Gallery, Popover, CodeBlock, CodeBlockCode, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup,
+  CardHeader, CardTitle, Checkbox, FormSelect, FormSelectOption, Gallery, Popover, CodeBlock, CodeBlockCode, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup,
   DescriptionListTerm, ExpandableSection, Flex, FlexItem, Form, FormGroup, FormSection, FormHelperText, HelperText, HelperTextItem,
   List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, OrderType, PageSection, Progress, ProgressMeasureLocation,
   Radio, Slider, Stack, StackItem, Switch, TextArea, TextInput, Title, Wizard, WizardFooterWrapper, WizardStep, useWizardContext,
@@ -33,6 +33,7 @@ import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { BOARD_EXTRA_KINDS } from '../woa/driver-package';
+import { defaultDriverRelease, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory';
@@ -132,6 +133,8 @@ export function App() {
   const [ssh, setSsh] = useState(DEFAULT_SETUP.ssh);
   const [sshKey, setSshKey] = useState('');
   const [drivers, setDrivers] = useState<DriverFolder | null>(null);
+  // The release whose driver package is installed, picked by hand (Advanced mode); null: the default (driver-releases.ts).
+  const [driverPick, setDriverPick] = useState<string | null>(null);
   // Trimming Windows (trim.ts): Simple mode's one switch, Advanced mode's list; both start at the recommended set.
   const [trimSimple, setTrimSimple] = useState(true);
   const [trimPick, setTrimPick] = useState<TrimOptions>(RECOMMENDED_TRIM);
@@ -339,8 +342,19 @@ export function App() {
   const trimChosen = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
   const trim = isWin10 ? { ...trimChosen, classicMenu: false } : trimChosen;
   const toolsThere = !!releases?.winpe?.tools;
-  // The release's RK3576 driver package: installed for the board without asking (driver-package.ts).
-  const packageThere = !!releases?.winpe?.drivers;
+  // The RK3576 driver package, installed for the board without asking (driver-package.ts): the WinPE release's,
+  // or for Windows 10 the newest release's that has Windows 10 drivers, or the one picked in Advanced mode (driver-releases.ts).
+  const driverList = releases?.driverReleases ?? [];
+  const driverAuto = defaultDriverRelease(driverList, releases?.winpe?.tag ?? null, edition?.build, boardId);
+  const driverTag = mode === 'advanced' && driverPick && driverList.some((r) => r.tag === driverPick) ? driverPick : driverAuto.tag;
+  const driverRel = driverList.find((r) => r.tag === driverTag) ?? null;
+  const driverNotice = win10Notice(driverRel, edition?.build, boardId);
+  const packageThere = driverList.length ? !!driverRel : !!releases?.winpe?.drivers;
+  const driverFile = driverRel?.file ?? releases?.winpe?.drivers?.file ?? '';
+  const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
+  const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
+  // The install log's first line about the drivers (the board's woa-stage.log gets the package's own stamp).
+  const driversLog = () => (packageThere ? [t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile })] : []);
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
@@ -454,6 +468,7 @@ export function App() {
       const x = await withProgress('extras', () => api.prepareExtras(extras));
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
       extraFiles = x.files;
+      if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile }));
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
     const loader = await api.getLoader(LOADER);
@@ -539,7 +554,7 @@ export function App() {
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
-    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined } : {}) }, onWritten);
+    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}) }, onWritten);
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
@@ -567,9 +582,9 @@ export function App() {
     }
     if (task === 'windows' && hybridSd) { await startHybridSd(board); return; }
     if (task === 'windows' && (dest !== 'emmc' || method === 'host')) {
-      const req = { target: dest, boardId: board.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null };
+      const req = { target: dest, boardId: board.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) };
       if (method === 'host') {
-        setRun({ title: t('run.host'), log: [], confirm: null, result: null, stages: [
+        setRun({ title: t('run.host'), log: driversLog(), confirm: null, result: null, stages: [
           { id: 'build', label: dest === 'emmc' ? t('run.host.vhd') : t('run.host.disk'), percent: null },
           ...(dest === 'emmc' ? [{ id: 'board', label: t('run.board'), percent: null }, { id: 'write', label: t('run.write'), percent: 0 }, { id: 'check', label: t('run.check'), percent: null }] : []),
         ] });
@@ -582,7 +597,7 @@ export function App() {
         await startMaskrom(() => ({ kind: 'vhd', boardId: board.id, vhd: { url: r.vhd!.url, size: r.vhd!.size }, spotCheck: true, resetAfter: true }), [], null);
         return;
       }
-      setRun({ title: t('run.stagingDisk'), log: [], confirm: null, result: null, stages: [{ id: 'write', label: t('run.stagingDisk.stage'), percent: 0 }] });
+      setRun({ title: t('run.stagingDisk'), log: driversLog(), confirm: null, result: null, stages: [{ id: 'write', label: t('run.stagingDisk.stage'), percent: 0 }] });
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as 'sd' | 'nvme', device: disk! }));
       finish(resultOf(r, t('result.stagedDisk'), [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
       return;
@@ -614,11 +629,11 @@ export function App() {
       return;
     }
     if (onBoard) {
-      setRun({ title: task === 'windows' ? t('run.stagingHere') : t('run.firmware'), log: [], confirm: null, result: null,
+      setRun({ title: task === 'windows' ? t('run.stagingHere') : t('run.firmware'), log: task === 'windows' ? driversLog() : [], confirm: null, result: null,
         stages: [{ id: 'write', label: task === 'windows' ? t('run.here.windows') : t('run.here.firmware', { storage: storageWord(board, task) }), percent: 0 }] });
       const device = board.firmwareStorage === 'spinor' && task !== 'windows' ? here!.mtd[0]?.device : here!.emmc?.device;
       const r = await withProgress('write', () => api.writeBoard(
-        task === 'windows' ? { kind: 'stage', boardId: board.id, device: device!, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null }
+        task === 'windows' ? { kind: 'stage', boardId: board.id, device: device!, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) }
           : board.firmwareStorage === 'spinor' ? { kind: 'spinor', boardId: board.id, device: device!, targetId: task }
             : { kind: 'firmware', boardId: board.id, device: device!, targetId: task },
       ));
@@ -697,8 +712,8 @@ export function App() {
    */
   const startHybridSd = async (b: WoaBoard) => {
     if (dest === 'emmc') { await startHybridSdEmmc(b); return; }
-    const req = { target: dest, boardId: b.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null };
-    setRun({ title: t('run.hybridSd'), log: [], confirm: null, result: null, stages: [
+    const req = { target: dest, boardId: b.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) };
+    setRun({ title: t('run.hybridSd'), log: driversLog(), confirm: null, result: null, stages: [
       { id: 'board', label: t('run.hybridSd.check', { board: b.name }), percent: null },
       { id: 'write', label: method === 'host' ? t('run.host.disk') : t('run.stagingDisk.stage'), percent: method === 'host' ? null : 0 },
       { id: 'sd', label: t('run.hybridSd.sd'), percent: 0 },
@@ -1262,6 +1277,20 @@ export function App() {
     </FormSection>
   );
 
+  // For a Windows 10 image: why the drivers come from another release, or that the chosen ones are not for Windows 10.
+  const safeWin10 = defaultDriverRelease(driverList, null, edition?.build, boardId);
+  const safeWin10Rel = safeWin10.why === 'win10' ? driverList.find((r) => r.tag === safeWin10.tag) ?? null : null;
+  const driverAlert = !edition ? null : driverNotice === 'warn' ? (
+    <Alert isInline variant="warning" id="drivers-win10" title={t('drv.win10.warn.title', { label: driverWords })}
+      actionLinks={mode === 'advanced' && safeWin10Rel ? <AlertActionLink onClick={() => setDriverPick(safeWin10Rel.tag)}>{t('drv.win10.use', { label: driverName(safeWin10Rel) })}</AlertActionLink> : undefined}>
+      {t(safeWin10Rel ? 'drv.win10.warn' : 'drv.win10.warn.none')}
+    </Alert>
+  ) : driverNotice === 'unknown' ? (
+    <Alert isInline variant="info" id="drivers-win10" title={t('drv.win10.unknown', { label: driverWords })} />
+  ) : driverAuto.why === 'win10' && driverTag === driverAuto.tag ? (
+    <Alert isInline variant="info" id="drivers-win10" title={t('drv.win10.switched', { label: driverWords, winpe: releases?.winpe?.tier.label ?? '' })} />
+  ) : null;
+  const driverOption = (r: DriverRelease) => t(`drv.opt.${win10Support(r, isWin10 ? edition!.build! : WIN10_REFERENCE, boardId)}`, { name: t(`drv.kind.${r.kind}`, { name: driverName(r) }) });
   const toolsGroup = (
     <FormGroup label={t('tools.label')} fieldId="rk-tools" role="group">
       <Checkbox id="rk-tools" label={t('tools.on')} isChecked={rkTools} isDisabled={!toolsThere} onChange={(_e, v) => setRkToolsOn(v)}
@@ -1323,6 +1352,17 @@ export function App() {
         {hybridGroup}
         {layoutGroup}
         <FormGroup label={t('setup.drivers')} fieldId="drivers" role="group">
+          {driverList.length > 0 && (
+            <>
+              <FormSelect id="driver-release" aria-label={t('drv.select')} value={driverTag ?? ''} onChange={(_e, v) => setDriverPick(v || null)}>
+                {!driverTag && <FormSelectOption value="" label={t('drv.opt.winpe', { label: releases?.winpe?.tier.label ?? '' })} />}
+                {driverList.map((r) => <FormSelectOption key={r.tag} value={r.tag} label={driverOption(r)} />)}
+              </FormSelect>
+              <FormHelperText><HelperText><HelperTextItem>{t('drv.select.help')}{driverPick && driverPick !== driverAuto.tag && (
+                <>{' '}<Button variant="link" isInline onClick={() => setDriverPick(null)}>{t('drv.reset')}</Button></>)}</HelperTextItem></HelperText></FormHelperText>
+            </>
+          )}
+          {driverAlert}
           <Content component="p" id="drivers-auto">{packageThere
             ? t('setup.drivers.auto', { all: t('drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
@@ -1386,7 +1426,8 @@ export function App() {
           zone: account.timeZone || t('setup.timezone.none'),
         })] as [string, string]] : []),
         [t('review.ssh'), ssh ? t('review.ssh.on', { key: sshKey.trim() ? t('review.ssh.key') : '' }) : t('review.ssh.off')],
-        [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { file: releases?.winpe?.drivers?.file ?? '', extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })],
+        [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { label: driverWords, file: driverFile, extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })
+          + (driverNotice === 'warn' ? t('review.drivers.win10') : '')],
         [t('review.trim'), anyTrim(trim) ? trimKeys.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
         [t('review.tools'), rkTools ? t('tools.on') : t('review.trim.none')],
         [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],
@@ -1663,7 +1704,8 @@ export function App() {
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
             <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
-            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '' }) : t('setup.drivers.winpe')}</Content>
+            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords }) : t('setup.drivers.winpe')}</Content>
+            {driverAlert}
           </FormGroup>
         )}
         {task === 'armbian' && (

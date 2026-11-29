@@ -61,6 +61,15 @@ write "UEFI firmware, whole image" first ([UEFI firmware](#uefi-firmware)).
      and Bluetooth on the TaishanPi 3M, the power button on the CM5-IO and
      ROCK 4D, and the EEPROM on the ROCK 4D. A release without the package
      installs the WinPE image's drivers (no GPU or NPU).
+   - Driver package release (Advanced mode): which woa-rk3576 release the
+     package comes from (stable releases, pre-releases, the CI build with
+     its commit and date). Default: the WinPE release's. For a Windows 10
+     image the default is the newest release whose package has Windows 10
+     drivers (read from that release's `drivers.tsv`), since 0.5.0's stop
+     Windows 10 at its first start; choosing one without them shows a
+     warning. Simple mode shows the choice without changing it. The
+     install log and `C:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt`
+     on the board name the release and package used.
    - Add a driver folder (optional): only for a driver that is not in the
      package, as a folder with .inf, .cat and .sys files.
    - Trimming: the recommended set ([Trimming Windows](#trimming-windows)).

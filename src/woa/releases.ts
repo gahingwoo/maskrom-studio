@@ -6,7 +6,8 @@
 
 import type { BoardId } from './boards';
 import { WOA_BOARDS } from './boards';
-import { pickRelease, type Channel } from '../shared/channel';
+import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
+import { driverRanges, parseDriverTable, sortDriverReleases, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
 import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
 
@@ -22,7 +23,7 @@ export interface ReleaseAsset {
 }
 
 export interface GithubAsset { name: string; size: number; browser_download_url: string; digest?: string | null }
-export interface GithubRelease { tag_name: string; name?: string; body?: string | null; draft?: boolean; prerelease?: boolean; html_url?: string; target_commitish?: string; assets: GithubAsset[] }
+export interface GithubRelease { tag_name: string; name?: string; body?: string | null; draft?: boolean; prerelease?: boolean; html_url?: string; target_commitish?: string; published_at?: string | null; created_at?: string; assets: GithubAsset[] }
 
 export function parseSums(text: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -143,4 +144,68 @@ export async function tierRelease(repo: string, channel: Channel, fetchFn: Fetch
     sums = parseSums(await s.text());
   }
   return { rel, sums };
+}
+
+/** Where a woa-rk3576 release's drivers.tsv is read from (driver-releases.ts). */
+export const DRIVER_TABLE_PATH = 'tools/rk3576-drivers/drivers.tsv';
+/** At most this many releases are listed for the driver choice (the CI build and the newest versions). */
+const MAX_DRIVER_RELEASES = 8;
+
+/** The git ref a release's files are read at: its tag, or for the rolling ci release the commit it was built from. */
+export function releaseRef(rel: GithubRelease): string {
+  if (rel.tag_name !== CI_TAG) return rel.tag_name;
+  return ciCommit(rel) ?? (/^[0-9a-f]{40}$/i.test(rel.target_commitish ?? '') ? rel.target_commitish! : CI_TAG);
+}
+
+/** The releases of `repo` that carry a driver package, newest first, without their tables' build ranges yet. */
+export function driverReleaseList(list: GithubRelease[]): Array<{ rel: GithubRelease; info: DriverRelease }> {
+  const out: Array<{ rel: GithubRelease; info: DriverRelease }> = [];
+  for (const rel of list) {
+    if (!rel || typeof rel.tag_name !== 'string' || rel.draft) continue;
+    const a = rel.assets.find((x) => DRIVERS_ASSET.test(x.name));
+    if (!a) continue;
+    const ci = rel.tag_name === CI_TAG;
+    const kind = ci ? 'ci' : rel.prerelease === true || rel.tag_name.includes('-') ? 'prerelease' : 'stable';
+    const dated = ci ? /\b(\d{4}-\d{2}-\d{2})\b/.exec(rel.name ?? '')?.[1] : undefined;
+    const date = dated ?? (rel.published_at ?? rel.created_at ?? '').slice(0, 10);
+    out.push({ rel, info: { tag: rel.tag_name, label: releaseLabel(rel), kind, commit: ci ? ciCommit(rel) : null, date: date || null, file: a.name, size: a.size, ranges: null } });
+  }
+  const sorted = sortDriverReleases(out.map((x) => x.info)).slice(0, MAX_DRIVER_RELEASES);
+  return sorted.map((info) => out.find((x) => x.info === info)!);
+}
+
+/**
+ * The releases of `repo` with a driver package, each with the build ranges
+ * of its drivers.tsv (read from raw.githubusercontent.com at releaseRef;
+ * null when it cannot be read), which tell whether it is for Windows 10.
+ * `tables` caches the tables by ref.
+ */
+export async function loadDriverReleases(repo: string, fetchFn: Fetch, tables = new Map<string, string>()):
+  Promise<Array<{ rel: GithubRelease; info: DriverRelease }>> {
+  const r = await fetchFn(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error(`GitHub answered ${r.status} for the ${repo} releases`);
+  const list = driverReleaseList(await r.json() as GithubRelease[]);
+  await Promise.all(list.map(async (x) => {
+    const ref = releaseRef(x.rel);
+    let text = tables.get(ref) ?? null;
+    if (text === null) {
+      try {
+        const t = await fetchFn(`https://raw.githubusercontent.com/${repo}/${ref}/${DRIVER_TABLE_PATH}`);
+        if (t.ok) text = await t.text();
+      } catch { /* not known */ }
+      // The moving ci tag is never cached; a commit or a version tag is.
+      if (text !== null && ref !== CI_TAG) tables.set(ref, text);
+    }
+    x.info.ranges = driverRanges(text === null ? null : parseDriverTable(text));
+  }));
+  return list;
+}
+
+/** A release's SHA256SUMS.txt (empty when it has none). */
+export async function releaseSums(rel: GithubRelease, repo: string, fetchFn: Fetch): Promise<Map<string, string>> {
+  const sumsAsset = rel.assets.find((a) => a.name === 'SHA256SUMS.txt' || a.name === 'SHA256SUMS');
+  if (!sumsAsset) return new Map();
+  const s = await fetchFn(sumsAsset.browser_download_url);
+  if (!s.ok) throw new Error(`Downloading ${sumsAsset.name} of ${repo} ${rel.tag_name} failed: HTTP ${s.status}`);
+  return parseSums(await s.text());
 }

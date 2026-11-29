@@ -167,3 +167,22 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   cm5io: ['drivers.kind.pwrkey'],
   rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom'],
 };
+
+/** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */
+export const DRIVERS_STAMP = `${DRIVERS_STAGE_DIR}/VERSION.txt`;
+
+/** The stamp's text: which release and package, the board, the build and the drivers staged. */
+export function driverStamp(o: { release: string; commit: string | null; file: string; sha256: string; selection: PackageSelection; board: BoardId; build?: number }): string {
+  return [
+    'RK3576 driver package, installed by Maskrom Studio',
+    `release=woa-rk3576 ${o.release}`,
+    ...(o.commit ? [`commit=${o.commit}`] : []),
+    `package=${o.selection.version}`,
+    `file=${o.file}`,
+    `sha256=${o.sha256}`,
+    `board=${o.board}`,
+    `windows_build=${o.build ?? 'not known'}`,
+    `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
+    '',
+  ].join('\r\n');
+}

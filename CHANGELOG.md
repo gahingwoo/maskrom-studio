@@ -7,6 +7,12 @@ Rockchip boards"): repository gahingwoo/maskrom-studio, app id
 com.gahingwoo.MaskromStudio. Settings from an earlier install are carried
 over on the first start.
 
+- The Windows install can take its RK3576 driver package from another
+  woa-rk3576 release than WinPE (Advanced mode: stable, pre-release or the
+  CI build). A Windows 10 image defaults to the newest release whose
+  package has Windows 10 drivers, with a warning when one without them is
+  chosen. The release used is in the review, the install log and on the
+  board.
 - An in-app update no longer leaves files behind: the DMG in Downloads is
   removed once the new app is in place (macOS), and the download folders an
   update used are cleared at the next start (all systems).
