@@ -62,9 +62,11 @@ export const KNOWN_NO_DRIVER: KnownNoDriver[] = [
     why: { en: 'SDIO Wi-Fi, no Windows 11 driver yet (expected)', zh: 'SDIO Wi-Fi，暂无 Windows 11 驱动（正常）' },
   },
   {
-    // bcm4345bt binds the CM5-IO's BCM4362A2 only as an optional, untested entry.
+    // The CM5-IO's BCM4362A2: bcm4345bt binds it, but driver packages up to woa-rk3576 0.6.0 had it
+    // as optional only (never installed by this app). From 0.6.1 it is a default driver and this
+    // entry no longer matches anything (code 28 only).
     boards: ['cm5io'], id: 'ACPI\\RKCP4362*',
-    why: { en: 'Bluetooth (BCM4362A2), driver not installed by default (expected)', zh: '蓝牙（BCM4362A2），默认不安装驱动（正常）' },
+    why: { en: 'Bluetooth (BCM4362A2), not in this driver package (expected; woa-rk3576 0.6.1 and later install it)', zh: '蓝牙（BCM4362A2），这个驱动包没有安装它（正常；woa-rk3576 0.6.1 起会安装）' },
   },
   {
     // The ROCK 4D's AIC8800D80 USB Wi-Fi: no driver in the package.

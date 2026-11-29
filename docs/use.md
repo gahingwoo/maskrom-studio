@@ -83,8 +83,9 @@ Advanced mode has two switches on the Windows setup step:
      release's RK3576 driver package (`rk3576-drivers-arm64.zip`), checks
      it, and installs the board's list: storage, Ethernet, GPU, video
      decoder, NPU, audio and the rest on every board, plus the touch screen
-     and Bluetooth on the TaishanPi 3M, the power button on the CM5-IO and
-     ROCK 4D, and the EEPROM on the ROCK 4D. A release without the package
+     and Bluetooth on the TaishanPi 3M, Bluetooth on the CM5-IO (driver
+     package 0.6.1 and later), the power button on the CM5-IO and ROCK 4D,
+     and the EEPROM on the ROCK 4D. A release without the package
      installs the WinPE image's drivers (no GPU or NPU).
    - Driver package release (Advanced mode): which woa-rk3576 release the
      package comes from (stable releases, pre-releases, the CI build with
