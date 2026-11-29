@@ -1833,7 +1833,7 @@ export function App() {
             <FormHelperText><HelperText>
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
-                : edition ? <HelperTextItem variant="success">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
+                : edition ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
                 : <HelperTextItem>{t('s.windows.which')}</HelperTextItem>}
               {/* Simple mode writes the eMMC: no NVMe note, only what the version lacks there. */}
               {edition && noteTexts(board, edition, ['emmc']).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
