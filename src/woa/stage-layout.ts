@@ -280,6 +280,7 @@ export function planStage(o: StageInput): StagePlan {
     certificates: certs.map((c) => c.thumbprint).join(' ') || 'none',
     linux_offset: o.armbian ? linuxFirst * SECTOR : 'none',
     ...(setup.armbianOnSd ? { armbian_sd: 1 } : {}),
+    ...(setup.osSetupPending ? { os_setup_pending: 1 } : {}),
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
   });
   const when = o.now ?? new Date();

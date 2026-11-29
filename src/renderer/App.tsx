@@ -35,8 +35,11 @@ import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { BOARD_EXTRA_KINDS } from '../woa/driver-package';
 import { defaultDriverRelease, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
+import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
+import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
+import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
-type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory';
+type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
 type Via = 'maskrom' | 'here';
 type Dest = 'emmc' | 'sd' | 'nvme';
 type Method = 'stage' | 'host';
@@ -57,15 +60,19 @@ interface Run {
   result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
+  /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
+  settings?: { read: SettingsRead; options: SettingOption[] | null; why: string | null; release: { tag: string | null; firmwareVersion: string | null } } | null;
 }
 interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
   layout?: { windowsBytes: number; data: { fs: string; label: string; bytes: number } | null; unallocatedBytes: number }; chosen?: boolean;
-  armbian?: { bytes: number; label: string } | null }
+  armbian?: { bytes: number; label: string } | null;
+  /** The default system set in the board's UEFI settings (boot-choice.ts), or why it was not. */
+  boot?: { variables: string[]; skipped: string | null } }
 interface WholeSummary { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
 interface FactorySummary { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
-interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number }
+interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number; applied?: string[] }
 interface FirmwareSummary { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
-  spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' } }
+  spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[] }
 
 // The time zone starts as the PC's; the language is preselected once the image is known (defaultLanguage).
 const EMPTY_ACCOUNT: Account = { user: '', password: '', computerName: '', locale: '', keyboard: '', timeZone: windowsZoneFor(api.timeZone) ?? '', autoLogonAlways: false };
@@ -159,6 +166,9 @@ export function App() {
   const [armbian, setArmbian] = useState<ArmbianChoice | { error: string } | 'looking' | null>(null);
   // Armbian next to Windows (boards.ts hybrid): off until asked for, no image preselected.
   const [withArmbian, setWithArmbian] = useState(false);
+  // Which system starts by default after a hybrid install: none until the user picks (decided 2026-11-25).
+  const [hybridDefault, setHybridDefault] = useState<HybridDefault | null>(null);
+  const [pickerSecs, setPickerSecs] = useState(String(PICKER_TIMEOUT_DEFAULT));
   // ROCK 4D: the SD card Armbian goes onto, beside the NVMe drive Windows goes onto.
   const [sdDrive, setSdDrive] = useState<string | null>(null);
   const [hybridId, setHybridId] = useState<string | null>(null);
@@ -169,6 +179,10 @@ export function App() {
   const [upgrade, setUpgrade] = useState<UpgradeImage | 'loading' | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
   const [keepSettings, setKeepSettings] = useState(true);
+  // UEFI settings: the release's list for the board (FEATURES.json), and the values to set with a firmware write.
+  const [settingsList, setSettingsList] = useState<{ options: SettingOption[] | null; why: string | null; tag: string | null; firmwareVersion: string | null } | null>(null);
+  const [flashEdits, setFlashEdits] = useState<Record<string, number>>({});
+  const [upgradeFrom, setUpgradeFrom] = useState<'release' | 'file'>('release');
   const [run, setRun] = useState<Run | null>(null);
   const [settings, setSettings] = useState(false);
   const [about, setAbout] = useState(false);
@@ -230,9 +244,28 @@ export function App() {
   const simpleArmbianIds = [...simpleArmbian.desktops.map((o) => o.id), ...(simpleArmbian.cli ? [simpleArmbian.cli.id] : [])];
   const onBoard = via === 'here' && !!here?.boardId && here.boardId === boardId;
   const edition = windows?.editions.find((e) => e.index === index) ?? null;
+  // UEFI settings set with a firmware write over MaskROM (settings-board.ts withFlashSettings, upgrade-plan.ts).
+  const settingWords = useSettingWords();
+  const flashKeep = task === 'upgrade' ? keepSettings : task === 'uefi-keep';
+  const flashPossible = !!boardId && !onBoard && !!settingsList?.options?.length
+    && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
+  const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
+  const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
   // The chosen Windows cannot use the chosen target (Windows 10 on an NVMe drive until its driver is out): a message key.
   const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest) : null;
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
+  // The release's settings list for the board (FEATURES.json "settings"), for the settings editor and the firmware writes.
+  useEffect(() => {
+    setFlashEdits({});
+    if (!boardId) { setSettingsList(null); return; }
+    let live = true;
+    api.settingsSchema(boardId).then((sc) => {
+      if (!live) return;
+      const o = settingOptions(sc.section);
+      setSettingsList({ options: typeof o === 'string' ? null : o, why: typeof o === 'string' ? o : null, tag: sc.tag, firmwareVersion: sc.firmwareVersion });
+    }).catch(() => { if (live) setSettingsList(null); });
+    return () => { live = false; };
+  }, [boardId, releases]);
   // What the chosen release's image for the board supports (firmware-features.ts): true, false, or null when
   // neither the release (FEATURES.json) nor the built-in table knows.
   const fwHas = (k: FeatureKey): boolean | null => (board ? hasFeature(releases?.firmware?.features, board.id, k) : null);
@@ -323,6 +356,12 @@ export function App() {
   const hybridOn = hybridPossible && withArmbian;
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
   const hybridSd = hybridOn && sdKind;
+  // The default system and the boot list's timeout, written into the board's UEFI settings (boot-choice.ts).
+  const bootSup = bootSupport(settingsList?.options);
+  const pickerTimeout = parseTimeout(pickerSecs, bootSup);
+  const bootValues = hybridOn && hybridDefault ? bootEdits(hybridDefault, pickerTimeout, bootSup) : null;
+  const bootChoice: BootChoice | null = bootValues && settingsList?.options
+    ? { options: settingsList.options, edits: bootValues, firmwareVersion: settingsList.firmwareVersion } : null;
   // CM5-IO: Windows staged on the eMMC over MaskROM, Armbian on the SD card, in one job.
   const hybridSdEmmc = hybridSd && dest === 'emmc';
   const layoutChoice: LayoutChoice | undefined = !staged || layoutMode === 'whole' || hybridEmmc ? undefined : {
@@ -362,7 +401,8 @@ export function App() {
   const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
   const setup: SetupOptions = { skipSetup: skipOn ? account : null, ssh, sshKey: ssh ? sshKey : '', ...(layoutChoice ? { layout: layoutChoice } : {}),
-    ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}) };
+    ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}),
+    ...(hybridOn && hybridDefault === 'armbian' ? { osSetupPending: true } : {}) };
   const accountErr = skipOn ? accountProblem(account) : null;
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
@@ -475,7 +515,7 @@ export function App() {
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
     const job = jobFor(served, extraFiles);
-    if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'factory' || job.kind === 'upgrade') job.resetAfter = settingsNow.resetAfterMaskrom;
+    if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
     const at = (p: string) => new URL(p, document.baseURI).href;
@@ -499,11 +539,17 @@ export function App() {
           if ('path' in r) { const path = r.path; update((x) => ({ ...x, backup: path })); addLog(t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path })); }
           w.postMessage({ type: 'woa-backup-saved', path: 'path' in r ? r.path : null, ...('error' in r ? { error: r.error } : {}) } satisfies WoaWorkerRequest);
         });
+      } else if (m.type === 'settings-read') {
+        setStage('board', { percent: 100, note: t('run.settings.read') });
+        setStage('edit', { note: t('run.settings.waiting') });
+        const l = settingsList;
+        update((r) => ({ ...r, settings: { read: m.read, options: l?.options ?? null, why: l?.why ?? null, release: { tag: l?.tag ?? null, firmwareVersion: l?.firmwareVersion ?? null } } }));
       } else if (m.type === 'planned') {
         update((r) => ({ ...r, confirm: m.summary as Run['confirm'] }));
       } else if (m.type === 'result') {
         w.terminate();
         worker.current = null;
+        const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
         if (m.result.ok && onWritten) {
           // The run goes on (the Armbian card): the MaskROM part is done.
           update((r) => ({ ...r, stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: 100 } : s)) }));
@@ -512,6 +558,7 @@ export function App() {
         }
         const done = resultOf(m.result, job.kind === 'stage' ? t('result.staged') : job.kind === 'vhd' ? t('result.hostEmmc')
           : job.kind === 'upgrade' ? t('result.upgrade')
+          : job.kind === 'settings' ? t(wroteSettings ? 'result.settings' : 'result.settings.none')
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
           job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')] : undefined);
         finish(done);
@@ -550,6 +597,7 @@ export function App() {
       image: { url: s.image.url, size: s.image.size, extents: windows!.extents, name: windows!.imageName, imageSize: windows!.imageSize,
         sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
       ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
+      ...(hybridEmmc && bootChoice ? { boot: bootChoice } : {}),
     }), [
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
@@ -602,6 +650,17 @@ export function App() {
       finish(resultOf(r, t('result.stagedDisk'), [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
       return;
     }
+    if (task === 'settings') {
+      const list = settingsList;
+      setRun({ title: t('run.settings'), log: [], confirm: null, result: null, settings: null, stages: [
+        { id: 'board', label: t('run.settings.board'), percent: null },
+        { id: 'edit', label: t('run.settings.edit'), percent: null },
+        { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
+        { id: 'check', label: t('run.check.full'), percent: null },
+      ] });
+      await startMaskrom(() => ({ kind: 'settings', boardId: board.id, options: list?.options ?? [], firmwareVersion: list?.firmwareVersion ?? null, resetAfter: true }), [], null);
+      return;
+    }
     if (task === 'upgrade') {
       const up = upgrade as UpgradeImage;
       setRun({ title: t('run.upgrade'), log: [], confirm: null, result: null, stages: [
@@ -610,7 +669,7 @@ export function App() {
         { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
         { id: 'check', label: t('run.check.full'), percent: null },
       ] });
-      await startMaskrom(() => ({ kind: 'upgrade', boardId: board.id, image: { url: up.served.url, size: up.served.size }, keepSettings, resetAfter: true }), [], null);
+      await startMaskrom(() => ({ kind: 'upgrade', boardId: board.id, image: { url: up.served.url, size: up.served.size }, keepSettings, resetAfter: true, ...flashSettings }), [], null);
       return;
     }
     if (restoreTask) {
@@ -652,7 +711,7 @@ export function App() {
       { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
       { id: 'check', label: t('run.check'), percent: null },
     ] });
-    await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true }),
+    await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true, ...flashSettings }),
       [{ id: 'fw', get: () => api.prepareFirmware(board.id) }], null);
   };
 
@@ -661,7 +720,7 @@ export function App() {
    * The run's stage `stageId` shows it; the promise ends with the worker's result. With `resetAfter` false
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
-  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true): Promise<RegionResult> => {
+  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null): Promise<RegionResult> => {
     const loader = await api.getLoader(LOADER);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
@@ -673,10 +732,16 @@ export function App() {
         const m = e.data;
         if (m.type === 'log') addLog(m.line);
         else if (m.type === 'stage' && m.stage !== 'write' && m.stage !== 'confirm') setStage(stageId, { note: t(m.stage === 'probe' && b.spi ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
-        else if (m.type === 'result') done(m.result);
+        else if (m.type === 'pre-backup') {
+          // With the default system set too: the copy of the board's settings, kept before that write.
+          api.saveBeforeWrite(m.boardId as BoardId, m.files, m.notes).then((r) => {
+            if ('path' in r) addLog(t(b.spi ? 'backup.where.spinor' : 'backup.where', { path: r.path }));
+            w.postMessage({ type: 'woa-backup-saved', path: 'path' in r ? r.path : null, ...('error' in r ? { error: r.error } : {}) } satisfies WoaWorkerRequest);
+          });
+        } else if (m.type === 'result') done(m.result);
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
-      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter },
+      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}) },
         moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
     });
   };
@@ -696,7 +761,7 @@ export function App() {
       ...windowsStages(),
       { id: 'sd', label: t('run.hybridSd.sd'), percent: 0 },
     ] });
-    const c = await checkArmbianOnce(b, 'fwcheck', false);
+    const c = await checkArmbianOnce(b, 'fwcheck', false, bootChoice);
     if (!c.ok) { finish(resultOf(c, '')); return; }
     setStage('fwcheck', { percent: 100, note: t('run.hybridSd.checked') });
     await stageWindows(b, async () => {
@@ -718,7 +783,7 @@ export function App() {
       { id: 'write', label: method === 'host' ? t('run.host.disk') : t('run.stagingDisk.stage'), percent: method === 'host' ? null : 0 },
       { id: 'sd', label: t('run.hybridSd.sd'), percent: 0 },
     ] });
-    const c = await checkArmbianOnce(b);
+    const c = await checkArmbianOnce(b, 'board', true, bootChoice);
     if (!c.ok) { finish(resultOf(c, '')); return; }
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
     if (method === 'host') {
@@ -843,6 +908,10 @@ export function App() {
             </HelperTextItem></HelperText></FormHelperText>
           )}
         </FormGroup>
+        <FormGroup role="radiogroup" fieldId="task-settings" label={t('task.group.settings')} isStack>
+          <Radio id="task-settings" name="task" label={t('task.settings')} isChecked={task === 'settings'} isDisabled={onBoard}
+            onChange={() => setTask('settings')} description={onBoard ? t('task.settings.here') : t('task.settings.short')} />
+        </FormGroup>
         {/* Armbian alone and the factory restore write the eMMC; a board without one gets Armbian only next to Windows. */}
         {ARMBIAN_RESTORE[board.id] && board.emmc && (
           <FormGroup role="radiogroup" fieldId="task-other" label={t('task.group.other')} isStack>
@@ -898,9 +967,15 @@ export function App() {
     </StepPage>
   );
 
+  const flashPicker = flashPossible && (
+    <ExpandableSection id="flash-settings-toggle" toggleText={t('uefi.flash.toggle', { n: Object.keys(flashEdits).length })}>
+      <FlashSettingsPicker options={settingsList!.options!} edits={flashEdits} onChange={setFlashEdits} keep={flashKeep} />
+    </ExpandableSection>
+  );
   const loadUpgrade = async (from: 'release' | 'file') => {
     if (!board) return;
     setUpgradeError(null);
+    setUpgradeFrom(from);
     setUpgrade('loading');
     const r = await api.prepareUpgrade(board.id, from);
     if (!r) { setUpgrade(null); return; }
@@ -939,6 +1014,8 @@ export function App() {
             </Flex>
             <Switch id="keep-settings" label={t('upgrade.keep')} isChecked={keepSettings} onChange={(_e, v) => setKeepSettings(v)} />
             <Content component="p" className="muted">{keepSettings ? t('upgrade.keep.desc') : t('upgrade.reset.desc')}</Content>
+            {flashPicker}
+            {upgradeReady && upgradeFrom === 'file' && !!settingsList?.options?.length && <Content component="p" className="muted">{t('uefi.flash.fileOnly')}</Content>}
           </Stack>
         </CardBody>
       </Card>
@@ -1184,7 +1261,7 @@ export function App() {
     <FormSection title={t('hybrid.title')} titleElement="h3">
       <Checkbox id="hybrid-on" label={t(sdKind ? 'hybrid.on.sd' : 'hybrid.on')}
         description={hybridKind === 'windows-and-sd' ? spaced(t('hybrid.wsd.on.desc', { where: t(`where.${dest}`) })) : t(sdKind ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')} isChecked={withArmbian}
-        onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); if (sdKind) refreshDrives(SD_MIN); } }} />
+        onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); setHybridDefault(null); if (sdKind) refreshDrives(SD_MIN); } }} />
       <Content component="p" id="hybrid-experimental">{t('hybrid.experimental')}</Content>
       {/* The ROCK 4D: what the firmware must have, said before anything is chosen; the app checks it over MaskROM. */}
       {hybridKind === 'nvme-and-sd' && (
@@ -1231,10 +1308,23 @@ export function App() {
               ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${Math.floor(armbianMax / GiB)} GB` })}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>}
           {hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: hybridChoice?.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</Content>}
-          <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isStack>
-            <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked onChange={() => undefined} description={t(hybridSd ? 'hybrid.default.windows.sd' : 'hybrid.default.windows')} />
-            <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={false} isDisabled onChange={() => undefined} description={t('hybrid.default.armbian')} />
+          <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isRequired isStack>
+            <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked={hybridDefault === 'windows'} onChange={() => setHybridDefault('windows')}
+              description={t(hybridSd ? 'hybrid.default.windows.sd' : 'hybrid.default.windows')} />
+            <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={hybridDefault === 'armbian'} isDisabled={!bootSup?.armbian}
+              onChange={() => setHybridDefault('armbian')} description={t(bootSup?.armbian ? (hybridSd ? 'hybrid.default.armbian.on.sd' : 'hybrid.default.armbian.on') : 'hybrid.default.armbian')} />
+            <FormHelperText><HelperText><HelperTextItem variant={hybridDefault ? 'default' : 'warning'}>{hybridDefault
+              ? t(bootSup ? 'hybrid.default.help' : 'hybrid.default.help.none') : t('why.hybrid.default')}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
+          {bootSup?.timeout && (
+            <FormGroup label={t('hybrid.timeout')} fieldId="hybrid-timeout" isRequired>
+              <TextInput id="hybrid-timeout" value={pickerSecs} onChange={(_e, v) => setPickerSecs(v)} type="text" inputMode="numeric"
+                validated={pickerTimeout === null ? 'error' : 'default'} />
+              <FormHelperText><HelperText><HelperTextItem variant={pickerTimeout === null ? 'error' : 'default'}>
+                {t(pickerTimeout === null ? 'why.hybrid.timeout' : 'hybrid.timeout.help', { min: bootSup.timeout.min, max: bootSup.timeout.max })}
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
           <Alert isInline variant="info" title={t('hybrid.first.title')}>{t('hybrid.first.text')}</Alert>
         </>
       )}
@@ -1409,6 +1499,14 @@ export function App() {
     </Card>
   );
 
+  // "Armbian; the list of systems shows for 3 s at boot. Written to the board's UEFI settings." and the like.
+  const bootReview = (): string => {
+    if (!hybridDefault) return t('review.notChosen');
+    const name = hybridDefault === 'armbian' ? 'Armbian' : 'Windows';
+    if (!bootChoice) return t('review.hybrid.default.none', { name });
+    const secs = bootChoice.edits.OsPickerTimeout;
+    return t(secs === undefined ? 'review.hybrid.default.value.notimeout' : secs === 0 ? 'review.hybrid.default.value.nolist' : 'review.hybrid.default.value', { name, secs: secs ?? 0 });
+  };
   let reviewRows: Array<[string, React.ReactNode]> = [];
   let why: string | null = null;
   let goLabel = t('go.connect');
@@ -1433,6 +1531,7 @@ export function App() {
         [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],
         [t('review.target'), t(`review.target.${dest}.${method}`)],
         ...(hybridOn ? [[t('review.armbian'), hybridChoice ? t('review.armbian.value', { what: `${offerWords(hybridChoice)}, ${distroWords(hybridChoice.distro)}`, version: hybridChoice.version, kernel: hybridChoice.kernel }) : t('review.notChosen')] as [string, string]] : []),
+        ...(hybridOn ? [[t('review.hybrid.default'), bootReview()] as [string, string]] : []),
         ...(staged ? [[t('layout.label'), layoutDisk ? layoutRows().map(([k, v]) => `${k}: ${v}`).join('; ') : t('layout.preview.later')] as [string, string]] : []),
         [t('review.erased'), dest === 'emmc' ? t('review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
         ...(hybridSd ? [
@@ -1451,6 +1550,8 @@ export function App() {
       if (!edition) why = t('why.windows');
       else if (destProblem) why = t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) });
       else if (hybridOn && !hybridId) why = t('why.hybrid.pick');
+      else if (hybridOn && !hybridDefault) why = t('why.hybrid.default');
+      else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
       else if (!setupOk) why = t('why.setup');
       if (!releases?.winpe) why = t('why.winpe');
       if (fwNoWindows) why = t('why.noWindows', { board: board.name, tag: fwTag });
@@ -1463,10 +1564,19 @@ export function App() {
         [t('review.firmware'), upgradeReady ? `${upgrade.version ?? t('upgrade.noVersion')} (${upgrade.origin})` : t('review.notChosen')],
         [t('review.written'), t('review.upgrade.written')],
         [t('review.upgrade.kept'), keepSettings ? t('review.upgrade.kept.keep') : t('review.upgrade.kept.reset')],
+        ...(flashOn ? [[t('review.uefiSettings'), flashLines(settingsList!.options!, flashEdits, settingWords).join('; ')] as [string, string]] : []),
         [t('review.checked'), t('review.upgrade.checked')],
         [t('review.then'), t('review.upgrade.then')],
-      ]);
+      ] as Array<[string, string]>);
       if (!upgradeReady) why = t('why.upgrade');
+      goLabel = t('go.connect');
+    } else if (task === 'settings') {
+      reviewRows = reviewRows.concat([
+        [t('review.settings.read'), t(board.spi ? 'review.settings.read.spinor' : 'review.settings.read.emmc')],
+        [t('review.settings.list'), settingsList?.options ? t('review.settings.list.value', { tag: settingsList.tag ?? '?', n: settingsList.options.length }) : msg(settingsList?.why ?? t('review.unavailable'))],
+        [t('review.written'), t('review.settings.written')],
+        [t('review.checked'), t('review.settings.checked')],
+      ]);
       goLabel = t('go.connect');
     } else if (driveTask) {
       const drive = stick ? drives?.find((x) => x.device === stick)?.description ?? stick : null;
@@ -1507,9 +1617,10 @@ export function App() {
         [t('review.firmware'), fwRelease ? `edk2-rk3576 ${releases!.firmware!.tier.label}, ${fwRelease.file}${tierWord(releases!.firmware!.tier)}` : t('review.unavailable')],
         [t('review.written'), tg.slice ? t('review.fw.slice', { a: tg.slice[0], b: tg.slice[1], lba: tg.lba }) : t('review.fw.whole', { lba: tg.lba })],
         [t('review.erased'), fwText(board, tg, 'erases')],
+        ...(flashOn ? [[t('review.uefiSettings'), flashLines(settingsList!.options!, flashEdits, settingWords).join('; ')] as [string, string]] : []),
         [t('review.checked'), onBoard ? t('review.checked.fw.here') : board.spi ? t('review.checked.fw.spi') : t('review.checked.fw.maskrom')],
         [t('review.then'), fwText(board, tg, 'done')],
-      ]);
+      ] as Array<[string, string]>);
       if (fwRelease) reviewRows.splice(2, 0, ...fwFeatureRow());
       if (!fwRelease) why = t('why.firmware');
       if (onBoard && board.firmwareStorage === 'emmc' && here?.emmcRefusal) why = msg(here.emmcRefusal);
@@ -1518,7 +1629,7 @@ export function App() {
     }
   }
 
-  const erases = task !== 'upgrade';
+  const erases = task !== 'upgrade' && task !== 'settings';
   const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
     : hybridSdEmmc ? t('ask.hybridSd.emmc.title') : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
     : onBoard ? t('ask.here.title', { storage: storageWord(board, task) }) : t('ask.connect.title');
@@ -1578,6 +1689,7 @@ export function App() {
           <Button variant="link" isInline onClick={() => refreshDrives()}>{t('refresh')}</Button>
         </FormGroup>
       )}
+      {(task === 'uefi' || task === 'uefi-keep') && flashPicker}
       {maskromCard}
       {/* The one confirmation before starting (UX audit D5): what is erased, a box to tick, then the button below.
           A write over MaskROM still shows what the board itself reports before anything is written. */}
@@ -1825,6 +1937,7 @@ export function App() {
       [t('confirm.upgrade.versions'), t('confirm.upgrade.versions.value', { installed: c.installed ?? t('upgrade.noVersion'), next: c.next ?? t('upgrade.noVersion') })],
       [t('confirm.write'), t('confirm.upgrade.write', { lba: c.lba, size: formatBytes(c.bytes) })],
       [t('review.upgrade.kept'), c.settings === 'kept' ? t('confirm.upgrade.kept', { path: c.backup ?? '' }) : c.settings === 'none' ? t('confirm.upgrade.none') : t('review.upgrade.kept.reset')],
+      ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
     ]} />
   ) : c.kind === 'whole' ? (
     <Review rows={[
@@ -1851,6 +1964,7 @@ export function App() {
           free: c.layout.unallocatedBytes >= 512 * MiB ? t('confirm.layout.free', { size: GB(c.layout.unallocatedBytes) }) : '',
         }) : t('confirm.windowsGets.value', { size: GB(c.windowsBytes) })],
         ...(c.armbian ? [[t('confirm.armbian'), t('confirm.armbian.value', { size: GB(c.armbian.bytes), file: c.armbian.label })] as [string, string]] : []),
+        ...(c.boot ? [[t('confirm.boot'), c.boot.skipped ? t('confirm.boot.skipped', { why: c.boot.skipped }) : c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')] as [string, string]] : []),
         [t('confirm.sent'), formatBytes(c.totalBytes)],
       ]} />
     </Stack>
@@ -1863,6 +1977,7 @@ export function App() {
         [t('confirm.spi.settings'), t(`confirm.spi.settings.${c.spi.settings}`)] as [string, string],
       ] : []),
       ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
+      ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
     ]} />
   ));
 
@@ -1881,7 +1996,21 @@ export function App() {
         <PageSection isFilled aria-label={run.title}>
           <Stack hasGutter className="step">
             <Title headingLevel="h2">{run.result ? (run.result.ok ? t('run.done') : t('run.stopped')) : run.title}</Title>
-            {!run.result && !run.confirm && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
+            {!run.result && !run.confirm && !run.settings && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
+            {run.settings && !run.result && (
+              <SettingsEditor options={run.settings.options} why={run.settings.why} read={run.settings.read} release={run.settings.release}
+                pickBackup={() => api.pickSettingsBackup()}
+                onApply={(req: SettingsRequest) => {
+                  worker.current?.postMessage({ type: 'settings-apply', request: req } satisfies WoaWorkerRequest);
+                  setStage('edit', { percent: 100, note: t('run.settings.applying') });
+                  update((r) => ({ ...r, settings: null }));
+                }}
+                onClose={() => {
+                  worker.current?.postMessage({ type: 'settings-apply', request: { kind: 'close' } } satisfies WoaWorkerRequest);
+                  setStage('edit', { percent: 100, note: t('run.settings.closed') });
+                  update((r) => ({ ...r, settings: null }));
+                }} />
+            )}
             {/* The one thing the run waits for comes first, above the progress. */}
             {run.confirm && (
               <Card>

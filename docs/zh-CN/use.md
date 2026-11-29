@@ -62,7 +62,7 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 泰山派 3M，高级模式，通过 MaskROM 把 Windows 装到 eMMC。在 Windows 设置一步勾选 **同时在 eMMC 上安装 Armbian**，选一个 Armbian 映像（不会预先选好），设定 Armbian 的空间（默认 24 GB；其余给 Windows，至少 32 GB）。
 
 - 映像用 Armbian 的 SHA-256 和签名校验。只写入它的根分区，放在 eMMC 末尾；它的 U-Boot 放进固件在 32 MiB 处的槽位。UEFI 固件和设置保留。
-- 默认启动 Windows。要启动 Armbian，在固件的启动管理器里选 **"Armbian (U-Boot)"**；这次运行 Armbian 自己的 U-Boot、内核和设备树，下一次启动又回到 Windows。
+- Armbian 通过 **"Armbian (U-Boot)"** 启动：用 Armbian 自己的 U-Boot、内核和设备树。启动哪个系统：见[下文](#启动哪个系统)。
 - Armbian 第一次启动时和普通映像一样询问 root 密码、用户和时区。不要同时在开发板上插一张写有同一个 Armbian 映像的 SD 卡：两者的文件系统 UUID 相同。
 - 不要在这块 eMMC 的 Armbian 里运行 `armbian-install` 或更新引导程序：会覆盖 UEFI 固件。
 - CM5-IO 不支持（eMMC 太小）：CM5-IO 上 Armbian 写到 SD 卡，见下文。
@@ -84,6 +84,15 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 - 启动方式：平时启动 Windows。重启，倒计时期间按 Esc 或 F2，打开 Boot Manager（启动管理器），选 **"Armbian (U-Boot)"**：固件在 eMMC 上写一个一次性的请求并重启，SPL 擦掉请求，从卡上加载 Armbian 的 U-Boot。下一次启动又回到 Windows。只有卡插着时才列出这一项。
 - 等 Windows 装完再插卡。Windows 提示格式化这张卡时选否。
 - 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 的引导程序更新：它们可能覆盖 eMMC 上的固件。
+
+## 启动哪个系统
+
+Windows 旁边再装 Armbian 时（上面三种都是），Windows 设置一步会问 **默认启动** 哪个系统（不会预先选好），以及开机时固件列出系统的秒数（3；0 为不显示列表）。
+
+- 两项都在 MaskROM 那一步写入板子的 UEFI 设置（eMMC，或 ROCK 4D 的 SPI NOR 闪存），写之前先把板子的设置备份到这台电脑。确认页会显示要设置的内容。
+- 需要板子上的固件有 "Default Boot Entry" 和 "OS Selection Timeout"（edk2-rk3576，还没有正式版）。固件较旧时什么都不设置，板子启动 Windows，运行结果里会说明。
+- 默认系统选 Armbian 时，Windows 安装完成之前每次开机仍然进 Windows。
+- 开机时：上下键和 Enter 只启动这一次，Esc 打开设置。以后在设置里修改默认系统：RK3576 Platform Configuration > Boot。
 
 ## Windows 第一次进桌面：自检
 
@@ -140,6 +149,20 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 <!-- /generated -->
 
 简单模式始终写稳定版；高级模式按"设置"里的发布类型。
+
+## UEFI 设置
+
+高级模式，**查看和修改 UEFI 设置**。应用通过 MaskROM 读取开发板上保存的固件设置，
+按固件菜单的页面分组列出每个选项：开发板上的值、默认值，以及设新值的控件。改好后按
+**检查改动**，核对列表，再按**写入开发板**。开发板下次启动时使用新值。
+
+- **全部恢复默认值**：删除列表涉及的已保存设置，固件改用默认值，启动项保留。
+- **写回保存的副本**：写回之前备份里的 `nvdata-*.bin`（或完整的 `spi-nor-before.bin`）。
+- 每次写入前都会重新读取设置区、在备份文件夹保存一份副本，写入后读回比较。
+- 选项列表来自固件发布版（FEATURES.json）。0.4.1 及更早的版本没有，无法修改。
+  保存的大小与列表不符的选项只显示、不修改。
+
+写固件和升级固件时也可以一起设定：在升级步骤或检查页面展开**随固件一起设定 UEFI 设置**。
 
 ## 回到 Linux 或出厂系统
 

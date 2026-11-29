@@ -48,6 +48,7 @@
 // sshd's default, cmd.exe.
 
 import { selfTestRunOnce } from './selftest';
+import { clearSetupPending } from './boot-choice';
 import type { LayoutChoice } from './windows-layout';
 import { chromeFirstStart, type TrimOptions } from './trim';
 import { browserGpuFirstStart } from './browser-gpu';
@@ -102,6 +103,11 @@ export interface SetupOptions {
    * WinPE says at the end how to start it. Nothing else changes.
    */
   armbianOnSd?: boolean;
+  /**
+   * Armbian is the default system (boot-choice.ts): the ESP carries the firmware's
+   * os-setup-pending marker until SetupComplete.cmd removes it.
+   */
+  osSetupPending?: boolean;
 }
 
 /** The setup page's starting point: SSH on, Charsiu Desktop on (decided 2026-11-25). */
@@ -347,6 +353,7 @@ export function setupComplete(o: SetupOptions): string {
     'schtasks.exe /create /f /tn "WoA RK3576 time sync" /sc onstart /delay 0001:00 /ru SYSTEM /tr "%WINDIR%\\System32\\w32tm.exe /resync /force" >> "%LOG%" 2>&1',
     'w32tm.exe /resync /force >> "%LOG%" 2>&1',
   );
+  if (o.osSetupPending) l.push(...clearSetupPending());
   if (o.trim?.chrome) l.push(...chromeFirstStart());
   if (o.rkTools) {
     l.push(

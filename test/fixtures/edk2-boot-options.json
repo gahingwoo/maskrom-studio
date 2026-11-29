@@ -1,0 +1,120 @@
+{
+ "_source": "edk2-rk3576 branch os-picker, build run 46216712093, out/TaishanPi3M/features.json: the two options of RK3576 Platform Configuration > Boot",
+ "firmwareVersion": "rk3576-TaishanPi3M-ci-6-g44d4b2e",
+ "options": [
+  {
+   "id": "DefaultBootOs",
+   "prompt": {
+    "en-US": "Default Boot Entry",
+    "zh-Hans": "默认启动项"
+   },
+   "menu": [
+    "RK3576 Platform Configuration"
+   ],
+   "variable": {
+    "name": "DefaultBootOs",
+    "guid": "8b4f2e3d-ac5e-4f9b-c2d6-3e7e9f1b4d8c",
+    "attributes": 7,
+    "attributeNames": [
+     "NV",
+     "BS",
+     "RT"
+    ],
+    "size": 1
+   },
+   "standalone": true,
+   "offset": 0,
+   "width": 1,
+   "type": "oneof",
+   "resetRequired": false,
+   "default": 0,
+   "defaultSource": "form",
+   "values": [
+    {
+     "value": 0,
+     "label": {
+      "en-US": "Remembered",
+      "zh-Hans": "记住的"
+     }
+    },
+    {
+     "value": 1,
+     "label": {
+      "en-US": "Windows on eMMC",
+      "zh-Hans": "eMMC 上的 Windows"
+     }
+    },
+    {
+     "value": 2,
+     "label": {
+      "en-US": "Windows on NVMe",
+      "zh-Hans": "NVMe 上的 Windows"
+     }
+    },
+    {
+     "value": 3,
+     "label": {
+      "en-US": "Windows on SD card",
+      "zh-Hans": "SD 卡上的 Windows"
+     }
+    },
+    {
+     "value": 4,
+     "label": {
+      "en-US": "Windows on USB",
+      "zh-Hans": "USB 上的 Windows"
+     }
+    },
+    {
+     "value": 5,
+     "label": {
+      "en-US": "Armbian (U-Boot)",
+      "zh-Hans": "Armbian (U-Boot)"
+     }
+    },
+    {
+     "value": 255,
+     "label": {
+      "en-US": "Off",
+      "zh-Hans": "关"
+     }
+    }
+   ],
+   "module": "RK3576Dxe",
+   "formset": "8b4f2e3d-ac5e-4f9b-c2d6-3e7e9f1b4d8c"
+  },
+  {
+   "id": "OsPickerTimeout",
+   "prompt": {
+    "en-US": "OS Selection Timeout",
+    "zh-Hans": "系统选择等待时间"
+   },
+   "menu": [
+    "RK3576 Platform Configuration"
+   ],
+   "variable": {
+    "name": "OsPickerTimeout",
+    "guid": "8b4f2e3d-ac5e-4f9b-c2d6-3e7e9f1b4d8c",
+    "attributes": 7,
+    "attributeNames": [
+     "NV",
+     "BS",
+     "RT"
+    ],
+    "size": 1
+   },
+   "standalone": true,
+   "offset": 0,
+   "width": 1,
+   "type": "numeric",
+   "resetRequired": false,
+   "default": 3,
+   "defaultSource": "form",
+   "min": 0,
+   "max": 30,
+   "step": 1,
+   "module": "RK3576Dxe",
+   "formset": "8b4f2e3d-ac5e-4f9b-c2d6-3e7e9f1b4d8c"
+  }
+ ]
+}

@@ -13,6 +13,29 @@ over on the first start.
   package has Windows 10 drivers, with a warning when one without them is
   chosen. The release used is in the review, the install log and on the
   board.
+- ROCK 4D: the 16 MiB copy of the SPI NOR flash taken before a write over
+  MaskROM could not be saved (the backup limit was 1 MiB), so every such
+  write stopped before writing.
+- UEFI settings over MaskROM (Advanced mode): read the board's firmware
+  settings, change them, reset them to defaults or write back a saved copy;
+  or set them with a firmware write. Not tried on a board yet.
+- Windows and Armbian on one board: the install asks which system starts
+  by default (none preselected) and how long the firmware lists the
+  systems at boot, and writes both into the board's UEFI settings. Needs
+  edk2-rk3576 with "Default Boot Entry" Armbian and "OS Selection Timeout"
+  (not released yet); with older firmware the board starts Windows.
+- Windows and Armbian on one eMMC (TaishanPi 3M, Advanced mode): Armbian's
+  root partition at the end of the eMMC, its U-Boot in the firmware slot,
+  started from the firmware's "Armbian (U-Boot)" boot option.
+- Radxa ROCK 4D: Windows on the NVMe drive and Armbian (vendor or edge,
+  Armbian's own image) on an SD card in one job, Advanced mode. The board's
+  SPL is read over MaskROM first: without the Armbian one-shot (new U-Boot
+  SPL, not in a release yet) nothing is written.
+- Edge, Chrome and WebView2 render on the GPU at WDDM 2.x: woa-rk3576's
+  rk3576-browser-gpu.ps1 adds --disable-direct-composition to their launch
+  paths at the first start and keeps it there after browser updates.
+- NTriver is the recommended place to get Windows for everyone, not only
+  in mainland China.
 - An in-app update no longer leaves files behind: the DMG in Downloads is
   removed once the new app is in place (macOS), and the download folders an
   update used are cleared at the next start (all systems).

@@ -97,6 +97,13 @@ if not exist S:\EFI\Boot\bootaa64.efi (
   mkdir S:\EFI\Boot 2>nul
   copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootaa64.efi >> "%LOG%" 2>&1
 )
+rem Armbian is the default system: until SetupComplete.cmd removes this file,
+rem edk2-rk3576 boots the boot order unasked, so Windows setup's restarts reach Windows.
+if "%W_os_setup_pending%"=="1" (
+  mkdir S:\EFI\Rockchip 2>nul
+  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
+  echo os-setup-pending written to the ESP >> "%LOG%"
+)
 
 rem The same settings for every target; only what is said differs.
 if /i "%W_target%"=="emmc" echo Making the eMMC's disk driver boot-start, and keeping sdbus off the eMMC.

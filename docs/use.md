@@ -142,9 +142,9 @@ Windows gets the rest, at least 32 GB).
 - The image is checked against Armbian's SHA-256 and signature. Only its
   root partition is written, at the end of the eMMC; its U-Boot goes into
   the firmware's slot at 32 MiB. The UEFI firmware and its settings stay.
-- Windows starts by default. To start Armbian, choose **"Armbian
-  (U-Boot)"** in the firmware's boot manager; it runs Armbian's own U-Boot,
-  kernel and device tree, and the next boot is Windows again.
+- Armbian runs through **"Armbian (U-Boot)"**: Armbian's own U-Boot,
+  kernel and device tree. Which system starts:
+  [below](#which-system-starts).
 - Armbian's first start asks for the root password, a user and the time
   zone, as on any Armbian image. Do not put the same Armbian image on an
   SD card in the board as well: both have the same file system UUID.
@@ -197,6 +197,23 @@ and then writes the card.
   to format it, say no.
 - In Armbian, do not run `armbian-install` or the boot loader update of
   `armbian-config`: they can write over the firmware on the eMMC.
+
+## Which system starts
+
+With Armbian next to Windows (all three above), the Windows setup step
+asks which system **Starts by default** (nothing is preselected) and how
+many seconds the firmware lists the systems at boot (3; 0 = no list).
+
+- Both are written into the board's UEFI settings in the MaskROM step
+  (the eMMC, or the ROCK 4D's SPI NOR flash), after a copy of the board's
+  settings is saved on this computer. The review page shows what is set.
+- They need firmware with "Default Boot Entry" and "OS Selection Timeout"
+  on the board (edk2-rk3576, not in a release yet). With older firmware
+  nothing is set, the board starts Windows, and the run says so.
+- With Armbian as the default, Windows still gets every start until its
+  setup has finished.
+- At boot: Up/Down and Enter start a system once; Esc opens Setup. Change
+  the default later in Setup: RK3576 Platform Configuration > Boot.
 
 ## Self-test on Windows' first desktop
 
@@ -301,6 +318,28 @@ What each firmware choice writes (from `src/woa/boards.ts`):
 
 Simple mode always writes the Stable release; Advanced mode follows the
 tier in Settings.
+
+## UEFI settings
+
+Advanced mode, **View and change the UEFI settings**. The app reads the
+board's saved firmware settings over MaskROM and lists each option of the
+firmware's menu, grouped by its page, with the value on the board, the
+default and a control for a new value. Change what you want, press
+**Review changes**, check the list, then **Write to the board**. The board
+uses the new values from its next start.
+
+- **Reset all to defaults** deletes the saved settings the list covers; the
+  firmware uses its defaults. Boot entries stay.
+- **Write back a saved copy** writes an `nvdata-*.bin` (or a whole
+  `spi-nor-before.bin`) from an earlier backup.
+- Before any write the settings area is read again, a copy goes into the
+  backup folder, and the write is read back and compared.
+- The list comes from the firmware release (FEATURES.json). Releases 0.4.1
+  and older have none, so nothing can be changed there. An option whose
+  stored size differs from the list is shown read-only.
+
+Firmware writes and upgrades can set values in the same job: open **Set
+UEFI settings with this firmware** on the upgrade step or the review page.
 
 ## Back to Linux, or the factory system
 
