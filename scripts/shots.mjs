@@ -297,14 +297,15 @@ const cm5ioVersion = (name) => async (page, shot) => {
   await page.waitForSelector('.pf-v6-c-description-list');
   await shot('13-win10-review');
 };
-// Simple mode, CM5-IO, Windows 10: the chosen file with its version and notes, then the confirmation.
+// Simple mode, CM5-IO, Windows 10: the chosen file with its version, then the confirmation.
 const simpleWin10 = async (page, shot) => {
   await page.click('#s-board-cm5io');
   await next(page);
   await page.waitForSelector('#s-task-windows');
   await page.click('label[for="s-task-windows"]');
   await page.click('#s-win');
-  await page.waitForSelector('#s-ver-note');
+  // Windows 10 on the CM5-IO's eMMC has nothing left to note since its Wi-Fi driver is out.
+  await page.waitForSelector('#s-win-ok');
   await shot('14-simple-win10-what');
   await next(page);
   await page.waitForTimeout(400);
