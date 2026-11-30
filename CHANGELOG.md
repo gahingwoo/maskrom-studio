@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.2 (unreleased)
+## 0.2.2
 
 - Simple mode: "Windows and Armbian" on one eMMC (TaishanPi 3M) lets you
   set Armbian's share, with the same slider and limits as Advanced mode.
