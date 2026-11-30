@@ -30,6 +30,18 @@
 // keeps what each machine step runs, as ":step_<name>" sections the script
 // calls; run without arguments it only starts the script.
 //
+// The one restart: the Wi-Fi driver and Bluetooth read Broadcom's firmware
+// when they start, and on a new install they start before the wifi-firmware
+// step has downloaded it (Wi-Fi code 10, 0xC00000A3, until a restart:
+// TaishanPi 3M, Windows 11, 2026-11-30). When that step has just placed the
+// files, the script restarts Windows once, with a minute's notice: never
+// from SetupComplete.cmd or during OOBE, so in practice at the first
+// sign-in, after automatic sign-in is set up; the per-user steps (the
+// self-test) wait for it. A device restart (pnputil) is not used: bcmwlsdio
+// has hung under the PnP lock. Never twice: a volatile key marks the
+// restart as pending and goes away with it, and a value records that it
+// was done.
+//
 // The same script repairs a board installed before this: copy it with the
 // new SetupComplete.cmd to %WINDIR%\Setup\Scripts and run, as an
 // administrator, powershell -ExecutionPolicy Bypass -File

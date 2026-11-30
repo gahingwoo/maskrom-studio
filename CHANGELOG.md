@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (unreleased)
+
+- Windows: Wi-Fi and Bluetooth work after the first start without a
+  manual restart. The firmware is downloaded during the first start, after
+  the drivers have started, so Windows now restarts once by itself (with a
+  minute's notice, at the first sign-in) to load it. The self-test runs
+  after that restart.
+
 ## 0.2.2
 
 - Simple mode: "Windows and Armbian" on one eMMC (TaishanPi 3M) lets you
