@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1
+
+The Stable channel takes woa-rk3576 0.6.1 (Wi-Fi on Windows 11, Bluetooth
+patchram, online update fixes), edk2-rk3576 0.6.0 and Charsiu Desktop
+0.3.1. Not tested on a board yet: Simple mode on the ROCK 4D and
+"Windows and Armbian" on any board.
 
 - Simple mode on the Radxa ROCK 4D: Windows 11 onto an NVMe drive
   connected to this computer (then fitted in the board), and the firmware
@@ -35,8 +40,7 @@
   package without rk3xnvme.
 - Bluetooth patchram on Windows 10 and 11: every install with bcm4345bt or
   a Broadcom Wi-Fi driver runs the driver package's install-firmware.ps1
-  at first boot, once, from the package root (Windows 11 has no Wi-Fi
-  driver folder to take it from). With woa-rk3576 63d1afc or later it also
+  at first boot, once, from the package root. With woa-rk3576 63d1afc or later it also
   fetches BCM4345C5.hcd (TaishanPi 3M) or BCM4362A2.hcd (CM5-IO); without
   it Bluetooth LE mice and keyboards connect but give no input. The step is
   done without running anything when the files are there with a pinned
