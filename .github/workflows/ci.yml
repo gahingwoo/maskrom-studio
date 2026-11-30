@@ -75,6 +75,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-rock4d-e2e.mjs
       - name: ROCK 4D Armbian next to Windows (NVMe and SD card), the firmware checked first, inside Electron
         run: xvfb-run -a node scripts/electron-rock4d-hybrid-e2e.mjs
+      - name: ROCK 4D in Simple mode (Windows to NVMe, Windows and Armbian, the SPI firmware update) inside Electron
+        run: xvfb-run -a node scripts/electron-rock4d-simple-e2e.mjs
       - name: CM5-IO Armbian next to Windows (eMMC or NVMe, and an SD card), the eMMC SPL checked first, inside Electron
         run: xvfb-run -a node scripts/electron-cm5io-hybrid-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron

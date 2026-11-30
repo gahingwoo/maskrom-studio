@@ -38,6 +38,7 @@ import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-featu
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
 import { sdioWifiEdits } from '../woa/sdio-wifi';
+import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
@@ -250,7 +251,11 @@ export function App() {
   }, [task, boardId, armbianId, armbianOffers]);
   const offerList = Array.isArray(armbianOffers) ? armbianOffers : [];
   const simpleArmbian = simpleOffers(offerList);
-  const simpleArmbianIds = [...simpleArmbian.desktops.map((o) => o.id), ...(simpleArmbian.cli ? [simpleArmbian.cli.id] : [])];
+  // Every image Simple mode offers, on the board maker's kernel (vendor) or the newest mainline (edge).
+  const simpleArmbianIds = (['vendor', 'edge'] as const).flatMap((br) => {
+    const x = simpleOffers(offerList, br);
+    return [...x.desktops.map((o) => o.id), ...(x.cli ? [x.cli.id] : [])];
+  });
   const onBoard = via === 'here' && !!here?.boardId && here.boardId === boardId;
   const edition = windows?.editions.find((e) => e.index === index) ?? null;
   // UEFI settings set with a firmware write over MaskROM (settings-board.ts withFlashSettings, upgrade-plan.ts).
@@ -360,11 +365,13 @@ export function App() {
   // Offered only when the chosen firmware release can start it (FEATURES.json armbianOnce); with Armbian on an
   // SD card the SPL on the board is still read over MaskROM before anything is written (armbian-once.ts).
   const hybridFirmware = fwHas('armbianOnce') !== false;
-  // Experimental (never run end to end on a board): Advanced mode only.
-  const hybridPossible = mode === 'advanced' && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
+  // Never run end to end on a board yet: Advanced mode's box says experimental, Simple mode offers it as
+  // "Windows and Armbian" with a short note, on the boards whose layout fits its target (simple-mode.ts).
+  const hybridMode = mode === 'advanced' || (mode === 'simple' && !!board && simpleHybrid(board));
+  const hybridPossible = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
     && (hybridKind === 'one-emmc' ? staged && dest === 'emmc'
       : hybridKind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme' : dest === 'nvme');
-  const hybridNoFirmware = mode === 'advanced' && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
+  const hybridNoFirmware = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
   const hybridOn = hybridPossible && withArmbian;
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
   const hybridSd = hybridOn && sdKind;
@@ -442,8 +449,9 @@ export function App() {
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
   const hybridChoice = hybridFound && typeof hybridFound === 'object' && 'file' in hybridFound && hybridFound.id === hybridId ? hybridFound : null;
-  const armbianBytes = gbToBytes(armbianGb);
   const armbianMin = hybridChoice ? minArmbianBytes(hybridChoice.imageBytes ?? 0, hybridChoice.desktop) : MIN_ARMBIAN_BYTES;
+  // Simple mode: the recommended split (24 GB, or the image's minimum when larger); Advanced mode: as typed.
+  const armbianBytes = mode === 'simple' ? simpleArmbianShare(armbianMin) : gbToBytes(armbianGb);
   const armbianMax = layoutFree ? Math.floor((layoutFree - (ESP_MIB + MSR_MIB + 2) * MiB - MIN_WINDOWS_CHOSEN) / GiB) * GiB : null;
   const hybridErr = !hybridEmmc ? null : Number.isNaN(armbianBytes) ? t('layout.number')
     : armbianBytes < armbianMin ? t('hybrid.size.small', { min: `${(armbianMin / GiB).toFixed(0)} GB` })
@@ -1318,6 +1326,17 @@ export function App() {
     </FormSection>
   );
   const hybridOffers = offerList;
+  // Which system starts by default: chosen in both modes, none preselected (decided 2026-11-25).
+  const hybridDefaultGroup = (
+    <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isRequired isStack>
+      <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked={hybridDefault === 'windows'} onChange={() => setHybridDefault('windows')}
+        description={t(hybridSd ? 'hybrid.default.windows.sd' : 'hybrid.default.windows')} />
+      <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={hybridDefault === 'armbian'} isDisabled={!bootSup?.armbian}
+        onChange={() => setHybridDefault('armbian')} description={t(bootSup?.armbian ? (hybridSd ? 'hybrid.default.armbian.on.sd' : 'hybrid.default.armbian.on') : 'hybrid.default.armbian')} />
+      <FormHelperText><HelperText><HelperTextItem variant={hybridDefault ? 'default' : 'warning'}>{hybridDefault
+        ? t(bootSup ? 'hybrid.default.help' : 'hybrid.default.help.none') : t('why.hybrid.default')}</HelperTextItem></HelperText></FormHelperText>
+    </FormGroup>
+  );
   const hybridGroup = hybridPossible && (
     <FormSection title={t('hybrid.title')} titleElement="h3">
       <Checkbox id="hybrid-on" label={t(sdKind ? 'hybrid.on.sd' : 'hybrid.on')}
@@ -1369,14 +1388,7 @@ export function App() {
               ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${Math.floor(armbianMax / GiB)} GB` })}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>}
           {hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: hybridChoice?.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</Content>}
-          <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isRequired isStack>
-            <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked={hybridDefault === 'windows'} onChange={() => setHybridDefault('windows')}
-              description={t(hybridSd ? 'hybrid.default.windows.sd' : 'hybrid.default.windows')} />
-            <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={hybridDefault === 'armbian'} isDisabled={!bootSup?.armbian}
-              onChange={() => setHybridDefault('armbian')} description={t(bootSup?.armbian ? (hybridSd ? 'hybrid.default.armbian.on.sd' : 'hybrid.default.armbian.on') : 'hybrid.default.armbian')} />
-            <FormHelperText><HelperText><HelperTextItem variant={hybridDefault ? 'default' : 'warning'}>{hybridDefault
-              ? t(bootSup ? 'hybrid.default.help' : 'hybrid.default.help.none') : t('why.hybrid.default')}</HelperTextItem></HelperText></FormHelperText>
-          </FormGroup>
+          {hybridDefaultGroup}
           {bootSup?.timeout && (
             <FormGroup label={t('hybrid.timeout')} fieldId="hybrid-timeout" isRequired>
               <TextInput id="hybrid-timeout" value={pickerSecs} onChange={(_e, v) => setPickerSecs(v)} type="text" inputMode="numeric"
@@ -1719,9 +1731,9 @@ export function App() {
     : onBoard ? `${here?.emmc && (task === 'windows' || board.firmwareStorage === 'emmc') ? `${here.emmc.model}, ${here.emmc.device}, ${GB(here.emmc.bytes)}. ` : ''}${task === 'windows' ? t('ask.here.windows') : ''}${t('ask.here.password')}`
       : t('ask.connect.text');
 
-  const reviewStep = (
-    <StepPage title={t('step.review')}>
-      <Review rows={reviewRows} />
+  // The drive Windows goes onto and the SD card Armbian goes onto, each picked by name (Review, and Simple mode's Confirm).
+  const drivePickers = (
+    <>
       {onPc && (
         <FormGroup role="radiogroup" fieldId="disk" label={t(`review.drive.${dest}`)} isStack>
           {drives === null ? <Content component="p">{t('review.usb.looking')}</Content>
@@ -1750,6 +1762,12 @@ export function App() {
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
         </FormGroup>
       )}
+    </>
+  );
+  const reviewStep = (
+    <StepPage title={t('step.review')}>
+      <Review rows={reviewRows} />
+      {drivePickers}
       {(task === 'stick' || driveTask) && (
         <FormGroup role="radiogroup" fieldId="stick" label={t(driveTask ? 'review.drive' : 'review.usb')} isStack>
           {drives === null ? <Content component="p">{t('review.usb.looking')}</Content>
@@ -1781,31 +1799,41 @@ export function App() {
   );
 
   // --- Simple mode -------------------------------------------------------------
-  const SIMPLE_TASKS: Task[] = ['windows', 'armbian', 'upgrade'];
-  // Simple mode installs to the built-in storage: the boards with an eMMC.
-  const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id);
-  const advancedOnly = WOA_BOARDS.filter((b) => !b.emmc).map((b) => b.name).join(', ');
+  // Simple mode's boards, tasks and targets come from simple-mode.ts: every board, Windows on the eMMC or (ROCK 4D)
+  // the NVMe drive, the firmware update for the board's storage, Armbian alone only onto an eMMC.
+  const simpleTarget: Dest = board ? simpleWindowsTarget(board) ?? 'emmc' : 'emmc';
+  const simpleTaskList: Task[] = board ? simpleTasks(board) : ['windows', 'armbian', 'upgrade'];
+  const fwTask = board ? simpleTaskList.find((x) => x === 'upgrade' || x === 'uefi-keep') ?? null : null;
+  // The Armbian kernel branch: of the image for the Armbian task, or for the Armbian half of "Windows and Armbian".
+  const simpleArmbianPick = task === 'windows' ? hybridId : armbianId;
+  const simpleBranch: SimpleBranch = branchOf(offerList, simpleArmbianPick) ?? RECOMMENDED_BRANCH;
+  const branchList = simpleBranches(offerList);
+  const branchOffers = simpleOffers(offerList, simpleBranch);
   /** What Advanced mode has set that Simple mode would put back to the recommended choice. */
   const nonDefaults = async (): Promise<string[]> => {
     const st = await api.getSettings();
     const out: string[] = [];
-    if (boardId && !SIMPLE_BOARDS.includes(boardId)) out.push(t('mode.reset.board', { boards: advancedOnly }));
-    if (task && !SIMPLE_TASKS.includes(task)) out.push(t('mode.reset.task'));
+    if (task && !simpleTaskList.includes(task)) out.push(t('mode.reset.task'));
     if (layoutMode !== 'whole') out.push(t('mode.reset.layout'));
     if (st.firmwareChannel !== 'stable') out.push(t('mode.reset.tier'));
-    if (restoreTo !== 'emmc' || dest !== 'emmc' || method !== 'stage') out.push(t('mode.reset.target'));
-    if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) out.push(t('mode.reset.branch'));
+    if (restoreTo !== 'emmc' || dest !== simpleTarget || method !== 'stage') out.push(t('mode.reset.target'));
+    if (offerList.length && ((armbianId && !simpleArmbianIds.includes(armbianId)) || (withArmbian && hybridId && !simpleArmbianIds.includes(hybridId)))) out.push(t('mode.reset.branch'));
     if (!keepSettings) out.push(t('mode.reset.keep'));
     if (via === 'here') out.push(t('mode.reset.here'));
-    if (withArmbian) out.push(t('mode.reset.hybrid'));
+    if (withArmbian && !(board && simpleHybrid(board))) out.push(t('mode.reset.hybrid'));
+    else if (withArmbian && ((board?.hybrid === 'one-emmc' && armbianGb !== String(SIMPLE_ARMBIAN_GB)) || pickerSecs !== String(PICKER_TIMEOUT_DEFAULT))) out.push(t('mode.reset.hybridSplit'));
     if (!freshOn || !freshKeepUefi) out.push(t('mode.reset.fresh'));
     return out;
   };
   const toSimple = async () => {
-    if (boardId && !SIMPLE_BOARDS.includes(boardId)) setBoardId(null);
-    if (task && !SIMPLE_TASKS.includes(task)) setTask(null);
-    setLayoutMode('whole'); setRestoreTo('emmc'); setDest('emmc'); setMethod('stage'); setWithArmbian(false);
-    if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
+    if (task && !simpleTaskList.includes(task)) setTask(null);
+    setLayoutMode('whole'); setRestoreTo('emmc'); setMethod('stage');
+    if (dest !== simpleTarget) { setDest(simpleTarget); setDisk(null); }
+    if (!(board && simpleHybrid(board))) setWithArmbian(false);
+    setArmbianGb(String(SIMPLE_ARMBIAN_GB)); setPickerSecs(String(PICKER_TIMEOUT_DEFAULT));
+    if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended);
+    if (hybridId && offerList.length && !simpleArmbianIds.includes(hybridId)) setHybridId(simpleArmbian.recommended);
+    setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
     const st = await api.getSettings();
     if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); api.releases(true).then(setReleases); }
     await api.setSettings({ uiMode: 'simple' });
@@ -1816,10 +1844,23 @@ export function App() {
     const list = await nonDefaults();
     if (list.length) setModeAsk(list); else await toSimple();
   };
-  const simpleReady = task === 'windows' ? !!edition
+  // "Windows and Armbian": the recommended image of the recommended branch, until another card is chosen.
+  useEffect(() => {
+    if (mode === 'simple' && hybridOn && !hybridId && offerList.length) setHybridId(simpleOffers(offerList, RECOMMENDED_BRANCH).recommended);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, hybridOn, hybridId, offerList.length]);
+  // Windows onto a drive of this computer, or Armbian onto an SD card: the drives, listed for the Confirm step.
+  const simpleDrives = mode === 'simple' && task === 'windows' && (onPc || hybridSd);
+  useEffect(() => {
+    if (simpleDrives) refreshDisks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simpleDrives, boardId, hybridSd]);
+  const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
+  const simpleReady = task === 'windows' ? !!edition && !destProblem && simpleHybridReady
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
-    : task === 'upgrade' ? upgradeReady : false;
+    : task === 'upgrade' ? upgradeReady
+    : task === 'uefi-keep' ? !!fwRelease : false;
   const [understood2, setUnderstood2] = useState(false);
   useEffect(() => { setUnderstood2(false); setUnderstood(false); }, [task, boardId, dest, disk, stick, method, restoreTo, sdDrive, withArmbian]);
   const term = (word: string, help: string) => (
@@ -1832,8 +1873,57 @@ export function App() {
   );
   const simpleChoice = (id: Task, title: string, desc: string, disabled = false) => (
     <Radio key={id} id={`s-task-${id}`} name="s-task" label={title} description={desc} isChecked={task === id} isDisabled={disabled}
-      onChange={() => { setTask(id); if (id === 'armbian') { setRestoreTo('emmc'); if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); } }} />
+      onChange={() => {
+        setTask(id);
+        if (id === 'windows' && dest !== simpleTarget) { setDest(simpleTarget); setDisk(null); }
+        if (id === 'armbian') { setRestoreTo('emmc'); if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); }
+      }} />
   );
+  // Vendor or edge, for the Armbian task or the Armbian half of "Windows and Armbian"; the same kind of image on the other branch.
+  const branchGroup = (onPick: (id: string | null) => void) => branchList.length > 1 && (
+    <FormGroup role="radiogroup" fieldId="s-branch" label={t('s.branch.label')} isStack>
+      {branchList.map((br) => (
+        <Radio key={br} id={`s-branch-${br}`} name="s-branch" isChecked={simpleBranch === br}
+          label={br === RECOMMENDED_BRANCH ? t('s.branch.recommended', { name: t(`s.branch.${br}`) }) : t(`s.branch.${br}`)} description={t(`s.branch.${br}.desc`)}
+          onChange={() => onPick(switchBranch(offerList, simpleArmbianPick, br, simpleOffers(offerList, br)))} />
+      ))}
+    </FormGroup>
+  );
+  // One card per desktop and one without, on the chosen branch.
+  const armbianCards = (selected: string | null, onSelect: (id: string) => void) => (
+    <Gallery hasGutter minWidths={{ default: '12rem' }}>
+      {[...branchOffers.desktops, ...(branchOffers.cli ? [branchOffers.cli] : [])].map((o) => {
+        const pic = o.desktop ? DESKTOPS[o.variant]?.picture : undefined;
+        const title = o.desktop
+          ? t(o.id === branchOffers.recommended ? 's.armbian.desktop.recommended' : 's.armbian.desktop', { name: variantWords(o.variant) })
+          : t('s.armbian.cli');
+        const line = o.desktop ? (t(`s.desk.${o.variant}`) === `s.desk.${o.variant}` ? t('s.desk.other') : t(`s.desk.${o.variant}`)) : t('s.armbian.cli.desc');
+        return (
+          <Card key={o.id} id={`s-armbian-${o.id}`} isSelectable isSelected={selected === o.id} isCompact>
+            <CardHeader selectableActions={{ selectableActionId: `s-armbian-input-${o.id}`, selectableActionAriaLabelledby: `s-armbian-${o.id}`, name: 's-armbian',
+              variant: 'single', onChange: () => onSelect(o.id), isChecked: selected === o.id }}>
+              <CardTitle>{title}</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <Stack hasGutter>
+                {pic ? <img src={`resources/desktops/${pic}`} alt={t('s.armbian.picture', { name: variantWords(o.variant) })} className="desktop-picture" />
+                  : <div className={`desktop-picture desktop-plain${o.desktop ? '' : ' desktop-cli'}`} aria-hidden="true">{o.desktop ? variantWords(o.variant) : '$ _'}</div>}
+                <Content component="small">{line}</Content>
+                <Content component="small" className="muted">{t('s.armbian.size', { size: formatBytes(o.size) })}</Content>
+              </Stack>
+            </CardBody>
+          </Card>
+        );
+      })}
+    </Gallery>
+  );
+  const armbianLooking = (
+    <>
+      {armbianOffers === 'looking' && <Content component="p">{t('s.armbian.looking')}</Content>}
+      {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Content component="p">{errorText(armbianOffers.error)}</Content>}
+    </>
+  );
+  const branchWords = (br: string) => (t(`restore.branch.${br}`) === `restore.branch.${br}` ? br : t(`restore.branch.${br}`));
   const simpleBoardStep = (
     <StepPage title={t('s.step.board')} lead={t('s.board.lead')}>
       <Gallery hasGutter minWidths={{ default: '14rem' }}>
@@ -1842,7 +1932,14 @@ export function App() {
           return (
             <Card key={id} id={`s-board-${id}`} isSelectable isSelected={boardId === id} isCompact>
               <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board',
-                variant: 'single', onChange: () => { setBoardId(id); setVia('maskrom'); }, isChecked: boardId === id }}>
+                variant: 'single', isChecked: boardId === id, onChange: () => {
+                  setBoardId(id); setVia('maskrom'); setFactory(null); setUpgrade(null);
+                  const to = simpleWindowsTarget(b) ?? 'emmc';
+                  if (dest !== to) { setDest(to); setDisk(null); }
+                  setSdDrive(null);
+                  if (task && !(simpleTasks(b) as Task[]).includes(task)) setTask(null);
+                  if (!simpleHybrid(b)) setWithArmbian(false);
+                } }}>
                 <CardTitle>{b.name}</CardTitle>
               </CardHeader>
               {/* The card is labelled by its whole text; the title already names the board, so the photo adds no words. */}
@@ -1851,17 +1948,18 @@ export function App() {
           );
         })}
       </Gallery>
-      <Content component="p" className="muted">{t('s.board.advanced', { boards: advancedOnly })}</Content>
     </StepPage>
   );
   const simpleWhatStep = board && (
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
-          {simpleChoice('windows', t('s.what.windows'), t('s.what.windows.desc'), !board.emmc)}
-          {simpleChoice('armbian', t('s.what.armbian'), t('s.what.armbian.desc'), !ARMBIAN_RESTORE[board.id])}
+          {simpleChoice('windows', t('s.what.windows'), t(simpleTarget === 'nvme' ? 's.what.windows.desc.nvme' : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
+          {/* Armbian alone goes onto the eMMC; on a board without one it is the SD card beside Windows. */}
+          {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t('s.what.armbian.desc')
+            : simpleHybrid(board) ? t('s.what.armbian.desc.hybrid', { board: board.name }) : t('s.what.armbian.desc'), !simpleTaskList.includes('armbian'))}
           {/* The factory restore is in Advanced mode only until it has run on a board (UX audit D1). */}
-          {simpleChoice('upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), board.firmwareStorage !== 'emmc')}
+          {simpleChoice(fwTask ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTask)}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -1869,11 +1967,17 @@ export function App() {
             <FormHelperText><HelperText>
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
-                : edition ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
-                : <HelperTextItem>{t('s.windows.which')}</HelperTextItem>}
-              {/* Simple mode writes the eMMC: no NVMe note, only what the version lacks there. */}
-              {edition && noteTexts(board, edition, ['emmc']).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
+                : edition && !destProblem ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
+                : edition ? null : <HelperTextItem>{t('s.windows.which')}</HelperTextItem>}
+              {/* Only what the version lacks on the place Simple mode writes. */}
+              {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
+            {/* Windows 10 from an NVMe drive has not run on a board: Simple mode does not install it (Advanced mode offers it as untested). */}
+            {edition && destProblem && (
+              <Alert isInline variant="danger" id="s-ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}>
+                {t('s.windows.win10nvme', { version: versionText(edition), board: board.name })}
+              </Alert>
+            )}
             <ExpandableSection toggleText={t('win.get')} className="sources">
               <Content component="p">{t('win.get.text')}</Content>
               <DescriptionList isCompact>
@@ -1888,6 +1992,36 @@ export function App() {
             </ExpandableSection>
           </FormGroup>
         )}
+        {/* Windows only, or Windows and Armbian (boards.ts hybrid), where the board's layout fits Simple mode's target. */}
+        {task === 'windows' && (hybridPossible || hybridNoFirmware) && (
+          <FormGroup role="radiogroup" fieldId="s-systems" label={t('s.systems.label')} isStack>
+            <Radio id="s-systems-windows" name="s-systems" label={t('s.systems.windows')} isChecked={!withArmbian} onChange={() => setWithArmbian(false)} />
+            <Radio id="s-systems-both" name="s-systems" label={t('s.systems.both')} isChecked={withArmbian && hybridPossible} isDisabled={!hybridPossible}
+              onChange={() => { setWithArmbian(true); setHybridId(null); setSdDrive(null); setHybridDefault(null); }}
+              description={spaced(t(sdKind ? 's.systems.both.sd' : 's.systems.both.emmc', { board: board.name, where: t(`where.${simpleTarget}`) }))} />
+            <FormHelperText><HelperText>
+              {hybridNoFirmware ? <HelperTextItem id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</HelperTextItem>
+                : <HelperTextItem id="s-hybrid-new">{t('s.systems.new')}</HelperTextItem>}
+            </HelperText></FormHelperText>
+          </FormGroup>
+        )}
+        {task === 'windows' && hybridOn && (
+          <FormGroup fieldId="s-hybrid" role="radiogroup" label={t('s.armbian.label')}>
+            {armbianLooking}
+            {branchGroup((id) => setHybridId(id))}
+            {offerList.length > 0 && armbianCards(hybridId, (id) => setHybridId(id))}
+            <FormHelperText><HelperText>
+              {hybridFound === 'looking' && <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem>}
+              {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <HelperTextItem variant="error">{errorText(hybridFound.error)}</HelperTextItem>}
+              {hybridErr && <HelperTextItem variant="error">{hybridErr}</HelperTextItem>}
+              {hybridChoice && <HelperTextItem>{hybridEmmc
+                ? t('s.hybrid.emmc', { armbian: GBs(armbianBytes) })
+                : t('hybrid.sd.size', { need: hybridChoice.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</HelperTextItem>}
+              {sdKind && <HelperTextItem>{t('s.hybrid.check', { board: board.name })}</HelperTextItem>}
+            </HelperText></FormHelperText>
+            {hybridDefaultGroup}
+          </FormGroup>
+        )}
         {task === 'windows' && (
           <FormGroup fieldId="s-trim" label={t('trim.label')} isStack>
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
@@ -1899,37 +2033,11 @@ export function App() {
         )}
         {task === 'armbian' && (
           <FormGroup fieldId="s-armbian" role="radiogroup" label={t('s.armbian.label')}>
-            {armbianOffers === 'looking' && <Content component="p">{t('s.armbian.looking')}</Content>}
-            {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Content component="p">{errorText(armbianOffers.error)}</Content>}
-            {offerList.length > 0 && (
-              <Gallery hasGutter minWidths={{ default: '12rem' }}>
-                {[...simpleArmbian.desktops, ...(simpleArmbian.cli ? [simpleArmbian.cli] : [])].map((o) => {
-                  const pic = o.desktop ? DESKTOPS[o.variant]?.picture : undefined;
-                  const title = o.desktop
-                    ? t(o.id === simpleArmbian.recommended ? 's.armbian.desktop.recommended' : 's.armbian.desktop', { name: variantWords(o.variant) })
-                    : t('s.armbian.cli');
-                  const line = o.desktop ? (t(`s.desk.${o.variant}`) === `s.desk.${o.variant}` ? t('s.desk.other') : t(`s.desk.${o.variant}`)) : t('s.armbian.cli.desc');
-                  return (
-                    <Card key={o.id} id={`s-armbian-${o.id}`} isSelectable isSelected={armbianId === o.id} isCompact>
-                      <CardHeader selectableActions={{ selectableActionId: `s-armbian-input-${o.id}`, selectableActionAriaLabelledby: `s-armbian-${o.id}`, name: 's-armbian',
-                        variant: 'single', onChange: () => setArmbianId(o.id), isChecked: armbianId === o.id }}>
-                        <CardTitle>{title}</CardTitle>
-                      </CardHeader>
-                      <CardBody>
-                        <Stack hasGutter>
-                          {pic ? <img src={`resources/desktops/${pic}`} alt={t('s.armbian.picture', { name: variantWords(o.variant) })} className="desktop-picture" />
-                            : <div className={`desktop-picture desktop-plain${o.desktop ? '' : ' desktop-cli'}`} aria-hidden="true">{o.desktop ? variantWords(o.variant) : '$ _'}</div>}
-                          <Content component="small">{line}</Content>
-                          <Content component="small" className="muted">{t('s.armbian.size', { size: formatBytes(o.size) })}</Content>
-                        </Stack>
-                      </CardBody>
-                    </Card>
-                  );
-                })}
-              </Gallery>
-            )}
+            {armbianLooking}
+            {branchGroup((id) => setArmbianId(id))}
+            {offerList.length > 0 && armbianCards(armbianId, (id) => setArmbianId(id))}
             <FormHelperText><HelperText><HelperTextItem>
-              {armbianFound ? t('s.armbian.info', { version: armbianFound.version, kernel: armbianFound.kernel, distro: distroWords(armbianFound.distro),
+              {armbianFound ? t('s.armbian.info', { version: armbianFound.version, kernel: armbianFound.kernel, branch: branchWords(armbianFound.branch), distro: distroWords(armbianFound.distro),
                 need: armbianFound.minBytes ? formatBytes(armbianFound.minBytes) : '?' })
                 : armbian && typeof armbian === 'object' && 'error' in armbian ? errorText(armbian.error) : armbian === 'looking' ? t('s.armbian.checking') : ''}
             </HelperTextItem></HelperText></FormHelperText>
@@ -1940,60 +2048,100 @@ export function App() {
             <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t('s.upgrade.loading')}</Content>
           </FormGroup>
         )}
+        {/* SPI NOR boards (ROCK 4D): the release's image without the saved UEFI settings, as "UEFI firmware, keep the settings". */}
+        {task === 'uefi-keep' && (
+          <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
+            <Content component="p">{fwRelease ? t('s.upgrade.info.spi', { version: fwTag }) : releases ? t('why.firmware') : t('s.upgrade.loading')}</Content>
+            <FormHelperText><HelperText><HelperTextItem>{t('s.upgrade.spi.first', { board: board.name })}</HelperTextItem></HelperText></FormHelperText>
+          </FormGroup>
+        )}
       </Form>
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
-  const eraseText = task === 'windows' ? t('s.erase.windows') : task === 'upgrade' ? t('s.erase.upgrade') : t('s.erase.all');
+  const driveName = (dev: string | null) => (dev ? drives?.find((x) => x.device === dev)?.description ?? dev : null);
+  const eraseText = task === 'windows'
+    ? [onPc ? t('s.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
+      ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
+    : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : t('s.erase.all');
   // s.ready.<board>.1, .2, ... as many as messages.ts has.
   const readySteps = (id: BoardId): string[] => {
     const out: string[] = [];
     for (let n = 1; ; n++) { const k = `s.ready.${id}.${n}`; const v = t(k); if (v === k) return out; out.push(v); }
   };
+  const cableText = (id: BoardId) => { const k = `s.ready.cable.${id}`; const v = t(k); return v === k ? t('s.ready.cable') : v; };
+  // Windows onto a drive of this computer needs no MaskROM; Armbian on an SD card beside it does (the firmware is read first).
+  const simpleMaskrom = !(task === 'windows' && onPc && !hybridSd);
   const simpleReadyStep = board && (
-    <StepPage title={t('s.step.ready')} lead={t('s.ready.lead')}>
-      <MaskromLive board={board.name} />
-      <Card isPlain>
-        <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
-        <CardBody>
-          <Stack hasGutter>
+    <StepPage title={t('s.step.ready')} lead={t(!simpleMaskrom ? 's.ready.lead.drive' : simpleDrives ? 's.ready.lead.both' : 's.ready.lead')}>
+      {simpleDrives && (
+        <Card isPlain id="s-ready-drives">
+          <CardTitle>{t('s.ready.drives.title')}</CardTitle>
+          <CardBody>
             <List component="ol" type={OrderType.number}>
-              {readySteps(board.id).map((text) => <ListItem key={text}>{text}</ListItem>)}
+              {onPc && <ListItem>{t(`s.ready.drive.${dest}`)}</ListItem>}
+              {hybridSd && <ListItem>{t('s.ready.drive.card')}</ListItem>}
+              <ListItem>{t('s.ready.drive.pick')}</ListItem>
             </List>
-            <Content component="p">{t('s.ready.cable')}</Content>
-            {board.maskromEntry === 'pads' && <img src={`resources/boards/${board.id}-maskrom.jpg`} alt={t('s.ready.photo')} className="maskrom-photo" />}
-            <DriversNote />
-          </Stack>
-        </CardBody>
-      </Card>
+          </CardBody>
+        </Card>
+      )}
+      {simpleMaskrom && <MaskromLive board={board.name} />}
+      {simpleMaskrom && (
+        <Card isPlain>
+          <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
+          <CardBody>
+            <Stack hasGutter>
+              <List component="ol" type={OrderType.number}>
+                {readySteps(board.id).map((text) => <ListItem key={text}>{text}</ListItem>)}
+              </List>
+              <Content component="p">{cableText(board.id)}</Content>
+              {board.maskromEntry === 'pads' && <img src={`resources/boards/${board.id}-maskrom.jpg`} alt={t('s.ready.photo')} className="maskrom-photo" />}
+              <DriversNote />
+            </Stack>
+          </CardBody>
+        </Card>
+      )}
       <Alert isInline variant={erases ? 'warning' : 'info'} title={t(erases ? 's.erase.title' : 's.erase.none.title')}>{eraseText}</Alert>
     </StepPage>
   );
   const simpleFrom = task === 'windows' ? windows?.fileName : task === 'factory' ? factory?.fileName
-    : task === 'armbian' ? armbianFound?.file : task === 'upgrade' && upgradeReady ? `edk2-rk3576 ${upgrade.version ?? upgrade.origin}` : '';
+    : task === 'armbian' ? armbianFound?.file : task === 'upgrade' && upgradeReady ? `edk2-rk3576 ${upgrade.version ?? upgrade.origin}`
+    : task === 'uefi-keep' && fwRelease ? `edk2-rk3576 ${fwTag} (${fwRelease.file})` : '';
+  // The firmware update has one name in Simple mode, on the eMMC or the SPI NOR flash.
+  const simpleWhat = task === 'uefi-keep' ? 'upgrade' : task;
   const simpleConfirmStep = board && task && (
     <StepPage title={t('s.step.confirm')} lead={t('s.confirm.lead')}>
       <Review rows={[
         [t('s.confirm.board'), board.name],
-        [t('s.confirm.what'), t(`s.what.${task}`)],
+        [t('s.confirm.what'), t(hybridOn ? 's.what.both' : `s.what.${simpleWhat}`)],
         [t('s.confirm.file'), simpleFrom ?? ''],
         ...(task === 'windows' && edition ? [[t('s.confirm.version'), `${edition.name}, ${versionText(edition)}`] as [string, string]] : []),
+        ...(task === 'windows' ? [[t('s.confirm.where'), t(`s.where.${dest}`)] as [string, string]] : []),
+        ...(hybridOn && hybridChoice ? [[t('s.confirm.armbian'), spaced(t('s.confirm.armbian.value', { what: `${offerWords(hybridChoice)}, ${distroWords(hybridChoice.distro)}`, kernel: hybridChoice.kernel,
+          branch: branchWords(hybridChoice.branch), where: t(hybridSd ? 's.where.card' : 's.where.emmc.short') }))] as [string, string],
+        [t('review.hybrid.default'), bootReview()] as [string, string]] : []),
+        // What has not run end to end on a board (Windows and Armbian), as the install log records it.
+        ...(untested.length ? [[t('untested.title'), untestedWords] as [string, string]] : []),
         [t('s.confirm.erased'), eraseText],
         [t('s.confirm.checked'), t('s.confirm.checked.value')],
-        ...(task === 'windows' ? [[t('s.confirm.time'), t('s.time.windows')] as [string, string]]
+        ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
           : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
-        [t('s.confirm.after'), t(`s.after.${task}`)],
+        [t('s.confirm.after'), [t(task === 'windows' && onPc ? 's.after.windows.drive' : `s.after.${simpleWhat}`, { board: board.name }),
+          ...(hybridOn ? [t(hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])].join(' ')],
       ]} />
+      {/* The drives are picked here, by name, as in Advanced mode's review: nothing is chosen for the user. */}
+      {simpleDrives && drivePickers}
       {erases && <Checkbox id="s-understand" label={t('s.understand')} isChecked={understood2} onChange={(_e, v) => setUnderstood2(v)} />}
     </StepPage>
   );
   const simpleWizard = (
     <Wizard navAriaLabel={t('steps')} isVisitRequired startIndex={wizardStart}>
       <WizardStep name={t('s.step.board')} id="s-board" footer={{ isNextDisabled: !board || !SIMPLE_BOARDS.includes(board.id), isCancelHidden: true, isBackHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleBoardStep}</WizardStep>
-      <WizardStep name={t('s.step.what')} id="s-what" isDisabled={!board} footer={{ isNextDisabled: !task || !SIMPLE_TASKS.includes(task) || !simpleReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleWhatStep}</WizardStep>
+      <WizardStep name={t('s.step.what')} id="s-what" isDisabled={!board} footer={{ isNextDisabled: !task || !simpleTaskList.includes(task) || !simpleReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleWhatStep}</WizardStep>
       <WizardStep name={t('s.step.ready')} id="s-ready" isDisabled={!simpleReady} footer={{ isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleReadyStep}</WizardStep>
       <WizardStep name={t('s.step.confirm')} id="s-confirm" isDisabled={!simpleReady}
-        footer={<ReviewFooter label={t('s.start')} disabled={!simpleReady || (erases && !understood2)} why={null} onGo={() => { setUnderstood2(false); start(); }} />}>
+        footer={<ReviewFooter label={t('s.start')} disabled={!simpleReady || !!why || (erases && !understood2)} why={why} onGo={() => { setUnderstood2(false); start(); }} />}>
         {simpleConfirmStep}
       </WizardStep>
     </Wizard>

@@ -1,0 +1,100 @@
+// Simple mode's recommended choices per board: where Windows goes, which
+// firmware update is offered, whether Armbian alone or Armbian next to
+// Windows is offered, the Armbian kernel branches and Armbian's share of a
+// shared eMMC. App.tsx reads these; Advanced mode offers everything else.
+//
+// Board facts behind them (boards.ts):
+// - TaishanPi 3M, CM5-IO: Windows, Armbian and the firmware update go to the eMMC.
+// - ROCK 4D: no eMMC, the firmware is on the SPI NOR flash. Windows 11 23H2
+//   on an NVMe drive reached the desktop on 2026-11-26; Windows from an SD
+//   card was never tried there and Windows 10 from NVMe is untested
+//   (UNTESTED_WIN10_NVME), so Simple mode installs Windows to the NVMe drive
+//   and refuses Windows 10 there. The firmware update is the SPI image
+//   without the saved UEFI settings ("uefi-keep"). Armbian has no place of
+//   its own on the board: an SD card is started only by the firmware's
+//   one-shot "Armbian (U-Boot)", so Armbian comes as the SD card half of
+//   "Windows and Armbian" (hybrid nvme-and-sd).
+
+import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';
+import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
+
+/** The tasks Simple mode has: Windows, Armbian alone, the firmware update (eMMC "upgrade" or SPI "uefi-keep"). */
+export type SimpleTask = 'windows' | 'armbian' | 'upgrade' | 'uefi-keep';
+
+/** Where Simple mode installs Windows on the board: the eMMC, else the NVMe drive; null when neither has run. */
+export function simpleWindowsTarget(b: WoaBoard): WindowsTarget | null {
+  if (b.emmc && b.windowsTargets.includes('emmc')) return 'emmc';
+  if (b.windowsBooted && b.windowsTargets.includes('nvme')) return 'nvme';
+  return null;
+}
+
+/** The boards Simple mode offers: every board with a recommended Windows target. */
+export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleWindowsTarget(b) !== null).map((b) => b.id);
+
+/** Simple mode's firmware update: the eMMC upgrade, or on an SPI NOR board the image that keeps the saved settings. */
+export function simpleFirmwareTask(b: WoaBoard): 'upgrade' | 'uefi-keep' | null {
+  if (b.firmwareStorage === 'emmc') return 'upgrade';
+  return firmwareTargets(b).some((t) => t.id === 'uefi-keep') ? 'uefi-keep' : null;
+}
+
+/** Armbian alone onto the board's eMMC (boards without one get Armbian next to Windows only). */
+export function simpleArmbianAlone(b: WoaBoard): boolean {
+  return !!b.emmc && !!ARMBIAN_RESTORE[b.id];
+}
+
+/** The tasks Simple mode offers on the board. */
+export function simpleTasks(b: WoaBoard): SimpleTask[] {
+  const out: SimpleTask[] = [];
+  if (simpleWindowsTarget(b)) out.push('windows');
+  if (simpleArmbianAlone(b)) out.push('armbian');
+  const fw = simpleFirmwareTask(b);
+  if (fw) out.push(fw);
+  return out;
+}
+
+/** Windows on `target` can have Armbian beside it in this layout (as Advanced mode's hybridPossible, staged). */
+export function hybridFits(h: HybridLayout, target: WindowsTarget): boolean {
+  return h === 'one-emmc' ? target === 'emmc' : h === 'windows-and-sd' ? target === 'emmc' || target === 'nvme' : target === 'nvme';
+}
+
+/** "Windows and Armbian" in Simple mode: the board has a hybrid layout that fits Simple mode's Windows target. */
+export function simpleHybrid(b: WoaBoard): boolean {
+  const target = simpleWindowsTarget(b);
+  return !!b.hybrid && !!ARMBIAN_RESTORE[b.id] && !!target && hybridFits(b.hybrid, target);
+}
+
+/** The Armbian kernel branches Simple mode offers: the board maker's kernel (recommended), and the newest mainline. */
+export type SimpleBranch = 'vendor' | 'edge';
+export const SIMPLE_BRANCHES: SimpleBranch[] = ['vendor', 'edge'];
+export const RECOMMENDED_BRANCH: SimpleBranch = 'vendor';
+
+/** The branches Armbian publishes images of for the board, of the two Simple mode offers. */
+export function simpleBranches(offers: ArmbianOffer[]): SimpleBranch[] {
+  return SIMPLE_BRANCHES.filter((br) => offers.some((o) => o.branch === br));
+}
+
+/** The branch of an offer when it is one Simple mode offers. */
+export function branchOf(offers: ArmbianOffer[], id: string | null): SimpleBranch | null {
+  const br = offers.find((o) => o.id === id)?.branch;
+  return br === 'vendor' || br === 'edge' ? br : null;
+}
+
+/**
+ * The image to take on switching to `branch`: the same desktop (or none) on
+ * that branch when Armbian builds it, else that branch's recommended image.
+ * `pick` is simpleOffers for that branch.
+ */
+export function switchBranch(offers: ArmbianOffer[], currentId: string | null, branch: SimpleBranch,
+  pick: { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null }): string | null {
+  const cur = offers.find((o) => o.id === currentId);
+  const cards = [...pick.desktops, ...(pick.cli ? [pick.cli] : [])];
+  const same = cur ? cards.find((o) => o.branch === branch && (cur.desktop ? o.variant === cur.variant : !o.desktop)) : undefined;
+  return same?.id ?? pick.recommended;
+}
+
+const GiB = 1024 ** 3;
+/** Armbian's share of a shared eMMC in Simple mode: Advanced mode's default 24 GB, or the image's minimum when larger. */
+export const SIMPLE_ARMBIAN_GB = 24;
+export function simpleArmbianShare(minBytes: number): number {
+  return Math.max(SIMPLE_ARMBIAN_GB * GiB, Math.ceil(minBytes / GiB) * GiB);
+}
