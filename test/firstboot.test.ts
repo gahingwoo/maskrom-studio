@@ -33,13 +33,17 @@ describe('woa-firstboot.ps1', () => {
     // The script reads them with the same pattern.
     expect(ps1).toContain("'^:step_([a-z0-9-]+)\\s*$'");
   });
-  it('tries a step at most 3 times, records each step, and never restarts Windows', () => {
+  it('tries a step at most 3 times, records each step, and restarts Windows only for the firmware', () => {
     expect(ps1).toMatch(/^\$MaxAttempts = 3$/m);
     expect(ps1).toContain("$MachineKey = 'HKLM\\SOFTWARE\\Maskrom Studio\\FirstBoot'");
     expect(ps1).toContain("$UserKey = 'HKCU\\Software\\Maskrom Studio\\FirstBoot'");
     for (const v of ['State', 'Attempts', 'Time', 'Detail']) expect(ps1).toContain(`Set-RegValue $k '${v}'`);
     expect(ps1).toContain("$MainLog = Join-Path $env:WINDIR 'Logs\\woa-firstboot.log'");
-    expect(ps1).not.toMatch(/Restart-Computer|shutdown(\.exe)? |Stop-Computer/i);
+    expect(ps1).not.toMatch(/Restart-Computer|Stop-Computer|restart-device/i);
+    // One shutdown.exe call, in the firmware restart.
+    expect(ps1.match(/& \(Join-Path \$Sys 'shutdown\.exe'\)/g)).toHaveLength(1);
+    const fn = ps1.slice(ps1.indexOf('function Invoke-FirmwareRestart'), ps1.indexOf('# Phases'));
+    expect(fn).toContain("'shutdown.exe')");
     // Every step runs with a time limit.
     const steps = ps1.slice(ps1.indexOf('$MachineSteps = [ordered]@{'), ps1.indexOf('# One pass over a set of steps'));
     expect(steps.match(/^ {4}'[a-z0-9-]+' = @\{\n {8}Timeout = \d+$/gm)!.length).toBe(MACHINE_STEPS.length + 2);
@@ -150,6 +154,51 @@ describe('Wi-Fi firmware and Bluetooth patchram', () => {
     // The native System32 (Sysnative under WOW64 on Windows 10 on Arm).
     expect(t).toContain('$p = Join-Path $Sys "drivers\\brcm\\$n"');
     expect(ps1).toContain("$repo = Join-Path $Sys 'DriverStore\\FileRepository'");
+  });
+});
+
+describe('the one restart for the firmware', () => {
+  const fn = ps1.slice(ps1.indexOf('function Invoke-FirmwareRestart'), ps1.indexOf('# Phases'));
+  const at = (s: string, i = fn) => { const n = i.indexOf(s); expect(n).toBeGreaterThanOrEqual(0); return n; };
+  const step = ps1.slice(ps1.indexOf("    'wifi-firmware' = @{"), ps1.indexOf("    'setup-pending' = @{"));
+  it('the wifi-firmware step asks for it only when it placed the files, in a key gone at the next start', () => {
+    expect(ps1).toContain("$PendingKey = 'HKLM\\SOFTWARE\\Maskrom Studio\\FirmwareRestartPending'");
+    expect(ps1).toContain('[Microsoft.Win32.RegistryOptions]::Volatile');
+    expect(at('$new = Test-FirmwareFiles', step)).toBeLessThan(at('New-VolatileKey $PendingKey', step));
+    expect(step).toContain('if ($new -and -not (New-VolatileKey $PendingKey))');
+    // Nothing else creates it; the Requested value is written into the key that is there.
+    expect(ps1.match(/New-VolatileKey \$PendingKey/g)).toHaveLength(1);
+    expect(ps1).not.toMatch(/Set-RegValue \$PendingKey/);
+    expect(fn).toContain('$k = Open-Reg $PendingKey $true');
+  });
+  it('never during Windows setup, never twice, and only while a restart is pending', () => {
+    expect(at("if (-not (Test-RegKey $PendingKey)) { return }")).toBeLessThan(at("if ($From -eq 'SetupComplete')"));
+    expect(fn).toContain("if ($null -ne (Get-RegValue $PendingKey 'Requested')) { return }");
+    expect(ps1).toContain("foreach ($v in @('SystemSetupInProgress', 'OOBEInProgress'))");
+    expect(at("if ($From -eq 'SetupComplete')")).toBeLessThan(at('shutdown.exe'));
+    expect(at('if (Test-SetupRunning) {')).toBeLessThan(at('shutdown.exe'));
+    // The once-ever record is written before shutdown.exe runs, and checked before it.
+    expect(at("$before = Get-RegValue $MachineKey 'FirmwareRestart'")).toBeLessThan(at("Set-RegValue $MachineKey 'FirmwareRestart'"));
+    expect(at("Set-RegValue $MachineKey 'FirmwareRestart'")).toBeLessThan(at("& (Join-Path $Sys 'shutdown.exe')"));
+    // Every way out without a restart drops the pending key, so the user steps do not wait on it.
+    expect(fn.match(/Remove-RegKey \$PendingKey/g)).toHaveLength(3);
+  });
+  it('gives a signed-in user a minute and sets up automatic sign-in first', () => {
+    expect(fn).toContain('$delay = 60');
+    expect(fn).toContain('/r /t $delay /d p:4:1 /c $msg');
+    expect(at("Invoke-Steps $MachineSteps $MachineKey @('autologon')")).toBeLessThan(at("& (Join-Path $Sys 'shutdown.exe')"));
+    expect(at("'*woa-charsiu.ps1*'")).toBeLessThan(at("& (Join-Path $Sys 'shutdown.exe')"));
+    // Every wait is bounded.
+    for (const m of fn.matchAll(/for \(\$i = 0; \$i -lt (\d+)/g)) expect(Number(m[1])).toBeLessThanOrEqual(180);
+  });
+  it('runs after the machine steps, keeps the task until the restart, and the user steps wait for it', () => {
+    const m = ps1.slice(ps1.indexOf('function Invoke-Machine'), ps1.indexOf('function Invoke-User'));
+    expect(at('$done = Invoke-Steps', m)).toBeLessThan(at('Invoke-FirmwareRestart', m));
+    expect(at('Invoke-FirmwareRestart', m)).toBeLessThan(at('if (Test-RegKey $PendingKey) { $done = $false }', m));
+    expect(at('if (Test-RegKey $PendingKey) { $done = $false }', m)).toBeLessThan(at('Remove-Leftovers', m));
+    const u = ps1.slice(ps1.indexOf('function Invoke-User'), ps1.indexOf('function Invoke-Kick'));
+    expect(at('if (Test-RegKey $PendingKey)', u)).toBeLessThan(at('Invoke-Steps $UserSteps', u));
+    expect(FIRSTBOOT_VERSION).toBeGreaterThanOrEqual(2);
   });
 });
 

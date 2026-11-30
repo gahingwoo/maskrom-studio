@@ -28,8 +28,11 @@
 #   -Phase Status   print every step's state
 #
 # When everything is finished the task and the Run value remove themselves.
-# Nothing here restarts Windows, waits on a window or holds up the desktop:
-# the machine steps run in the background with a time limit each.
+# Nothing here waits on a window or holds up the desktop: the machine steps
+# run in the background with a time limit each. Windows is restarted at most
+# once, ever: when the wifi-firmware step has just placed the Wi-Fi firmware
+# or the Bluetooth patchram, which the drivers read only when they start
+# (Invoke-FirmwareRestart explains when).
 #
 # PowerShell 5.1, ASCII only (no BOM needed).
 
@@ -52,7 +55,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 1
+$FbVersion = 2
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -63,6 +66,10 @@ $TaskName = 'Maskrom Studio first boot'
 $RunKey = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
 $RunValue = 'Maskrom Studio first boot'
 $OwnerFile = Join-Path $DataDir 'firstboot-user.txt'
+# A volatile key (gone at the next start of Windows): the firmware was placed in this start of
+# Windows and the drivers have not read it yet. The value FirmwareRestart under $MachineKey
+# records the one restart this script ever asks for.
+$PendingKey = 'HKLM\SOFTWARE\Maskrom Studio\FirmwareRestartPending'
 $MaxAttempts = 3
 $MainLog = Join-Path $env:WINDIR 'Logs\woa-firstboot.log'
 $UserLog = Join-Path $DataDir 'woa-firstboot-user.log'
@@ -107,6 +114,25 @@ function Remove-RegValue([string]$Path, [string]$Name) {
     $k = Open-Reg $Path $true
     if (-not $k) { return }
     try { $k.DeleteValue($Name, $false) } finally { $k.Close() }
+}
+
+# A key Windows does not save: it is gone at the next start. HKLM only.
+function New-VolatileKey([string]$Path) {
+    $sub = ($Path -split '\\', 2)[1]
+    try {
+        # The parent first, as an ordinary key: one made by the call below would be volatile too,
+        # and Windows refuses ordinary keys under a volatile one.
+        $p = Open-Reg ($Path -replace '\\[^\\]+$', '') $true $true
+        if ($p) { $p.Close() } else { return $false }
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        $base.CreateSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
+        return $true
+    } catch { return $false }
+}
+
+function Remove-RegKey([string]$Path) {
+    $sub = ($Path -split '\\', 2)[1]
+    try { [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64).DeleteSubKey($sub, $false) } catch { }
 }
 
 function Log([string]$m) {
@@ -284,7 +310,12 @@ $MachineSteps = [ordered]@{
         Act = {
             $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$FwScript`" -Chip $(Get-WifiChip)" 300
             $script:ActOk = ($rc -eq 0)
-            "install-firmware.ps1 -Chip $(Get-WifiChip) exit $rc ($(@(Get-FirmwareFiles) -join ' '); the drivers load them after the next restart of Windows)"
+            # Act runs only when Check found a file missing or wrong: these files are new. The Wi-Fi
+            # driver has already failed to start without them (code 10, 0xC00000A3, TaishanPi 3M
+            # Windows 11 2026-11-30) and Bluetooth started on the chip's ROM firmware.
+            $new = Test-FirmwareFiles
+            if ($new -and -not (New-VolatileKey $PendingKey)) { Log "  $PendingKey not created: no restart for the firmware" }
+            "install-firmware.ps1 -Chip $(Get-WifiChip) exit $rc ($(@(Get-FirmwareFiles) -join ' ')$(if ($new) { '; the drivers load them after one restart of Windows' }))"
         }
     }
     'setup-pending' = @{
@@ -465,6 +496,66 @@ function Remove-Leftovers {
 }
 
 # ---------------------------------------------------------------------------
+# The one restart for the firmware
+# ---------------------------------------------------------------------------
+
+# Windows setup is still running (SetupComplete.cmd, OOBE).
+function Test-SetupRunning {
+    foreach ($v in @('SystemSetupInProgress', 'OOBEInProgress')) { if ((Get-RegValue 'HKLM\SYSTEM\Setup' $v) -eq 1) { return $true } }
+    return $false
+}
+
+# The Wi-Fi driver (bcmwl*) and Bluetooth (bcm4345bt) read their files from System32\drivers\brcm
+# when they start, and on a new install they have started before the wifi-firmware step could
+# download them: Wi-Fi stays code 10 until Windows restarts. A full restart, not a pnputil
+# device restart: bcmwlsdio has hung under the PnP lock, and Bluetooth is running and would
+# have to be stopped. Not while Windows setup runs (SetupComplete.cmd, where Microsoft says a
+# restart leaves the device in a bad state, and OOBE); with automatic sign-in, the first moment after
+# setup is the first sign-in, so the restart comes then, with a minute's notice, after automatic
+# sign-in on every start is set up. Never twice: FirmwareRestart is written before shutdown.exe
+# runs, and $PendingKey goes away with the restart. The user steps wait for it (Invoke-User).
+function Invoke-FirmwareRestart {
+    if (-not (Test-RegKey $PendingKey)) { return }
+    if ($null -ne (Get-RegValue $PendingKey 'Requested')) { return }
+    if ($From -eq 'SetupComplete') { Log 'restart for the Wi-Fi and Bluetooth firmware: once Windows setup has finished'; return }
+    for ($i = 0; $i -lt 60 -and (Test-SetupRunning); $i++) { Start-Sleep -Seconds 5 }
+    if (Test-SetupRunning) {
+        # Never during setup; and the user steps do not wait for a restart that is not coming.
+        Log 'Windows setup still running after 5 minutes: no restart for the firmware; the drivers load it at the next restart'
+        Remove-RegKey $PendingKey
+        return
+    }
+    $before = Get-RegValue $MachineKey 'FirmwareRestart'
+    if ($before) {
+        Log "firmware placed, but Windows was restarted for it once already ($before): not again; the drivers load it at the next restart"
+        Remove-RegKey $PendingKey
+        return
+    }
+    # The first sign-in (FirstLogonCommands start this task) gets to its desktop first, at most 5
+    # minutes; then automatic sign-in on every start, set up once someone has signed in, is
+    # finished, or the restart ends at the sign-in screen.
+    for ($i = 0; $i -lt 60 -and -not (Test-UserSignedIn); $i++) { Start-Sleep -Seconds 5 }
+    if ((Get-MachineStepNames) -contains 'autologon' -and -not (Test-Final (Get-StepState $MachineKey 'autologon').State)) {
+        [void](Invoke-Steps $MachineSteps $MachineKey @('autologon'))
+    }
+    # A Charsiu Desktop install already under way (the firmware came late) finishes first.
+    for ($i = 0; $i -lt 180 -and (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*woa-charsiu.ps1*' }); $i++) { Start-Sleep -Seconds 5 }
+    Set-RegValue $MachineKey 'FirmwareRestart' (Get-Date -Format s)
+    $delay = 60
+    $msg = 'Maskrom Studio: Windows restarts once so the Wi-Fi and Bluetooth drivers load the firmware just downloaded.'
+    $out = & (Join-Path $Sys 'shutdown.exe') /r /t $delay /d p:4:1 /c $msg 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        # Opened, never created: a key made here would not be volatile.
+        $k = Open-Reg $PendingKey $true
+        if ($k) { try { $k.SetValue('Requested', (Get-Date -Format s)) } finally { $k.Close() } }
+        Log "Windows restarts in $delay s for the Wi-Fi and Bluetooth firmware"
+    } else {
+        Log "shutdown.exe /r failed ($LASTEXITCODE): $out; the drivers load the firmware at the next restart"
+        Remove-RegKey $PendingKey
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Phases
 # ---------------------------------------------------------------------------
 
@@ -476,6 +567,9 @@ function Invoke-Machine {
     try {
         Log "woa-firstboot $FbVersion, machine steps (WOW64: $Wow)"
         $done = Invoke-Steps $MachineSteps $MachineKey (Get-MachineStepNames)
+        Invoke-FirmwareRestart
+        # Until the restart the task stays: it finishes up at the next start.
+        if (Test-RegKey $PendingKey) { $done = $false }
         $users = Test-UserStepsFinished
         if ($done -and $users) {
             Log 'every step is finished'
@@ -504,6 +598,8 @@ function Invoke-User {
         $o = Get-Owner
         if ($o -and $o.Sid -ne $sid) { return 0 }
         if ($o -and $o.State -eq 'done') { return 0 }
+        # The self-test would find Wi-Fi without its firmware, and an install would be cut off.
+        if (Test-RegKey $PendingKey) { Log 'waiting for the restart for the Wi-Fi and Bluetooth firmware: these steps run after it'; return 0 }
         if (-not $o) {
             try { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null; Set-Content -LiteralPath $OwnerFile -Value "$sid pending" -Encoding ascii -ErrorAction Stop } catch { Log "first-user file not written: $($_.Exception.Message)" }
         }
@@ -549,6 +645,7 @@ function Show-Status {
             '{0,-8} {1,-14} {2,-8} {3} {4} {5}' -f $set.Name, $n, $(if ($s.State) { $s.State } else { '-' }), $s.Attempts, $s.Time, $s.Detail
         }
     }
+    "restart for the firmware: $(if (Test-RegKey $PendingKey) { 'pending' } else { 'none pending' }), done once: $(Get-RegValue $MachineKey 'FirmwareRestart')"
     "task: $([bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue))  run value: $($null -ne (Get-RegValue $RunKey $RunValue))  first user: $((Get-Owner) | ForEach-Object { "$($_.Sid) $($_.State)" })"
 }
 
