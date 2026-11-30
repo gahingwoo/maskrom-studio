@@ -14,6 +14,14 @@
   which bugchecks (0x7E) under Windows 10. Onto an NVMe drive, the install
   also checks that rk3xnvme is a boot-start service and refuses a driver
   package without rk3xnvme.
+- Bluetooth patchram on Windows 10 and 11: every install with bcm4345bt or
+  a Broadcom Wi-Fi driver runs the driver package's install-firmware.ps1
+  at first boot, once, from the package root (Windows 11 has no Wi-Fi
+  driver folder to take it from). With woa-rk3576 63d1afc or later it also
+  fetches BCM4345C5.hcd (TaishanPi 3M) or BCM4362A2.hcd (CM5-IO); without
+  it Bluetooth LE mice and keyboards connect but give no input. The step is
+  done without running anything when the files are there with a pinned
+  SHA-256.
 
 ## 0.2.0
 
