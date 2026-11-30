@@ -41,7 +41,7 @@ import { nativeRunOnce } from './native-run';
 export const FIRSTBOOT_FILE = 'woa-firstboot.ps1';
 export const FIRSTBOOT_TASK = 'Maskrom Studio first boot';
 export const FIRSTBOOT_RUN_VALUE = 'Maskrom Studio first boot';
-/** Where the install script puts woa-rk3576's Wi-Fi firmware fetcher (install-firmware.ps1 of the bcmwl* driver). */
+/** Where the install script puts woa-rk3576's firmware fetcher (install-firmware.ps1: Wi-Fi firmware and Bluetooth patchram; the package root's copy, else the bcmwl* driver's). */
 export const WIFI_FIRMWARE_FILE = 'woa-wifi-firmware.ps1';
 export const FIRSTBOOT_LOG = '%WINDIR%\\Logs\\woa-firstboot.log';
 /** The machine steps in the order the script runs them (its $MachineSteps). */

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
+import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
 import { WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
@@ -106,44 +106,80 @@ describe('taking the board\'s drivers out of the package', () => {
   });
 });
 
-describe('the Wi-Fi firmware fetcher in the driver package (Windows 10)', () => {
-  // woa-rk3576 assemble.py --driver-file bcmwlwdi=install-firmware.ps1: the
-  // script is in the driver's folder as well as at the package root, and only
-  // driver folders are staged. CONFIGURE copies it from rk3576-drivers\bcmwl*.
+describe('the firmware fetcher in the driver package (Wi-Fi and Bluetooth patchram)', () => {
+  // woa-rk3576 assemble.py: install-firmware.ps1 at the package root, and
+  // (--driver-file bcmwlwdi=...) in the Windows 10 Wi-Fi driver's folder too.
+  // From woa-rk3576 63d1afc the script also fetches the Bluetooth patchram,
+  // and Windows 11 has no bcmwl* driver: only the root copy is there for it.
   const m = JSON.parse(manifestText);
   const wifi = JSON.stringify({ ...m, drivers: [...m.drivers, { dir: 'bcmwlwdi', what: 'Wi-Fi', from: 'woa', default: ['tspi3m', 'cm5io'], optional: [], os: '19041-21999', builds: [19041, 21999], infs: ['bcmwlwdi.inf'] }] });
-  const fw = enc('param([string]$Chip)\r\n');
-  const withScript = (inFolder: boolean) => fakePackage(wifi, (fs) => {
-    fs.push({ path: 'rk3576-drivers/install-firmware.ps1', data: fw });
-    if (inFolder) fs.push({ path: 'rk3576-drivers/drivers/bcmwlwdi/install-firmware.ps1', data: fw });
-  });
+  const oldFw = enc('param([string]$Chip)\r\n# brcmfmac43456-sdio.bin\r\n');
+  const newFw = enc("param([string]$Chip)\r\n$patchram = @{ '43456' = @{ Name = 'BCM4345C5.hcd' }; '43752' = @{ Name = 'BCM4362A2.hcd' } }\r\n");
   // fakePackage sums the files before tamper: add the extra files' sums too.
-  const pkg = (inFolder: boolean) => {
-    const files = withScript(inFolder);
+  const pkg = (o: { root?: Uint8Array | null; inFolder?: boolean; badSum?: boolean } = {}) => {
+    const fw = o.root === undefined ? newFw : o.root;
+    const files = fakePackage(wifi, (fs) => {
+      if (fw) fs.push({ path: 'rk3576-drivers/install-firmware.ps1', data: fw });
+      if (o.inFolder ?? true) fs.push({ path: 'rk3576-drivers/drivers/bcmwlwdi/install-firmware.ps1', data: fw ?? oldFw });
+    });
     const sums = files.find((f) => f.path.endsWith('SHA256SUMS.txt'))!;
-    const extra = files.filter((f) => f.path.endsWith('install-firmware.ps1')).map((f) => `${bytesToHex(sha256(f.data))}  ${f.path.slice('rk3576-drivers/'.length)}`);
+    const extra = files.filter((f) => f.path.endsWith('install-firmware.ps1')).map((f) => `${o.badSum ? '0'.repeat(64) : bytesToHex(sha256(f.data))}  ${f.path.slice('rk3576-drivers/'.length)}`);
     sums.data = enc(new TextDecoder().decode(sums.data) + extra.join('\n') + '\n');
     return files;
   };
+  const paths = (s: { files: Array<{ path: string }> }) => s.files.map((f) => f.path);
   const glob = /for \/d %%d in \("%STAGE%\\rk3576-drivers\\(bcmwl)\*"\) do if exist "%%d\\install-firmware\.ps1"/;
+  const rootCopy = 'if exist "%STAGE%\\rk3576-drivers\\install-firmware.ps1" copy /y "%STAGE%\\rk3576-drivers\\install-firmware.ps1" W:\\Windows\\Setup\\Scripts\\woa-wifi-firmware.ps1 >nul';
 
-  it('stages it inside bcmwlwdi on Windows 10, where the install script looks for it', () => {
+  it('the install script takes the root copy over the Wi-Fi driver\'s, so one script runs', () => {
     expect(CONFIGURE).toMatch(glob);
+    expect(CONFIGURE).toContain(rootCopy);
+    expect(CONFIGURE.indexOf(rootCopy)).toBeGreaterThan(CONFIGURE.search(glob));
+  });
+
+  it('stages the root copy once on Windows 10, where Wi-Fi and Bluetooth both need it', () => {
     for (const b of ['tspi3m', 'cm5io'] as const) {
-      const s = selectPackage(pkg(true), b, 19045);
-      expect(s.files.map((f) => f.path)).toContain('rk3576-drivers/bcmwlwdi/install-firmware.ps1');
-      expect(s.files.map((f) => f.path)).toContain('rk3576-drivers/bcmwlwdi/bcmwlwdi.inf');
+      const s = selectPackage(pkg(), b, 19045);
+      expect(paths(s)).toContain('rk3576-drivers/bcmwlwdi/install-firmware.ps1');
+      expect(paths(s)).toContain('rk3576-drivers/bcmwlwdi/bcmwlwdi.inf');
+      expect(paths(s).filter((p) => p === FIRMWARE_SCRIPT_STAGE)).toHaveLength(1);
       // The first boot picks the chip from the stamp's board line.
       const stamp = driverStamp({ release: 'ci', commit: null, file: 'x.zip', sha256: '0', selection: s, board: b, build: 19045 });
       expect(stamp).toContain(`\r\nboard=${b}\r\n`);
     }
   });
 
-  it('never stages the root copy, and has no Wi-Fi on Windows 11 or the ROCK 4D', () => {
-    const old = selectPackage(pkg(false), 'tspi3m', 19045);
-    expect(old.files.some((f) => f.path.endsWith('install-firmware.ps1'))).toBe(false);
-    expect(selectPackage(pkg(true), 'tspi3m', 22631).files.some((f) => f.path.includes('bcmwl'))).toBe(false);
-    expect(selectPackage(pkg(true), 'rock4d', 19045).files.some((f) => f.path.includes('bcmwl'))).toBe(false);
+  it('stages it on Windows 11 for Bluetooth (TaishanPi 3M; CM5-IO when asked for), where there is no Wi-Fi driver', () => {
+    const t = selectPackage(pkg(), 'tspi3m', 22631);
+    expect(paths(t).some((p) => p.includes('bcmwl'))).toBe(false);
+    expect(paths(t)).toContain('rk3576-drivers/bcm4345bt/bcm4345bt.inf');
+    expect(paths(t)).toContain(FIRMWARE_SCRIPT_STAGE);
+    expect(paths(selectPackage(pkg(), 'cm5io', 22631))).not.toContain(FIRMWARE_SCRIPT_STAGE);
+    expect(paths(selectPackage(pkg(), 'cm5io', 22631, { optional: ['bcm4345bt'] }))).toContain(FIRMWARE_SCRIPT_STAGE);
+  });
+
+  it('leaves a script that cannot fetch the patchram out when only Bluetooth needs it (packages before woa-rk3576 63d1afc)', () => {
+    expect(paths(selectPackage(pkg({ root: oldFw }), 'tspi3m', 22631))).not.toContain(FIRMWARE_SCRIPT_STAGE);
+    // Wi-Fi still gets it, from the root or (no root copy) from its own folder.
+    expect(paths(selectPackage(pkg({ root: oldFw }), 'tspi3m', 19045))).toContain(FIRMWARE_SCRIPT_STAGE);
+    const noRoot = selectPackage(pkg({ root: null }), 'tspi3m', 19045);
+    expect(paths(noRoot)).not.toContain(FIRMWARE_SCRIPT_STAGE);
+    expect(paths(noRoot)).toContain('rk3576-drivers/bcmwlwdi/install-firmware.ps1');
+  });
+
+  it('has nothing to fetch on the ROCK 4D, and refuses a root copy that does not match its SHA-256', () => {
+    const r = selectPackage(pkg(), 'rock4d', 19045);
+    expect(paths(r).some((p) => p.endsWith('install-firmware.ps1'))).toBe(false);
+    expect(() => selectPackage(pkg({ badSum: true, inFolder: false }), 'tspi3m', 22631)).toThrow(/install-firmware\.ps1.*SHA-256/);
+  });
+
+  it('decides by the drivers chosen and what the script fetches', () => {
+    const txt = new TextDecoder().decode(newFw);
+    expect(needsFirmwareScript(['bcmwlwdi'], null)).toBe(true);
+    expect(needsFirmwareScript(['bcm4345bt'], txt)).toBe(true);
+    expect(needsFirmwareScript(['bcm4345bt'], new TextDecoder().decode(oldFw))).toBe(false);
+    expect(needsFirmwareScript(['bcm4345bt'], null)).toBe(false);
+    expect(needsFirmwareScript(['dwcsdhc', 'maliwddm'], txt)).toBe(false);
   });
 });
 

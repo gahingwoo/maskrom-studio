@@ -193,9 +193,12 @@ copy /y "%STAGE%\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete.cmd >
 copy /y "%STAGE%\woa-firstboot.ps1" W:\Windows\Setup\Scripts\woa-firstboot.ps1 >nul || goto :faillog
 if exist "%STAGE%\woa-selftest.ps1" copy /y "%STAGE%\woa-selftest.ps1" W:\Windows\Setup\Scripts\woa-selftest.ps1 >nul
 if exist "%STAGE%\rk3576-browser-gpu.ps1" copy /y "%STAGE%\rk3576-browser-gpu.ps1" W:\Windows\Setup\Scripts\rk3576-browser-gpu.ps1 >nul
-rem The Wi-Fi driver's firmware fetcher, for woa-firstboot.ps1's wifi-firmware step (firstboot.ts):
-rem Broadcom's firmware is not in the driver package, the script downloads and checks it.
+rem The firmware fetcher, for woa-firstboot.ps1's wifi-firmware step (firstboot.ts): Broadcom's
+rem Wi-Fi firmware and Bluetooth patchram are not in the driver package, the script downloads and
+rem checks them. The package root's copy, staged for Wi-Fi or Bluetooth (driver-package.ts), wins
+rem over the Wi-Fi driver's copy (the only one a package before woa-rk3576 63d1afc had staged).
 for /d %%d in ("%STAGE%\rk3576-drivers\bcmwl*") do if exist "%%d\install-firmware.ps1" copy /y "%%d\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul
+if exist "%STAGE%\rk3576-drivers\install-firmware.ps1" copy /y "%STAGE%\rk3576-drivers\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul
 rem The desktop folder's scripts (desktop-tools.ts): they stay here, the folder holds shortcuts.
 for %%f in (woa-desktop-tools.ps1 woa-diag.ps1 woa-ssh-fix.ps1) do if exist "%STAGE%\%%f" copy /y "%STAGE%\%%f" W:\Windows\Setup\Scripts\%%f >nul
 if exist "%STAGE%\unattend.xml" (

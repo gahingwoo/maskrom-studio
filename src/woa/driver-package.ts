@@ -120,6 +120,30 @@ export function optionalDrivers(m: DriverManifest, board: BoardId, build?: numbe
 /** The driver Windows 10 starts from on an NVMe drive (woa-rk3576 rk3xnvme): required for that target. */
 export const WIN10_NVME_DRIVER = 'rk3xnvme';
 
+/**
+ * woa-rk3576's firmware fetcher, install-firmware.ps1 at the package root
+ * (and, for Windows 10, in the bcmwlwdi folder too). Broadcom's files are not
+ * redistributable, so the script downloads them on the board, checks their
+ * SHA-256 and keeps files already in place. From woa-rk3576 63d1afc it also
+ * fetches the Bluetooth patchram (BCM4345C5.hcd on the TaishanPi 3M,
+ * BCM4362A2.hcd on the CM5-IO): without it bcm4345bt runs the chip's ROM
+ * firmware, and Bluetooth LE mice and keyboards connect but give no input.
+ * Windows 11 has no bcmwl* driver, so the root copy is the only one there.
+ */
+export const FIRMWARE_SCRIPT = 'install-firmware.ps1';
+/** Where selectPackage stages the root copy (CONFIGURE copies it for the first boot's wifi-firmware step). */
+export const FIRMWARE_SCRIPT_STAGE = `${DRIVERS_STAGE_DIR}/${FIRMWARE_SCRIPT}`;
+/** The Bluetooth driver whose patchram the script fetches. */
+export const BT_DRIVER = 'bcm4345bt';
+/** The patchram files; a script naming none of them is one from before 63d1afc (Wi-Fi only). */
+export const PATCHRAM_FILES = ['BCM4345C5.hcd', 'BCM4362A2.hcd'] as const;
+
+/** Does this install need the firmware script: a Broadcom Wi-Fi driver, or Bluetooth with a script that fetches the patchram. */
+export function needsFirmwareScript(dirs: string[], script: string | null): boolean {
+  if (dirs.some((d) => /^bcmwl/i.test(d))) return true;
+  return dirs.includes(BT_DRIVER) && script !== null && PATCHRAM_FILES.some((f) => script.includes(f));
+}
+
 export interface SelectOptions {
   /** Optional entries to install as well, by folder name (optionalDrivers); each must be one for this board and build. */
   optional?: readonly string[];
@@ -185,6 +209,16 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
       }
       files.push({ path: `${DRIVERS_STAGE_DIR}/${d.dir}/${rest}`, data: e.data });
     }
+  }
+  // The firmware script from the package root, once, whichever driver needs it.
+  const fw = entries.find((e) => e.path === `${root}${FIRMWARE_SCRIPT}` && e.data.length > 0);
+  if (fw && needsFirmwareScript(picked.map((d) => d.dir), new TextDecoder().decode(fw.data))) {
+    if (sumsEntry) {
+      const want = sums.get(FIRMWARE_SCRIPT);
+      if (!want) throw new Error(`The driver package's SHA256SUMS.txt does not list ${FIRMWARE_SCRIPT}. Nothing was written.`);
+      if (bytesToHex(sha256(fw.data)) !== want) throw new Error(`${FIRMWARE_SCRIPT} in the driver package does not match its SHA-256. Nothing was written.`);
+    }
+    files.push({ path: FIRMWARE_SCRIPT_STAGE, data: fw.data });
   }
   return { version: m.version, drivers: picked, optional, files };
 }

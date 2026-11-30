@@ -115,17 +115,41 @@ describe('SetupComplete.cmd as the step library', () => {
   });
 });
 
-describe('Wi-Fi firmware', () => {
-  it('the install script copies the driver\'s firmware fetcher, and the script runs it for the board\'s chip', () => {
+describe('Wi-Fi firmware and Bluetooth patchram', () => {
+  const step = ps1.slice(ps1.indexOf("    'wifi-firmware' = @{"), ps1.indexOf("    'setup-pending' = @{"));
+  it('the install script copies the package\'s firmware fetcher, and the script runs it for the board\'s chip', () => {
     expect(CONFIGURE).toContain(`for /d %%d in ("%STAGE%\\rk3576-drivers\\bcmwl*") do if exist "%%d\\install-firmware.ps1" copy /y "%%d\\install-firmware.ps1" W:\\Windows\\Setup\\Scripts\\${WIFI_FIRMWARE_FILE}`);
+    expect(CONFIGURE).toContain(`if exist "%STAGE%\\rk3576-drivers\\install-firmware.ps1" copy /y "%STAGE%\\rk3576-drivers\\install-firmware.ps1" W:\\Windows\\Setup\\Scripts\\${WIFI_FIRMWARE_FILE}`);
     expect(CONFIGURE.indexOf(WIFI_FIRMWARE_FILE)).toBeGreaterThan(CONFIGURE.indexOf('mkdir W:\\Windows\\Setup\\Scripts'));
-    expect(ps1).toContain(`Join-Path $Scripts '${WIFI_FIRMWARE_FILE}'`);
+    expect(ps1).toContain(`$FwScript = Join-Path $Scripts '${WIFI_FIRMWARE_FILE}'`);
     expect(ps1).toContain("if ($b -and $b.Matches[0].Groups[1].Value -eq 'cm5io') { return '43752' }");
-    // A no-op without a Broadcom Wi-Fi driver; never counted while there is no network.
-    expect(ps1).toContain("-Filter 'bcmwl*'");
-    expect(ps1).toContain("'no network yet'");
+    expect(step).toContain('-File `"$FwScript`" -Chip $(Get-WifiChip)');
+    // Never counted while there is no network.
+    expect(step).toContain("'no network yet'");
     // After timesync: the download is TLS, which needs the clock.
     expect(MACHINE_STEPS.indexOf('wifi-firmware')).toBe(MACHINE_STEPS.indexOf('timesync') + 1);
+  });
+
+  it('runs for a Broadcom Wi-Fi driver or for bcm4345bt, one step for both', () => {
+    expect(ps1).toContain("-Filter 'bcmwl*'");
+    expect(ps1).toContain("-Filter 'bcm4345bt*'");
+    expect(step).toContain('Needs = { (Test-Path -LiteralPath $FwScript) -and (@(Get-FirmwareFiles).Count -gt 0) }');
+    expect(ps1.match(/'wifi-firmware' = @\{/g)).toHaveLength(1);
+    // The patchram for the board's chip, only when the script fetches it (woa-rk3576 63d1afc and later).
+    expect(ps1).toContain("$hcd = if ($c -eq '43752') { 'BCM4362A2.hcd' } else { 'BCM4345C5.hcd' }");
+    expect(ps1).toContain('Select-String -LiteralPath $FwScript -Pattern $hcd -SimpleMatch -Quiet');
+  });
+
+  it('is done without running anything when every file is there with a SHA-256 the script pins', () => {
+    expect(step).toContain('Check = { Test-FirmwareFiles }');
+    const t = ps1.slice(ps1.indexOf('function Test-FirmwareFiles'), ps1.indexOf('# The machine steps of this install'));
+    expect(t).toContain("if ($want.Count -eq 0) { return $false }");
+    expect(t).toContain("-Pattern \"'([0-9A-Fa-f]{64})'\" -AllMatches");
+    expect(t).toContain('Get-FileHash -Algorithm SHA256 -LiteralPath $p');
+    expect(t).toContain('$pinned -notcontains $h.Hash');
+    // The native System32 (Sysnative under WOW64 on Windows 10 on Arm).
+    expect(t).toContain('$p = Join-Path $Sys "drivers\\brcm\\$n"');
+    expect(ps1).toContain("$repo = Join-Path $Sys 'DriverStore\\FileRepository'");
   });
 });
 

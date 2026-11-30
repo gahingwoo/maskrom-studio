@@ -191,6 +191,43 @@ function Get-WifiChip {
     return '43456'
 }
 
+# What woa-rk3576's install-firmware.ps1 (copied here from the driver package) puts into
+# System32\drivers\brcm for this install: the Wi-Fi driver's three files where a bcmwl* driver
+# is installed, the Bluetooth patchram where bcm4345bt is and the script fetches it (woa-rk3576
+# 63d1afc and later; without it the chip runs its ROM firmware and Bluetooth LE mice and
+# keyboards connect but give no input). One run of the script fetches both.
+$FwScript = Join-Path $Scripts 'woa-wifi-firmware.ps1'
+function Get-FirmwareFiles {
+    $c = Get-WifiChip
+    $repo = Join-Path $Sys 'DriverStore\FileRepository'
+    $f = @()
+    if (Get-ChildItem -LiteralPath $repo -Directory -Filter 'bcmwl*' -ErrorAction SilentlyContinue) {
+        $f += @("brcmfmac$c-sdio.bin", "brcmfmac$c-sdio.txt", "brcmfmac$c-sdio.clm_blob")
+    }
+    $hcd = if ($c -eq '43752') { 'BCM4362A2.hcd' } else { 'BCM4345C5.hcd' }
+    if ((Get-ChildItem -LiteralPath $repo -Directory -Filter 'bcm4345bt*' -ErrorAction SilentlyContinue) -and
+        (Select-String -LiteralPath $FwScript -Pattern $hcd -SimpleMatch -Quiet -ErrorAction SilentlyContinue)) {
+        $f += $hcd
+    }
+    return $f
+}
+
+# Every file in place with a SHA-256 the script pins: a file that is there but damaged is
+# fetched again, files that are right make the step done without running anything.
+function Test-FirmwareFiles {
+    $want = @(Get-FirmwareFiles)
+    if ($want.Count -eq 0) { return $false }
+    $pinned = @(Select-String -LiteralPath $FwScript -Pattern "'([0-9A-Fa-f]{64})'" -AllMatches -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() })
+    foreach ($n in $want) {
+        $p = Join-Path $Sys "drivers\brcm\$n"
+        if (-not (Test-Path -LiteralPath $p)) { return $false }
+        $h = Get-FileHash -Algorithm SHA256 -LiteralPath $p -ErrorAction SilentlyContinue
+        if (-not $h -or $pinned -notcontains $h.Hash) { return $false }
+    }
+    return $true
+}
+
 # The machine steps of this install: SetupComplete.cmd's sections, and the steps that decide for themselves.
 function Get-MachineStepNames {
     $sec = Get-MachineSections
@@ -234,22 +271,20 @@ $MachineSteps = [ordered]@{
         Timeout = 120
         Check = { [bool](Get-ScheduledTask -TaskName $TimeTask -ErrorAction SilentlyContinue) }
     }
-    # Broadcom's Wi-Fi firmware is not redistributable: woa-rk3576's install-firmware.ps1
-    # (copied here from the driver package) downloads it and checks its SHA-256. Only
-    # where a bcmwl* Wi-Fi driver is installed; needs the network, and the clock (TLS).
+    # Broadcom's Wi-Fi firmware and Bluetooth patchram are not redistributable: woa-rk3576's
+    # install-firmware.ps1 downloads them and checks their SHA-256 (Get-FirmwareFiles). Where a
+    # bcmwl* Wi-Fi driver or bcm4345bt is installed, one run for both; needs the network, and
+    # the clock (TLS).
     'wifi-firmware' = @{
         Timeout = 300
         Always = $true
-        Needs = { (Test-Path (Join-Path $Scripts 'woa-wifi-firmware.ps1')) -and [bool](Get-ChildItem -LiteralPath (Join-Path $Sys 'DriverStore\FileRepository') -Directory -Filter 'bcmwl*' -ErrorAction SilentlyContinue) }
+        Needs = { (Test-Path -LiteralPath $FwScript) -and (@(Get-FirmwareFiles).Count -gt 0) }
         Ready = { try { [void][Net.Dns]::GetHostAddresses('raw.githubusercontent.com'); $null } catch { 'no network yet' } }
-        Check = {
-            $c = Get-WifiChip
-            @("brcmfmac$c-sdio.bin", "brcmfmac$c-sdio.txt", "brcmfmac$c-sdio.clm_blob") | ForEach-Object { Test-Path (Join-Path $Sys "drivers\brcm\$_") } | Where-Object { -not $_ } | Measure-Object | ForEach-Object { $_.Count -eq 0 }
-        }
+        Check = { Test-FirmwareFiles }
         Act = {
-            $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Scripts 'woa-wifi-firmware.ps1')`" -Chip $(Get-WifiChip)" 300
+            $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$FwScript`" -Chip $(Get-WifiChip)" 300
             $script:ActOk = ($rc -eq 0)
-            "install-firmware.ps1 -Chip $(Get-WifiChip) exit $rc (Wi-Fi starts with it after the next restart of Windows)"
+            "install-firmware.ps1 -Chip $(Get-WifiChip) exit $rc ($(@(Get-FirmwareFiles) -join ' '); the drivers load them after the next restart of Windows)"
         }
     }
     'setup-pending' = @{
