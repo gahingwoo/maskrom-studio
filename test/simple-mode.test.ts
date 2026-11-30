@@ -4,7 +4,7 @@
 // fits, and the vendor or edge Armbian branch.
 
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import {
@@ -25,6 +25,8 @@ describe('Simple mode boards', () => {
     // No board is left for Advanced mode only, so the note and its reset line are gone.
     expect(MESSAGES['s.board.advanced']).toBeUndefined();
     expect(MESSAGES['mode.reset.board']).toBeUndefined();
+    // Each board card has its picture (a missing one is a 404 on the board step).
+    for (const id of SIMPLE_BOARDS) expect(existsSync(join(__dirname, '..', 'resources', 'boards', `${id}.png`)), id).toBe(true);
   });
 
   it('installs Windows on the eMMC, or on the ROCK 4D on the NVMe drive (never the SD card)', () => {
