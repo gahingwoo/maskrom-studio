@@ -5,8 +5,8 @@
 - Simple mode: "Windows and Armbian" on one eMMC (TaishanPi 3M) lets you
   set Armbian's share, with the same slider and limits as Advanced mode.
   It still starts at 24 GB, or the image's minimum when larger.
-- Simple mode: a Windows image with several editions offers them in a
-  list (Pro is still preselected). Only editions tested on these boards
+- Simple mode: a Windows image with several editions offers them in
+  Advanced mode's edition table (Pro is still preselected). Only editions tested on these boards
   are listed, or every edition it can install when none is.
 
 ## 0.2.1

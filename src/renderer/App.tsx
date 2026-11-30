@@ -1226,6 +1226,24 @@ export function App() {
     );
   };
 
+  /** The image's editions with a radio each, in both modes (Simple mode lists only those it installs). */
+  const editionTable = (list: NonNullable<typeof windows>['editions']) => (
+    <Table aria-label={t('win.col.edition')} variant="compact">
+      <Thead><Tr><Th screenReaderText={t('restore.list.pick')} /><Th>{t('win.col.edition')}</Th><Th>{t('win.col.version')}</Th><Th>{t('win.col.build')}</Th><Th>{t('win.col.installed')}</Th></Tr></Thead>
+      <Tbody>
+        {list.map((e) => (
+          <Tr key={e.index}>
+            <Td select={{ rowIndex: e.index, isSelected: index === e.index, onSelect: () => setIndex(e.index), isDisabled: !!e.refuse, variant: 'radio' }} />
+            <Td dataLabel={t('win.col.edition')}>{e.name}{!windows?.refuse && checkText(e) && <div className="muted">{checkText(e)}</div>}</Td>
+            <Td dataLabel={t('win.col.version')}>{e.version ? e.version.name : (e.release ?? t('win.preview'))}</Td>
+            <Td dataLabel={t('win.col.build')}>{e.build ?? '?'}{e.spBuild ? `.${e.spBuild}` : ''}</Td>
+            <Td dataLabel={t('win.col.installed')}>{e.totalBytes > 1e6 ? formatBytes(e.totalBytes) : ''}</Td>
+          </Tr>
+        ))}
+      </Tbody>
+    </Table>
+  );
+
   const windowsStep = (
     <StepPage title={t('step.windows')} lead={t('win.lead')}>
       <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>
@@ -1280,22 +1298,7 @@ export function App() {
           {noteTexts(board, edition, board.windowsTargets).map((x) => <Content component="p" key={x}>{x}</Content>)}
         </Alert>
       )}
-      {windows && (
-        <Table aria-label={t('win.col.edition')} variant="compact">
-          <Thead><Tr><Th screenReaderText={t('restore.list.pick')} /><Th>{t('win.col.edition')}</Th><Th>{t('win.col.version')}</Th><Th>{t('win.col.build')}</Th><Th>{t('win.col.installed')}</Th></Tr></Thead>
-          <Tbody>
-            {windows.editions.map((e) => (
-              <Tr key={e.index}>
-                <Td select={{ rowIndex: e.index, isSelected: index === e.index, onSelect: () => setIndex(e.index), isDisabled: !!e.refuse, variant: 'radio' }} />
-                <Td dataLabel={t('win.col.edition')}>{e.name}{!windows.refuse && checkText(e) && <div className="muted">{checkText(e)}</div>}</Td>
-                <Td dataLabel={t('win.col.version')}>{e.version ? e.version.name : (e.release ?? t('win.preview'))}</Td>
-                <Td dataLabel={t('win.col.build')}>{e.build ?? '?'}{e.spBuild ? `.${e.spBuild}` : ''}</Td>
-                <Td dataLabel={t('win.col.installed')}>{e.totalBytes > 1e6 ? formatBytes(e.totalBytes) : ''}</Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      )}
+      {windows && editionTable(windows.editions)}
     </StepPage>
   );
 
@@ -1987,12 +1990,8 @@ export function App() {
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
-            {/* The edition: Pro is preselected (chooseWindows); the image's other editions it can install, when there are any. */}
-            {simpleEditions.length > 1 && (
-              <FormSelect id="s-edition" aria-label={t('s.windows.edition')} value={index === null ? '' : String(index)} onChange={(_e, v) => setIndex(Number(v))}>
-                {simpleEditions.map((e) => <FormSelectOption key={e.index} value={String(e.index)} label={`${e.name}, ${versionText(e)}`} />)}
-              </FormSelect>
-            )}
+            {/* The edition: Pro is preselected (chooseWindows); the same table as Advanced mode, when the image has others it can install. */}
+            {simpleEditions.length > 1 && editionTable(simpleEditions)}
             {/* Windows 10 from an NVMe drive has not run on a board: Simple mode does not install it (Advanced mode offers it as untested). */}
             {edition && destProblem && (
               <Alert isInline variant="danger" id="s-ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}>

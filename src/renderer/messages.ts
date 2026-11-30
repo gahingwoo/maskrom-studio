@@ -43,7 +43,6 @@ export const MESSAGES: Dict = {
   's.what.upgrade.desc': d('Installs the newest boot firmware. Your system, files and settings stay.', '安装最新的启动固件，保留你的系统、文件和设置。'),
   's.windows.choose': d('Choose the Windows file', '选择 Windows 文件'),
   's.windows.label': d('Your Windows file', '你的 Windows 文件'),
-  's.windows.edition': d('Edition', 'Windows 版本'),
   's.windows.ok': d('{edition}, {version}: ready to install.', '{edition}，{version}：可以安装。'),
   's.windows.which': d('Windows 10 2004 to 22H2, or Windows 11 21H2, 22H2 or 23H2, for ARM64. Windows 11 23H2 is recommended. Windows 11 24H2 and later cannot run on RK3576.',
     'ARM64 版 Windows 10 2004 到 22H2，或 Windows 11 21H2、22H2、23H2。推荐 Windows 11 23H2。Windows 11 24H2 及更新版本无法在 RK3576 上运行。'),
