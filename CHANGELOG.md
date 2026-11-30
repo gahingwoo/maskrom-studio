@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.2.3 (unreleased)
+## 0.2.3
 
 - Windows: Wi-Fi and Bluetooth work after the first start without a
   manual restart. The firmware is downloaded during the first start, after
   the drivers have started, so Windows now restarts once by itself (with a
   minute's notice, at the first sign-in) to load it. The self-test runs
-  after that restart.
+  after that restart. Not tested on a board yet (it needs a fresh install).
 
 ## 0.2.2
 
