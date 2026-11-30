@@ -450,13 +450,37 @@ export function App() {
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
   const hybridChoice = hybridFound && typeof hybridFound === 'object' && 'file' in hybridFound && hybridFound.id === hybridId ? hybridFound : null;
   const armbianMin = hybridChoice ? minArmbianBytes(hybridChoice.imageBytes ?? 0, hybridChoice.desktop) : MIN_ARMBIAN_BYTES;
-  // Simple mode: the recommended split (24 GB, or the image's minimum when larger); Advanced mode: as typed.
-  const armbianBytes = mode === 'simple' ? simpleArmbianShare(armbianMin) : gbToBytes(armbianGb);
+  // As typed in both modes; Simple mode starts at the recommended split (24 GB, or the image's minimum when larger, below).
+  const armbianBytes = gbToBytes(armbianGb);
   const armbianMax = layoutFree ? Math.floor((layoutFree - (ESP_MIB + MSR_MIB + 2) * MiB - MIN_WINDOWS_CHOSEN) / GiB) * GiB : null;
   const hybridErr = !hybridEmmc ? null : Number.isNaN(armbianBytes) ? t('layout.number')
     : armbianBytes < armbianMin ? t('hybrid.size.small', { min: `${(armbianMin / GiB).toFixed(0)} GB` })
       : armbianMax !== null && armbianBytes > armbianMax ? t('hybrid.size.large', { max: `${(armbianMax / GiB).toFixed(0)} GB` }) : null;
   const hybridReady = !hybridOn || (!!hybridChoice && !hybridErr);
+  // Simple mode: an image whose minimum is above the untouched 24 GB takes its minimum, as simpleArmbianShare.
+  useEffect(() => {
+    if (mode === 'simple' && hybridEmmc && hybridChoice && armbianGb === String(SIMPLE_ARMBIAN_GB))
+      setArmbianGb(String(simpleArmbianShare(armbianMin) / GiB));
+  }, [mode, hybridEmmc, hybridChoice, armbianMin, armbianGb]);
+  // Armbian's share of a shared eMMC, in both modes.
+  const hybridSizeGroup = hybridEmmc && (
+    <FormGroup label={t('hybrid.size')} fieldId="hybrid-size" isRequired>
+      {armbianMax !== null && armbianMax > armbianMin && (
+        <>
+          <Slider id="hybrid-slider" value={Number.isNaN(armbianBytes) ? armbianMin / GiB : armbianBytes / GiB} min={Math.floor(armbianMin / GiB)} max={Math.floor(armbianMax / GiB)} step={1}
+            showBoundaries={false} onChange={(_e, v) => setArmbianGb(String(Math.round(v)))} aria-label={t('hybrid.size')} />
+          {/* Our own end labels: the slider's boundary labels were clipped to their first digit. */}
+          <Flex id="hybrid-slider-ends" justifyContent={{ default: 'justifyContentSpaceBetween' }} className="muted">
+            <FlexItem>{`${Math.floor(armbianMin / GiB)} GB`}</FlexItem>
+            <FlexItem>{`${Math.floor(armbianMax / GiB)} GB`}</FlexItem>
+          </Flex>
+        </>
+      )}
+      <TextInput id="hybrid-size" value={armbianGb} onChange={(_e, v) => setArmbianGb(v)} type="text" inputMode="decimal" validated={hybridErr ? 'error' : 'default'} />
+      <FormHelperText><HelperText><HelperTextItem variant={hybridErr ? 'error' : 'default'}>{hybridErr
+        ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${Math.floor(armbianMax / GiB)} GB` })}</HelperTextItem></HelperText></FormHelperText>
+    </FormGroup>
+  );
   const setupOk = !accountErr && !passwordMismatch && !keyErr && !layoutErr && hybridReady;
   useEffect(() => {
     if (!hybridOn || !boardId || !hybridId) { setHybridFound(null); return; }
@@ -1371,22 +1395,7 @@ export function App() {
           {hybridFound === 'looking' && <Content component="p">{t('restore.looking')}</Content>}
           {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <Alert isInline variant="danger" title={errorText(hybridFound.error)} />}
           {hybridChoice && <Content component="p" className="muted">{t('hybrid.found', { file: hybridChoice.file, image: hybridChoice.imageBytes === null ? '?' : formatBytes(hybridChoice.imageBytes) })}</Content>}
-          {hybridEmmc && <FormGroup label={t('hybrid.size')} fieldId="hybrid-size" isRequired>
-            {armbianMax !== null && armbianMax > armbianMin && (
-              <>
-                <Slider id="hybrid-slider" value={Number.isNaN(armbianBytes) ? armbianMin / GiB : armbianBytes / GiB} min={Math.floor(armbianMin / GiB)} max={Math.floor(armbianMax / GiB)} step={1}
-                  showBoundaries={false} onChange={(_e, v) => setArmbianGb(String(Math.round(v)))} aria-label={t('hybrid.size')} />
-                {/* Our own end labels: the slider's boundary labels were clipped to their first digit. */}
-                <Flex id="hybrid-slider-ends" justifyContent={{ default: 'justifyContentSpaceBetween' }} className="muted">
-                  <FlexItem>{`${Math.floor(armbianMin / GiB)} GB`}</FlexItem>
-                  <FlexItem>{`${Math.floor(armbianMax / GiB)} GB`}</FlexItem>
-                </Flex>
-              </>
-            )}
-            <TextInput id="hybrid-size" value={armbianGb} onChange={(_e, v) => setArmbianGb(v)} type="text" inputMode="decimal" validated={hybridErr ? 'error' : 'default'} />
-            <FormHelperText><HelperText><HelperTextItem variant={hybridErr ? 'error' : 'default'}>{hybridErr
-              ?? t('hybrid.size.help', { min: `${(armbianMin / GiB).toFixed(0)} GB`, max: armbianMax === null ? '?' : `${Math.floor(armbianMax / GiB)} GB` })}</HelperTextItem></HelperText></FormHelperText>
-          </FormGroup>}
+          {hybridSizeGroup}
           {hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: hybridChoice?.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</Content>}
           {hybridDefaultGroup}
           {bootSup?.timeout && (
@@ -1821,7 +1830,7 @@ export function App() {
     if (!keepSettings) out.push(t('mode.reset.keep'));
     if (via === 'here') out.push(t('mode.reset.here'));
     if (withArmbian && !(board && simpleHybrid(board))) out.push(t('mode.reset.hybrid'));
-    else if (withArmbian && ((board?.hybrid === 'one-emmc' && armbianGb !== String(SIMPLE_ARMBIAN_GB)) || pickerSecs !== String(PICKER_TIMEOUT_DEFAULT))) out.push(t('mode.reset.hybridSplit'));
+    else if (withArmbian && pickerSecs !== String(PICKER_TIMEOUT_DEFAULT)) out.push(t('mode.reset.hybridSplit'));
     if (!freshOn || !freshKeepUefi) out.push(t('mode.reset.fresh'));
     return out;
   };
@@ -1830,7 +1839,7 @@ export function App() {
     setLayoutMode('whole'); setRestoreTo('emmc'); setMethod('stage');
     if (dest !== simpleTarget) { setDest(simpleTarget); setDisk(null); }
     if (!(board && simpleHybrid(board))) setWithArmbian(false);
-    setArmbianGb(String(SIMPLE_ARMBIAN_GB)); setPickerSecs(String(PICKER_TIMEOUT_DEFAULT));
+    setPickerSecs(String(PICKER_TIMEOUT_DEFAULT));
     if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended);
     if (hybridId && offerList.length && !simpleArmbianIds.includes(hybridId)) setHybridId(simpleArmbian.recommended);
     setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
@@ -1950,6 +1959,12 @@ export function App() {
       </Gallery>
     </StepPage>
   );
+  // The editions Simple mode lists: those tested on these boards, else every one it can install (as chooseWindows).
+  const simpleEditions = (() => {
+    const ok = windows?.editions.filter((e) => !e.refuse) ?? [];
+    const clean = ok.filter((e) => e.version?.tested === 'tested');
+    return clean.length ? clean : ok;
+  })();
   const simpleWhatStep = board && (
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
       <Form onSubmit={(e) => e.preventDefault()}>
@@ -1972,6 +1987,12 @@ export function App() {
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
+            {/* The edition: Pro is preselected (chooseWindows); the image's other editions it can install, when there are any. */}
+            {simpleEditions.length > 1 && (
+              <FormSelect id="s-edition" aria-label={t('s.windows.edition')} value={index === null ? '' : String(index)} onChange={(_e, v) => setIndex(Number(v))}>
+                {simpleEditions.map((e) => <FormSelectOption key={e.index} value={String(e.index)} label={`${e.name}, ${versionText(e)}`} />)}
+              </FormSelect>
+            )}
             {/* Windows 10 from an NVMe drive has not run on a board: Simple mode does not install it (Advanced mode offers it as untested). */}
             {edition && destProblem && (
               <Alert isInline variant="danger" id="s-ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}>
@@ -2013,12 +2034,12 @@ export function App() {
             <FormHelperText><HelperText>
               {hybridFound === 'looking' && <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem>}
               {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <HelperTextItem variant="error">{errorText(hybridFound.error)}</HelperTextItem>}
-              {hybridErr && <HelperTextItem variant="error">{hybridErr}</HelperTextItem>}
               {hybridChoice && <HelperTextItem>{hybridEmmc
                 ? t('s.hybrid.emmc', { armbian: GBs(armbianBytes) })
                 : t('hybrid.sd.size', { need: hybridChoice.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</HelperTextItem>}
               {sdKind && <HelperTextItem>{t('s.hybrid.check', { board: board.name })}</HelperTextItem>}
             </HelperText></FormHelperText>
+            {hybridSizeGroup}
             {hybridDefaultGroup}
           </FormGroup>
         )}

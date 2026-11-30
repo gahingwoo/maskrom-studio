@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- Simple mode: "Windows and Armbian" on one eMMC (TaishanPi 3M) lets you
+  set Armbian's share, with the same slider and limits as Advanced mode.
+  It still starts at 24 GB, or the image's minimum when larger.
+- Simple mode: a Windows image with several editions offers them in a
+  list (Pro is still preselected). Only editions tested on these boards
+  are listed, or every edition it can install when none is.
+
 ## 0.2.1
 
 The Stable channel takes woa-rk3576 0.6.1 (Wi-Fi on Windows 11, Bluetooth
