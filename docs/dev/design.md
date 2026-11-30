@@ -497,9 +497,10 @@ offer comes from Armbian's index `https://github.armbian.com/armbian-images.json
 of the board (lckfb-taishanpi-3m, armsom-cm5-io), newest build per
 distribution, kernel branch and variant; images with a preinstalled
 application (Home Assistant, OMV) are left out. Advanced mode shows a
-table; Simple mode one card per desktop on the vendor kernel
-(resources/desktops) plus one without, recommending the one Armbian marks
-promoted (vendor GNOME on Ubuntu resolute).
+table; Simple mode a choice of vendor (recommended) or edge kernel, then
+one card per desktop on that branch (resources/desktops) plus one without,
+recommending the one Armbian marks promoted (vendor GNOME on Ubuntu
+resolute; on edge the same desktop and distro).
 
 For the chosen image the app asks the redirector
 `https://dl.armbian.com/<board>/<Distro>_<branch>_<variant>` for `.sha`,

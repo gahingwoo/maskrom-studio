@@ -128,14 +128,18 @@ export const variantWords = (variant: string): string => DESKTOPS[variant]?.name
 
 /**
  * Simple mode's choices: one card per desktop and one without a desktop, all on
- * the board maker's kernel (vendor) as the boards ship it. Armbian's promoted
- * desktop is the recommended one; each other desktop comes on the same distro
- * when Armbian builds it there.
+ * one kernel branch: the board maker's kernel (vendor) as the boards ship it,
+ * or the newest mainline (edge). Armbian's promoted desktop is the recommended
+ * one (on edge, the desktop Armbian promotes on vendor); each other desktop
+ * comes on the same distro when Armbian builds it there. With no vendor image
+ * at all, every image is the pool.
  */
-export function simpleOffers(offers: ArmbianOffer[]): { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null } {
-  const vendor = offers.filter((o) => o.branch === 'vendor');
-  const pool = vendor.length ? vendor : offers;
-  const promotedDesktop = pool.find((o) => o.desktop && o.promoted) ?? null;
+export function simpleOffers(offers: ArmbianOffer[], branch: 'vendor' | 'edge' = 'vendor'): { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null } {
+  const onBranch = offers.filter((o) => o.branch === branch);
+  const pool = onBranch.length || branch !== 'vendor' ? onBranch : offers;
+  const vendorPromoted = offers.find((o) => o.desktop && o.promoted && o.branch === 'vendor');
+  const promotedDesktop = pool.find((o) => o.desktop && o.promoted)
+    ?? (vendorPromoted ? pool.find((o) => o.desktop && o.variant === vendorPromoted.variant && o.distro === vendorPromoted.distro) : undefined) ?? null;
   const distro = promotedDesktop?.distro;
   const desktops: ArmbianOffer[] = [];
   for (const variant of [...new Set(pool.filter((o) => o.desktop).map((o) => o.variant))]) {

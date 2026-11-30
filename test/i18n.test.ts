@@ -39,7 +39,7 @@ describe('i18n', () => {
       b.webflash.maskrom.forEach((_s, i) => keys.push(`maskrom.${b.id}.${i + 1}`));
       if (b.webflash.maskromNote) keys.push(`maskrom.${b.id}.note`);
       if (b.factoryPage) keys.push(`restore.factory.${b.id}`, `sd.boot.${b.sdBoot}.title`, `sd.boot.${b.sdBoot}.armbian`, `sd.boot.${b.sdBoot}.uefi`, `next.drive.${b.sdBoot}`);
-      if (b.emmc) keys.push(`s.ready.${b.id}.1`);
+      keys.push(`s.ready.${b.id}.1`);
       // The firmware choices' Chinese, for edk2-webflash's and the app's own (ROCK 4D "keep the settings").
       for (const tg of firmwareTargets(b)) keys.push(...['note', 'erases', 'done'].map((f) => `fw.${b.id}.${tg.id}.${f}`));
     }

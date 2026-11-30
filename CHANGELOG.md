@@ -2,6 +2,25 @@
 
 ## 0.2.1 (unreleased)
 
+- Simple mode on the Radxa ROCK 4D: Windows 11 onto an NVMe drive
+  connected to this computer (then fitted in the board), and the firmware
+  update as the SPI NOR image that keeps the saved UEFI settings. A
+  Windows 10 image is refused there with the reason (starting Windows 10
+  from NVMe is untested; Advanced mode still offers it with the warning).
+  Armbian alone needs an eMMC, so on the ROCK 4D it comes with Windows.
+  No board is Advanced-only any more.
+- Simple mode offers "Windows and Armbian" on every board whose layout
+  fits: one eMMC (TaishanPi 3M, Armbian 24 GB), eMMC and SD card
+  (CM5-IO), NVMe and SD card (ROCK 4D). The default system is chosen as in
+  Advanced mode, the firmware is still checked over MaskROM before an SD
+  card is written, and a short note says the whole install is new.
+- Simple mode lets you pick Armbian's kernel: the board maker's (vendor,
+  recommended) or the newest mainline (edge), for Armbian alone and for
+  Armbian next to Windows.
+- Simple mode picks no disk: the NVMe drive and the SD card are chosen by
+  name on the Confirm step, and Start stays off for the same reasons as
+  Advanced mode's review.
+
 - Advanced mode offers what has not run on a board yet, with a short
   "Not tested on a board yet" warning instead of a block: Windows 10 onto
   an NVMe drive, optional drivers of the package ("Also install optional

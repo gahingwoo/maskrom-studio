@@ -5,7 +5,8 @@
 The app is in English and Simplified Chinese; it follows the system
 language until you pick one at the top. **Simple** mode (the default) has
 four steps with the recommended choices: board, what to do, get ready,
-confirm. **Advanced** mode has every option: firmware variants, disk
+confirm. On the ROCK 4D, Simple mode puts Windows 11 on an NVMe drive
+connected to this computer, and Armbian on an SD card beside it. **Advanced** mode has every option: firmware variants, disk
 layout, SD cards and USB drives, release tiers, the WinPE stick, the
 factory image.
 
@@ -17,7 +18,8 @@ optional drivers ("Also install optional drivers" on the setup step),
 Armbian next to Windows, and the factory image. The review page lists
 the untested choices, and the install log records them (`untested=` in
 `woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Simple mode
-offers none of them. Refused in every mode: images that are not ARM64,
+offers only Armbian next to Windows ("Windows and Armbian", marked new),
+none of the others. Refused in every mode: images that are not ARM64,
 24H2 and later, unreadable images, a disk that is too small, the wrong
 board, a driver package without the drivers Windows starts from.
 
