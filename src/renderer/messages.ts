@@ -26,7 +26,7 @@ export const MESSAGES: Dict = {
   'mode.reset.keep': d('Firmware update: keep the settings', '固件更新：保留设置'),
   'mode.reset.here': d('Writing from this computer over USB', '从这台电脑通过 USB 写入'),
   'mode.reset.hybrid': d('Armbian next to Windows: off (this layout is only in Advanced mode)', 'Windows 旁边再装 Armbian：关闭（这种布局只在高级模式中）'),
-  'mode.reset.hybridSplit': d('Windows and Armbian: the recommended split and a 3 second list of systems at boot', 'Windows 和 Armbian：推荐的空间划分，开机时系统列表显示 3 秒'),
+  'mode.reset.hybridSplit': d('Windows and Armbian: a 3 second list of systems at boot', 'Windows 和 Armbian：开机时系统列表显示 3 秒'),
   'mode.reset.fresh': d('Windows install: erase the eMMC first and keep the saved UEFI settings', 'Windows 安装：先清除 eMMC，并保留已保存的 UEFI 设置'),
 
   's.step.board': d('Board', '开发板'),
