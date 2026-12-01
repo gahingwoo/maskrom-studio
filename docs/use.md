@@ -15,12 +15,11 @@ factory image.
 Advanced mode also offers what has not run on a board yet, each with a
 "Not tested on a board yet" warning: Windows 10 onto an NVMe drive,
 optional drivers ("Also install optional drivers" on the setup step),
-Armbian next to Windows, Armbian alone with the UEFI firmware kept, and
+Armbian next to Windows and
 the factory image. The review page lists
 the untested choices, and the install log records them (`untested=` in
 `woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Simple mode
-offers only Armbian next to Windows ("Windows and Armbian", marked new)
-and Armbian alone with the firmware kept, none of the others. Refused in every mode: images that are not ARM64,
+offers only Armbian next to Windows ("Windows and Armbian", marked new), none of the others. Refused in every mode: images that are not ARM64,
 24H2 and later, unreadable images, a disk that is too small, the wrong
 board, a driver package without the drivers Windows starts from.
 
@@ -387,7 +386,7 @@ UEFI settings with this firmware** on the upgrade step or the review page.
 
 TaishanPi 3M and CM5-IO, both modes, Armbian onto the eMMC: under **How
 Armbian starts** choose **Keep the UEFI firmware** (the default where the
-firmware release can do it). Not tested on a board yet.
+firmware release can do it).
 
 - The firmware stays at the start of the eMMC (or is written first, with
   "Erase the eMMC first", always in Simple mode). Armbian's root partition

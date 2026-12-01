@@ -6,7 +6,7 @@
 
 ## 尚未在开发板上测试的功能
 
-高级模式也提供还没有在开发板上运行过的功能，每项都会提示“尚未在开发板上测试”：把 Windows 10 装到 NVMe 硬盘、可选驱动（设置一步的“同时安装可选驱动”）、Windows 旁边的 Armbian、保留 UEFI 固件只装 Armbian、出厂映像。确认页列出这些选择，安装日志也会记录（`woa-stage.log` 中的 `untested=`，`rk3576-drivers-VERSION.txt` 中的 `optional=`）。简单模式只提供其中的 Windows 旁边的 Armbian（“Windows 和 Armbian”，标为新功能）和保留固件只装 Armbian，不提供其他几项。任何模式都会拒绝：不是 ARM64 的映像、24H2 及以后、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
+高级模式也提供还没有在开发板上运行过的功能，每项都会提示“尚未在开发板上测试”：把 Windows 10 装到 NVMe 硬盘、可选驱动（设置一步的“同时安装可选驱动”）、Windows 旁边的 Armbian、出厂映像。确认页列出这些选择，安装日志也会记录（`woa-stage.log` 中的 `untested=`，`rk3576-drivers-VERSION.txt` 中的 `optional=`）。简单模式只提供其中的 Windows 旁边的 Armbian（“Windows 和 Armbian”，标为新功能），不提供其他几项。任何模式都会拒绝：不是 ARM64 的映像、24H2 及以后、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
 
 ## 开始之前
 
@@ -179,7 +179,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 ### 保留 UEFI 固件，只装 Armbian
 
-TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian 的启动方式** 里选 **保留 UEFI 固件**（固件版本支持时默认就是它）。尚未在开发板上测试。
+TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian 的启动方式** 里选 **保留 UEFI 固件**（固件版本支持时默认就是它）。
 
 - 固件留在 eMMC 开头（或者先写入固件：“先清除 eMMC”，简单模式总是这样）。Armbian 的根分区占满 eMMC 剩下的空间，它的 U-Boot 放进固件在 32 MiB 处的槽位。Windows 和其他分区都会删除。
 - UEFI 设置里的默认系统设为 Armbian，固件倒计时结束后自动启动 Armbian。倒计时期间按 Esc 进入固件（设置、启动菜单、F4 进 MaskROM），以后不用短接 MaskROM 焊盘也能再装 Windows。

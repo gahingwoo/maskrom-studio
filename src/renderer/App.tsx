@@ -447,7 +447,7 @@ export function App() {
   const optOffered = mode === 'advanced' && task === 'windows' && packageThere ? optionalFor(driverRel, boardId, edition?.build) : [];
   const optChosen = optPick.filter((d) => optOffered.some((x) => x.dir === d));
   // What this job does that has not run on a board yet: recorded in woa-stage.ini (untested=), the review and the run log.
-  const untested: string[] = task === 'factory' ? ['factory-restore'] : armbianKeep ? ['armbian-keep'] : task !== 'windows' ? [] : [
+  const untested: string[] = task === 'factory' ? ['factory-restore'] : task !== 'windows' ? [] : [
     ...(destUntested ? [destUntested] : []),
     ...(hybridOn ? ['hybrid'] : []),
     ...optChosen.map((d) => `optional-driver:${d}`),
@@ -1156,7 +1156,6 @@ export function App() {
         onChange={() => setArmbianBoot('keep')} description={keepFirmwareOk ? t('armbian.boot.keep.desc') : t('armbian.boot.keep.no', { board: board.name, tag: fwTag })} />
       <Radio id="armbian-boot-replace" name="armbian-boot" label={t('armbian.boot.replace')} isChecked={!armbianKeep}
         onChange={() => setArmbianBoot('replace')} description={t('armbian.boot.replace.desc')} />
-      {armbianKeep && <FormHelperText><HelperText><HelperTextItem variant="warning" id="armbian-keep-untested">{t('armbian.boot.untested')}</HelperTextItem></HelperText></FormHelperText>}
     </FormGroup>
   );
   const restoreStep = board && (
