@@ -388,6 +388,8 @@ TaishanPi 3M and CM5-IO, both modes, Armbian onto the eMMC: under **How
 Armbian starts** choose **Keep the UEFI firmware** (the default where the
 firmware release can do it).
 
+![How Armbian starts: Keep the UEFI firmware, or Armbian's own U-Boot](imgs/armbian-boot.png)
+
 - The firmware stays at the start of the eMMC (or is written first, with
   "Erase the eMMC first", always in Simple mode). Armbian's root partition
   fills the rest of the eMMC; its U-Boot goes into the firmware's slot at

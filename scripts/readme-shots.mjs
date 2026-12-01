@@ -8,7 +8,7 @@
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -42,6 +42,10 @@ const x64 = join(tmp, 'install.wim');
   x.copy(b, 208 + 4096);
   writeFileSync(x64, b);
 }
+
+// A settings list with "Default Boot Entry" (Armbian among its values), so Armbian on the eMMC can keep the firmware.
+const settings = join(tmp, 'settings.json');
+writeFileSync(settings, JSON.stringify({ schema: 1, options: JSON.parse(readFileSync('test/fixtures/edk2-boot-options.json', 'utf8')).options }));
 
 const base = {
   ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
@@ -141,13 +145,19 @@ const armbianShots = async (page, shot) => {
   await page.waitForSelector('text=26.11.0-trunk.137');
   await page.waitForSelector('#armbian-offers');
   await shot('armbian');
+  // Onto the eMMC: how Armbian starts, the UEFI firmware kept or Armbian's own U-Boot.
+  await page.waitForSelector('#armbian-boot-keep');
+  await page.locator('#armbian-boot-replace').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shot('armbian-boot');
   await page.click('label[for="restore-to-drive"]');
   await page.waitForSelector('#restore-to-drive:checked');
   await page.waitForTimeout(300);
   await shot('armbian-drive');
 };
-await session('armbian', {}, armbianShots);
-for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`armbian ${JSON.stringify(o)}`, o, armbianShots);
+const settingsEnv = { env: { WOA_IMAGER_FAKE_SETTINGS: settings } };
+await session('armbian', settingsEnv, armbianShots);
+for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`armbian ${JSON.stringify(o)}`, { ...o, ...settingsEnv }, armbianShots);
 
 // The firmware upgrade against the pretend board: the confirmation, then the finished run.
 await session('upgrade', { env: { WOA_IMAGER_TEST_WORKER: 'fake-board-worker.js' } }, async (page, shot) => {
@@ -212,8 +222,9 @@ const simpleArmbian = async (page, shot) => {
   await page.waitForTimeout(500);
   await shot('simple-armbian');
 };
-await session('simple armbian', simpleEnv, simpleArmbian);
-for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`simple armbian ${JSON.stringify(o)}`, { ...o, ...simpleEnv }, simpleArmbian);
+const simpleSettingsEnv = { env: { ...simpleEnv.env, ...settingsEnv.env } };
+await session('simple armbian', simpleSettingsEnv, simpleArmbian);
+for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`simple armbian ${JSON.stringify(o)}`, { ...o, ...simpleSettingsEnv }, simpleArmbian);
 
 // Advanced to Simple with a non-default choice: the dialog that lists what goes back.
 await session('mode switch', {}, async (page, shot) => {

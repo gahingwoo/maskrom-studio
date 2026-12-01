@@ -181,6 +181,8 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian 的启动方式** 里选 **保留 UEFI 固件**（固件版本支持时默认就是它）。
 
+![Armbian 的启动方式：保留 UEFI 固件，或用 Armbian 自带的 U-Boot](../imgs/armbian-boot-zh-CN.png)
+
 - 固件留在 eMMC 开头（或者先写入固件：“先清除 eMMC”，简单模式总是这样）。Armbian 的根分区占满 eMMC 剩下的空间，它的 U-Boot 放进固件在 32 MiB 处的槽位。Windows 和其他分区都会删除。
 - UEFI 设置里的默认系统设为 Armbian，固件倒计时结束后自动启动 Armbian。倒计时期间按 Esc 进入固件（设置、启动菜单、F4 进 MaskROM），以后不用短接 MaskROM 焊盘也能再装 Windows。
 - 写入前会检查固件的 SPL（开发板上的，或者这次要写入的）是否支持 Armbian 单次启动，以及能否把 Armbian 设为默认；任何一项不满足就什么都不写。

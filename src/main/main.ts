@@ -177,8 +177,13 @@ async function tiered(repo: string, channel: Channel, fetchFn: (url: string, ini
 // Unpackaged builds only, for the screenshots: made-up releases, no network.
 const FAKE_RELEASES = !app.isPackaged && process.env.WOA_IMAGER_FAKE_RELEASES === '1';
 // The made-up release lists every feature on every board, so the screenshots and e2e runs see every page.
+// WOA_IMAGER_FAKE_SETTINGS names a FEATURES.json settings section (a file) to give every board, for the
+// pages that need a settings list, such as how Armbian starts.
+const FAKE_SETTINGS: unknown = FAKE_RELEASES && process.env.WOA_IMAGER_FAKE_SETTINGS
+  ? JSON.parse(readFileSync(process.env.WOA_IMAGER_FAKE_SETTINGS, 'utf8')) : undefined;
 const FAKE_FEATURES: FirmwareRelease['features'] = { from: 'release', boards: Object.fromEntries(WOA_BOARDS.map((b) => [b.id, {
-  firmwareVersion: null, features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, { built: true }])) }])) };
+  firmwareVersion: null, features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, { built: true }])),
+  ...(FAKE_SETTINGS !== undefined ? { settings: FAKE_SETTINGS } : {}) }])) };
 if (FAKE_RELEASES) {
   const a = (file: string, size: number) => ({ file, url: `https://example.invalid/${file}`, size, sha256: '0'.repeat(64), sample: false as const });
   firmware = { tag: '0.4.1', url: null, problems: [], images: {
