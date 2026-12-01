@@ -53,6 +53,7 @@ async function toRestore(page, lang) {
     keep: await page.evaluate(() => { const k = document.getElementById('armbian-boot-keep'); return k ? { checked: k.checked, disabled: k.disabled } : null; }),
     keepText: await text(page, '#armbian-boot-keep'),
     only: await page.evaluate(() => document.getElementById('armbian-boot-replace')?.checked ?? null),
+    windows: await page.evaluate(() => document.getElementById('armbian-keep-windows')?.textContent ?? null),
     onlyText: await text(page, '#armbian-boot-replace'),
   };
 }
@@ -91,6 +92,7 @@ try {
   expect(/SD card/.test(a.task.armbian) && !a.task.factory, 'the ROCK 4D has the Armbian task, onto an SD card, and no factory image');
   expect(!a.emmc && a.card === true && /An SD card in this computer/.test(a.cardText), 'Armbian goes onto an SD card only');
   expect(a.keep?.disabled === true && /cannot start Armbian by default/.test(a.keepText) && a.only === true, 'keeping the firmware is greyed out without the setting; only the card is chosen');
+  expect(a.windows === null, 'no Windows warning while only the card is chosen');
   expect(/Only the Armbian card/.test(a.onlyText) && /does not run while the firmware is on the SPI NOR flash/.test(a.onlyText), 'the card-only choice says how the board starts it');
   const ra = await review(page, false);
   console.log(JSON.stringify(ra, null, 2));
@@ -104,8 +106,10 @@ try {
   page = await app.firstWindow();
   const b = await toRestore(page, 'en');
   expect(b.keep?.checked === true && b.keep.disabled === false && /starts Armbian from the card at every boot/.test(b.keepText), 'keeping the firmware is offered and chosen');
+  expect(/If Windows is on the NVMe drive/.test(b.windows ?? '') && /Boot Settings/.test(b.windows), 'keeping the firmware warns that Windows no longer starts by default');
   const rb = await review(page, true);
   console.log(JSON.stringify(rb, null, 2));
+  expect(rb.review.rows.some((r) => /How Armbian starts/.test(r) && /If Windows is on the NVMe drive/.test(r)), 'and the review repeats it');
   expect(rb.review.maskrom && /Connect and write/.test(rb.review.go), 'the review shows the MaskROM steps');
   expect(rb.review.rows.some((r) => /Starts by default/.test(r) && /SPI NOR/.test(r)) && rb.review.rows.some((r) => /Checked first/.test(r) && /read over MaskROM/.test(r)),
     'the review names the default system and the check');

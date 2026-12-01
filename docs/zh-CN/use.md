@@ -192,7 +192,7 @@ TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian
 
 ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模式都可以）。在 **Armbian 的启动方式** 里：
 
-- **保留 UEFI 固件**（推荐）：先通过 MaskROM 检查 SPI NOR 闪存上的固件是否支持 Armbian 单次启动，并把 Armbian 设为它的默认系统（之前先在这台电脑上保存一份闪存副本）。然后把 Armbian 的整个映像写到卡上。插卡开机，固件倒计时结束后启动 Armbian。不支持单次启动或没有这个设置，就什么都不写。
+- **保留 UEFI 固件**（推荐）：先通过 MaskROM 检查 SPI NOR 闪存上的固件是否支持 Armbian 单次启动，并把 Armbian 设为它的默认系统（之前先在这台电脑上保存一份闪存副本）。然后把 Armbian 的整个映像写到卡上。插卡开机，固件倒计时结束后启动 Armbian。不支持单次启动或没有这个设置，就什么都不写。NVMe 硬盘上的 Windows 还在，但不再默认启动：可以在启动菜单里启动它（按 Esc），或者在固件的 Boot Settings 里把它重新设为默认系统。
 - **只写 Armbian 卡**：不动开发板。固件仍然先启动；在它的启动菜单里选 **“Armbian (U-Boot)”** 启动一次 Armbian。只要固件还在 SPI NOR 闪存上，卡上 Armbian 自带的 U-Boot 就不会运行。
 - 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 更新引导程序：它们可能覆盖 SPI NOR 闪存上的固件。
 

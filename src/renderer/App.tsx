@@ -1186,6 +1186,10 @@ export function App() {
           : t('armbian.boot.keep.no', { board: board.name, tag: fwTag })} />
       <Radio id="armbian-boot-replace" name="armbian-boot" label={t(onCard ? 'armbian.boot.card' : 'armbian.boot.replace')} isChecked={!armbianKeep}
         onChange={() => setArmbianBoot('replace')} description={t(onCard ? 'armbian.boot.card.desc' : 'armbian.boot.replace.desc')} />
+      {/* ROCK 4D: Windows on an NVMe drive stays, but no longer starts by default. */}
+      {armbianKeepSd && (
+        <FormHelperText><HelperText><HelperTextItem id="armbian-keep-windows" variant="warning">{t('armbian.boot.keep.windows')}</HelperTextItem></HelperText></FormHelperText>
+      )}
     </FormGroup>
   );
   const restoreStep = board && (
@@ -1758,7 +1762,7 @@ export function App() {
         [t('review.written'), task === 'armbian'
           ? (armbianFound ? `${t('review.restore.armbian', { what: `${offerWords(armbianFound)}, ${distroWords(armbianFound.distro)}`, version: armbianFound.version, kernel: armbianFound.kernel, branch: armbianFound.branch, file: armbianFound.file })}. ${t('review.drive.written.armbian')}` : t('review.unavailable'))
           : (sdRelease ? t('review.drive.written.uefi', { tag: releases!.firmware!.tier.label, file: sdRelease.file }) : t('review.unavailable'))],
-        ...(keepOffered ? [[t('armbian.boot'), t(armbianKeep ? 'armbian.boot.keep' : 'armbian.boot.card')] as [string, string]] : []),
+        ...(keepOffered ? [[t('armbian.boot'), armbianKeep ? `${t('armbian.boot.keep')}. ${t('armbian.boot.keep.windows')}` : t('armbian.boot.card')] as [string, string]] : []),
         ...(armbianKeepSd ? [
           [t('review.hybrid.default'), t('review.keepSd.default')],
           [t('review.hybrid.check'), t('review.keepSd.check', { board: board.name })],
@@ -2241,7 +2245,8 @@ export function App() {
           branch: branchWords(hybridChoice.branch), where: t(hybridSd ? 's.where.card' : 's.where.emmc.short') }))] as [string, string],
         [t('review.hybrid.default'), bootReview()] as [string, string]] : []),
         // What has not run end to end on a board (Windows and Armbian), as the install log records it.
-        ...(task === 'armbian' && keepOffered ? [[t('armbian.boot'), t(armbianKeep ? 'armbian.boot.keep' : onCard ? 'armbian.boot.card' : 'armbian.boot.replace')] as [string, string]] : []),
+        ...(task === 'armbian' && keepOffered ? [[t('armbian.boot'), t(armbianKeep ? 'armbian.boot.keep' : onCard ? 'armbian.boot.card' : 'armbian.boot.replace')
+          + (armbianKeepSd ? `. ${t('armbian.boot.keep.windows')}` : '')] as [string, string]] : []),
         ...(untested.length ? [[t('untested.title'), untestedWords] as [string, string]] : []),
         [t('s.confirm.erased'), eraseText],
         [t('s.confirm.checked'), t('s.confirm.checked.value')],

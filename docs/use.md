@@ -415,6 +415,9 @@ The ROCK 4D has no eMMC, so Armbian goes onto an SD card in this computer
   this computer first). Then Armbian's whole image goes onto the card.
   Put the card in and power on: the firmware starts Armbian after its
   countdown. Without the one-shot or the setting nothing is written.
+  Windows on the NVMe drive stays but no longer starts by default: start
+  it from the boot menu (Esc), or set it as the default system again in
+  the firmware's Boot Settings.
 - **Only the Armbian card**: the board is not touched. The firmware still
   starts first; choose **"Armbian (U-Boot)"** in its boot menu to start
   Armbian once. Armbian's own U-Boot on the card does not run while the

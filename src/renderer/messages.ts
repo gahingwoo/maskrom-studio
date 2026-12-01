@@ -547,6 +547,8 @@ export const MESSAGES: Dict = {
   // Armbian alone on the ROCK 4D's SD card, the firmware on the SPI NOR flash kept and set to start it.
   'armbian.boot.keep.desc.sd': d('The firmware on the SPI NOR flash starts Armbian from the card at every boot. Over MaskROM, the app checks the firmware and makes Armbian its default system. Setup and the boot menu stay.',
     'SPI NOR 闪存上的固件每次开机都从卡启动 Armbian。本程序先通过 MaskROM 检查固件，并把 Armbian 设为它的默认系统。固件设置和启动菜单都还在。'),
+  'armbian.boot.keep.windows': d('If Windows is on the NVMe drive, the board starts Armbian by default from now on. Windows stays: start it from the boot menu (Esc during the countdown), or make it the default system again in the firmware\'s Boot Settings.',
+    '如果 NVMe 硬盘上装了 Windows，之后开发板默认启动 Armbian。Windows 还在：可以在启动菜单里启动它（倒计时期间按 Esc），也可以在固件的 Boot Settings 里把它重新设为默认系统。'),
   'armbian.boot.card': d('Only the Armbian card', '只写 Armbian 卡'),
   'armbian.boot.card.desc': d('Armbian\'s image as Armbian ships it; the board is not touched. The firmware on the SPI NOR flash still starts first, and starts Armbian once each time you choose "Armbian (U-Boot)" in its boot menu. Armbian\'s own U-Boot on the card does not run while the firmware is on the SPI NOR flash.',
     '按 Armbian 发布的样子写入映像，不动开发板。SPI NOR 闪存上的固件仍然先启动；每次在它的启动菜单里选“Armbian (U-Boot)”，就启动一次 Armbian。只要固件还在 SPI NOR 闪存上，卡上 Armbian 自带的 U-Boot 就不会运行。'),
