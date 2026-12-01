@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5
 
 - ROCK 4D: the Armbian task, in both modes. Armbian goes onto an SD card
   in this computer, and "How Armbian starts" offers **Keep the UEFI
