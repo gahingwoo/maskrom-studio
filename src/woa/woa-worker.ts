@@ -15,6 +15,7 @@ import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionResult, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
 import { HybridError, readArmbianImage } from './armbian-hybrid';
+import { planArmbianAlone } from './armbian-alone';
 import { planHostImage } from './host-image';
 import { readVhd } from './vhd';
 import { extentSource, type Extent } from './udf';
@@ -59,6 +60,12 @@ export type WoaJob =
   | { kind: 'firmware'; boardId: string; targetId: string; image: FileRef; spotCheck: boolean; resetAfter: boolean; settings?: FlashSettings }
   /** A finished Windows built on a Windows PC into a VHD (host-build.ts), for the eMMC. */
   | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean; fresh?: FreshChoice }
+  /**
+   * Armbian alone on the eMMC with the UEFI firmware kept (armbian-alone.ts): its root partition after the
+   * firmware, its U-Boot in the slot, and the default system set to Armbian (`boot`, required: without it
+   * the board would not start Armbian by itself). `fresh`: the firmware is written first.
+   */
+  | { kind: 'armbian-keep'; boardId: string; image: FileRef; label: string; resetAfter: boolean; boot: BootChoice; fresh?: FreshChoice }
   /** A whole-disk image (Armbian) from sector 0: replaces everything on the eMMC. */
   | { kind: 'whole'; boardId: string; image: FileRef; label: string; resetAfter: boolean }
   /** A factory update.img: its partition table, loader and partitions. */
@@ -280,6 +287,50 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
             };
           } catch (e) {
             if (e instanceof StageError) return { stop: e.message };
+            throw e;
+          }
+        }),
+        confirm,
+      }, hooks);
+    } else if (job.kind === 'armbian-keep') {
+      const image = xhrSource(job.image.url, job.image.size);
+      result = await writeRegions(runner, {
+        loader, readHead: true, spotCheck: true, resetAfter: job.resetAfter,
+        ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
+        ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
+        plan: keepFirst(async (p) => {
+          if (p.capacity === null) return { stop: 'The loader did not report the eMMC size, which the layout needs. Nothing was written.' };
+          if (!p.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
+          try {
+            const parts = readArmbianImage(image);
+            const fresh = job.fresh ? { ...job.fresh, armbianOnce: false } : undefined;
+            const fw = await firmwareStep(board, p, fresh, job.boot, hooks.log);
+            if ('stop' in fw) return fw;
+            // The SPL that will run must take the request for the slot: the one written now, or the board's.
+            const fwImage = job.fresh ? xhrSource(job.fresh.image.url, job.fresh.image.size) : null;
+            const tag = await checkArmbianOnce(board, fwImage ? async (lba, n) => fwImage.read(lba * 512, n * 512) : p.read!, 'slot');
+            if (!tag.ok) return { stop: fwImage ? tag.reason.replace(/^The firmware on this .+? cannot/, 'The chosen firmware cannot') : tag.reason };
+            hooks.log(`ArmbianOnce/1 found in the SPL ${fwImage ? 'of the firmware written' : 'on the eMMC'}, at byte 0x${tag.offset.toString(16)}.`);
+            const plan = planArmbianAlone({ board, diskBytes: p.capacity, head: p.head, parts, rand: random, ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}) });
+            // Without Armbian as the default the board would stop in the boot manager: stop before writing.
+            const boot = fw.fresh
+              ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } }
+              : await bootRegion(board, p, job.boot);
+            if (boot.summary.skipped) {
+              return { stop: `Armbian could not be made the default system in the UEFI settings: ${boot.summary.skipped} Without it the board would not start Armbian by itself. ${job.fresh ? '' : 'Turn on "Erase the eMMC first" so a firmware that has the setting is written. '}Nothing was written.` };
+            }
+            const regions = boot.region ? [...plan.regions.slice(0, -2), boot.region, ...plan.regions.slice(-2)] : plan.regions;
+            return {
+              regions,
+              summary: {
+                kind: 'armbian-keep', capacity: p.capacity, totalBytes: regions.reduce((a, r) => a + r.source.size, 0),
+                removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
+                armbian: { bytes: plan.armbian.bytes, firstLba: plan.armbian.firstLba, label: job.label, uuid: parts.uuid },
+                boot: boot.summary, firmware: firmwareSummary(fw),
+              },
+            };
+          } catch (e) {
+            if (e instanceof StageError || e instanceof HybridError) return { stop: e instanceof HybridError ? `${e.message} Nothing was written.` : e.message };
             throw e;
           }
         }),

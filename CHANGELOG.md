@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4
+
+- Armbian onto the eMMC can keep the UEFI firmware (TaishanPi 3M and
+  CM5-IO, both modes, the default where the firmware release can do it):
+  Armbian's root partition after the firmware, its U-Boot in the
+  firmware's slot, and Armbian set as the default system, so the firmware
+  starts it at every boot and Setup, the boot menu and MaskROM (F4) stay.
+  Armbian's own U-Boot over the whole eMMC is still offered.
+
 ## 0.2.3
 
 - Windows: Wi-Fi and Bluetooth work after the first start without a

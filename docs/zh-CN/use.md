@@ -177,9 +177,20 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 ## 回到 Linux 或出厂系统
 
+### 保留 UEFI 固件，只装 Armbian
+
+TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian 的启动方式** 里选 **保留 UEFI 固件**（固件版本支持时默认就是它）。
+
+- 固件留在 eMMC 开头（或者先写入固件：“先清除 eMMC”，简单模式总是这样）。Armbian 的根分区占满 eMMC 剩下的空间，它的 U-Boot 放进固件在 32 MiB 处的槽位。Windows 和其他分区都会删除。
+- UEFI 设置里的默认系统设为 Armbian，固件倒计时结束后自动启动 Armbian。倒计时期间按 Esc 进入固件（设置、启动菜单、F4 进 MaskROM），以后不用短接 MaskROM 焊盘也能再装 Windows。
+- 写入前会检查固件的 SPL（开发板上的，或者这次要写入的）是否支持 Armbian 单次启动，以及能否把 Armbian 设为默认；任何一项不满足就什么都不写。
+- 不要在这个 Armbian 里运行 `armbian-install` 或更新引导程序：那会覆盖 UEFI 固件。
+
+### Armbian 自带的 U-Boot，或出厂系统
+
 两者都会替换 eMMC 上的全部内容，包括 Windows 和固件。
 
-- **Armbian：** Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
+- **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
 - **出厂映像**（只在高级模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
 
 ## 在开发板上直接运行
