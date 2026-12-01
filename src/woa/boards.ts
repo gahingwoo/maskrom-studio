@@ -69,6 +69,14 @@ export interface WoaBoard {
    *   which the app checks over MaskROM before writing (armbian-once.ts) (CM5-IO).
    */
   hybrid: HybridLayout | null;
+  /**
+   * Armbian alone on the eMMC with the UEFI firmware kept (armbian-alone.ts): Armbian's U-Boot FIT in
+   * the firmware's slot at eMMC sector 0x10000, started by "Armbian (U-Boot)". Needs the SPL on the
+   * eMMC to take a request for the slot (target 2 of edk2-rk3576 uboot/v2026.10/0001, built with
+   * CONFIG_SPL_ROCKCHIP_ARMBIAN_ONCE and without the SD-card-only request), which the app checks
+   * over MaskROM as for the hybrid (armbian-once.ts).
+   */
+  armbianSlot: boolean;
   /** How to get into MaskROM: a button, or two pads to short (with F4 in the firmware once it runs). */
   maskromEntry: 'button' | 'pads';
   /** Where the board maker publishes the factory images (update.img); none for boards without a factory restore. */
@@ -105,6 +113,7 @@ export const WOA_BOARDS: WoaBoard[] = [
     sdBoot: 'spl-on-emmc',
     windowsBooted: true,
     hybrid: 'one-emmc',
+    armbianSlot: true,
     maskromEntry: 'pads',
     factoryPage: {
       en: 'https://wiki.lckfb.com/en/tspi-3-rk3576/img-download/finished-image.html',
@@ -124,6 +133,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     // The 31 GB eMMC has no room for both, so Armbian goes onto an SD card. edk2-rk3576 0.5.0 builds its SPL
     // (U-Boot v2026.10) with the one-shot, request on the eMMC; board-tested 2026-11-27 with the firmware on the eMMC.
     hybrid: 'windows-and-sd',
+    // The same SPL patch and options as the TaishanPi 3M (uboot/v2026.10/cm5io/spl.config): the request on
+    // the eMMC takes the slot too. Only the SD card target has run on this board.
+    armbianSlot: true,
     maskromEntry: 'button',
     factoryPage: { en: 'https://docs.armsom.org/armsom-cm5-io', zh: 'https://docs.armsom.org/zh/armsom-cm5-io' },
     compatible: ['armsom,cm5-io'],
@@ -145,6 +157,8 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Armbian's U-Boot are on the SD card (docs/ARMBIAN-CHAINLOAD.md "SPI NOR boards"). Only firmware built
     // with the U-Boot v2026.10 SPL (edk2-rk3576 c81c13f, branch rock4d-parity) has it; the app checks.
     hybrid: 'nvme-and-sd',
+    // No eMMC: the SPL on the SPI NOR flash takes the request on the SD card only (target 1).
+    armbianSlot: false,
     maskromEntry: 'button',
     compatible: ['radxa,rock-4d'],
     smbios: ['ROCK 4D'],

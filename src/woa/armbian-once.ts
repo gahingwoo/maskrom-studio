@@ -58,7 +58,9 @@ export type ArmbianOnceCheck = { ok: true; offset: number } | { ok: false; reaso
  * FIT, or eMMC sectors 64 to 2111) and look for the tag. A sentence for the
  * page when it is not there.
  */
-export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors: number) => Promise<Uint8Array | null>): Promise<ArmbianOnceCheck> {
+export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors: number) => Promise<Uint8Array | null>,
+  /** sd: Armbian on the SD card (the hybrids); slot: Armbian alone on the eMMC, its U-Boot in the slot (armbian-alone.ts). */
+  from: 'sd' | 'slot' = 'sd'): Promise<ArmbianOnceCheck> {
   const at = splSectors(b);
   if (!at) return { ok: false, reason: `The ${b.name} has no firmware storage this check can read.` };
   const where = b.spi ? 'SPI NOR flash' : 'eMMC';
@@ -66,6 +68,9 @@ export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors:
   if (!spl) return { ok: false, reason: `The SPL could not be read from the ${b.name}'s ${where}. Nothing was written.` };
   const off = findTag(spl);
   if (off < 0) {
+    if (from === 'slot') {
+      return { ok: false, reason: `The firmware on this ${b.name} cannot start Armbian from the eMMC: its SPL (eMMC, sectors ${at.lba} to ${at.lba + at.sectors - 1}) has no "${ARMBIAN_ONCE_SPL_TAG}" in it, so the firmware has no "Armbian (U-Boot)" boot entry. Armbian with the UEFI firmware kept needs edk2-rk3576 0.5.0 or later on the eMMC: turn on "Erase the eMMC first" so the firmware is written too. Nothing was written.` };
+    }
     const need = b.spi
       ? 'Armbian next to Windows needs edk2-rk3576 firmware built with the new U-Boot SPL (U-Boot v2026.10 with the one-shot request on the SD card). Nothing was written.'
       : 'Armbian next to Windows needs edk2-rk3576 0.5.0 or later on the eMMC (its U-Boot v2026.10 SPL has the one-shot). Write the UEFI firmware to the board first, then run this install again. Nothing was written.';

@@ -32,6 +32,7 @@ import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
+import { armbianKeepsFirmware } from '../woa/armbian-alone';
 import { BOARD_EXTRA_KINDS } from '../woa/driver-package';
 import { defaultDriverRelease, optionalFor, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
@@ -58,7 +59,7 @@ interface Run {
   title: string;
   stages: Stage[];
   log: string[];
-  confirm: StageSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
+  confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
   result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
@@ -72,6 +73,10 @@ interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; 
   boot?: { variables: string[]; skipped: string | null };
   /** The firmware: written first (a fresh install, fresh-firmware.ts), or kept and checked. */
   firmware?: { mode: 'fresh'; next: string | null; installed: string | null; settings: 'kept' | 'default'; why: string | null; bytes: number } | { mode: 'kept'; installed: string | null } }
+/** Armbian alone with the UEFI firmware kept (woa-worker.ts armbian-keep). */
+interface KeepSummary { kind: 'armbian-keep'; capacity: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
+  armbian: { bytes: number; firstLba: number; label: string; uuid: string }; boot: { variables: string[]; skipped: string | null };
+  firmware: NonNullable<StageSummary['firmware']> }
 interface WholeSummary { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
 interface FactorySummary { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
 interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number; applied?: string[] }
@@ -169,6 +174,8 @@ export function App() {
   const [armbianOffers, setArmbianOffers] = useState<ArmbianOffer[] | { error: string } | 'looking' | null>(null);
   const [armbianId, setArmbianId] = useState<string | null>(null);
   const [restoreTo, setRestoreTo] = useState<'emmc' | 'drive'>('emmc');
+  // Armbian onto the eMMC: keep the UEFI firmware (armbian-alone.ts) where the board can, or Armbian's own U-Boot over all of it.
+  const [armbianBoot, setArmbianBoot] = useState<'keep' | 'replace'>('keep');
   const [armbian, setArmbian] = useState<ArmbianChoice | { error: string } | 'looking' | null>(null);
   // Armbian next to Windows (boards.ts hybrid): off until asked for, no image preselected.
   const [withArmbian, setWithArmbian] = useState(false);
@@ -378,7 +385,13 @@ export function App() {
   // The default system and the boot list's timeout, written into the board's UEFI settings (boot-choice.ts).
   const bootSup = bootSupport(settingsList?.options);
   const pickerTimeout = parseTimeout(pickerSecs, bootSup);
-  const bootValues = hybridOn && hybridDefault ? bootEdits(hybridDefault, pickerTimeout, bootSup) : null;
+  // Armbian alone with the UEFI firmware kept: boards whose SPL takes the slot request, a release that has the
+  // one-shot and "Default Boot Entry: Armbian" (without it the board would not start Armbian by itself).
+  const keepOffered = task === 'armbian' && restoreTo === 'emmc' && !!board && armbianKeepsFirmware(board) && !onBoard;
+  const keepFirmwareOk = fwHas('armbianOnce') !== false && !!bootSup?.armbian;
+  const armbianKeep = keepOffered && keepFirmwareOk && armbianBoot === 'keep';
+  // With one system the firmware shows no list (OsPicker.c WbpPickerShown), so only the default is set.
+  const bootValues = hybridOn && hybridDefault ? bootEdits(hybridDefault, pickerTimeout, bootSup) : armbianKeep ? bootEdits('armbian', null, bootSup) : null;
   // SDIO Wi-Fi on in the same settings write, for the boards whose Windows Wi-Fi needs it (sdio-wifi.ts).
   const wifiValues = task === 'windows' ? sdioWifiEdits(board?.id, settingsList?.options) : null;
   const settingsValues = bootValues || wifiValues ? { ...(wifiValues ?? {}), ...(bootValues ?? {}) } : null;
@@ -387,7 +400,7 @@ export function App() {
   // CM5-IO: Windows staged on the eMMC over MaskROM, Armbian on the SD card, in one job.
   const hybridSdEmmc = hybridSd && dest === 'emmc';
   // Windows to the eMMC over MaskROM: a fresh install writes the release's firmware first (Simple mode always).
-  const freshPossible = task === 'windows' && dest === 'emmc' && !onBoard && board?.firmwareStorage === 'emmc';
+  const freshPossible = ((task === 'windows' && dest === 'emmc') || armbianKeep) && !onBoard && board?.firmwareStorage === 'emmc';
   const fresh = freshPossible && (mode !== 'advanced' || freshOn);
   const freshKeep = mode !== 'advanced' || freshKeepUefi;
   const freshJob = (s: Record<string, Served>) => (fresh && s.fw
@@ -434,7 +447,7 @@ export function App() {
   const optOffered = mode === 'advanced' && task === 'windows' && packageThere ? optionalFor(driverRel, boardId, edition?.build) : [];
   const optChosen = optPick.filter((d) => optOffered.some((x) => x.dir === d));
   // What this job does that has not run on a board yet: recorded in woa-stage.ini (untested=), the review and the run log.
-  const untested: string[] = task === 'factory' ? ['factory-restore'] : task !== 'windows' ? [] : [
+  const untested: string[] = task === 'factory' ? ['factory-restore'] : armbianKeep ? ['armbian-keep'] : task !== 'windows' ? [] : [
     ...(destUntested ? [destUntested] : []),
     ...(hybridOn ? ['hybrid'] : []),
     ...optChosen.map((d) => `optional-driver:${d}`),
@@ -582,7 +595,7 @@ export function App() {
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
     const job = jobFor(served, extraFiles);
-    if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
+    if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'armbian-keep' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
     const at = (p: string) => new URL(p, document.baseURI).href;
@@ -626,8 +639,10 @@ export function App() {
         const done = resultOf(m.result, job.kind === 'stage' ? t('result.staged') : job.kind === 'vhd' ? t('result.hostEmmc')
           : job.kind === 'upgrade' ? t('result.upgrade')
           : job.kind === 'settings' ? t(wroteSettings ? 'result.settings' : 'result.settings.none')
-          : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
-          job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')] : undefined);
+          : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
+          : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
+          job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')]
+          : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
         finish(done);
         if (m.result.ok) update((r) => ({ ...r, stages: r.stages.map((s) => ({ ...s, percent: 100 })) }));
       }
@@ -742,6 +757,19 @@ export function App() {
         { id: 'check', label: t('run.check.full'), percent: null },
       ] });
       await startMaskrom(() => ({ kind: 'upgrade', boardId: board.id, image: { url: up.served.url, size: up.served.size }, keepSettings, resetAfter: true, ...flashSettings }), [], null);
+      return;
+    }
+    if (armbianKeep) {
+      setRun({ title: t('run.restore', { what: armbianFound?.file ?? '' }), log: untestedLog(), confirm: null, result: null, stages: [
+        ...freshStage(),
+        { id: 'img', label: t('run.restore.armbian'), percent: null },
+        { id: 'board', label: t('run.board'), percent: null },
+        { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
+        { id: 'check', label: t('run.check'), percent: null },
+      ] });
+      await startMaskrom((sv) => ({ kind: 'armbian-keep', boardId: board.id, image: { url: sv.img.url, size: sv.img.size }, label: armbianFound?.file ?? sv.img.name,
+        resetAfter: true, boot: bootChoice!, ...freshJob(sv) }),
+      [...freshPrep(board), { id: 'img', get: () => api.prepareArmbian(board.id, armbianId!) }], null);
       return;
     }
     if (restoreTask) {
@@ -1111,6 +1139,26 @@ export function App() {
     if ('error' in r) { setFactory(null); setFactoryError(errorText(r.error)); return; }
     setFactory(r);
   };
+  // Advanced mode: the fresh install and the UEFI settings it keeps (Simple mode always uses both defaults).
+  const freshGroup = freshPossible && mode === 'advanced' && (
+    <FormSection title={t('fresh.title')} titleElement="h3">
+      <Checkbox id="fresh-on" label={t('fresh.on')} isChecked={freshOn} onChange={(_e, v) => setFreshOn(v)}
+        description={freshOn ? t(armbianKeep ? 'fresh.on.desc.armbian' : 'fresh.on.desc', { tag: fwTag }) : t('fresh.off.desc')} />
+      {freshOn && <Checkbox id="fresh-keep" label={t('fresh.keep')} isChecked={freshKeepUefi} onChange={(_e, v) => setFreshKeepUefi(v)}
+        description={freshKeepUefi ? t('fresh.keep.desc') : t('fresh.reset.desc')} />}
+    </FormSection>
+  );
+  // How Armbian on the eMMC starts, in both modes: the UEFI firmware kept (its "Armbian (U-Boot)" as the default
+  // system) or Armbian's own U-Boot over the whole eMMC. Only where the board's SPL takes the slot request.
+  const armbianBootGroup = keepOffered && board && (
+    <FormGroup role="radiogroup" fieldId="armbian-boot" label={t('armbian.boot')} isStack>
+      <Radio id="armbian-boot-keep" name="armbian-boot" label={t('armbian.boot.keep')} isChecked={armbianKeep} isDisabled={!keepFirmwareOk}
+        onChange={() => setArmbianBoot('keep')} description={keepFirmwareOk ? t('armbian.boot.keep.desc') : t('armbian.boot.keep.no', { board: board.name, tag: fwTag })} />
+      <Radio id="armbian-boot-replace" name="armbian-boot" label={t('armbian.boot.replace')} isChecked={!armbianKeep}
+        onChange={() => setArmbianBoot('replace')} description={t('armbian.boot.replace.desc')} />
+      {armbianKeep && <FormHelperText><HelperText><HelperTextItem variant="warning" id="armbian-keep-untested">{t('armbian.boot.untested')}</HelperTextItem></HelperText></FormHelperText>}
+    </FormGroup>
+  );
   const restoreStep = board && (
     <StepPage title={t('step.restore')} lead={t('restore.lead')}>
       {task === 'armbian' && (
@@ -1141,10 +1189,13 @@ export function App() {
           <Content component="p" className="muted">{t('restore.branches')}</Content>
           <Form onSubmit={(e) => e.preventDefault()}>
             <FormGroup role="radiogroup" fieldId="restore-to" label={t('restore.to')} isStack>
-              <Radio id="restore-to-emmc" name="restore-to" label={t('restore.to.emmc')} isChecked={restoreTo === 'emmc'} onChange={() => setRestoreTo('emmc')} description={t('restore.to.emmc.desc')} />
+              <Radio id="restore-to-emmc" name="restore-to" label={t('restore.to.emmc')} isChecked={restoreTo === 'emmc'} onChange={() => setRestoreTo('emmc')}
+                description={t(board && armbianKeepsFirmware(board) ? 'restore.to.emmc.desc.boot' : 'restore.to.emmc.desc')} />
               <Radio id="restore-to-drive" name="restore-to" label={t('restore.to.drive')} isChecked={restoreTo === 'drive'}
                 onChange={() => { setRestoreTo('drive'); setStick(null); refreshDrives(); }} description={t('restore.to.drive.desc')} />
             </FormGroup>
+            {armbianBootGroup}
+            {armbianKeep && freshGroup}
           </Form>
           {restoreTo === 'drive' && (
             <Alert isInline variant="info" title={t(`sd.boot.${board.sdBoot}.title`, { board: board.name })}>{t(`sd.boot.${board.sdBoot}.armbian`, { board: board.name })}</Alert>
@@ -1342,15 +1393,6 @@ export function App() {
         <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
       ))}
     </DescriptionList>
-  );
-  // Advanced mode: the fresh install and the UEFI settings it keeps (Simple mode always uses both defaults).
-  const freshGroup = freshPossible && mode === 'advanced' && (
-    <FormSection title={t('fresh.title')} titleElement="h3">
-      <Checkbox id="fresh-on" label={t('fresh.on')} isChecked={freshOn} onChange={(_e, v) => setFreshOn(v)}
-        description={freshOn ? t('fresh.on.desc', { tag: fwTag }) : t('fresh.off.desc')} />
-      {freshOn && <Checkbox id="fresh-keep" label={t('fresh.keep')} isChecked={freshKeepUefi} onChange={(_e, v) => setFreshKeepUefi(v)}
-        description={freshKeepUefi ? t('fresh.keep.desc') : t('fresh.reset.desc')} />}
-    </FormSection>
   );
   const hybridOffers = offerList;
   // Which system starts by default: chosen in both modes, none preselected (decided 2026-11-25).
@@ -1692,6 +1734,21 @@ export function App() {
       if (task === 'armbian' && !restoreReady) why = t('why.restore.armbian');
       else if (!stick) why = t('review.drive.choose');
       goLabel = t('go.erase');
+    } else if (armbianKeep) {
+      reviewRows = reviewRows.concat([
+        [t('review.written'), armbianFound ? `${t('review.restore.armbian', { what: `${offerWords(armbianFound)}, ${distroWords(armbianFound.distro)}`, version: armbianFound.version, kernel: armbianFound.kernel, branch: armbianFound.branch, file: armbianFound.file })}. ${t('review.keep.written')}` : t('review.unavailable')],
+        [t('review.fresh'), fresh ? t('review.fresh.on.armbian', { tag: fwTag, file: fwRelease?.file ?? '' }) : t('review.fresh.off')],
+        ...(fresh ? [[t('review.fresh.settings'), `${t(freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset')} ${t('review.fresh.settings.boot')}`] as [string, string]] : []),
+        [t('review.hybrid.default'), t('review.keep.default')],
+        [t('review.hybrid.check'), fresh ? t('review.keep.check.fresh') : t('review.keep.check', { board: board.name })],
+        [t('review.erased'), t('review.keep.erased')],
+        [t('review.checked'), t('review.restore.checked')],
+        [t('review.then'), t('review.keep.then')],
+      ] as Array<[string, string]>);
+      if (!restoreReady) why = t('why.restore.armbian');
+      else if (!bootChoice) why = t('why.keep.boot');
+      if (fresh && !fwRelease) why = t('why.fresh.noFirmware', { tag: fwTag });
+      goLabel = t('go.connect');
     } else if (restoreTask) {
       reviewRows = reviewRows.concat([
         [t('review.written'), task === 'armbian'
@@ -1730,11 +1787,11 @@ export function App() {
   }
 
   const erases = task !== 'upgrade' && task !== 'settings';
-  const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
+  const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : armbianKeep ? t('ask.keep.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
     : hybridSdEmmc ? t('ask.hybridSd.emmc.title') : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
     : onBoard ? t('ask.here.title', { storage: storageWord(board, task) }) : t('ask.connect.title');
   const askText = !board || !task ? '' : driveTask ? t('ask.drive.text', { drive: drives?.find((x) => x.device === stick)?.description ?? stick ?? '' })
-    : restoreTask ? t('ask.restore.text')
+    : armbianKeep ? t('ask.keep.text') : restoreTask ? t('ask.restore.text')
     : task === 'stick' ? t('ask.stick.text')
     : hybridSdEmmc ? t('ask.hybridSd.emmc.text', { board: board.name, card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
     : hybridSd ? t('ask.hybridSd.text', { board: board.name, drive: drives?.find((x) => x.device === disk)?.description ?? disk ?? '', card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
@@ -2063,6 +2120,7 @@ export function App() {
             </HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
         )}
+        {task === 'armbian' && armbianBootGroup}
         {task === 'upgrade' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
             <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t('s.upgrade.loading')}</Content>
@@ -2083,7 +2141,7 @@ export function App() {
   const eraseText = task === 'windows'
     ? [onPc ? t('s.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
       ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
-    : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : t('s.erase.all');
+    : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t('s.erase.all');
   // s.ready.<board>.1, .2, ... as many as messages.ts has.
   const readySteps = (id: BoardId): string[] => {
     const out: string[] = [];
@@ -2142,12 +2200,13 @@ export function App() {
           branch: branchWords(hybridChoice.branch), where: t(hybridSd ? 's.where.card' : 's.where.emmc.short') }))] as [string, string],
         [t('review.hybrid.default'), bootReview()] as [string, string]] : []),
         // What has not run end to end on a board (Windows and Armbian), as the install log records it.
+        ...(task === 'armbian' && keepOffered ? [[t('armbian.boot'), t(armbianKeep ? 'armbian.boot.keep' : 'armbian.boot.replace')] as [string, string]] : []),
         ...(untested.length ? [[t('untested.title'), untestedWords] as [string, string]] : []),
         [t('s.confirm.erased'), eraseText],
         [t('s.confirm.checked'), t('s.confirm.checked.value')],
         ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
           : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
-        [t('s.confirm.after'), [t(task === 'windows' && onPc ? 's.after.windows.drive' : `s.after.${simpleWhat}`, { board: board.name }),
+        [t('s.confirm.after'), [t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeep ? 's.after.armbianKeep' : `s.after.${simpleWhat}`, { board: board.name }),
           ...(hybridOn ? [t(hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])].join(' ')],
       ]} />
       {/* The drives are picked here, by name, as in Advanced mode's review: nothing is chosen for the user. */}
@@ -2176,6 +2235,15 @@ export function App() {
     return () => clearTimeout(id);
   }, [run, wizardStart]);
   const c = run?.confirm;
+  // The firmware part of a write that keeps or writes it (the staged install, Armbian with the firmware kept).
+  const firmwareRows = (f: StageSummary['firmware']): Array<[string, string]> => (f?.mode === 'fresh' ? [
+    [t('confirm.fresh'), t('confirm.fresh.value', { next: f.next ?? '?', size: formatBytes(f.bytes),
+      installed: f.installed ? t('confirm.fresh.installed', { v: f.installed }) : t('confirm.fresh.none') })],
+    [t('confirm.fresh.settings'), f.settings === 'kept' ? t('confirm.fresh.settings.kept') : f.why
+      ? t('confirm.fresh.settings.default.why', { why: f.why }) : t('confirm.fresh.settings.default')],
+  ] : [
+    [t('confirm.kept'), f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
+  ]);
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[
       [t('confirm.upgrade.emmc'), `${c.manufacturer ?? '?'}, ${c.capacity ? `${GB(c.capacity)} (${c.capacity / 512} ${t('confirm.sectors')})` : t('confirm.storage.unknown')}`],
@@ -2190,6 +2258,17 @@ export function App() {
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t('review.restore.erased')],
     ]} />
+  ) : c.kind === 'armbian-keep' ? (
+    <Stack hasGutter>
+      <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
+      <Review rows={[
+        ...firmwareRows(c.firmware),
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
+        [t('confirm.armbian'), t('confirm.keep.armbian', { size: GB(c.armbian.bytes), lba: c.armbian.firstLba, file: c.armbian.label })],
+        [t('confirm.boot'), c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')],
+        [t('confirm.sent'), formatBytes(c.totalBytes)],
+      ]} />
+    </Stack>
   ) : c.kind === 'factory' ? (
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.factory', { n: c.partitions.length, model: c.model, version: c.version, size: formatBytes(c.bytes) })],
@@ -2201,14 +2280,7 @@ export function App() {
     <Stack hasGutter>
       <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
       <Review rows={[
-        ...(c.firmware?.mode === 'fresh' ? [
-          [t('confirm.fresh'), t('confirm.fresh.value', { next: c.firmware.next ?? '?', size: formatBytes(c.firmware.bytes),
-            installed: c.firmware.installed ? t('confirm.fresh.installed', { v: c.firmware.installed }) : t('confirm.fresh.none') })] as [string, string],
-          [t('confirm.fresh.settings'), c.firmware.settings === 'kept' ? t('confirm.fresh.settings.kept') : c.firmware.why
-            ? t('confirm.fresh.settings.default.why', { why: c.firmware.why }) : t('confirm.fresh.settings.default')] as [string, string],
-        ] : [
-          [t('confirm.kept'), c.firmware?.mode === 'kept' ? t('confirm.kept.checked', { v: c.firmware.installed || '?' }) : t('confirm.kept.value')] as [string, string],
-        ]),
+        ...firmwareRows(c.firmware),
         [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
         [t('confirm.windowsGets'), c.chosen && c.layout ? t('confirm.windowsGets.chosen', {
           size: GB(c.windowsBytes), win: GB(c.layout.windowsBytes),

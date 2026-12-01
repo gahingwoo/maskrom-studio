@@ -38,6 +38,28 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   image onto the SD card. Board-tested by hand 2026-11-27 (0.5.0 SPL,
   request on the eMMC, one-shot SD boot, back to Windows); the app's job
   has not run on a board.
+- **Armbian alone, firmware kept** (TaishanPi 3M, CM5-IO; `armbianSlot` in
+  `src/woa/boards.ts`, `src/woa/armbian-alone.ts`, worker job
+  `armbian-keep`, the "How Armbian starts" choice of the Armbian task in
+  both modes): the hybrid without Windows. GPT = the firmware partition
+  (64..131071, kept or written first by the fresh-firmware path) plus one
+  Armbian partition from 131072 to the last usable sector (type B921B045,
+  legacy-bootable, `resizeLeavesTableAlone` holds); the image's ext4 root
+  byte for byte, its FIT into the slot 0x10000..0x17FFF. Pre-write backup
+  as for every eMMC write. Before writing: the SPL that will run (board's,
+  or the fresh image's) must contain `ArmbianOnce/1`, and DefaultBootOs = 5
+  must be written (board's settings area through `boardSettingsRegion`, or
+  the fresh image's store); either missing stops the job, because without
+  the default the board stays in the boot manager. No OsPickerTimeout: with
+  one system the list is never shown (`WbpPickerShown` needs two).
+  Firmware behaviour (edk2-rk3576 main): `PlatformSyncArmbianOnceOption`
+  (PlatformBm.c) lists the option when the probe finds the FIT in the slot
+  (ArmbianOnceLib `ArmbianOnceProbe`, slot checked free of other
+  partitions), makes it active and moves it to the front of BootOrder when
+  DefaultBootOs = 5 and no OS setup is pending; the boot manager starts it
+  after the logo countdown. The CM5-IO's SPL is built with the same patch
+  and options as the TaishanPi 3M's (`uboot/v2026.10/cm5io/spl.config`), so
+  it takes target 2; only target 1 has run there.
 - **Default system** (`src/woa/boot-choice.ts`): the user picks Windows or
   Armbian (none preselected) and the boot list's timeout. The values go
   into the board's settings area through the settings writer

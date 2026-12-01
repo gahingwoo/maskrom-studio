@@ -15,11 +15,12 @@ factory image.
 Advanced mode also offers what has not run on a board yet, each with a
 "Not tested on a board yet" warning: Windows 10 onto an NVMe drive,
 optional drivers ("Also install optional drivers" on the setup step),
-Armbian next to Windows, and the factory image. The review page lists
+Armbian next to Windows, Armbian alone with the UEFI firmware kept, and
+the factory image. The review page lists
 the untested choices, and the install log records them (`untested=` in
 `woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Simple mode
-offers only Armbian next to Windows ("Windows and Armbian", marked new),
-none of the others. Refused in every mode: images that are not ARM64,
+offers only Armbian next to Windows ("Windows and Armbian", marked new)
+and Armbian alone with the firmware kept, none of the others. Refused in every mode: images that are not ARM64,
 24H2 and later, unreadable images, a disk that is too small, the wrong
 board, a driver package without the drivers Windows starts from.
 
@@ -382,9 +383,32 @@ UEFI settings with this firmware** on the upgrade step or the review page.
 
 ## Back to Linux, or the factory system
 
+### Armbian alone, the UEFI firmware kept
+
+TaishanPi 3M and CM5-IO, both modes, Armbian onto the eMMC: under **How
+Armbian starts** choose **Keep the UEFI firmware** (the default where the
+firmware release can do it). Not tested on a board yet.
+
+- The firmware stays at the start of the eMMC (or is written first, with
+  "Erase the eMMC first", always in Simple mode). Armbian's root partition
+  fills the rest of the eMMC; its U-Boot goes into the firmware's slot at
+  32 MiB. Windows and any other partition are removed.
+- The default system is set to Armbian in the UEFI settings, so after the
+  firmware's countdown Armbian starts by itself. Esc during the countdown
+  opens the firmware (Setup, boot menu, F4 for MaskROM), so Windows can be
+  installed later without the MaskROM pads.
+- Before writing, the app checks that the firmware's SPL (the board's, or
+  the one it writes) has the Armbian one-shot and that Armbian can be made
+  the default; without either nothing is written.
+- Do not run `armbian-install` or a bootloader update in this Armbian: it
+  would overwrite the UEFI firmware.
+
+### Armbian's own U-Boot, or the factory system
+
 Both replace everything on the eMMC, Windows and the firmware included.
 
-- **Armbian:** any image Armbian publishes for the TaishanPi 3M or the
+- **Armbian** (How Armbian starts: **Armbian's own U-Boot replaces the
+  firmware**): any image Armbian publishes for the TaishanPi 3M or the
   CM5-IO (Debian or Ubuntu, vendor or edge kernel, with or without a
   desktop), checked against its SHA-256 and Armbian's OpenPGP signature.
   It can also go onto an SD card or USB drive. The CM5-IO starts such a
