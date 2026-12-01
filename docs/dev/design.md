@@ -121,7 +121,7 @@ and XML reader.
 
 A board's targets are `windowsTargets` in `src/woa/boards.ts`, the one
 source for the page and the checks in stage-layout.ts and main.ts:
-TaishanPi 3M eMMC and SD (its mini-PCIe slot is not M.2), CM5-IO eMMC, SD
+JLCLab (LCKFB) TaishanPi 3M eMMC and SD (its mini-PCIe slot is not M.2), CM5-IO eMMC, SD
 and NVMe, ROCK 4D NVMe and SD. There is no USB-drive target for Windows.
 
 **Staged onto SD or NVMe.** The eMMC layout without the firmware

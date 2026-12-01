@@ -10,7 +10,7 @@
   </developer>
   <description>
     <p>Maskrom Studio installs Windows 11 23H2 on the eMMC of Rockchip
-      RK3576 boards (LCKFB TaishanPi 3M, ArmSoM CM5-IO) from a computer over
+      RK3576 boards (JLCLab (LCKFB) TaishanPi 3M, ArmSoM CM5-IO) from a computer over
       USB, without a USB stick: it writes the woa-rk3576 WinPE and your
       Windows image to the eMMC in Maskrom mode, and the board installs
       Windows from there by itself.</p>

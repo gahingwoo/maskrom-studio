@@ -34,7 +34,7 @@ board, a driver package without the drivers Windows starts from.
 
 MaskROM mode, per board (the Get ready step shows the same):
 
-- **LCKFB TaishanPi 3M:** no button. Power off, short the two `MSK` pads
+- **JLCLab (LCKFB) TaishanPi 3M:** no button. Power off, short the two `MSK` pads
   under the `RK3576` silkscreen, connect the USB-C port marked `OTG+DP` to
   the PC, power on. With edk2-rk3576 already on it, F4 during the boot
   countdown also works.
@@ -346,8 +346,8 @@ What each firmware choice writes (from `src/woa/boards.ts`):
 
 | Board | Choice | Writes |
 |---|---|---|
-| LCKFB TaishanPi 3M | UEFI firmware, whole image | the whole image, from sector 0 |
-| LCKFB TaishanPi 3M | UEFI firmware, keep the partitions | sectors 64 to 43647 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, keep the partitions | sectors 64 to 43647 |
 | ArmSoM CM5-IO | UEFI firmware, whole image | the whole image, from sector 0 |
 | ArmSoM CM5-IO | UEFI firmware, keep the partitions | sectors 64 to 43647 |
 | Radxa ROCK 4D | UEFI firmware | the whole image, from sector 0 |

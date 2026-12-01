@@ -190,7 +190,8 @@ def table(lang, headers, rows):
 
 
 def name(b, lang):
-    return {"LCKFB TaishanPi 3M": "立创泰山派 3M"}.get(b["name"], b["name"]) if lang == "zh" else b["name"]
+    # The Chinese pages use the same Latin board names.
+    return b["name"]
 
 
 def sec_boards(lang):

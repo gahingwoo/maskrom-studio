@@ -6,7 +6,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
 
 ## Built (not run on a board)
 
-- **Hybrid on one eMMC**, TaishanPi 3M, Advanced mode, over MaskROM
+- **Hybrid on one eMMC**, JLCLab (LCKFB) TaishanPi 3M, Advanced mode, over MaskROM
   (`src/woa/armbian-hybrid.ts`, `stage-layout.ts`, `woa-stage.cmd`): the
   Armbian image's root partition at the end of the eMMC, its U-Boot FIT in
   the firmware slot at 0x10000, staging and Windows before it. The user

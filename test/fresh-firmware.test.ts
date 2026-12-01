@@ -52,7 +52,7 @@ describe('the firmware a board keeps', () => {
     noFit.fill(0, 16384 * SECTOR, 16400 * SECTOR);
     expect(await checkBoardFirmware(tspi, reader(noFit), FIX)).toMatchObject({ ok: false, reason: expect.stringMatching(/^The eMMC does not hold edk2-rk3576 firmware: There is no FIT/) });
     expect(await checkBoardFirmware(tspi, reader(edk2Image({ boot: true, dt: 'rk3576-armsom-cm5-io' })), FIX))
-      .toMatchObject({ ok: false, reason: expect.stringMatching(/is for rk3576-armsom-cm5-io, not the LCKFB TaishanPi 3M/) });
+      .toMatchObject({ ok: false, reason: expect.stringMatching(/is for rk3576-armsom-cm5-io, not the JLCLab \(LCKFB\) TaishanPi 3M/) });
     expect(await checkBoardFirmware(tspi, undefined, FIX)).toMatchObject({ ok: false, reason: expect.stringMatching(/cannot be read/) });
     expect(await checkBoardFirmware(tspi, async () => null, FIX)).toMatchObject({ ok: false, reason: expect.stringMatching(/could not be read/) });
   });
