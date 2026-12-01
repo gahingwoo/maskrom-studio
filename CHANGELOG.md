@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- ROCK 4D: the Armbian task, in both modes. Armbian goes onto an SD card
+  in this computer, and "How Armbian starts" offers **Keep the UEFI
+  firmware** (recommended): over MaskROM the app checks the firmware on
+  the SPI NOR flash for the Armbian one-shot and sets Armbian as its
+  default system, then writes Armbian's image to the card, so the
+  firmware starts Armbian at every boot. **Only the Armbian card** writes
+  the card and leaves the board alone (start Armbian from the boot menu).
+  Offered when the firmware release can set Armbian as the default.
+
 ## 0.2.4
 
 - Armbian onto the eMMC can keep the UEFI firmware (TaishanPi 3M and

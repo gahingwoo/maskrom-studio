@@ -6,7 +6,7 @@ The app is in English and Simplified Chinese; it follows the system
 language until you pick one at the top. **Simple** mode (the default) has
 four steps with the recommended choices: board, what to do, get ready,
 confirm. On the ROCK 4D, Simple mode puts Windows 11 on an NVMe drive
-connected to this computer, and Armbian on an SD card beside it. **Advanced** mode has every option: firmware variants, disk
+connected to this computer, and Armbian on an SD card, beside Windows or alone. **Advanced** mode has every option: firmware variants, disk
 layout, SD cards and USB drives, release tiers, the WinPE stick, the
 factory image.
 
@@ -403,6 +403,24 @@ firmware release can do it).
   the default; without either nothing is written.
 - Do not run `armbian-install` or a bootloader update in this Armbian: it
   would overwrite the UEFI firmware.
+
+### ROCK 4D: Armbian on an SD card, the firmware kept
+
+The ROCK 4D has no eMMC, so Armbian goes onto an SD card in this computer
+(both modes). Under **How Armbian starts**:
+
+- **Keep the UEFI firmware** (recommended): first, over MaskROM, the app
+  checks that the firmware on the SPI NOR flash has the Armbian one-shot
+  and sets Armbian as its default system (a copy of the flash is saved on
+  this computer first). Then Armbian's whole image goes onto the card.
+  Put the card in and power on: the firmware starts Armbian after its
+  countdown. Without the one-shot or the setting nothing is written.
+- **Only the Armbian card**: the board is not touched. The firmware still
+  starts first; choose **"Armbian (U-Boot)"** in its boot menu to start
+  Armbian once. Armbian's own U-Boot on the card does not run while the
+  firmware is on the SPI NOR flash.
+- In Armbian, do not run `armbian-install` or the boot loader update of
+  `armbian-config`: they can write over the firmware on the SPI NOR flash.
 
 ### Armbian's own U-Boot, or the factory system
 

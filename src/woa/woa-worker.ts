@@ -81,7 +81,13 @@ export type WoaJob =
   /** Read only: does the SPL on the board's SPI NOR flash or eMMC start Armbian once from the SD card (armbian-once.ts)? */
   | { kind: 'armbian-once-check'; boardId: string; resetAfter: boolean;
       /** Also set the default system and the boot list's timeout in the board's UEFI settings once the check passed. */
-      boot?: BootChoice };
+      boot?: BootChoice;
+      /**
+       * The settings must be written (Armbian alone on the ROCK 4D's SD card, armbian-alone.ts
+       * armbianKeepsFirmwareOnSd): without DefaultBootOs = 5 the board would not start Armbian by itself,
+       * so a board that cannot take it stops the job before anything is written.
+       */
+      bootRequired?: boolean };
 
 export type WoaWorkerRequest =
   | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number }
@@ -372,6 +378,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         if (!r.ok) return { stop: r.reason };
         hooks.log(`ArmbianOnce/1 found in the SPL at ${storage} byte 0x${r.offset.toString(16)}.`);
         const boot = job.boot ? await bootRegion(board, p, job.boot) : undefined;
+        if (job.bootRequired && (!boot || boot.summary.skipped)) {
+          return { stop: `Armbian could not be made the default system in the UEFI settings: ${boot?.summary.skipped ?? 'no setting was asked for.'} Without it the board would not start Armbian by itself. Write the UEFI firmware to the ${storage === 'SPI NOR' ? 'SPI NOR flash' : 'eMMC'} first. Nothing was written.` };
+        }
         return { regions: boot?.region ? [boot.region] : [], summary: { kind: 'armbian-once', offset: r.offset, ...(boot ? { boot: boot.summary } : {}) } };
       };
       result = await writeRegions(runner, {

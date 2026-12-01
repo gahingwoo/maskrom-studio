@@ -72,7 +72,7 @@ export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors:
       return { ok: false, reason: `The firmware on this ${b.name} cannot start Armbian from the eMMC: its SPL (eMMC, sectors ${at.lba} to ${at.lba + at.sectors - 1}) has no "${ARMBIAN_ONCE_SPL_TAG}" in it, so the firmware has no "Armbian (U-Boot)" boot entry. Armbian with the UEFI firmware kept needs edk2-rk3576 0.5.0 or later on the eMMC: turn on "Erase the eMMC first" so the firmware is written too. Nothing was written.` };
     }
     const need = b.spi
-      ? 'Armbian next to Windows needs edk2-rk3576 firmware built with the new U-Boot SPL (U-Boot v2026.10 with the one-shot request on the SD card). Nothing was written.'
+      ? 'Starting Armbian from the SD card needs edk2-rk3576 firmware built with the new U-Boot SPL (U-Boot v2026.10 with the one-shot request on the SD card). Nothing was written.'
       : 'Armbian next to Windows needs edk2-rk3576 0.5.0 or later on the eMMC (its U-Boot v2026.10 SPL has the one-shot). Write the UEFI firmware to the board first, then run this install again. Nothing was written.';
     return { ok: false, reason: `The firmware on this ${b.name} cannot start Armbian from the SD card: its SPL (${where}, sectors ${at.lba} to ${at.lba + at.sectors - 1}) has no "${ARMBIAN_ONCE_SPL_TAG}" in it, so the firmware has no "Armbian (U-Boot)" boot entry. ${need}` };
   }

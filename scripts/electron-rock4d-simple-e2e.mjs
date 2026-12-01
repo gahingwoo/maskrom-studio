@@ -60,8 +60,8 @@ async function toWhat(pick) {
 try {
   // Windows 11 alone onto the NVMe drive.
   let { app, page } = await toWhat(iso);
-  expect(await page.evaluate(() => document.getElementById('s-task-armbian')?.disabled) === true
-    && /no eMMC/.test(await page.evaluate(() => document.getElementById('s-task-armbian')?.closest('.pf-v6-c-radio')?.textContent ?? '')), 'Armbian alone is off, and says it comes with Windows');
+  expect(await page.evaluate(() => document.getElementById('s-task-armbian')?.disabled) === false
+    && /SD card/.test(await page.evaluate(() => document.getElementById('s-task-armbian')?.closest('.pf-v6-c-radio')?.textContent ?? '')), 'Armbian alone is offered, onto an SD card');
   expect(await page.$('#s-task-uefi-keep') !== null, 'the firmware update is the SPI image keeping the settings');
   await page.click('label[for="s-task-windows"]');
   expect(/NVMe drive/.test(await page.evaluate(() => document.getElementById('s-task-windows')?.closest('.pf-v6-c-radio')?.textContent ?? '')), 'Install Windows says NVMe drive');

@@ -25,6 +25,7 @@ import { ATTR_LEGACY_BOOTABLE, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, T
 import { bytesSource } from './pieces';
 import { StageError, type Region } from './stage-layout';
 import type { FreshFirmware } from './fresh-firmware';
+import { ARMBIAN_RESTORE } from './armbian-restore';
 import type { WoaBoard } from './boards';
 
 /** Where Armbian's partition starts: right after the firmware partition, which holds the slot. */
@@ -36,6 +37,31 @@ export const ALONE_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
  */
 export function armbianKeepsFirmware(b: WoaBoard): boolean {
   return b.armbianSlot && b.firmwareStorage === 'emmc' && !b.spi && !!b.emmc;
+}
+
+/**
+ * Armbian on an SD card with the UEFI firmware kept and set to start it (ROCK 4D): the firmware and
+ * its SPL are on the SPI NOR flash, the SPL takes the one-shot request on the card (hybrid
+ * 'nvme-and-sd', edk2-rk3576 docs/ARMBIAN-CHAINLOAD.md "SPI NOR boards"), and the board has no eMMC.
+ * The job is the ROCK 4D hybrid without Windows: the SPL checked over MaskROM, DefaultBootOs = 5
+ * written into the board's settings, then Armbian's whole image onto the card on this computer.
+ */
+export function armbianKeepsFirmwareOnSd(b: WoaBoard): boolean {
+  return b.firmwareStorage === 'spinor' && !!b.spi && !b.emmc && b.hybrid === 'nvme-and-sd';
+}
+
+/** Where the Armbian task writes: the board's eMMC over MaskROM, or an SD card or USB drive of this computer. */
+export type ArmbianTarget = 'emmc' | 'drive';
+
+/** The Armbian task's targets on this board, the default first; none when Armbian publishes nothing for it. */
+export function armbianTargets(b: WoaBoard): ArmbianTarget[] {
+  if (!ARMBIAN_RESTORE[b.id]) return [];
+  return b.emmc ? ['emmc', 'drive'] : ['drive'];
+}
+
+/** "How Armbian starts" (keep the UEFI firmware, or not) is offered for this target on this board. */
+export function armbianKeepOffered(b: WoaBoard, to: ArmbianTarget): boolean {
+  return to === 'emmc' ? armbianKeepsFirmware(b) : armbianKeepsFirmwareOnSd(b);
 }
 
 export interface AloneInput {

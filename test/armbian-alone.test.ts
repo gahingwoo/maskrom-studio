@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALONE_FIRST_LBA, armbianKeepsFirmware, planArmbianAlone } from '../src/woa/armbian-alone';
+import { ALONE_FIRST_LBA, armbianKeepOffered, armbianKeepsFirmware, armbianKeepsFirmwareOnSd, armbianTargets, planArmbianAlone } from '../src/woa/armbian-alone';
 import { readArmbianImage, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64 } from '../src/woa/armbian-hybrid';
 import { checkArmbianOnce } from '../src/woa/armbian-once';
 import { planFreshFirmware } from '../src/woa/fresh-firmware';
@@ -28,6 +28,23 @@ describe('Armbian alone on the eMMC, the UEFI firmware kept', () => {
     expect(armbianKeepsFirmware(cm5io)).toBe(true);
     // Firmware on the SPI NOR flash, no eMMC: Armbian only from an SD card.
     expect(armbianKeepsFirmware(rock4d)).toBe(false);
+  });
+
+  it('on the ROCK 4D keeps the firmware on the SPI NOR flash and puts Armbian on an SD card', () => {
+    expect(armbianKeepsFirmwareOnSd(rock4d)).toBe(true);
+    expect(armbianKeepsFirmwareOnSd(tspi)).toBe(false);
+    expect(armbianKeepsFirmwareOnSd(cm5io)).toBe(false);
+    // An SPI NOR board whose SPL takes no request on the card (no one-shot layout) gets no such choice.
+    expect(armbianKeepsFirmwareOnSd({ ...rock4d, hybrid: null })).toBe(false);
+    expect(armbianTargets(tspi)).toEqual(['emmc', 'drive']);
+    expect(armbianTargets(cm5io)).toEqual(['emmc', 'drive']);
+    expect(armbianTargets(rock4d)).toEqual(['drive']);
+    expect(armbianKeepOffered(rock4d, 'drive')).toBe(true);
+    expect(armbianKeepOffered(rock4d, 'emmc')).toBe(false);
+    // On the eMMC boards a card written on this computer is Armbian's own, as before.
+    expect(armbianKeepOffered(tspi, 'emmc')).toBe(true);
+    expect(armbianKeepOffered(tspi, 'drive')).toBe(false);
+    expect(armbianKeepOffered(cm5io, 'drive')).toBe(false);
   });
 
   it('keeps the firmware partition, puts Armbian after it to the end of the eMMC and its U-Boot in the slot', () => {

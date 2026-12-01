@@ -15,6 +15,7 @@
 //   one-shot "Armbian (U-Boot)", so Armbian comes as the SD card half of
 //   "Windows and Armbian" (hybrid nvme-and-sd).
 
+import { armbianKeepsFirmwareOnSd } from './armbian-alone';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
@@ -37,9 +38,12 @@ export function simpleFirmwareTask(b: WoaBoard): 'upgrade' | 'uefi-keep' | null 
   return firmwareTargets(b).some((t) => t.id === 'uefi-keep') ? 'uefi-keep' : null;
 }
 
-/** Armbian alone onto the board's eMMC (boards without one get Armbian next to Windows only). */
+/**
+ * Armbian alone: onto the board's eMMC, or on a board without one (ROCK 4D) onto an SD card that the
+ * UEFI firmware on the SPI NOR flash starts (armbian-alone.ts armbianKeepsFirmwareOnSd).
+ */
 export function simpleArmbianAlone(b: WoaBoard): boolean {
-  return !!b.emmc && !!ARMBIAN_RESTORE[b.id];
+  return !!ARMBIAN_RESTORE[b.id] && (!!b.emmc || armbianKeepsFirmwareOnSd(b));
 }
 
 /** The tasks Simple mode offers on the board. */
