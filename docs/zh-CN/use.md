@@ -17,7 +17,7 @@
 
 各开发板进入 MaskROM 的方法（"准备"一步里也有）：
 
-- **立创泰山派 3M：** 没有按键。断电，短接 `RK3576` 丝印下方的两个 `MSK` 焊盘，用标着 `OTG+DP` 的 USB-C 口连电脑，上电。已经装了 edk2-rk3576 的板子，也可以在启动倒计时按 F4。
+- **JLCLab (LCKFB) TaishanPi 3M：** 没有按键。断电，短接 `RK3576` 丝印下方的两个 `MSK` 焊盘，用标着 `OTG+DP` 的 USB-C 口连电脑，上电。已经装了 edk2-rk3576 的板子，也可以在启动倒计时按 F4。
 - **ArmSoM CM5-IO：** 按住 MaskROM 键再上电；USB-C 口就是 MaskROM 口。
 - **Radxa ROCK 4D：** 用 USB-A 对 USB-A 线，把上方的 USB 3.0 口接到电脑；按住 MaskROM 键再插电源。
 
@@ -39,7 +39,7 @@
    - 首次启动："Windows 设置向导（OOBE）"，或"跳过设置向导，直接创建账户"，填用户名和密码（可选计算机名、语言、键盘、时区）。语言、键盘和时区从列表中选，可输入名称或代码搜索；时区默认是本机的，语言默认按本机区域（映像没有这个语言时用映像自己的）。
    - 自动登录（只在"跳过设置向导"时可选，默认关闭）：每次开机都自动登录，不只是第一次。
    - OpenSSH 服务器：默认开启；粘贴公钥可以免密码登录。
-   - 驱动：自动安装。应用下载 woa-rk3576 发布页上的 RK3576 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块板子都装存储、以太网、GPU、视频解码、NPU、音频等，泰山派 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。没有驱动包的发布版装 WinPE 映像自带的驱动（没有 GPU 和 NPU）。
+   - 驱动：自动安装。应用下载 woa-rk3576 发布页上的 RK3576 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块板子都装存储、以太网、GPU、视频解码、NPU、音频等，TaishanPi 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。没有驱动包的发布版装 WinPE 映像自带的驱动（没有 GPU 和 NPU）。
    - 驱动包版本（高级模式）：驱动包来自哪个 woa-rk3576 发布版（正式版、预发布版、带提交号和日期的 CI 构建）。默认用 WinPE 所在的发布版。Windows 10 映像默认用最新的、驱动包含 Windows 10 驱动的发布版（从该发布版的 `drivers.tsv` 读出），因为 0.5.0 的驱动会让 Windows 10 第一次启动时蓝屏；选了不含 Windows 10 驱动的版本会显示警告。简单模式只显示这个选择，不能更改。安装日志和板子上的 `C:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt` 会记下用的发布版和驱动包。
    - 添加驱动文件夹（可选）：只用于驱动包里没有的驱动，选一个含 .inf、.cat、.sys 的文件夹。
    - 精简：推荐组合（见[精简 Windows](#精简-windows)）。
@@ -58,7 +58,7 @@
 
 可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
-Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供，并提示“尚未在开发板上测试”。woa-rk3576 0.6.0 起，泰山派 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
+Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供，并提示“尚未在开发板上测试”。woa-rk3576 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
 
 Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
@@ -68,7 +68,7 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 
 ## 同一块 eMMC 上装 Windows 和 Armbian
 
-泰山派 3M，高级模式，通过 MaskROM 把 Windows 装到 eMMC。在 Windows 设置一步勾选 **同时在 eMMC 上安装 Armbian**，选一个 Armbian 映像（不会预先选好），设定 Armbian 的空间（默认 24 GB；其余给 Windows，至少 32 GB）。
+TaishanPi 3M，高级模式，通过 MaskROM 把 Windows 装到 eMMC。在 Windows 设置一步勾选 **同时在 eMMC 上安装 Armbian**，选一个 Armbian 映像（不会预先选好），设定 Armbian 的空间（默认 24 GB；其余给 Windows，至少 32 GB）。
 
 - 映像用 Armbian 的 SHA-256 和签名校验。只写入它的根分区，放在 eMMC 末尾；它的 U-Boot 放进固件在 32 MiB 处的槽位。UEFI 固件和设置保留。
 - Armbian 通过 **"Armbian (U-Boot)"** 启动：用 Armbian 自己的 U-Boot、内核和设备树。启动哪个系统：见[下文](#启动哪个系统)。
@@ -141,7 +141,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 - **完整映像：** 用于新板子或让 eMMC 重来。替换分区表、已安装的全部内容和 UEFI 设置。
 - **保留分区：** 只写固件，分区和设置保留。
-- **升级并保留 Windows**（泰山派 3M、CM5-IO）：通过 MaskROM 读出已安装的版本，和新版本一起显示，把 UEFI 设置保存到电脑，写入新固件时把设置放回去，从不写分区表，写入的内容全部读回比较。"重置设置"则按映像原样写入。
+- **升级并保留 Windows**（TaishanPi 3M、CM5-IO）：通过 MaskROM 读出已安装的版本，和新版本一起显示，把 UEFI 设置保存到电脑，写入新固件时把设置放回去，从不写分区表，写入的内容全部读回比较。"重置设置"则按映像原样写入。
 - **Radxa ROCK 4D**（固件在 16 MiB 的 SPI NOR 上，只在高级模式里）："UEFI 固件"重写整个闪存，设置会重置。"UEFI 固件，保留设置"不动闪存末尾的设置（扇区见下表）；闪存上还没有 edk2-rk3576 固件时会拒绝。两者都明确选中 SPI NOR，引导组件报告的是别的存储（UFS 模块）时就停下，先把整个闪存复制到电脑，写入的内容全部读回比较。硬盘从不写入。
 
 每个固件选项写入的范围（来自 `src/woa/boards.ts`）：
@@ -150,8 +150,8 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 | 开发板 | 选项 | 写入 |
 |---|---|---|
-| 立创泰山派 3M | UEFI 固件，整个映像 | 整个映像，从扇区 0 开始 |
-| 立创泰山派 3M | UEFI 固件，保留分区 | 扇区 64 到 43647 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI 固件，整个映像 | 整个映像，从扇区 0 开始 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI 固件，保留分区 | 扇区 64 到 43647 |
 | ArmSoM CM5-IO | UEFI 固件，整个映像 | 整个映像，从扇区 0 开始 |
 | ArmSoM CM5-IO | UEFI 固件，保留分区 | 扇区 64 到 43647 |
 | Radxa ROCK 4D | UEFI 固件 | 整个映像，从扇区 0 开始 |
@@ -179,7 +179,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 
 两者都会替换 eMMC 上的全部内容，包括 Windows 和固件。
 
-- **Armbian：** Armbian 为泰山派 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；泰山派 3M 自己从不从 SD 卡启动。
+- **Armbian：** Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
 - **出厂映像**（只在高级模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
 
 ## 在开发板上直接运行

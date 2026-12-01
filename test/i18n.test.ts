@@ -44,8 +44,8 @@ describe('i18n', () => {
       for (const tg of firmwareTargets(b)) keys.push(...['note', 'erases', 'done'].map((f) => `fw.${b.id}.${tg.id}.${f}`));
     }
     expect(keys.filter((k) => !MESSAGES[k])).toEqual([]);
-    expect(translateMessage('Windows is not installed to an NVMe drive on the LCKFB TaishanPi 3M. Nothing was written.', MESSAGE_PATTERNS, 'zh-CN'))
-      .toBe('LCKFB TaishanPi 3M 不支持把 Windows 装到 NVMe 硬盘。没有写入任何内容。');
+    expect(translateMessage('Windows is not installed to an NVMe drive on the JLCLab (LCKFB) TaishanPi 3M. Nothing was written.', MESSAGE_PATTERNS, 'zh-CN'))
+      .toBe('JLCLab (LCKFB) TaishanPi 3M 不支持把 Windows 装到 NVMe 硬盘。没有写入任何内容。');
     expect(translateMessage('The loader selected a 59.6 GiB storage, not the Radxa ROCK 4D\'s 16.0 MiB SPI NOR flash (a UFS module, or another board?). Nothing was written.', MESSAGE_PATTERNS, 'zh-CN'))
       .toBe('引导组件选中的是 59.6 GiB 的存储，不是 Radxa ROCK 4D 的 16.0 MiB SPI NOR 闪存（UFS 模块，或者接错了板子？）。没有写入任何内容。');
   });

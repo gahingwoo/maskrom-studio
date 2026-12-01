@@ -89,7 +89,7 @@ export const BOARDS = [
   },
   {
     id: 'tspi3m',
-    name: 'LCKFB TaishanPi 3M',
+    name: 'JLCLab (LCKFB) TaishanPi 3M',
     storage: 'eMMC',
     maskrom: [
       'This board has no MaskROM button. Power it off and connect the USB-C port marked OTG+DP to this computer.',

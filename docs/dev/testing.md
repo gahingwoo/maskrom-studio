@@ -34,7 +34,7 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 - **Staged onto SD or NVMe from macOS**: one password dialog, write and
   read-back through rawdisk `--regions` with a real reader and USB NVMe
   enclosure on Apple silicon and Intel, disk ejected; then WinPE installs
-  from it on the CM5-IO (SD, NVMe) and TaishanPi 3M (SD). CI only writes
+  from it on the CM5-IO (SD, NVMe) and JLCLab (LCKFB) TaishanPi 3M (SD). CI only writes
   RAM disks.
 - **Staged onto SD or NVMe from Linux**: the same; only the note that the
   PC build needs Windows.

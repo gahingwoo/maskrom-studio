@@ -12,4 +12,4 @@ card with its name.
   GPL (free software screenshot).
 
 Xfce, Cinnamon and the others have no picture yet: Armbian does not publish
-them for the TaishanPi 3M or the CM5-IO.
+them for the JLCLab (LCKFB) TaishanPi 3M or the CM5-IO.

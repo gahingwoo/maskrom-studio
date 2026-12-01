@@ -1,6 +1,6 @@
 Pictures of the supported boards for Simple mode.
 
-- `tspi3m.png`: LCKFB TaishanPi 3M, the board image LCKFB provided for
+- `tspi3m.png`: JLCLab (LCKFB) TaishanPi 3M, the board image LCKFB provided for
   Armbian's board page (armbian/armbian.github.io, board-images).
 - `cm5io.png`: ArmSoM CM5-IO, from the same Armbian repository.
 - `rock4d.png`: Radxa ROCK 4D, from the same Armbian repository

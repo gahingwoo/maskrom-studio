@@ -3,7 +3,7 @@
 Taken from the built app with `node scripts/readme-shots.mjs docs/imgs`
 (1100x780, made-up releases, a fresh profile shown as
 `/home/user/.config/Maskrom Studio`). The firmware upgrade runs against a
-pretend TaishanPi 3M with edk2-rk3576 0.4.1 on its eMMC; nothing here is a
+pretend JLCLab (LCKFB) TaishanPi 3M with edk2-rk3576 0.4.1 on its eMMC; nothing here is a
 real board.
 
 Simple mode:
@@ -20,7 +20,7 @@ Advanced mode:
 
 | | |
 |---|---|
-| ![The Board step: LCKFB TaishanPi 3M, ArmSoM CM5-IO and Radxa ROCK 4D](imgs/board.png) Board | ![The What to write step for the TaishanPi 3M with every task](imgs/task.png) What to write |
+| ![The Board step: JLCLab (LCKFB) TaishanPi 3M, ArmSoM CM5-IO and Radxa ROCK 4D](imgs/board.png) Board | ![The What to write step for the TaishanPi 3M with every task](imgs/task.png) What to write |
 | ![A Windows 11 23H2 ARM64 ISO read: architecture, builds, boot files, editions; its 24H2 edition refused with the reason](imgs/windows-image.png) A Windows image, one edition refused | ![An x64 install.wim refused: "This edition is for x64, not ARM64"](imgs/windows-image-refused.png) An x64 image refused |
 | ![Windows setup with a chosen disk layout: 40 GB Windows, an exFAT data partition, 8 GB kept for Linux](imgs/windows-setup.png) Disk layout | ![The Review step with the disk layout, what is erased and written](imgs/review.png) Review |
 | ![Every Armbian image for the TaishanPi 3M in a table: desktop, distribution, kernel, download size, build date](imgs/armbian.png) Armbian images | ![Armbian written to an SD card, with the note that this board does not start from an SD card by itself](imgs/armbian-drive.png) Armbian to an SD card |

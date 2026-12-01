@@ -26,7 +26,7 @@ describe('scrubbing', () => {
 });
 
 const facts = (log: string[]): ReportFacts => ({
-  version: '0.2.0', commit: 'abc1234', os: 'Linux 6.8.0', arch: 'arm64', board: 'LCKFB TaishanPi 3M', mode: 'simple',
+  version: '0.2.0', commit: 'abc1234', os: 'Linux 6.8.0', arch: 'arm64', board: 'JLCLab (LCKFB) TaishanPi 3M', mode: 'simple',
   task: 'Installing Windows', step: 'Write to the eMMC', error: 'The board was disconnected.', detail: 'Writing failed (rkdeveloptool exit 1).', log,
 });
 
@@ -35,7 +35,7 @@ describe('the issue link', () => {
     const log = Array.from({ length: 80 }, (_x, i) => `line ${i} /home/ann/x`);
     const url = new URL(issueUrl(facts(log), linux));
     expect(`${url.origin}${url.pathname}`).toBe(ISSUES_NEW);
-    expect(url.searchParams.get('title')).toBe('The board was disconnected. (LCKFB TaishanPi 3M, Linux 6.8.0)');
+    expect(url.searchParams.get('title')).toBe('The board was disconnected. (JLCLab (LCKFB) TaishanPi 3M, Linux 6.8.0)');
     const body = url.searchParams.get('body')!;
     expect(body).toContain('Maskrom Studio 0.2.0 (abc1234)');
     expect(body).toContain('Step that failed: Write to the eMMC');

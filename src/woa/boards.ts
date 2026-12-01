@@ -97,7 +97,7 @@ const GB = 1e9;
 //     USB-A cable on the upper USB 3.0 port (the USB-C port carries power only).
 export const WOA_BOARDS: WoaBoard[] = [
   {
-    id: 'tspi3m', name: 'LCKFB TaishanPi 3M', webflash: wf('tspi3m'), firmwareStorage: 'emmc',
+    id: 'tspi3m', name: 'JLCLab (LCKFB) TaishanPi 3M', webflash: wf('tspi3m'), firmwareStorage: 'emmc',
     firmwareAsset: 'TaishanPi3M-emmc-edk2-',
     // 62008590336 bytes on the boards tried; the deploy script accepts 57 to 63 GB.
     emmc: { bytes: 62008590336, minBytes: 57 * GB, maxBytes: 64 * GB },

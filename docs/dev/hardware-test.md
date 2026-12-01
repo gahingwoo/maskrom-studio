@@ -1,7 +1,7 @@
 # Hardware test
 
 The procedure for a board session; results go into [testing](testing.md).
-Start on the LCKFB TaishanPi 3M, from a build of `main`, and note the
+Start on the JLCLab (LCKFB) TaishanPi 3M, from a build of `main`, and note the
 commit.
 
 ## What you need
@@ -156,7 +156,7 @@ booted Windows.
 
 Boot Armbian (vendor or edge) or Fedora from an SD card on the TaishanPi 3M,
 install the arm64 AppImage or .deb, and run it. Expect "This computer is the
-board: LCKFB TaishanPi 3M" on the first page.
+board: JLCLab (LCKFB) TaishanPi 3M" on the first page.
 
 - With the system on the SD card: "Write this board directly", firmware
   "keep the partitions". It asks for the password (pkexec), writes, reads
