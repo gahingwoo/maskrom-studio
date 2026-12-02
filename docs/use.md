@@ -239,8 +239,7 @@ many seconds the firmware lists the systems at boot (3; 0 = no list).
 - Both are written into the board's UEFI settings in the MaskROM step
   (the eMMC, or the ROCK 4D's SPI NOR flash), after a copy of the board's
   settings is saved on this computer. The review page shows what is set.
-- They need firmware with "Default Boot Entry" and "OS Selection Timeout"
-  on the board (edk2-rk3576, not in a release yet). With older firmware
+- They need edk2-rk3576 0.6.0 or later on the board. With older firmware
   nothing is set, the board starts Windows, and the run says so.
 - With Armbian as the default, Windows still gets every start until its
   setup has finished.
