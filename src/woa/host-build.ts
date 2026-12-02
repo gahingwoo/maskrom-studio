@@ -76,7 +76,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
   out.push(
     { path: 'host-build.cmd', data: crlf(HOST_BUILD) },
     { path: 'host-build.ini', data: new TextEncoder().encode(stageIni(ini)) },
-    { path: 'SetupComplete.cmd', data: crlf(setupComplete(o.setup)) },
+    { path: 'SetupComplete.cmd', data: crlf(setupComplete(o.mode === 'vhd' ? { ...o.setup, growWindows: true } : o.setup)) },
     { path: FIRSTBOOT_FILE, data: crlf(firstBootScript()) },
     { path: SELFTEST_FILE, data: crlf(selfTestScript({ appVersion: o.appVersion })) },
     ...desktopScripts().map((f) => ({ path: f.name, data: crlf(f.text) })),

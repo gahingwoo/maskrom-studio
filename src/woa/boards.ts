@@ -43,8 +43,15 @@ export interface WoaBoard {
   spi?: { bytes: number; fitLba: number; nvdataLba: number };
   /** The asset name prefix of the firmware in an edk2-rk3576 release ("TaishanPi3M-emmc-edk2-"). */
   firmwareAsset: string;
-  /** The board's eMMC: the size seen on the boards tried, and the sizes accepted. Null: the board has no eMMC. */
-  emmc: { bytes: number; minBytes: number; maxBytes: number } | null;
+  /**
+   * The board's eMMC, or null when the board has none:
+   * - bytes: the size seen on the boards tried. Only for what is shown before the board is read
+   *   (the layout preview) and the size of the virtual disk a Windows host build makes.
+   * - sizesGB: the eMMC sizes the board (or its module) is sold with, in GB.
+   * - minBytes: the smallest eMMC accepted (Windows needs about 28 GB).
+   * Every eMMC between minBytes and the largest size sold is accepted (emmcSizeProblem).
+   */
+  emmc: { bytes: number; sizesGB: number[]; minBytes: number } | null;
   /** Where Windows can go on this board, in the order offered. Every text about it is made from this list. */
   windowsTargets: WindowsTarget[];
   /** How the board starts an SD card. */
@@ -94,11 +101,33 @@ const wf = (id: BoardId): WebflashBoard => {
 };
 
 const GB = 1e9;
+/** The smallest eMMC accepted: a 32 GB part reports about 31 GB, and Windows needs about 28. */
+const MIN_EMMC_BYTES = 28 * GB;
+
+/**
+ * Why a storage of `bytes` is not this board's eMMC ("not the size of ...", to follow "N bytes, "), or null when it can be. The lower bound is what
+ * Windows needs; the upper bound is the largest eMMC the board is sold with (a 128 GB part reports a
+ * little under 128e9 bytes), so a storage bigger than any of them is not taken for the eMMC.
+ * The size alone does not tell the eMMC from an SD card of the same size: the callers check
+ * the firmware partition or the disk's GPT GUID as well.
+ */
+export function emmcSizeProblem(b: WoaBoard, bytes: number): string | null {
+  if (!b.emmc) return `not an eMMC: the ${b.name} has none`;
+  const max = Math.max(...b.emmc.sizesGB) * GB;
+  if (bytes >= b.emmc.minBytes && bytes <= max) return null;
+  return `not the size of the ${b.name}'s eMMC (${emmcSizesText(b)}, at least ${b.emmc.minBytes / GB} GB)`;
+}
+
+/** "32, 64 or 128 GB". */
+export function emmcSizesText(b: WoaBoard): string {
+  const s = (b.emmc?.sizesGB ?? []).map(String);
+  return `${s.length > 1 ? `${s.slice(0, -1).join(', ')} or ${s[s.length - 1]}` : s[0] ?? '?'} GB`;
+}
 
 // Board facts: edk2-rk3576 docs/HARDWARE.md and docs/FLASHING.md.
-//   TaishanPi 3M: 58 GiB eMMC, microSD, a mini-PCIe slot (no M.2, so no NVMe). BootROM: eMMC, then USB, never SD.
+//   TaishanPi 3M: 32, 64 (58 GiB, the one tried) or 128 GB eMMC, microSD, a mini-PCIe slot (no M.2, so no NVMe). BootROM: eMMC, then USB, never SD.
 //     No MaskROM button: the MSK pads, or F4 in the firmware.
-//   CM5-IO: eMMC on the CM5 module, microSD, NVMe on M.2. The BootROM tries the eMMC before the SD card.
+//   CM5-IO: eMMC on the CM5 module (32, 64 or 128 GB), microSD, NVMe on M.2. The BootROM tries the eMMC before the SD card.
 //     MaskROM button.
 //   ROCK 4D: no eMMC (a UFS module connector; Radxa: "eMMC modules are not supported"), microSD, NVMe on
 //     M.2 through the PCIe FPC connector. Firmware on the 16 MB SPI NOR flash. MaskROM button, with a USB-A to
@@ -107,8 +136,9 @@ export const WOA_BOARDS: WoaBoard[] = [
   {
     id: 'tspi3m', name: 'JLCLab (LCKFB) TaishanPi 3M', webflash: wf('tspi3m'), firmwareStorage: 'emmc',
     firmwareAsset: 'TaishanPi3M-emmc-edk2-',
-    // 62008590336 bytes on the boards tried; the deploy script accepts 57 to 63 GB.
-    emmc: { bytes: 62008590336, minBytes: 57 * GB, maxBytes: 64 * GB },
+    // 62008590336 bytes on the 64 GB boards tried. Sold with 32, 64 or 128 GB (LCSC: 4G-64G and so on);
+    // only the 64 GB one has run.
+    emmc: { bytes: 62008590336, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
     windowsTargets: ['emmc', 'sd'],
     sdBoot: 'spl-on-emmc',
     windowsBooted: true,
@@ -125,12 +155,13 @@ export const WOA_BOARDS: WoaBoard[] = [
   {
     id: 'cm5io', name: 'ArmSoM CM5-IO', webflash: wf('cm5io'), firmwareStorage: 'emmc',
     firmwareAsset: 'CM5IO-emmc-edk2-',
-    // 31272730624 bytes on the board tried; the deploy script accepts 28 to 33 GB.
-    emmc: { bytes: 31272730624, minBytes: 28 * GB, maxBytes: 34 * GB },
+    // 31272730624 bytes on the 32 GB module tried. ArmSoM sells the CM5 with 32, 64 or 128 GB of eMMC
+    // (docs.armsom.org/armsom-cm5); only the 32 GB one has run.
+    emmc: { bytes: 31272730624, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
     windowsTargets: ['emmc', 'sd', 'nvme'],
     sdBoot: 'bootrom-emmc-first',
     windowsBooted: true,
-    // The 31 GB eMMC has no room for both, so Armbian goes onto an SD card. edk2-rk3576 0.5.0 builds its SPL
+    // The 32 GB eMMC has no room for both, so Armbian goes onto an SD card. edk2-rk3576 0.5.0 builds its SPL
     // (U-Boot v2026.10) with the one-shot, request on the eMMC; board-tested 2026-11-27 with the firmware on the eMMC.
     hybrid: 'windows-and-sd',
     // The same SPL patch and options as the TaishanPi 3M (uboot/v2026.10/cm5io/spl.config): the request on

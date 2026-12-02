@@ -31,6 +31,7 @@
 | 功能 | 状态 |
 |---|---|
 | 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | 仅 CI |
+| 64 或 128 GB 的 eMMC（CM5 模组、TaishanPi 3M） | 仅 CI |
 | 把 Windows 写到电脑上的 NVMe 硬盘 | 上板测试通过（ROCK 4D） |
 | 把 Windows 10 装到 NVMe 硬盘（高级模式） | 尚未上板测试 |
 | 驱动包中的可选驱动（高级模式） | 尚未上板测试 |

@@ -22,7 +22,7 @@
 // the firmware partition, so the SPL on the board is the one that counts, not
 // the one in a release.
 
-import type { WoaBoard } from './boards';
+import { emmcSizeProblem, type WoaBoard } from './boards';
 
 export const ARMBIAN_ONCE_SPL_TAG = 'ArmbianOnce/1';
 /** Where the SPL starts, on the SPI NOR flash (0x8000) and on the eMMC. */
@@ -83,8 +83,7 @@ export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors:
 export function emmcStorageProblem(b: WoaBoard, capacity: number | null): string | null {
   if (b.spi || !b.emmc) return null;
   if (capacity === null) return 'The storage the loader selected did not report its size, so it cannot be confirmed to be the eMMC. Nothing was written.';
-  if (capacity < b.emmc.minBytes || capacity > b.emmc.maxBytes) {
-    return `The loader selected a storage of ${capacity} bytes, not the size of the ${b.name}'s eMMC (${b.emmc.minBytes / 1e9} to ${b.emmc.maxBytes / 1e9} GB). Nothing was written.`;
-  }
+  const size = emmcSizeProblem(b, capacity);
+  if (size) return `The loader selected a storage of ${capacity} bytes, ${size}. Nothing was written.`;
   return null;
 }

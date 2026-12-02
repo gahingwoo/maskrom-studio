@@ -118,6 +118,11 @@ export interface SetupOptions {
   untested?: string[];
   /** Optional drivers of the package to install as well (driver-package.ts selectPackage); Advanced mode only. */
   optionalDrivers?: string[];
+  /**
+   * Windows grows over the free space after it at the first start (a host build for the eMMC: its
+   * virtual disk is the size of the eMMC the board usually has, and the eMMC may be bigger).
+   */
+  growWindows?: boolean;
 }
 
 /** untested= for the ini files: the names, space separated, only characters the scripts can carry. */
@@ -391,6 +396,16 @@ export function setupComplete(o: SetupOptions): string {
     'goto :step_%~2',
   ];
   const step = (name: MachineStep, body: string[]) => l.push('', `:step_${name}`, ...body, 'exit /b 0');
+  if (o.growWindows) {
+    step('grow-windows', [
+      'rem Windows was built in a virtual disk the size of the eMMC the board usually has; on a',
+      'rem bigger eMMC it grows over the free space after it. noerr: nothing to grow into is not an error.',
+      'echo select volume C> "%TEMP%\\woa-grow.txt"',
+      'echo extend noerr>> "%TEMP%\\woa-grow.txt"',
+      'diskpart /s "%TEMP%\\woa-grow.txt" >> "%LOG%" 2>&1',
+      'del /q "%TEMP%\\woa-grow.txt" 2>nul',
+    ]);
+  }
   if (o.ssh) {
     step('ssh', [
       'rem OpenSSH server: the release files are already in Program Files\\OpenSSH.',

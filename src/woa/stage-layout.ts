@@ -28,7 +28,7 @@ import {
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
-import type { WindowsTarget, WoaBoard } from './boards';
+import { emmcSizeProblem, type WindowsTarget, type WoaBoard } from './boards';
 import { certsCmd, trustedCerts } from './certs';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, untestedIni, type SetupOptions } from './setup-files';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
@@ -171,10 +171,8 @@ export function planStage(o: StageInput): StagePlan {
   let table: ReturnType<typeof parsePrimaryGpt> | null = null;
   if (!o.board.windowsTargets.includes(target)) throw new StageError(targetRefusal(o.board, target));
   if (target === 'emmc') {
-    const { minBytes, maxBytes } = o.board.emmc!;
-    if (o.diskBytes < minBytes || o.diskBytes > maxBytes) {
-      throw new StageError(`The eMMC is ${o.diskBytes} bytes, not the size of the ${o.board.name}'s eMMC (${minBytes / 1e9} to ${maxBytes / 1e9} GB). Nothing was written.`);
-    }
+    const size = emmcSizeProblem(o.board, o.diskBytes);
+    if (size) throw new StageError(`The eMMC is ${o.diskBytes} bytes, ${size}. Nothing was written.`);
     if (o.firmware) {
       fw = o.firmware.partition;
       try { removed = parsePrimaryGpt(o.head).partitions.filter((p) => p.firstLba !== FIRMWARE_FIRST_LBA); } catch { /* no table: nothing to list */ }

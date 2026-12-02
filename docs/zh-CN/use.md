@@ -64,7 +64,9 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 
 ## 磁盘布局
 
-默认 Windows 占满整个磁盘。高级模式下可以给 Windows 设定大小（至少 32 GB），其余建成数据分区（NTFS 或 exFAT），或在末尾留一部分给 Linux。写入前会显示布局。CM5-IO 的 eMMC（约 31 GB）只放得下 Windows。
+默认 Windows 占满整个磁盘。高级模式下可以给 Windows 设定大小（至少 32 GB），其余建成数据分区（NTFS 或 exFAT），或在末尾留一部分给 Linux。写入前会显示布局。32 GB 的 eMMC（约 31 GB）只放得下 Windows。
+
+eMMC 容量：CM5 模组和 TaishanPi 3M 有 32、64、128 GB 三种 eMMC，都可以安装（至少 28 GB）。无论多大，Windows 都占用 eMMC 的其余空间；在 Windows 电脑上生成的 Windows 会在第一次启动时扩展过去。在开发板上测试过的：32 GB 的 CM5-IO 和 64 GB 的 TaishanPi 3M。其他容量仅 CI。
 
 ## 同一块 eMMC 上装 Windows 和 Armbian
 

@@ -183,7 +183,7 @@ TaishanPi 3M eMMC, 62008590336 bytes (121110528 sectors):
   when it differs.
 - Armbian must never install its bootloader on this eMMC (`armbian-install`,
   `FORCE_UBOOT_UPDATE=yes`): it would overwrite the firmware.
-- CM5-IO eMMC (31 GB) has no room for both: Armbian goes onto an SD card.
+- CM5-IO eMMC (32 GB on the module tried) has no room for both: Armbian goes onto an SD card.
   Per board: `hybrid` in `src/woa/boards.ts` (`one-emmc`, `nvme-and-sd`,
   `windows-and-sd` or none).
 

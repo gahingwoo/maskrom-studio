@@ -159,8 +159,14 @@ ISO on your computer from Microsoft's update servers
 By default Windows takes the whole disk. In Advanced mode Windows can get a
 size (32 GB or more) and the rest becomes a data partition (NTFS or exFAT)
 or stays partly free at the end for Linux. The layout is shown before
-anything is written. The CM5-IO's eMMC (about 31 GB) has room for Windows
+anything is written. A 32 GB eMMC (about 31 GB) has room for Windows
 only.
+
+eMMC sizes: the CM5 module and the TaishanPi 3M come with 32, 64 or 128 GB
+of eMMC, and every one of them is taken (at least 28 GB). Windows gets the
+rest of the eMMC whatever its size; built on a Windows PC, Windows grows
+over it at its first start. Board-tested: the 32 GB CM5-IO and the 64 GB
+TaishanPi 3M. The other sizes are CI only.
 
 ## Windows and Armbian on one eMMC
 
