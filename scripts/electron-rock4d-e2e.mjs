@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 await build({ entryPoints: ['test/electron/fake-rock4d-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
-  target: 'chrome130', outfile: 'build/renderer/fake-rock4d-worker.js', logLevel: 'warning' });
+  target: 'chrome130', outfile: 'build/renderer/fake-rock4d-worker.js', loader: { '.gz': 'binary' }, logLevel: 'warning' });
 const dir = mkdtempSync(join(tmpdir(), 'rock4d-e2e-'));
 await build({ entryPoints: ['test/edk2-fixture.ts'], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'fixture.mjs'), logLevel: 'warning' });
 const { spiImage } = await import(pathToFileURL(join(dir, 'fixture.mjs')).href);

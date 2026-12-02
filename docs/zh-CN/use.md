@@ -2,7 +2,7 @@
 
 [English](../use.md)。安装应用本身见[安装](install.md)。
 
-界面有英文和简体中文，默认跟随系统语言，顶部可以切换。**简单模式**（默认）四个步骤，全部用推荐设置：开发板、做什么、准备、确认。在 ROCK 4D 上，简单模式把 Windows 11 装到接在这台电脑上的 NVMe 硬盘，Armbian 装到旁边的 SD 卡。**高级模式**有全部选项：固件的各种写法、磁盘布局、SD 卡和 U 盘、发布类型、WinPE 启动 U 盘、出厂映像。
+界面有英文和简体中文，默认跟随系统语言，顶部可以切换。**简单模式**（默认）四个步骤，全部用推荐设置：开发板、做什么、准备、确认。在 ROCK 4D 上，简单模式把 Windows 11 装到接在这台电脑上的 NVMe 硬盘，Armbian 装到 SD 卡（和 Windows 一起，或单独装）。**高级模式**有全部选项：固件的各种写法、磁盘布局、SD 卡和 U 盘、发布类型、WinPE 启动 U 盘、出厂映像。
 
 ## 尚未在开发板上测试的功能
 
@@ -187,6 +187,14 @@ TaishanPi 3M 和 CM5-IO，两种模式，把 Armbian 写到 eMMC：在 **Armbian
 - UEFI 设置里的默认系统设为 Armbian，固件倒计时结束后自动启动 Armbian。倒计时期间按 Esc 进入固件（设置、启动菜单、F4 进 MaskROM），以后不用短接 MaskROM 焊盘也能再装 Windows。
 - 写入前会检查固件的 SPL（开发板上的，或者这次要写入的）是否支持 Armbian 单次启动，以及能否把 Armbian 设为默认；任何一项不满足就什么都不写。
 - 不要在这个 Armbian 里运行 `armbian-install` 或更新引导程序：那会覆盖 UEFI 固件。
+
+### ROCK 4D：Armbian 写到 SD 卡，保留固件
+
+ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模式都可以）。在 **Armbian 的启动方式** 里：
+
+- **保留 UEFI 固件**（推荐）：先通过 MaskROM 检查 SPI NOR 闪存上的固件是否支持 Armbian 单次启动，并把 Armbian 设为它的默认系统（之前先在这台电脑上保存一份闪存副本）。然后把 Armbian 的整个映像写到卡上。插卡开机，固件倒计时结束后启动 Armbian。不支持单次启动或没有这个设置，就什么都不写。NVMe 硬盘上的 Windows 还在，但不再默认启动：可以在启动菜单里启动它（按 Esc），或者在固件的 Boot Settings 里把它重新设为默认系统。
+- **只写 Armbian 卡**：不动开发板。固件仍然先启动；在它的启动菜单里选 **“Armbian (U-Boot)”** 启动一次 Armbian。只要固件还在 SPI NOR 闪存上，卡上 Armbian 自带的 U-Boot 就不会运行。
+- 在 Armbian 里不要运行 `armbian-install`，也不要用 `armbian-config` 更新引导程序：它们可能覆盖 SPI NOR 闪存上的固件。
 
 ### Armbian 自带的 U-Boot，或出厂系统
 

@@ -52,12 +52,12 @@ describe('Simple mode boards', () => {
     expect(simpleFirmwareTask(b('rock4d'))).toBe('uefi-keep');
   });
 
-  it('puts Armbian alone onto an eMMC only; the ROCK 4D gets it beside Windows', () => {
+  it('puts Armbian alone onto the eMMC, or on the ROCK 4D onto an SD card its SPI firmware starts', () => {
     expect(simpleArmbianAlone(b('tspi3m'))).toBe(true);
     expect(simpleArmbianAlone(b('cm5io'))).toBe(true);
-    expect(simpleArmbianAlone(b('rock4d'))).toBe(false);
+    expect(simpleArmbianAlone(b('rock4d'))).toBe(true);
     expect(simpleTasks(b('tspi3m'))).toEqual(['windows', 'armbian', 'upgrade']);
-    expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'uefi-keep']);
+    expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
   it('offers Windows and Armbian where the layout fits Simple mode\'s Windows target', () => {

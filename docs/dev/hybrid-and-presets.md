@@ -60,6 +60,28 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   after the logo countdown. The CM5-IO's SPL is built with the same patch
   and options as the TaishanPi 3M's (`uboot/v2026.10/cm5io/spl.config`), so
   it takes target 2; only target 1 has run there.
+- **ROCK 4D: Armbian alone on an SD card, firmware kept** (both modes;
+  `armbianKeepsFirmwareOnSd`, `armbianTargets`, `armbianKeepOffered` in
+  `src/woa/armbian-alone.ts`; the drive branch of `startJob` in `App.tsx`):
+  the ROCK 4D hybrid without Windows. The Armbian task is offered on the
+  ROCK 4D with one target, an SD card in this computer. (1) Over MaskROM:
+  the worker job `armbian-once-check` with `boot` = DefaultBootOs 5 and
+  `bootRequired`: `cs 9`, the SPL searched for `ArmbianOnce/1`, the whole
+  SPI NOR saved first (`keepFirst`), then the settings area written through
+  `boardSettingsRegion` and read back. A skipped setting stops the job
+  (without the default the firmware would not start Armbian by itself),
+  unlike the hybrid. (2) Armbian's whole image onto the card
+  (`restore:write-drive`, SHA-256 and signature). The same gate as the eMMC
+  path: `fwHas('armbianOnce')` and `bootSup.armbian` (the release's
+  FEATURES.json settings list has DefaultBootOs with value 5); edk2 0.6.1's
+  asset lacks that list, so the choice stays disabled until it is fixed.
+  The other choice, **Only the Armbian card**, writes the card only: the
+  SPL on the SPI NOR flash boots "same-as-spl" first and, without a
+  request, loads the firmware's FIT, so Armbian runs only through
+  "Armbian (U-Boot)" in the boot manager, once per choice. Not run on a
+  board: e2e `scripts/electron-rock4d-armbian-e2e.mjs` covers the page,
+  both stops (old SPL, settings not writable) and the default written into
+  a real ROCK 4D store, against the pretend board.
 - **Default system** (`src/woa/boot-choice.ts`): the user picks Windows or
   Armbian (none preselected) and the boot list's timeout. The values go
   into the board's settings area through the settings writer
