@@ -99,7 +99,7 @@ TaishanPi 3M，高级模式，通过 MaskROM 把 Windows 装到 eMMC。在 Windo
 Windows 旁边再装 Armbian 时（上面三种都是），Windows 设置一步会问 **默认启动** 哪个系统（不会预先选好），以及开机时固件列出系统的秒数（3；0 为不显示列表）。
 
 - 两项都在 MaskROM 那一步写入板子的 UEFI 设置（eMMC，或 ROCK 4D 的 SPI NOR 闪存），写之前先把板子的设置备份到这台电脑。确认页会显示要设置的内容。
-- 需要板子上的固件有 "Default Boot Entry" 和 "OS Selection Timeout"（edk2-rk3576，还没有正式版）。固件较旧时什么都不设置，板子启动 Windows，运行结果里会说明。
+- 需要板子上是 edk2-rk3576 0.6.0 或更新的固件。固件较旧时什么都不设置，板子启动 Windows，运行结果里会说明。
 - 默认系统选 Armbian 时，Windows 安装完成之前每次开机仍然进 Windows。
 - 开机时：上下键和 Enter 只启动这一次，Esc 打开设置。以后在设置里修改默认系统：RK3576 Platform Configuration > Boot。
 
