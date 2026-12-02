@@ -55,7 +55,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 2
+$FbVersion = 3
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -283,6 +283,17 @@ function Test-UninstallEntry([string]$Pattern) {
 # ---------------------------------------------------------------------------
 
 $MachineSteps = [ordered]@{
+    # A Windows host build for the eMMC is made in a virtual disk the size of the eMMC the board
+    # usually has; on a bigger eMMC (64 or 128 GB) the space after Windows is free, and Windows
+    # grows over it here. Done when less than 1 GB is left to grow into.
+    'grow-windows' = @{
+        Timeout = 600
+        Check = {
+            $max = (Get-PartitionSupportedSize -DriveLetter C -ErrorAction SilentlyContinue).SizeMax
+            $p = Get-Partition -DriveLetter C -ErrorAction SilentlyContinue
+            $max -and $p -and (($max - $p.Size) -lt 1GB)
+        }
+    }
     'ssh' = @{
         Timeout = 300
         Needs = { (Test-Path (Join-Path $PF 'OpenSSH\install-sshd.ps1')) -or (Get-Service sshd -ErrorAction SilentlyContinue) }

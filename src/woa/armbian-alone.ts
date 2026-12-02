@@ -26,7 +26,7 @@ import { bytesSource } from './pieces';
 import { StageError, type Region } from './stage-layout';
 import type { FreshFirmware } from './fresh-firmware';
 import { ARMBIAN_RESTORE } from './armbian-restore';
-import type { WoaBoard } from './boards';
+import { emmcSizeProblem, type WoaBoard } from './boards';
 
 /** Where Armbian's partition starts: right after the firmware partition, which holds the slot. */
 export const ALONE_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
@@ -90,10 +90,8 @@ const FIX = 'Turn on "Erase the eMMC first" so the firmware is written too, or w
 export function planArmbianAlone(o: AloneInput): AlonePlan {
   const { board } = o;
   if (!armbianKeepsFirmware(board)) throw new StageError(`Armbian with the UEFI firmware kept is not offered on the ${board.name}. Nothing was written.`);
-  const { minBytes, maxBytes } = board.emmc!;
-  if (o.diskBytes < minBytes || o.diskBytes > maxBytes) {
-    throw new StageError(`The eMMC is ${o.diskBytes} bytes, not the size of the ${board.name}'s eMMC (${minBytes / 1e9} to ${maxBytes / 1e9} GB). Nothing was written.`);
-  }
+  const size = emmcSizeProblem(board, o.diskBytes);
+  if (size) throw new StageError(`The eMMC is ${o.diskBytes} bytes, ${size}. Nothing was written.`);
   const diskSectors = Math.floor(o.diskBytes / SECTOR);
   let fw: GptPartition;
   let mbr: Uint8Array | undefined;

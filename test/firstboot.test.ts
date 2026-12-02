@@ -11,7 +11,7 @@ import { RECOMMENDED_TRIM } from '../src/woa/trim';
 
 const ps1 = readFileSync('src/woa/firstboot/woa-firstboot.ps1', 'utf8').replace(/\r\n/g, '\n');
 const account: Account = { user: 'woo', password: 'pw', computerName: '', locale: '', keyboard: '', timeZone: '', autoLogonAlways: true };
-const everything: SetupOptions = { skipSetup: account, ssh: true, sshKey: '', trim: RECOMMENDED_TRIM, rkTools: true, charsiuDesktop: true, osSetupPending: true };
+const everything: SetupOptions = { skipSetup: account, ssh: true, sshKey: '', trim: RECOMMENDED_TRIM, rkTools: true, charsiuDesktop: true, osSetupPending: true, growWindows: true };
 
 describe('woa-firstboot.ps1', () => {
   it('is the .ps1 next to it (run node scripts/sync-firstboot.mjs after changing it)', () => {

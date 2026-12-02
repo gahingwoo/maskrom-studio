@@ -327,11 +327,19 @@ set SIZE=
 for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%DISK%" get Size /value ^| find "="') do for %%b in (%%a) do set SIZE=%%b
 echo disk=%DISK% size=%SIZE% >> "%LOG%"
 rem wmic reports the size in whole tracks, a little under the real size; the
-rem GUID is what identifies the disk, the size only has to agree in its
-rem number of digits and its leading two (whole GB), as in deploy-windows.cmd.
-set SZA=!SIZE!x
-set SZB=!W_disk_bytes!x
-if not "!SIZE:~0,2!!SZA:~11,1!"=="!W_disk_bytes:~0,2!!SZB:~11,1!" (
+rem GUID is what identifies the disk, the size only has to agree in whole GB
+rem (1e9 bytes): the digits before the last nine. set /a is 32-bit, so the
+rem byte counts themselves (12 digits from 100 GB) are never computed with.
+set SGB=
+set DGB=
+if not "!SIZE:~9,1!"=="" if "!SIZE:~18,1!"=="" set /a SGB=!SIZE:~0,-9! 2>nul
+if not "!W_disk_bytes:~9,1!"=="" if "!W_disk_bytes:~18,1!"=="" set /a DGB=!W_disk_bytes:~0,-9! 2>nul
+set GBOK=
+if defined SGB if defined DGB (
+  set /a GBD=DGB-SGB
+  if !GBD! GEQ 0 if !GBD! LEQ 1 set GBOK=1
+)
+if not defined GBOK (
   echo Disk %DISK% is %SIZE% bytes, the staged disk was %W_disk_bytes%. Stopping.
   goto :fail
 )

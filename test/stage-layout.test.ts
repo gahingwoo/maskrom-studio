@@ -122,7 +122,8 @@ describe('staged install layout', () => {
 
   it('refuses an eMMC of the wrong size and one without the firmware partition', () => {
     const winpe = bytesSource(new Uint8Array(1 << 20));
-    expect(() => planStage({ board, diskBytes: 31272730624, head, winpe, image, rand, appVersion: 't' })).toThrow(StageError);
+    expect(() => planStage({ board, diskBytes: 16e9, head, winpe, image, rand, appVersion: 't' })).toThrow(StageError);
+    expect(() => planStage({ board, diskBytes: 256e9, head, winpe, image, rand, appVersion: 't' })).toThrow(/not the size of the JLCLab \(LCKFB\) TaishanPi 3M's eMMC \(32, 64 or 128 GB, at least 28 GB\)/);
     const noFw = head.slice();
     noFw.fill(0, 512, 1024);
     expect(() => planStage({ board, diskBytes: 62008590336, head: noFw, winpe, image, rand, appVersion: 't' })).toThrow(/whole image/);

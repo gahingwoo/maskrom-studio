@@ -1,5 +1,6 @@
 // The finished Windows the Windows host build made in a VHD the size of the
-// board's eMMC (src/woa/host-build.ts), turned into what is written over
+// eMMC the board usually has (src/woa/host-build.ts; on a bigger eMMC Windows
+// grows over the rest at its first start, the grow-windows step), turned into what is written over
 // Maskrom: the VHD's partitions (ESP, MSR, Windows, all after 64 MiB, as on
 // the eMMC) with only the blocks that hold data, and a new partition table
 // that keeps the eMMC's firmware entry byte for byte and takes the VHD's
@@ -42,7 +43,7 @@ export function planHostImage(o: { board: WoaBoard; capacity: number; head: Uint
     mbr = table.mbr;
   }
   if (o.vhd.diskBytes > o.capacity) {
-    throw new StageError(`The Windows disk built here is ${o.vhd.diskBytes} bytes, larger than this eMMC (${o.capacity} bytes). Nothing was written.`);
+    throw new StageError(`The Windows disk built here is ${o.vhd.diskBytes} bytes, larger than this eMMC (${o.capacity} bytes). Install on the board instead: it uses the eMMC's real size. Nothing was written.`);
   }
   const vgpt = parsePrimaryGpt(o.vhd.disk.read(0, 34 * SECTOR));
   const parts = vgpt.partitions;

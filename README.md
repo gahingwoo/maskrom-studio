@@ -40,6 +40,7 @@ only in CI, against a pretend board. Board checks still to do:
 | Feature | Status |
 |---|---|
 | Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CI only |
+| A 64 or 128 GB eMMC (CM5 module, TaishanPi 3M) | CI only |
 | Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
 | Windows 10 onto an NVMe drive (Advanced mode) | not tested on a board |
 | Optional drivers of the package (Advanced mode) | not tested on a board |

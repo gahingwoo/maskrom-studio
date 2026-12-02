@@ -371,8 +371,15 @@ the firmware partition (eMMC sectors 64..131071) or from 1 MiB:
     ESP 260 MiB (FAT32) | MSR 16 MiB | Windows (NTFS) | data | free
 
 The plan is shown with the board's usual eMMC size (or the drive's), made
-again on the size the board reports, and stated on the confirmation. The
-CM5-IO's eMMC (about 31 GB) is whole-disk only.
+again on the size the board reports, and stated on the confirmation. A
+32 GB eMMC (about 31 GB) is whole-disk only.
+
+Every eMMC from 28 GB up to the largest size the board is sold with
+(`emmc.sizesGB` in `src/woa/boards.ts`: 32, 64 and 128 GB on the CM5 and
+the TaishanPi 3M) is taken; `emmcSizeProblem` is the one check. The layout
+uses the size the loader reports. A host build makes its VHD the size of
+`emmc.bytes` (the usual eMMC), and the `grow-windows` first-boot step
+extends C: over the rest of a bigger eMMC.
 
 In `woa-stage.ini`: Windows is created in the gap before staging at its
 size when that fits (`windows_create_mb`), else as large as possible and
