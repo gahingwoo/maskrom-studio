@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.6
+
+- eMMC installs take the 32, 64 and 128 GB parts of the CM5 and the
+  TaishanPi 3M (before: only 32 GB on the CM5-IO and 64 GB on the
+  TaishanPi). Partitions follow the size the board reports. Windows built
+  on this computer is extended over the whole eMMC at the first start.
+  The 64 and 128 GB parts are tested in CI only.
+
 ## 0.2.5
 
 - ROCK 4D: the Armbian task, in both modes. Armbian goes onto an SD card
