@@ -77,7 +77,7 @@ export const MESSAGES: Dict = {
   's.ready.tspi3m.2': d('Connect the middle USB-C port, marked OTG+DP, to this computer.', '用数据线把中间那个标有 OTG+DP 的 USB-C 口接到这台电脑。'),
   's.ready.tspi3m.3': d('Touch the two pads marked MSK together, with tweezers, as in the picture, and plug the power back in. Then let go.', '用镊子把图中标有 MSK 的两个焊盘短接，同时插上电源，然后松开。'),
   's.ready.tspi3m.4': d('If the board already starts our boot firmware, you can instead press F4 while it counts down.', '如果开发板已经在运行我们的启动固件，也可以在启动倒计时时按 F4。'),
-  's.ready.tspi1m.1': d('Unplug the board. It is powered through the same USB-C port.', '拔掉开发板的线。它和数据用的是同一个 USB-C 口供电。'),
+  's.ready.tspi1m.1': d('Unplug the board\'s USB-C cable (it carries both power and data).', '拔掉开发板的 USB-C 线（供电和数据都走这个口）。'),
   's.ready.tspi1m.2': d('Touch the two pads marked GND and MSK, below the micro HDMI port, together with tweezers, as in the picture.', '用镊子把图中 micro HDMI 口下方标有 GND 和 MSK 的两个焊盘短接。'),
   's.ready.tspi1m.3': d('While they touch, connect the board\'s USB-C port to this computer. Then let go.', '保持短接，同时用数据线把开发板的 USB-C 口接到这台电脑，然后松开。'),
   's.ready.tspi1m.4': d('With the factory system still on the board, you can instead hold the REC button while you connect it.', '如果板上还是出厂系统，也可以按住 REC 键再接上数据线。'),
