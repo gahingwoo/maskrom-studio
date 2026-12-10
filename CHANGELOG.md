@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.7
+
+- JLCLab (LCKFB) TaishanPi 1M (RK3566): writes Armbian's image over the
+  whole eMMC from MaskROM, in both modes. The board has no UEFI firmware
+  here yet, so it offers no firmware, Windows or settings tasks. Tested
+  in CI with a simulated RK3566 only; not yet run on the board.
+
 ## 0.2.6
 
 - eMMC installs take the 32, 64 and 128 GB parts of the CM5 and the
