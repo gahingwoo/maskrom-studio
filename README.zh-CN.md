@@ -19,7 +19,7 @@
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上（高级模式） |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式） |
 | Radxa ROCK 4D | SPI NOR | NVMe、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
-| JLCLab (LCKFB) TaishanPi 1M | 无 UEFI 固件（只写 Armbian） | 不支持 | 短接 GND 和 MSK 焊盘，或在出厂系统下按 REC | 不支持 |
+| JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | 不支持 | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
 
 <!-- /generated -->
 

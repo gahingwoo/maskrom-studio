@@ -3,6 +3,7 @@
 // primary table at sector 1 and the backup in the last 33 sectors. For
 // scripts/electron-tspi1m-armbian-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { rk356xImage, rk356xStore } from '../rk356x-fixture';
 
 const SECTORS = 30535680;
 const board = new FakeBoard({ storages: { 1: SECTORS * 512 }, defaultStorage: 1, productId: 0x350a });
@@ -13,6 +14,28 @@ emmc.write(64 * 512, new TextEncoder().encode('RKNS'));
 emmc.write((SECTORS - 33) * 512, new Uint8Array(33 * 512).fill(0x5a));
 emmc.write((SECTORS - 1) * 512, sig);
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+
+// For the firmware runs: an eMMC that already holds an older UEFI firmware (another pattern), saved
+// settings at sector 26368 and a system after the firmware, then what each of them reads as afterwards.
+self.addEventListener('message', (e: MessageEvent) => {
+  if (e.data?.type === 'preset-uefi') {
+    emmc.write(0, rk356xImage({ seed: 7 }));
+    emmc.write(26368 * 512, rk356xStore(0x42));
+    emmc.write(32768 * 512, new Uint8Array(512 * 64).fill(0x77));
+    return;
+  }
+  if (e.data?.type !== 'dump-fw') return;
+  const image = new Uint8Array(e.data.image);
+  const same = (a: number, b: number) => emmc.read(a * 512, (b - a) * 512).every((x, i) => x === image[a * 512 + i]);
+  (self as unknown as Worker).postMessage({
+    type: 'dump-fw', resets: board.resets, loaderBytes: board.loaderBytes,
+    whole: same(0, image.length / 512),
+    table: emmc.read(0, 34 * 512).every((x, i) => x === image[i]),
+    firmware: same(64, 26368) && same(26624, 30720),
+    settingsKept: emmc.read(26368 * 512, 0x20000).every((x, i) => x === rk356xStore(0x42)[i]),
+    systemKept: emmc.read(32768 * 512, 512 * 64).every((x) => x === 0x77),
+  });
+});
 
 self.addEventListener('message', (e: MessageEvent) => {
   if (e.data?.type !== 'dump') return;

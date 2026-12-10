@@ -80,6 +80,23 @@ export function firmwareRelease(rel: GithubRelease, sums: Map<string, string>): 
   return { tag: rel.tag_name, url: rel.html_url ?? null, images, sdcard, features: builtinFeatures(rel.tag_name), problems };
 }
 
+/** A board's UEFI firmware from another project (WoaBoard.otherUefi): the newest release that has the asset. */
+export interface OtherUefiRelease { project: string; tag: string; url: string | null; asset: ReleaseAsset }
+
+/**
+ * The newest release of the list (GitHub's order, newest first) with the board's asset, not a draft; its
+ * SHA-256 from SHA256SUMS.txt when the release has one (`sumsOf`), else GitHub's digest. A sentence when
+ * there is none or it cannot be checked.
+ */
+export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string },
+  sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>): Promise<OtherUefiRelease | string> {
+  const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => a.name === o.asset));
+  if (!rel) return `${o.project} has no release with ${o.asset}`;
+  const a = releaseAsset(rel, await sumsOf(rel), o.asset);
+  if (typeof a === 'string') return `${o.project}: ${a}`;
+  return { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };
+}
+
 /**
  * Read the release's FEATURES.json into fw.features, checked like the images
  * (SHA256SUMS.txt and GitHub's digest). Optional: a release without one keeps

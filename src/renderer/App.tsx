@@ -80,7 +80,9 @@ interface WholeSummary { kind: 'whole'; label: string; capacity: number | null; 
 interface FactorySummary { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
 interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number; applied?: string[] }
 interface FirmwareSummary { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
-  spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[] }
+  spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[];
+  /** Another project's firmware (rk356x-uefi.ts): the saved UEFI settings kept (sectors first..last) or reset. */
+  settings?: { kept: true; first: number; last: number } | { kept: false } }
 
 // The time zone starts as the PC's; the language is preselected once the image is known (defaultLanguage).
 const EMPTY_ACCOUNT: Account = { user: '', password: '', computerName: '', locale: '', keyboard: '', timeZone: windowsZoneFor(api.timeZone) ?? '', autoLogonAlways: false };
@@ -274,7 +276,8 @@ export function App() {
   // UEFI settings set with a firmware write over MaskROM (settings-board.ts withFlashSettings, upgrade-plan.ts).
   const settingWords = useSettingWords();
   const flashKeep = task === 'upgrade' ? keepSettings : task === 'uefi-keep';
-  const flashPossible = !!boardId && !onBoard && !!settingsList?.options?.length
+  // Not with another project's firmware (TaishanPi 1M): its settings are not edk2-rk3576's.
+  const flashPossible = !!boardId && !onBoard && !board?.otherUefi && !!settingsList?.options?.length
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
@@ -301,6 +304,8 @@ export function App() {
   const fwHas = (k: FeatureKey): boolean | null => (board ? hasFeature(releases?.firmware?.features, board.id, k) : null);
   const fwNoWindows = fwHas('windows') === false;
   const fwTag = releases?.firmware?.tier.label ?? '';
+  // A board's UEFI firmware from another project (boards.ts otherUefi: the TaishanPi 1M's quartz64_uefi), its newest release.
+  const otherFw = boardId ? releases?.boardUefi?.[boardId] : undefined;
   // "Windows, HDMI output, ...; off until turned on in the firmware setup: ...; not in it: ...", or null.
   const fwFeatureText = (): string | null => {
     const fs = board ? releases?.firmware?.features.boards[board.id]?.features : undefined;
@@ -337,7 +342,8 @@ export function App() {
     if (lang === 'en') return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} or ${w[w.length - 1]}`;
     return spaced(w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`);
   };
-  const boardDesc = (b: WoaBoard): string => (!hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
+  const boardDesc = (b: WoaBoard): string => (b.otherUefi ? t('board.desc.otherUefi', { soc: b.soc, project: b.otherUefi.project, maskrom: t(`board.maskrom.${b.id}`) })
+    : !hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
     firmware: t(`board.fw.${b.firmwareStorage}`), where: whereText(b.windowsTargets), maskrom: t(`board.maskrom.${b.maskromEntry}`),
   }));
   const checkText = (e: EditionInfo): string | null => (e.check.level === 'ok' ? null : t(`win.check.${e.check.code}`, e.check.vars));
@@ -675,7 +681,7 @@ export function App() {
     worker.current?.postMessage({ type: 'woa-confirm', ok } satisfies WoaWorkerRequest);
   };
 
-  const storageWord = (b: WoaBoard, tk: Task) => t(tk === 'windows' || b.firmwareStorage === 'emmc' ? 'storage.emmc' : 'storage.spinor');
+  const storageWord = (b: WoaBoard, tk: Task) => t(tk !== 'windows' && b.firmwareStorage === 'spinor' ? 'storage.spinor' : 'storage.emmc');
 
   // The staged install over MaskROM: its stages, then the job (WinPE, the image, extras, Armbian on the eMMC).
   const windowsStages = (): Stage[] => [
@@ -835,7 +841,8 @@ export function App() {
       return;
     }
     setRun({ title: t('run.firmware'), log: [], confirm: null, result: null, stages: [
-      { id: 'fw', label: t('run.fw', { tag: releases?.firmware?.tier.label ?? '' }), percent: null },
+      { id: 'fw', label: board.otherUefi ? t('run.fw.other', { project: board.otherUefi.project, tag: otherFw?.tag ?? '' })
+        : t('run.fw', { tag: releases?.firmware?.tier.label ?? '' }), percent: null },
       { id: 'board', label: t('run.board'), percent: null },
       { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
       { id: 'check', label: t('run.check'), percent: null },
@@ -982,7 +989,8 @@ export function App() {
                 if (b.id !== here?.boardId) setVia('maskrom');
                 if (!b.windowsTargets.includes(dest)) setDest(b.windowsTargets[0] ?? 'emmc');
                 // A board without the UEFI firmware (TaishanPi 1M) has the Armbian task only.
-                if (!hasUefi(b) && task !== 'armbian') setTask(null);
+                // ... or, with another project's UEFI firmware, the Armbian task and the two firmware writes.
+                if (!hasUefi(b) && task !== 'armbian' && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
                 if ((task === 'uefi' || task === 'uefi-keep') && !firmwareTargets(b).some((x) => x.id === task)) setTask(null);
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
                 if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage))) setTask(null);
@@ -1011,7 +1019,9 @@ export function App() {
         </Alert>
       )}
       {tierNotice}
-      {!hasUefi(board) && <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: board.name, soc: board.soc })}</Content>}
+      {!hasUefi(board) && (board.otherUefi
+        ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: board.name, soc: board.soc, project: board.otherUefi.project })}</Content>
+        : <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: board.name, soc: board.soc })}</Content>)}
       <Form onSubmit={(e) => e.preventDefault()}>
         {/* Windows, the firmware and its settings need the UEFI firmware: none of them on the TaishanPi 1M. */}
         {hasUefi(board) && (<>
@@ -1050,6 +1060,16 @@ export function App() {
             onChange={() => setTask('settings')} description={onBoard ? t('task.settings.here') : t('task.settings.short')} />
         </FormGroup>
         </>)}
+        {/* Another project's UEFI firmware (TaishanPi 1M): the whole image or its two partitions, nothing else. */}
+        {board.otherUefi && (
+          <FormGroup role="radiogroup" fieldId="task-fw" label={t('task.group.firmware')} isStack>
+            {firmwareTargets(board).map((tg) => (
+              <Radio key={tg.id} id={`task-${tg.id}`} name="task" label={fwText(board, tg, 'label')} isChecked={task === tg.id}
+                onChange={() => setTask(tg.id as Task)} description={fwText(board, tg, 'note')} />
+            ))}
+            <FormHelperText><HelperText><HelperTextItem id="fw-other-limit" variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>
+          </FormGroup>
+        )}
         {/* Armbian alone: onto the eMMC or a card; on a board without an eMMC (ROCK 4D) onto a card. The factory restore writes the eMMC. */}
         {armbianTargetList.length > 0 && (
           <FormGroup role="radiogroup" fieldId="task-other" label={t('task.group.other')} isStack>
@@ -1823,6 +1843,18 @@ export function App() {
       ]);
       if (!stick) why = t('why.stick');
       goLabel = t('go.erase');
+    } else if (board.otherUefi) {
+      // Another project's firmware (TaishanPi 1M): no features list, settings editor or on-board write.
+      const tg = firmwareTargets(board).find((x) => x.id === task)!;
+      reviewRows = reviewRows.concat([
+        [t('review.firmware'), otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : t('review.unavailable')],
+        [t('review.written'), task === 'uefi-keep' ? t('review.fw.parts') : t('review.fw.whole', { lba: 0 })],
+        [t('review.erased'), fwText(board, tg, 'erases')],
+        [t('review.checked'), t('review.checked.fw.maskrom')],
+        [t('review.then'), fwText(board, tg, 'done')],
+      ] as Array<[string, string]>);
+      if (!otherFw) why = t('why.firmware.other', { project: board.otherUefi.project });
+      goLabel = t('go.connect');
     } else {
       const tg = firmwareTargets(board).find((x) => x.id === task)!;
       reviewRows = reviewRows.concat([
@@ -2361,6 +2393,7 @@ export function App() {
         [t('confirm.spi.next'), c.spi.next ?? t('confirm.spi.unknown')] as [string, string],
         [t('confirm.spi.settings'), t(`confirm.spi.settings.${c.spi.settings}`)] as [string, string],
       ] : []),
+      ...(c.settings ? [[t('confirm.spi.settings'), c.settings.kept ? t('confirm.uefi.settings.kept', { a: c.settings.first, b: c.settings.last }) : t('confirm.uefi.settings.reset')] as [string, string]] : []),
       ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
       ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
     ]} />

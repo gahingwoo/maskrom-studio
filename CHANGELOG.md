@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.8
+
+- JLCLab (LCKFB) TaishanPi 1M: UEFI firmware, in Advanced mode. The app
+  takes `TAISHANPI-1M_EFI.img.gz` from the newest
+  [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi) release
+  (v2.3-tspi1m.1 first) and offers **UEFI firmware, whole image** (16 MiB
+  from sector 0) and **UEFI firmware, keep the partitions** (only its
+  `loader` and `uboot` partitions, the saved UEFI settings kept; refused on
+  an eMMC without them). The settings are copied to the computer before
+  either write. Armbian with its own U-Boot stays the other choice; the
+  eMMC holds one or the other, as both start at sector 64. MaskROM steps
+  now mention "Reset to MaskROM" in the firmware's Boot Manager. Known
+  limit: Linux started through this firmware has no picture on the 3.1in
+  DSI screen until the panel is in mainline Linux. Tested in CI with a
+  simulated RK3566 only; not yet run on the board.
+
 ## 0.2.7
 
 - JLCLab (LCKFB) TaishanPi 1M (RK3566): writes Armbian's image over the

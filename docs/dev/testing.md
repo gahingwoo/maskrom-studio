@@ -13,6 +13,12 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   sector 0 and the last 33 sectors zeroed; Armbian vendor and current boot.
   The same from REC (factory U-Boot download mode, no `db`). The GND and MSK
   pads, the USB-C port and the Get ready picture as the page describes them.
+- **TaishanPi 1M UEFI firmware** (quartz64_uefi v2.3-tspi1m.1), Advanced
+  mode: "whole image" over the factory eMMC and over Armbian, then the board
+  starts UEFI from the eMMC; "keep the partitions" on that eMMC keeps a
+  changed UEFI setting; "keep the partitions" on the factory eMMC is
+  refused; the copy of the settings on the PC; "Reset to MaskROM" in the
+  Boot Manager gives 2207:350a; Armbian written afterwards replaces it.
 - **Staged Windows on the eMMC** and the setup options: see
   hardware-test sections 2 and 2b, both boards.
 - **Trimming**, recommended set, staged and PC build: listed apps gone,

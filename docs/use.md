@@ -45,7 +45,8 @@ MaskROM mode, per board (the Get ready step shows the same):
 - **JLCLab (LCKFB) TaishanPi 1M:** no button. Unplug it, short the `GND` and
   `MSK` pads below the micro HDMI port and connect the USB-C port to the PC.
   With the factory system still on it, holding REC while connecting works
-  too; Armbian's U-Boot has no such mode.
+  too; Armbian's U-Boot has no such mode. With the UEFI firmware on it,
+  choose "Reset to MaskROM" in its Boot Manager instead of the pads.
 
 The Get ready page shows a live line that turns green when the board's chip
 is seen in MaskROM mode: an RK3576 (2207:350e), or the TaishanPi 1M's RK3566
@@ -349,6 +350,17 @@ itself.
   explicitly and stop if the loader reports any other storage (a UFS
   module), copy the whole flash to the PC first, and read back everything
   written. Disks are never touched.
+- **JLCLab (LCKFB) TaishanPi 1M** (RK3566; Advanced mode only): the
+  `TAISHANPI-1M_EFI.img.gz` image of the newest
+  [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases)
+  release, not edk2-rk3576, so no Windows, settings editor or upgrade.
+  "Whole image" writes its 16 MiB from sector 0. "Keep the partitions"
+  writes only its `loader` and `uboot` partitions and leaves the saved
+  UEFI settings inside them alone; it refuses an eMMC whose table does not
+  have both partitions at the image's sectors. The eMMC holds the firmware
+  or Armbian's own U-Boot, never both: both start at sector 64.
+  Known limit: Linux started through this firmware has no picture on the
+  3.1in DSI screen until the panel is in mainline Linux.
 
 What each firmware choice writes (from `src/woa/boards.ts`):
 
@@ -362,6 +374,8 @@ What each firmware choice writes (from `src/woa/boards.ts`):
 | ArmSoM CM5-IO | UEFI firmware, keep the partitions | sectors 64 to 43647 |
 | Radxa ROCK 4D | UEFI firmware | the whole image, from sector 0 |
 | Radxa ROCK 4D | UEFI firmware, keep the settings | sectors 0 to 32255 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
 
 <!-- /generated -->
 
@@ -449,9 +463,10 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Factory image** (Advanced mode only): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
-- **TaishanPi 1M** (RK3566, both modes): no UEFI firmware and no Windows.
-  Armbian's image for `lckfb-taishanpi` goes over the whole eMMC, replacing
-  the factory system; the old backup GPT at the end of the eMMC is cleared.
+- **TaishanPi 1M** (RK3566, both modes): no Windows. Armbian's image for
+  `lckfb-taishanpi` goes over the whole eMMC with its own U-Boot, replacing
+  the factory system or the UEFI firmware; the old backup GPT at the end of
+  the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
 
 ## Running on the board itself

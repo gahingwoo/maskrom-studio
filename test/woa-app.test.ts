@@ -24,8 +24,8 @@ describe('boards (edk2-webflash data)', () => {
     expect(firmwareTargets(woaBoard('cm5io')!).find((x) => x.id === 'uefi-keep')!.lba).toBe(64);
     expect(firmwareTargets(woaBoard('rock4d')!).map((x) => x.id)).toEqual(['uefi', 'uefi-keep']);
     expect(WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id)).toEqual(['tspi3m', 'cm5io', 'tspi1m']);
-    // The TaishanPi 1M has no edk2-rk3576 firmware: no firmware choices.
-    expect(firmwareTargets(woaBoard('tspi1m')!)).toEqual([]);
+    // The TaishanPi 1M has no edk2-rk3576 firmware: quartz64_uefi's two writes, their sectors taken from the image (rk356x-uefi.ts).
+    expect(firmwareTargets(woaBoard('tspi1m')!).map((x) => [x.id, x.lba, x.slice ?? null])).toEqual([['uefi', 0, null], ['uefi-keep', 64, null]]);
   });
 
   it('offers Windows only where each board can take it', () => {
@@ -47,7 +47,7 @@ describe('boards (edk2-webflash data)', () => {
     for (const b of WOA_BOARDS) expect(LOADERS[b.loader], b.id).toBeDefined();
   });
 
-  it('has the TaishanPi 1M as an Armbian-only board', () => {
+  it('has the TaishanPi 1M without edk2-rk3576 (Armbian, or quartz64_uefi)', () => {
     const b = woaBoard('tspi1m')!;
     expect(hasUefi(b)).toBe(false);
     expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted]).toEqual([null, null, null, false, false]);

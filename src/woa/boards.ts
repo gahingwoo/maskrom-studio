@@ -42,8 +42,15 @@ export interface WoaBoard {
   webflash: WebflashBoard | null;
   /** The MaskROM steps of a board without an edk2-webflash entry, in its words. */
   maskrom?: { steps: string[]; note?: string };
-  /** Where the firmware goes: the eMMC, or the SPI NOR flash; null on a board edk2-rk3576 does not support (Armbian only). */
+  /** Where the firmware goes: the eMMC, or the SPI NOR flash; null on a board edk2-rk3576 does not support. */
   firmwareStorage: 'emmc' | 'spinor' | null;
+  /**
+   * UEFI firmware from another project, for a board edk2-rk3576 does not build (the TaishanPi 1M:
+   * quartz64_uefi): the GitHub repository, the release asset (a raw eMMC image, gzipped, written from
+   * sector 0; rk356x-uefi.ts), the project's name as the page shows it. Only the firmware: no Windows,
+   * settings editor, upgrade or Armbian one-shot comes with it.
+   */
+  otherUefi?: { project: string; repo: string; asset: string };
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -212,8 +219,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     smbios: ['ROCK 4D'],
   },
   {
-    // RK3566: no edk2-rk3576 firmware and no Windows; Armbian's own image (board lckfb-taishanpi) over the
-    // whole eMMC is all it takes. Seen on the board 2026-12-10: MaskROM ID 2207:350a; rk356x_spl_loader
+    // RK3566: no edk2-rk3576 firmware and no Windows. Two things go onto its eMMC: Armbian's own image
+    // (board lckfb-taishanpi, with its U-Boot), or the UEFI firmware of quartz64_uefi (otherUefi). Both
+    // start from sector 64, so the eMMC holds one or the other. Seen on the board 2026-12-10: MaskROM ID 2207:350a; rk356x_spl_loader
     // v1.21.113 (maskrom/loaders.ts) runs; a 16 GB Samsung eMMC of 30535680 sectors. The factory Android
     // image is GPT and Armbian's is MBR, so the old backup GPT at the end is cleared (restore-plan.ts planWhole).
     id: 'tspi1m', name: 'JLCLab (LCKFB) TaishanPi 1M', webflash: null, firmwareStorage: null,
@@ -224,9 +232,10 @@ export const WOA_BOARDS: WoaBoard[] = [
         'Short the two pads marked GND and MSK, below the micro HDMI port, with tweezers or a wire.',
         'Keep them shorted while you connect the board\'s USB-C port to this computer, then let go.',
       ],
-      note: 'With the factory system, holding REC while the board powers on also works: it starts the factory U-Boot\'s download mode, which needs no loader. Armbian\'s U-Boot has no such mode: use the pads.',
+      note: 'With the factory system, holding REC while the board powers on also works: it starts the factory U-Boot\'s download mode, which needs no loader. Armbian\'s U-Boot has no such mode: use the pads. With the UEFI firmware, choose "Reset to MaskROM" in its Boot Manager instead of the pads.',
     },
     firmwareAsset: null,
+    otherUefi: { project: 'quartz64_uefi', repo: 'gahingwoo/quartz64_uefi', asset: 'TAISHANPI-1M_EFI.img.gz' },
     // 15634268160 bytes (30535680 sectors) on the 16 GB unit tried. Other units may differ: the whole image
     // is planned on the size the board reports (rfi), and this size is only for the page before that.
     emmc: { bytes: 30535680 * 512, sizesGB: [16], minBytes: 4 * GB },
@@ -253,6 +262,11 @@ export function hasUefi(b: WoaBoard): boolean {
   return b.firmwareStorage !== null;
 }
 
+/** The app writes UEFI firmware for this board: edk2-rk3576's, or another project's (otherUefi). */
+export function writesUefi(b: WoaBoard): boolean {
+  return hasUefi(b) || !!b.otherUefi;
+}
+
 export function woaBoard(id: string): WoaBoard | undefined {
   return WOA_BOARDS.find((b) => b.id === id);
 }
@@ -276,8 +290,31 @@ function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
   };
 }
 
+/**
+ * The firmware choices of a board with UEFI firmware from another project (otherUefi): the whole image,
+ * or its two partitions only (rk356x-uefi.ts, which takes the sectors from the image and the board).
+ */
+function otherUefiTargets(b: WoaBoard): WebflashTarget[] {
+  if (!b.otherUefi) return [];
+  return [
+    {
+      id: 'uefi', label: 'UEFI firmware, whole image', lba: 0,
+      note: 'For the first installation, or an eMMC you want to start again.',
+      erases: 'The partition table and the first 16 MiB of the eMMC are replaced, and the saved UEFI settings are reset. The system on the eMMC is lost, including the factory system or Armbian.',
+      done: 'The board restarts into UEFI from the eMMC.',
+    },
+    {
+      id: 'uefi-keep', label: 'UEFI firmware, keep the partitions', lba: 64,
+      note: 'For an eMMC that already has this firmware. Only the firmware is written.',
+      erases: 'The firmware\'s two partitions (sectors 64 to 30719) are rewritten. The partition table, the other partitions and the saved UEFI settings stay. Only on an eMMC set up with the whole image before.',
+      done: 'The board restarts into the new firmware.',
+    },
+  ];
+}
+
 /** The firmware choices of a board, from edk2-webflash, without U-Boot (Windows needs UEFI). */
 export function firmwareTargets(b: WoaBoard): WebflashTarget[] {
+  if (b.otherUefi) return otherUefiTargets(b);
   const out = (b.webflash?.targets ?? []).filter((t) => t.id === 'uefi' || t.id === 'uefi-keep');
   const keep = out.some((t) => t.id === 'uefi-keep') ? null : spiKeepTarget(b);
   return keep ? [...out, keep] : out;

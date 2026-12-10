@@ -35,7 +35,7 @@ describe('i18n', () => {
     for (const b of WOA_BOARDS) {
       // A board without the UEFI firmware (TaishanPi 1M) is described by its own MaskROM words.
       if (hasUefi(b)) keys.push(`board.fw.${b.firmwareStorage}`, `board.maskrom.${b.maskromEntry}`);
-      else keys.push('board.desc.linux', `board.maskrom.${b.id}`);
+      else keys.push(b.otherUefi ? 'board.desc.otherUefi' : 'board.desc.linux', `board.maskrom.${b.id}`);
       keys.push(...b.windowsTargets.map((x) => `where.${x}`), ...b.windowsTargets.map((x) => `dest.${x}`));
       if (b.windowsTargets.includes('sd')) keys.push(`dest.sd.desc.${b.sdBoot}`);
       // English from edk2-webflash (or boards.ts), Chinese here, step by step.

@@ -25,7 +25,7 @@ has the whole path from a new board to Windows or Linux.
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC (Advanced mode) |
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode) |
 | Radxa ROCK 4D | SPI NOR | NVMe, SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
-| JLCLab (LCKFB) TaishanPi 1M | no UEFI firmware (Armbian only) | no | short the GND and MSK pads, or REC with the factory system | no |
+| JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | no | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 
 <!-- /generated -->
 

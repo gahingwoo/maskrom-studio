@@ -2,7 +2,7 @@
 // for the Maskrom worker, and everything that touches disks or the network.
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, screen, session, shell, type WebContents } from 'electron';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
@@ -34,7 +34,7 @@ import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './wind
 import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
 import { targetProblem } from '../shared/windows-version';
 import { FEATURE_KEYS } from '../woa/firmware-features';
-import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type WinpeRelease } from '../woa/releases';
+import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
@@ -49,7 +49,7 @@ import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 /** The eMMC size the Windows host build makes its virtual disk for (the boards' eMMC as seen). */
 import { OPENSSH, type SetupOptions } from '../woa/setup-files';
 import { unzip } from '../woa/zip';
-import { inflateRawSync } from 'node:zlib';
+import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
 
 registerScheme();
@@ -147,6 +147,9 @@ async function exclusive<T>(fn: (signal: AbortSignal) => Promise<T>, busy: T): P
 // --- releases ---------------------------------------------------------------
 
 let firmware: FirmwareRelease | null = null;
+/** UEFI firmware from other projects (WoaBoard.otherUefi, the TaishanPi 1M's quartz64_uefi), by board; null until read. */
+let otherUefi: Partial<Record<BoardId, OtherUefiRelease>> | null = null;
+let otherUefiProblems: string[] = [];
 let winpe: WinpeRelease | null = null;
 /** What the page is told about each: the tier asked for, the tier used, the release's label and commit. */
 interface Tier { asked: Channel; used: Channel; label: string; commit: string | null }
@@ -190,6 +193,7 @@ if (FAKE_RELEASES) {
     tspi3m: a('TaishanPi3M-emmc-edk2-0.4.1.img', 33554432), cm5io: a('CM5IO-emmc-edk2-0.4.1.img', 33554432), rock4d: a('ROCK4D-spi-edk2-0.4.1.img', 16777216),
   }, sdcard: { tspi3m: a('TaishanPi3M-sdcard-edk2-0.4.1.img', 33554432), cm5io: a('CM5IO-sdcard-edk2-0.4.1.img', 33554432) }, features: FAKE_FEATURES };
   winpe = { tag: '0.1.1', url: null, problems: [], image: a('woa-rk3576-winpe-0.1.1.img.xz', 352252908) };
+  otherUefi = { tspi1m: { project: 'quartz64_uefi', tag: 'v2.3-tspi1m.1', url: null, asset: a('TAISHANPI-1M_EFI.img.gz', 1048576) } };
   firmwareTier = { asked: 'stable', used: 'stable', label: '0.4.1', commit: null };
   winpeTier = { asked: 'stable', used: 'stable', label: '0.1.1', commit: null };
 }
@@ -212,6 +216,22 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       winpe = winpeRelease(rel, sums);
       winpeTier = tier;
     } catch (e) { problems.push(`woa-rk3576: ${(e as Error).message}`); winpe = null; winpeTier = null; }
+  }
+  // The newest release with each such board's image, whatever the channel: these projects have no tiers.
+  if (!FAKE_RELEASES && (!otherUefi || force)) {
+    const got: Partial<Record<BoardId, OtherUefiRelease>> = {};
+    otherUefiProblems = [];
+    for (const b of WOA_BOARDS) {
+      const o = b.otherUefi;
+      if (!o) continue;
+      try {
+        const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!r.ok) throw new Error(`GitHub answered ${r.status} for the ${o.repo} releases`);
+        const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn));
+        if (typeof found === 'string') otherUefiProblems.push(found); else got[b.id] = found;
+      } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); }
+    }
+    otherUefi = got;
   }
   // Which releases' driver packages can be chosen; none with the made-up releases, so e2e runs stay offline.
   if (!FAKE_RELEASES && (!driverRels || force)) {
@@ -245,7 +265,8 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
     driverReleases: driverRels?.map((x) => x.info) ?? [],
-    problems: [...problems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
+    boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
+    problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
   };
 });
 
@@ -257,6 +278,29 @@ const serve = (path: string, name: string): Served => {
   return { token: s.token, url: `${ORIGIN}/file/${s.token}`, size: s.size, name };
 };
 
+/**
+ * Another project's firmware image (WoaBoard.otherUefi): the release's .img.gz, checked, then gunzipped once
+ * per release into the cache (16 MiB for the TaishanPi 1M), with its SHA-256 beside it.
+ */
+async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<{ path: string; name: string }> {
+  const rel = otherUefi?.[board];
+  if (!rel) throw new Error(`The ${woaBoard(board)?.otherUefi?.project ?? 'firmware'} release has no image for this board (or it could not be read).`);
+  const name = rel.asset.file.replace(/\.gz$/, '');
+  const dir = join(cacheDir(), `uefi-${board}`);
+  const keep = join(dir, `${rel.tag.replace(/[^\w.-]/g, '_')}-${name}`);
+  try {
+    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
+    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
+  } catch { /* not there yet */ }
+  const gz = await fetchImage(rel.asset, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const raw = gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 });
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(keep, raw);
+  writeFileSync(`${keep}.sha256`, `${createHash('sha256').update(raw).digest('hex')} ${raw.length}\n`);
+  return { path: keep, name };
+}
+
 async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<string> {
   const img = firmware?.images[board];
   if (!img) throw new Error('The edk2-rk3576 release has no firmware image for this board (or it could not be read).');
@@ -265,6 +309,10 @@ async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal
 
 ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (signal) => {
   try {
+    if (woaBoard(board)?.otherUefi) {
+      const f = await otherFirmwareFile(e.sender, board, signal);
+      return serve(f.path, f.name);
+    }
     const path = await firmwareFile(e.sender, board, signal);
     return serve(path, firmware!.images[board]!.file);
   } catch (err) {

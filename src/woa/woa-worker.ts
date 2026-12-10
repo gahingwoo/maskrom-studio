@@ -471,7 +471,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       if (!target) throw new Error(`unknown firmware choice ${job.targetId}`);
       const image = xhrSource(job.image.url, job.image.size);
       result = await writeRegions(runner, {
-        loader, readHead: board.firmwareStorage === 'emmc', spotCheck: job.spotCheck, resetAfter: job.resetAfter,
+        loader, readHead: board.firmwareStorage === 'emmc' || !!board.otherUefi, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
         // The SPI NOR is selected explicitly, and everything written there (16 MiB) is read back and compared.
         ...(board.spi ? { storage: { code: STORAGES.spinor.code, label: STORAGES.spinor.label }, checkHeadBytes: board.spi.bytes } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),

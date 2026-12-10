@@ -6,7 +6,7 @@ import { FIT_LBA, IMAGE_BYTES, SECTOR } from '../src/woa/edk2-image';
 import { buildGpt, TYPE_RK_FIRMWARE } from '../src/woa/gpt';
 
 /** A flattened device tree with the nodes and properties a FIT has. */
-function fdt(tree: Record<string, unknown>): Uint8Array {
+export function fdt(tree: Record<string, unknown>): Uint8Array {
   const strings: string[] = [];
   const strOff = (n: string) => { let o = 0; for (const s of strings) { if (s === n) return o; o += s.length + 1; } strings.push(n); return o; };
   const words: number[] = [];

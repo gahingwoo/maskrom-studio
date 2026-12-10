@@ -84,7 +84,7 @@ jobs:
         run: xvfb-run -a node scripts/electron-rock4d-simple-e2e.mjs
       - name: CM5-IO Armbian next to Windows (eMMC or NVMe, and an SD card), the eMMC SPL checked first, inside Electron
         run: xvfb-run -a node scripts/electron-cm5io-hybrid-e2e.mjs
-      - name: TaishanPi 1M (RK3566) Armbian over the whole eMMC, the rk356x loader, inside Electron against a pretend RK3566
+      - name: TaishanPi 1M (RK3566) Armbian over the whole eMMC and the quartz64_uefi firmware writes, the rk356x loader, inside Electron against a pretend RK3566
         run: xvfb-run -a node scripts/electron-tspi1m-armbian-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs

@@ -25,6 +25,7 @@ export const EDK2_BOARDS: Partial<Record<BoardId, { dt: string; stamp: string }>
   rock4d: { dt: 'rk3576-rock-4d', stamp: 'ROCK4D' },
 };
 
+/** offset: from the end of the FIT header (4-byte aligned), as data-offset gives it; data-position (from the FIT's start) is turned into the same. */
 export interface FitImage { offset: number; size: number }
 
 export interface Fit {
@@ -69,6 +70,11 @@ export function parseFit(b: Uint8Array, lba = FIT_LBA): Fit | string {
       if (img && len === 4 && (name === 'data-offset' || name === 'data-size')) {
         images[img[1]] ??= {};
         images[img[1]][name === 'data-offset' ? 'offset' : 'size'] = be32(val, 0);
+      }
+      // data-position: from the start of the FIT (quartz64_uefi's FIT for the RK356x boards).
+      if (img && len === 4 && name === 'data-position') {
+        images[img[1]] ??= {};
+        images[img[1]].offset = be32(val, 0) - ((total + 3) & ~3);
       }
       p = (p + len + 3) & ~3;
     } else if (tok === 4) continue;

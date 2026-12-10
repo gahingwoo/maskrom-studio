@@ -36,6 +36,8 @@ export interface Releases {
   charsiu?: { tag: string; file: string; size: number } | null;
   /** The woa-rk3576 releases with a driver package, newest first (driver-releases.ts); empty when they could not be listed. */
   driverReleases?: DriverRelease[];
+  /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
+  boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
   problems: string[];
 }
 
