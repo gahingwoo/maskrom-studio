@@ -39,9 +39,13 @@ describe('loader merge', () => {
 describe('loader pins', () => {
   const pin = LOADERS['rk3576_spl_loader.bin'];
   it('pins every piece to one rkbin commit', () => {
-    expect(pin.commit).toMatch(/^[0-9a-f]{40}$/);
-    expect(Object.keys(pin.files)).toContain(pin.ini);
-    for (const h of [...Object.values(pin.files), pin.sha256]) expect(h).toMatch(/^[0-9a-f]{64}$/);
+    for (const p of Object.values(LOADERS)) {
+      expect(p.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(Object.keys(p.files)).toContain(p.ini);
+      for (const h of [...Object.values(p.files), p.sha256]) expect(h).toMatch(/^[0-9a-f]{64}$/);
+    }
+    // The RK3566 and RK3568 loader of the TaishanPi 1M, built from the ini as armbian/rkbin's v1.21.113.
+    expect(LOADERS['rk356x_spl_loader.bin'].ini).toBe('RKBOOT/RK3568MINIALL.ini');
   });
   it('fails in one sentence when offline', async () => {
     await expect(buildLoader(pin, () => Promise.reject(new TypeError('fetch failed'))))

@@ -7,6 +7,12 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Untested
 
+- **TaishanPi 1M (RK3566), Armbian onto the eMMC**, both modes: the live
+  line turns green for 2207:350a; `db` with the pinned rk356x loader, the
+  size from `rfi` (30535680 sectors on the 16 GB unit), the whole image at
+  sector 0 and the last 33 sectors zeroed; Armbian vendor and current boot.
+  The same from REC (factory U-Boot download mode, no `db`). The GND and MSK
+  pads, the USB-C port and the Get ready picture as the page describes them.
 - **Staged Windows on the eMMC** and the setup options: see
   hardware-test sections 2 and 2b, both boards.
 - **Trimming**, recommended set, staged and PC build: listed apps gone,

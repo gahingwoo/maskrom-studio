@@ -20,4 +20,10 @@ describe('the live MaskROM line', () => {
     expect(maskromStatus([{ vendorId: 0x2207, productId: 0x350b, opens: null }])).toEqual({ kind: 'other-soc', pid: '2207:350b' });
     expect(maskromStatus([rk3576, rk3576])).toEqual({ kind: 'several', count: 2 });
   });
+  it('looks for the chosen board\'s chip: the RK3566 (TaishanPi 1M) answers 2207:350a', () => {
+    const rk3566 = { vendorId: 0x2207, productId: 0x350a, opens: null };
+    expect(maskromStatus([rk3566], 0x350a)).toEqual({ kind: 'ready' });
+    expect(maskromStatus([rk3566])).toEqual({ kind: 'other-soc', pid: '2207:350a' });
+    expect(maskromStatus([rk3576], 0x350a)).toEqual({ kind: 'other-soc', pid: '2207:350e' });
+  });
 });

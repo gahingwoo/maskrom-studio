@@ -15,7 +15,7 @@ import { formatBytes } from '../shared/format';
 import type { ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
-import { firmwareTargets, hybridOnSd, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
+import { firmwareTargets, hasUefi, hybridOnSd, maskromSteps as boardMaskrom, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
@@ -52,7 +52,6 @@ const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 /** The smallest drive Windows is staged on (stage-layout.ts MIN_DISK_BYTES), and the smallest card listed for Armbian. */
 const DISK_MIN = 30e9;
 const SD_MIN = 4e9;
-const LOADER = 'rk3576_spl_loader.bin';
 
 interface Stage { id: string; label: string; percent: number | null; note?: string }
 interface Run {
@@ -240,6 +239,8 @@ export function App() {
   const armbianTargetList = board ? armbianTargets(board) : [];
   const restoreTo: ArmbianTarget = armbianTargetList.includes(restorePick) ? restorePick : armbianTargetList[0] ?? restorePick;
   const restoreTask = task === 'armbian' || task === 'factory';
+  // What a whole-disk write erases: Windows and the UEFI firmware, or on a board without them (TaishanPi 1M) the factory system.
+  const erasedKey = board && !hasUefi(board) ? 'review.restore.erased.linux' : 'review.restore.erased';
   // What Armbian publishes for the board (its image index), then the chosen image's .sha, .asc and sizes.
   useEffect(() => {
     if ((task !== 'armbian' && !(task === 'windows' && withArmbian)) || !boardId || !ARMBIAN_RESTORE[boardId]) return;
@@ -324,7 +325,9 @@ export function App() {
     const original = (tg[field] as string | undefined) ?? '';
     return lang === 'en' ? original : (t(`fw.${b.id}.${tg.id}.${field}`) || original);
   };
-  const maskromSteps = (b: WoaBoard): string[] => b.webflash.maskrom.map((s, i) => (lang === 'en' ? s : t(`maskrom.${b.id}.${i + 1}`) || s));
+  // The MaskROM steps: edk2-webflash's, or the board's own (boards.ts), in English or this page's Chinese for them.
+  const maskromSteps = (b: WoaBoard): string[] => boardMaskrom(b).steps.map((s, i) => (lang === 'en' ? s : t(`maskrom.${b.id}.${i + 1}`) || s));
+  const maskromNote = (b: WoaBoard): string | null => { const n = boardMaskrom(b).note; return n ? (lang === 'en' ? n : t(`maskrom.${b.id}.note`)) : null; };
   // Chinese text with a space between Han characters and Latin letters or digits, as the page writes it.
   const spaced = (z: string): string => (lang === 'en' ? z
     : z.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2').replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2'));
@@ -334,9 +337,9 @@ export function App() {
     if (lang === 'en') return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} or ${w[w.length - 1]}`;
     return spaced(w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`);
   };
-  const boardDesc = (b: WoaBoard): string => t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
+  const boardDesc = (b: WoaBoard): string => (!hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
     firmware: t(`board.fw.${b.firmwareStorage}`), where: whereText(b.windowsTargets), maskrom: t(`board.maskrom.${b.maskromEntry}`),
-  });
+  }));
   const checkText = (e: EditionInfo): string | null => (e.check.level === 'ok' ? null : t(`win.check.${e.check.code}`, e.check.vars));
   // "Windows 10 22H2 (19045)": the release the image's build is (shared/windows-version.ts).
   const versionText = (e: EditionInfo): string => (e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
@@ -606,7 +609,8 @@ export function App() {
       if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile }));
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
-    const loader = await api.getLoader(LOADER);
+    // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
+    const loader = await api.getLoader(board!.loader);
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
     const job = jobFor(served, extraFiles);
@@ -846,7 +850,7 @@ export function App() {
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
   const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<RegionResult> => {
-    const loader = await api.getLoader(LOADER);
+    const loader = await api.getLoader(b.loader);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
@@ -976,10 +980,12 @@ export function App() {
               onChange={() => {
                 setBoardId(b.id);
                 if (b.id !== here?.boardId) setVia('maskrom');
-                if (!b.windowsTargets.includes(dest)) setDest(b.windowsTargets[0]);
+                if (!b.windowsTargets.includes(dest)) setDest(b.windowsTargets[0] ?? 'emmc');
+                // A board without the UEFI firmware (TaishanPi 1M) has the Armbian task only.
+                if (!hasUefi(b) && task !== 'armbian') setTask(null);
                 if ((task === 'uefi' || task === 'uefi-keep') && !firmwareTargets(b).some((x) => x.id === task)) setTask(null);
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
-                if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc))) setTask(null);
+                if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage))) setTask(null);
                 setFactory(null);
                 setUpgrade(null);
                 if (task === 'upgrade' && b.firmwareStorage !== 'emmc') setTask(null);
@@ -1005,7 +1011,10 @@ export function App() {
         </Alert>
       )}
       {tierNotice}
+      {!hasUefi(board) && <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: board.name, soc: board.soc })}</Content>}
       <Form onSubmit={(e) => e.preventDefault()}>
+        {/* Windows, the firmware and its settings need the UEFI firmware: none of them on the TaishanPi 1M. */}
+        {hasUefi(board) && (<>
         <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>
           <Radio id="task-windows" name="task" label={t('task.windows.any')} isChecked={task === 'windows'} isDisabled={onBoard && !board.emmc}
             onChange={() => { setTask('windows'); if (!board.windowsTargets.includes(dest)) setDest(board.windowsTargets[0]); }}
@@ -1040,12 +1049,14 @@ export function App() {
           <Radio id="task-settings" name="task" label={t('task.settings')} isChecked={task === 'settings'} isDisabled={onBoard}
             onChange={() => setTask('settings')} description={onBoard ? t('task.settings.here') : t('task.settings.short')} />
         </FormGroup>
+        </>)}
         {/* Armbian alone: onto the eMMC or a card; on a board without an eMMC (ROCK 4D) onto a card. The factory restore writes the eMMC. */}
         {armbianTargetList.length > 0 && (
           <FormGroup role="radiogroup" fieldId="task-other" label={t('task.group.other')} isStack>
             <Radio id="task-armbian" name="task" label={t('task.armbian')} isChecked={task === 'armbian'} isDisabled={onBoard}
-              onChange={() => setTask('armbian')} description={onBoard ? t('task.restore.here') : t(board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
-            {board.emmc && (
+              onChange={() => setTask('armbian')} description={onBoard ? t('task.restore.here')
+                : t(!armbianTargetList.includes('drive') ? 'task.armbian.short.emmc' : board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
+            {board.emmc && board.factoryPage && (
               <Radio id="task-factory" name="task" label={t('task.factory')} isChecked={task === 'factory'} isDisabled={onBoard}
                 onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : `${t('task.factory.short')} ${t('task.factory.untested')}`} />
             )}
@@ -1224,11 +1235,13 @@ export function App() {
             <FormGroup role="radiogroup" fieldId="restore-to" label={t('restore.to')} isStack>
               {armbianTargetList.includes('emmc') && (
                 <Radio id="restore-to-emmc" name="restore-to" label={t('restore.to.emmc')} isChecked={restoreTo === 'emmc'} onChange={() => setRestoreTo('emmc')}
-                  description={t(board && armbianKeepsFirmware(board) ? 'restore.to.emmc.desc.boot' : 'restore.to.emmc.desc')} />
+                  description={t(!hasUefi(board) ? 'restore.to.emmc.desc.linux' : armbianKeepsFirmware(board) ? 'restore.to.emmc.desc.boot' : 'restore.to.emmc.desc')} />
               )}
-              <Radio id="restore-to-drive" name="restore-to" label={t(board.emmc ? 'restore.to.drive' : 'restore.to.card')} isChecked={restoreTo === 'drive'}
-                onChange={() => { setRestoreTo('drive'); setStick(null); refreshDrives(); }}
-                description={t(board.emmc ? 'restore.to.drive.desc' : keepOffered ? 'restore.to.card.desc.boot' : 'restore.to.card.desc')} />
+              {armbianTargetList.includes('drive') && (
+                <Radio id="restore-to-drive" name="restore-to" label={t(board.emmc ? 'restore.to.drive' : 'restore.to.card')} isChecked={restoreTo === 'drive'}
+                  onChange={() => { setRestoreTo('drive'); setStick(null); refreshDrives(); }}
+                  description={t(board.emmc ? 'restore.to.drive.desc' : keepOffered ? 'restore.to.card.desc.boot' : 'restore.to.card.desc')} />
+              )}
             </FormGroup>
             {armbianBootGroup}
             {armbianKeep && freshGroup}
@@ -1664,8 +1677,8 @@ export function App() {
       <CardBody>
         <Stack hasGutter>
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
-          {board.webflash.maskromNote && <Content component="p">{lang === 'en' ? board.webflash.maskromNote : t(`maskrom.${board.id}.note`)}</Content>}
-          <MaskromLive board={board.name} />
+          {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
+          <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
           <DriversNote />
         </Stack>
       </CardBody>
@@ -1796,7 +1809,7 @@ export function App() {
         [t('review.written'), task === 'armbian'
           ? (armbianFound ? `${t('review.restore.armbian', { what: `${offerWords(armbianFound)}, ${distroWords(armbianFound.distro)}`, version: armbianFound.version, kernel: armbianFound.kernel, branch: armbianFound.branch, file: armbianFound.file })}. ${t('review.restore.written.armbian')}` : t('review.unavailable'))
           : (factory ? `${t('review.restore.factory', { file: factory.fileName, chip: factory.chip, model: factory.model, version: factory.version })}. ${t('review.restore.written.factory', { n: factory.partitions.filter((p) => p.lba !== null).length })}` : t('review.notChosen'))],
-        [t('review.erased'), t('review.restore.erased')],
+        [t('review.erased'), t(erasedKey)],
         [t('review.checked'), t('review.restore.checked')],
         [t('review.then'), task === 'armbian' ? t('review.restore.then.armbian') : t('review.restore.then.factory')],
       ]);
@@ -2072,12 +2085,13 @@ export function App() {
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
-          {simpleChoice('windows', t('s.what.windows'), t(simpleTarget === 'nvme' ? 's.what.windows.desc.nvme' : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
+          {/* A board without the UEFI firmware (TaishanPi 1M) has Armbian only: no Windows, no firmware update. */}
+          {hasUefi(board) && simpleChoice('windows', t('s.what.windows'), t(simpleTarget === 'nvme' ? 's.what.windows.desc.nvme' : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
           {/* Armbian alone goes onto the eMMC; on a board without one it is the SD card beside Windows. */}
-          {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t(board.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd')
+          {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t(!hasUefi(board) ? 's.what.armbian.desc.linux' : board.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd')
             : simpleHybrid(board) ? t('s.what.armbian.desc.hybrid', { board: board.name }) : t('s.what.armbian.desc'), !simpleTaskList.includes('armbian'))}
           {/* The factory restore is in Advanced mode only until it has run on a board (UX audit D1). */}
-          {simpleChoice(fwTask ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTask)}
+          {hasUefi(board) && simpleChoice(fwTask ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTask)}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2185,7 +2199,7 @@ export function App() {
     ? [onPc ? t('s.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
       ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
     : driveTask ? t('s.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
-    : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t('s.erase.all');
+    : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t(board && !hasUefi(board) ? 's.erase.all.linux' : 's.erase.all');
   // s.ready.<board>.1, .2, ... as many as messages.ts has.
   const readySteps = (id: BoardId): string[] => {
     const out: string[] = [];
@@ -2209,7 +2223,7 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {simpleMaskrom && <MaskromLive board={board.name} />}
+      {simpleMaskrom && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
       {simpleMaskrom && (
         <Card isPlain>
           <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
@@ -2303,7 +2317,7 @@ export function App() {
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.whole', { label: armbianFound?.file ?? c.label, size: formatBytes(c.bytes) })],
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
-      [t('review.erased'), t('review.restore.erased')],
+      [t('review.erased'), t(erasedKey)],
     ]} />
   ) : c.kind === 'armbian-keep' ? (
     <Stack hasGutter>
@@ -2421,7 +2435,7 @@ export function App() {
                   <Stack hasGutter>
                     <Content component="p">{t('gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
-                    <MaskromLive board={board.name} />
+                    <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
                     <Content component="p">{t('gone.retry')}</Content>
                   </Stack>
                 </CardBody>

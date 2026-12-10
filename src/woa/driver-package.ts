@@ -232,6 +232,8 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth'],
   cm5io: ['drivers.kind.pwrkey'],
   rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom'],
+  // No Windows on the RK3566.
+  tspi1m: [],
 };
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */

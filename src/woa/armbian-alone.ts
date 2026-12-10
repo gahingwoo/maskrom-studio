@@ -26,7 +26,7 @@ import { bytesSource } from './pieces';
 import { StageError, type Region } from './stage-layout';
 import type { FreshFirmware } from './fresh-firmware';
 import { ARMBIAN_RESTORE } from './armbian-restore';
-import { emmcSizeProblem, type WoaBoard } from './boards';
+import { emmcSizeProblem, hasUefi, type WoaBoard } from './boards';
 
 /** Where Armbian's partition starts: right after the firmware partition, which holds the slot. */
 export const ALONE_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
@@ -53,9 +53,14 @@ export function armbianKeepsFirmwareOnSd(b: WoaBoard): boolean {
 /** Where the Armbian task writes: the board's eMMC over MaskROM, or an SD card or USB drive of this computer. */
 export type ArmbianTarget = 'emmc' | 'drive';
 
-/** The Armbian task's targets on this board, the default first; none when Armbian publishes nothing for it. */
+/**
+ * The Armbian task's targets on this board, the default first; none when Armbian publishes nothing for it.
+ * A board without the UEFI firmware (TaishanPi 1M) takes the eMMC only: its BootROM starts the eMMC
+ * before the SD card, and nothing there would start a card while the eMMC holds a system.
+ */
 export function armbianTargets(b: WoaBoard): ArmbianTarget[] {
   if (!ARMBIAN_RESTORE[b.id]) return [];
+  if (!hasUefi(b)) return b.emmc ? ['emmc'] : [];
   return b.emmc ? ['emmc', 'drive'] : ['drive'];
 }
 

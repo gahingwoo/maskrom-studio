@@ -47,6 +47,13 @@ describe('Armbian alone on the eMMC, the UEFI firmware kept', () => {
     expect(armbianKeepOffered(cm5io, 'drive')).toBe(false);
   });
 
+  it('writes the TaishanPi 1M\'s eMMC whole: no firmware to keep, no card (its BootROM starts the eMMC first)', () => {
+    const tspi1m = woaBoard('tspi1m')!;
+    expect(armbianTargets(tspi1m)).toEqual(['emmc']);
+    expect(armbianKeepsFirmware(tspi1m)).toBe(false);
+    expect(armbianKeepOffered(tspi1m, 'emmc')).toBe(false);
+  });
+
   it('keeps the firmware partition, puts Armbian after it to the end of the eMMC and its U-Boot in the slot', () => {
     const plan = planArmbianAlone({ board: tspi, diskBytes: TSPI_BYTES, head, parts, rand });
     const sectors = TSPI_BYTES / SECTOR;

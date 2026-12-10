@@ -59,14 +59,17 @@ export interface FirmwareRelease {
 export function firmwareRelease(rel: GithubRelease, sums: Map<string, string>): FirmwareRelease {
   const images: FirmwareRelease['images'] = {};
   const problems: string[] = [];
+  // Only the boards edk2-rk3576 builds for (not the TaishanPi 1M).
   for (const b of WOA_BOARDS) {
-    const name = rel.assets.map((a) => a.name).find((n) => n.startsWith(b.firmwareAsset) && n.endsWith('.img'));
+    if (!b.firmwareAsset) continue;
+    const name = rel.assets.map((a) => a.name).find((n) => n.startsWith(b.firmwareAsset!) && n.endsWith('.img'));
     if (!name) { problems.push(`${rel.tag_name} has no ${b.firmwareAsset}*.img`); continue; }
     const a = releaseAsset(rel, sums, name);
     if (typeof a === 'string') problems.push(a); else images[b.id] = a;
   }
   const sdcard: FirmwareRelease['sdcard'] = {};
   for (const b of WOA_BOARDS) {
+    if (!b.firmwareAsset) continue;
     const prefix = b.firmwareAsset.replace('-emmc-edk2-', '-sdcard-edk2-');
     if (prefix === b.firmwareAsset) continue;
     const name = rel.assets.map((x) => x.name).find((n) => n.startsWith(prefix) && n.endsWith('.img'));

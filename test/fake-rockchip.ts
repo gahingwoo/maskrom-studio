@@ -33,6 +33,8 @@ export interface FakeOptions {
   loaderLooksLikeMaskrom?: boolean;
   /** The loader already runs (an earlier attempt), looking like Maskrom. */
   loaderAlreadyRunning?: boolean;
+  /** The USB product ID: 0x350e (RK3576) unless given; 0x350a for an RK3566. */
+  productId?: number;
 }
 
 class Storage {
@@ -68,14 +70,14 @@ class Storage {
   }
 }
 
-function deviceDescriptor(loader: boolean): DataView {
+function deviceDescriptor(loader: boolean, productId: number): DataView {
   const b = new Uint8Array(18);
   const v = new DataView(b.buffer);
   b[0] = 18; b[1] = 1;
   v.setUint16(2, loader ? 0x0201 : 0x0200, true); // bcdUSB: odd = Loader (rkdeveloptool's rule)
   b[7] = 64;
   v.setUint16(8, 0x2207, true);
-  v.setUint16(10, 0x350e, true);
+  v.setUint16(10, productId, true);
   v.setUint16(12, 0x0100, true);
   b[17] = 1;
   return v;
@@ -126,7 +128,7 @@ export class FakeBoard {
 
 class FakeUsbDevice {
   vendorId = 0x2207;
-  productId = 0x350e;
+  productId: number;
   serialNumber = '';
   opened = false;
   configuration = { configurationValue: 1 };
@@ -137,6 +139,7 @@ class FakeUsbDevice {
 
   constructor(private board: FakeBoard, private loader: boolean, private showsAsLoader = loader) {
     this.usbVersionSubminor = showsAsLoader ? 1 : 0;
+    this.productId = board.opts.productId ?? 0x350e;
   }
 
   async open() { this.opened = true; }
@@ -150,7 +153,7 @@ class FakeUsbDevice {
   async controlTransferIn(setup: any, length: number) {
     if (setup.requestType === 'standard' && setup.request === 6) {
       const type = setup.value >> 8;
-      const d = type === 1 ? deviceDescriptor(this.showsAsLoader) : type === 2 ? configDescriptor() : null;
+      const d = type === 1 ? deviceDescriptor(this.showsAsLoader, this.productId) : type === 2 ? configDescriptor() : null;
       if (!d) return { status: 'stall', data: new DataView(new ArrayBuffer(0)) };
       return { status: 'ok', data: new DataView(d.buffer, 0, Math.min(length, d.byteLength)) };
     }

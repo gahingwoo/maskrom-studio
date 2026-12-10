@@ -15,7 +15,7 @@ const reader = (img: Uint8Array, asked: Array<[number, number]> = []) => async (
 
 describe('Armbian once on an SPI NOR board', () => {
   it('says which boards put Armbian where', () => {
-    expect(Object.fromEntries(WOA_BOARDS.map((b) => [b.id, b.hybrid]))).toEqual({ tspi3m: 'one-emmc', cm5io: 'windows-and-sd', rock4d: 'nvme-and-sd' });
+    expect(Object.fromEntries(WOA_BOARDS.map((b) => [b.id, b.hybrid]))).toEqual({ tspi3m: 'one-emmc', cm5io: 'windows-and-sd', rock4d: 'nvme-and-sd', tspi1m: null });
     expect(WOA_BOARDS.filter((b) => hybridOnSd(b.hybrid)).map((b) => b.id)).toEqual(['cm5io', 'rock4d']);
     expect(hybridOnSd(null)).toBe(false);
   });

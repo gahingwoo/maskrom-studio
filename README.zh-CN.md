@@ -4,7 +4,7 @@
 
 <img src="resources/icons/maskrom-studio.svg" alt="Maskrom Studio 图标：一块存储芯片，一个箭头向它写入" width="96" height="96">
 
-一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像。装 Windows 不需要 U 盘。
+一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像，也能给 TaishanPi 1M（RK3566）安装 Armbian。装 Windows 不需要 U 盘。
 
 第一次接触这些板子？[edk2-rk3576 的说明](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)里有从新板子到 Windows 或 Linux 的完整路径。
 
@@ -19,6 +19,7 @@
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上（高级模式） |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式） |
 | Radxa ROCK 4D | SPI NOR | NVMe、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
+| JLCLab (LCKFB) TaishanPi 1M | 无 UEFI 固件（只写 Armbian） | 不支持 | 短接 GND 和 MSK 焊盘，或在出厂系统下按 REC | 不支持 |
 
 <!-- /generated -->
 
@@ -47,6 +48,7 @@
 | 保留 Windows 和设置的固件升级 | 仅 CI |
 | ROCK 4D：把 UEFI 固件写到 SPI NOR，整个写入或保留设置 | 仅 CI |
 | Armbian 写到 eMMC、SD 卡或 U 盘 | 仅 CI |
+| TaishanPi 1M（RK3566）：Armbian 写到 eMMC | 仅 CI |
 | 出厂 `update.img`（高级模式） | 仅 CI |
 | 在开发板上的 Linux 里直接写入本机 | 仅 CI |
 | WinPE 启动 U 盘 | 仅 CI |

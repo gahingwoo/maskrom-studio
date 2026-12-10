@@ -61,6 +61,10 @@ def js_literal(src, names):
             i = src.index("\n", i)
         elif src.startswith("/*", i):
             i = src.index("*/", i) + 2
+        elif src.startswith(("0x", "0X"), i):
+            m = re.match(r"0[xX][0-9a-fA-F]+", src[i:])
+            out.append(m.group(0))
+            i += len(m.group(0))
         elif c.isalpha() or c == "_":
             m = re.match(r"[A-Za-z_]\w*", src[i:])
             w = m.group(0)
@@ -111,7 +115,7 @@ def block(text, start):
 
 def number_consts(text):
     names = {}
-    for m in re.finditer(r"^const (\w+) = ([0-9.e *+()A-Z_]+);", text, re.M):
+    for m in re.finditer(r"^const (\w+) = ([0-9.e *+()A-Z_]+|0x[0-9a-fA-F]+|'[^'\\]*');", text, re.M):
         names[m.group(1)] = eval(m.group(2), {"__builtins__": {}}, dict(names))
     return names
 
@@ -140,6 +144,8 @@ def firmware_writes(b):
     """(label, first sector, last sector or None for the whole file) of the
     UEFI firmware choices, as firmwareTargets() in boards.ts makes them."""
     out = []
+    if not b["webflash"]:
+        return out
     for t in b["webflash"]["targets"]:
         if t["id"] not in ("uefi", "uefi-keep"):
             continue
@@ -164,6 +170,8 @@ ZH = {
     "one-emmc": "都装在 eMMC 上（高级模式）", "nvme-and-sd": "Windows 在 NVMe，Armbian 在 SD 卡（高级模式）",
     "windows-and-sd": "Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式）",
     "no": "不支持",
+    "none": "无 UEFI 固件（只写 Armbian）",
+    "maskrom-tspi1m": "短接 GND 和 MSK 焊盘，或在出厂系统下按 REC",
     "whole": "整个映像，从扇区 {first} 开始", "range": "扇区 {first} 到 {last}",
     "UEFI firmware": "UEFI 固件", "UEFI firmware, whole image": "UEFI 固件，整个映像",
     "UEFI firmware, keep the partitions": "UEFI 固件，保留分区",
@@ -171,6 +179,8 @@ ZH = {
 }
 EN = {
     "pads": "short the MSK pads, or F4 in the firmware",
+    "none": "no UEFI firmware (Armbian only)",
+    "maskrom-tspi1m": "short the GND and MSK pads, or REC with the factory system",
     "one-emmc": "both on the eMMC (Advanced mode)",
     "nvme-and-sd": "Windows on NVMe, Armbian on an SD card (Advanced mode)",
     "windows-and-sd": "Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode)",
@@ -197,10 +207,12 @@ def name(b, lang):
 def sec_boards(lang):
     rows = []
     for b in load():
-        storage = {"emmc": "eMMC", "spinor": "SPI NOR"}[b["firmwareStorage"]]
+        # A board without the UEFI firmware (TaishanPi 1M, RK3566) takes Armbian only, and has its own MaskROM words.
+        storage = {"emmc": "eMMC", "spinor": "SPI NOR", None: "none"}[b["firmwareStorage"]]
         targets = ("、" if lang == "zh" else ", ").join(
-            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe"}[t]) for t in b["windowsTargets"])
-        rows.append([name(b, lang), tr(lang, storage), targets, tr(lang, b["maskromEntry"]),
+            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe"}[t]) for t in b["windowsTargets"]) or tr(lang, "no")
+        maskrom = "maskrom-" + b["id"] if "maskrom-" + b["id"] in EN else b["maskromEntry"]
+        rows.append([name(b, lang), tr(lang, storage), targets, tr(lang, maskrom),
                      tr(lang, b["hybrid"] or "no")])
     return table(lang, ["Board", "Firmware on", "Windows on", "MaskROM", "Windows and Armbian"], rows)
 

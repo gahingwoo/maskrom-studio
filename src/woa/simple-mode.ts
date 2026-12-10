@@ -5,6 +5,7 @@
 //
 // Board facts behind them (boards.ts):
 // - TaishanPi 3M, CM5-IO: Windows, Armbian and the firmware update go to the eMMC.
+// - TaishanPi 1M (RK3566): no UEFI firmware and no Windows; Armbian alone onto the eMMC is its only task.
 // - ROCK 4D: no eMMC, the firmware is on the SPI NOR flash. Windows 11 23H2
 //   on an NVMe drive reached the desktop on 2026-11-26; Windows from an SD
 //   card was never tried there and Windows 10 from NVMe is untested
@@ -29,8 +30,8 @@ export function simpleWindowsTarget(b: WoaBoard): WindowsTarget | null {
   return null;
 }
 
-/** The boards Simple mode offers: every board with a recommended Windows target. */
-export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleWindowsTarget(b) !== null).map((b) => b.id);
+/** The boards Simple mode offers: every board with a task it has (a recommended Windows target, or Armbian alone). */
+export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleTasks(b).length > 0).map((b) => b.id);
 
 /** Simple mode's firmware update: the eMMC upgrade, or on an SPI NOR board the image that keeps the saved settings. */
 export function simpleFirmwareTask(b: WoaBoard): 'upgrade' | 'uefi-keep' | null {

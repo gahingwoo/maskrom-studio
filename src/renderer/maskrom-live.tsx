@@ -15,7 +15,7 @@ const opened = new WeakMap<object, boolean>();
 
 type UsbLike = { vendorId: number; productId: number; opened?: boolean; open(): Promise<void>; close(): Promise<void> };
 
-async function look(): Promise<MaskromStatus> {
+async function look(pid: number): Promise<MaskromStatus> {
   const usb = (navigator as unknown as { usb?: { getDevices(): Promise<UsbLike[]> } }).usb;
   if (!usb) return { kind: 'none' };
   const list = (await usb.getDevices()).filter((d) => d.vendorId === ROCKCHIP_VID);
@@ -32,17 +32,18 @@ async function look(): Promise<MaskromStatus> {
     }
     seen.push({ vendorId: d.vendorId, productId: d.productId, opens });
   }
-  return maskromStatus(seen);
+  return maskromStatus(seen, pid);
 }
 
-export function MaskromLive({ board, onStatus }: { board: string; onStatus?: (s: MaskromStatus) => void }) {
+/** `soc` and `pid`: the chosen board's SoC ("RK3576") and its MaskROM product ID. */
+export function MaskromLive({ board, soc, pid, onStatus }: { board: string; soc: string; pid: number; onStatus?: (s: MaskromStatus) => void }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<MaskromStatus | null>(null);
   useEffect(() => {
     let alive = true;
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
-      look().then((s) => { if (alive) { setStatus(s); onStatus?.(s); } }, () => {});
+      look(pid).then((s) => { if (alive) { setStatus(s); onStatus?.(s); } }, () => {});
     };
     tick();
     const id = setInterval(tick, 1500);
@@ -57,17 +58,17 @@ export function MaskromLive({ board, onStatus }: { board: string; onStatus?: (s:
       usb?.removeEventListener('disconnect', tick);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, []);
+  }, [pid]);
   if (!status) return null;
   const s = status;
   return (
     <Alert isInline id="maskrom-live" variant={s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
-      title={s.kind === 'ready' ? t('live.ready', { board })
+      title={s.kind === 'ready' ? t('live.ready', { board, soc })
         : s.kind === 'no-driver' ? t('live.noDriver')
-        : s.kind === 'other-soc' ? t('live.other', { pid: s.pid })
+        : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t('live.none')}>
-      {s.kind === 'ready' ? t('live.ready.text', { board }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
+      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
     </Alert>
   );
 }

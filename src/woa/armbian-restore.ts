@@ -39,6 +39,9 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   cm5io: { slug: 'armsom-cm5-io', page: 'https://www.armbian.com/boards/armsom-cm5-io' },
   // Images with mainline U-Boot (v2026.04, FIT at sector 16384) for vendor and edge, checked 2026-11-26.
   rock4d: { slug: 'radxa-rock-4d', page: 'https://www.armbian.com/boards/radxa-rock-4d' },
+  // RK3566; on 2026-12-10 Armbian 26.11.0-trunk.137 for vendor (6.1) and current (6.18): Debian trixie minimal,
+  // Ubuntu resolute minimal, GNOME and KDE Plasma.
+  tspi1m: { slug: 'lckfb-taishanpi', page: 'https://www.armbian.com/boards/lckfb-taishanpi' },
 };
 
 export const ARMBIAN_INDEX = 'https://github.armbian.com/armbian-images.json';

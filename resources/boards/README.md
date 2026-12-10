@@ -7,5 +7,9 @@ Pictures of the supported boards for Simple mode.
   (board-images/radxa-rock-4d.png).
 - `tspi3m-maskrom.jpg`: the TaishanPi 3M with its MSK pads marked, the
   photo published with the edk2-rk3576 releases (TaishanPi3M-msk-pads.png).
+- `tspi1m.png`: JLCLab (LCKFB) TaishanPi 1M, from the same Armbian repository
+  (board-images/lckfb-taishanpi.png).
+- `tspi1m-maskrom.jpg`: a crop of that picture, the GND and MSK pads below
+  the micro HDMI port circled.
 
 Cropped and scaled down; the boards' makers hold the rights to the photos.

@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { boardFromIds, firmwareTargets, WOA_BOARDS, woaBoard } from '../src/woa/boards';
+import { boardFromIds, firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import { firmwareRegions } from '../src/woa/firmware-plan';
 import { firmwareRelease, parseSums, winpeRelease } from '../src/woa/releases';
+import { LOADERS } from '../src/maskrom/loaders';
 import { bytesSource } from '../src/woa/pieces';
 import { INSTALL, LAUNCHER, crlf } from '../src/woa/stage-scripts';
 import { inspectWindowsImage } from '../src/main/windows-image';
@@ -22,18 +23,41 @@ describe('boards (edk2-webflash data)', () => {
     ]);
     expect(firmwareTargets(woaBoard('cm5io')!).find((x) => x.id === 'uefi-keep')!.lba).toBe(64);
     expect(firmwareTargets(woaBoard('rock4d')!).map((x) => x.id)).toEqual(['uefi', 'uefi-keep']);
-    expect(WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id)).toEqual(['tspi3m', 'cm5io']);
+    expect(WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id)).toEqual(['tspi3m', 'cm5io', 'tspi1m']);
+    // The TaishanPi 1M has no edk2-rk3576 firmware: no firmware choices.
+    expect(firmwareTargets(woaBoard('tspi1m')!)).toEqual([]);
   });
 
   it('offers Windows only where each board can take it', () => {
     // The TaishanPi 3M has no M.2 slot; the ROCK 4D has no eMMC.
     expect(Object.fromEntries(WOA_BOARDS.map((b) => [b.id, b.windowsTargets]))).toEqual({
-      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['nvme', 'sd'],
+      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['nvme', 'sd'], tspi1m: [],
     });
-    for (const b of WOA_BOARDS) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
+    for (const b of WOA_BOARDS.filter(hasUefi)) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
     expect(WOA_BOARDS.map((b) => [b.id, b.maskromEntry, b.sdBoot])).toEqual([
-      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'],
+      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', null],
     ]);
+  });
+
+  it('knows each board\'s SoC, MaskROM ID and loader', () => {
+    expect(WOA_BOARDS.map((b) => [b.id, b.soc, b.maskromPid.toString(16), b.loader])).toEqual([
+      ['tspi3m', 'RK3576', '350e', 'rk3576_spl_loader.bin'], ['cm5io', 'RK3576', '350e', 'rk3576_spl_loader.bin'],
+      ['rock4d', 'RK3576', '350e', 'rk3576_spl_loader.bin'], ['tspi1m', 'RK3566', '350a', 'rk356x_spl_loader.bin'],
+    ]);
+    for (const b of WOA_BOARDS) expect(LOADERS[b.loader], b.id).toBeDefined();
+  });
+
+  it('has the TaishanPi 1M as an Armbian-only board', () => {
+    const b = woaBoard('tspi1m')!;
+    expect(hasUefi(b)).toBe(false);
+    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted]).toEqual([null, null, null, false, false]);
+    // Its own MaskROM steps: the GND and MSK pads by the micro HDMI port, or REC with the factory U-Boot.
+    const m = maskromSteps(b);
+    expect(m.steps.join(' ')).toMatch(/GND and MSK.*micro HDMI/);
+    expect(m.note).toMatch(/REC/);
+    expect(maskromSteps(woaBoard('tspi3m')!).steps).toEqual(woaBoard('tspi3m')!.webflash!.maskrom);
+    // Never taken for the board the app runs on.
+    expect(boardFromIds(['lckfb,tspi-rk3566', 'rockchip,rk3566'], null)).toBeNull();
   });
 
   it('recognises a board by device tree or SMBIOS', () => {

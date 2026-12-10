@@ -7,7 +7,8 @@
 A desktop app that installs Windows 11 23H2 or Windows 10 22H2, the
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI firmware,
 Armbian or a factory image on Rockchip RK3576 boards from a PC over USB
-(MaskROM mode). No USB stick is needed for Windows.
+(MaskROM mode), and Armbian on the TaishanPi 1M (RK3566). No USB stick is
+needed for Windows.
 
 New to these boards? The
 [edk2-rk3576 README](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux)
@@ -24,6 +25,7 @@ has the whole path from a new board to Windows or Linux.
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC (Advanced mode) |
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode) |
 | Radxa ROCK 4D | SPI NOR | NVMe, SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
+| JLCLab (LCKFB) TaishanPi 1M | no UEFI firmware (Armbian only) | no | short the GND and MSK pads, or REC with the factory system | no |
 
 <!-- /generated -->
 
@@ -56,6 +58,7 @@ only in CI, against a pretend board. Board checks still to do:
 | UEFI firmware upgrade keeping Windows and the settings | CI only |
 | ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | CI only |
 | Armbian onto the eMMC, an SD card or a USB drive | CI only |
+| TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
 | Factory `update.img` (Advanced mode) | CI only |
 | Writing the board from Linux running on it | CI only |
 | WinPE USB stick | CI only |

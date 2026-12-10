@@ -42,7 +42,7 @@ export interface ReleaseFeatures {
 /** FEATURES.json's name for a board: its image prefix ("TaishanPi3M-emmc-edk2-" -> "TaishanPi3M"). */
 export function featuresName(id: BoardId): string {
   const b = WOA_BOARDS.find((x) => x.id === id);
-  return b ? b.firmwareAsset.split('-')[0] : id;
+  return b?.firmwareAsset ? b.firmwareAsset.split('-')[0] : id;
 }
 
 /** Parse FEATURES.json. Throws with a sentence when it is not one. */

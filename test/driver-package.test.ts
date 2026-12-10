@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
-import { WOA_BOARDS, type BoardId } from '../src/woa/boards';
+import { hasUefi, WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
 import { trustedCerts } from '../src/woa/certs';
@@ -33,7 +33,8 @@ function fakePackage(text = manifestText, tamper?: (files: Array<{ path: string;
 
 describe('the RK3576 driver package, per board', () => {
   it('gives every board its storage, network, GPU, video decoder, NPU and audio drivers', () => {
-    for (const b of WOA_BOARDS) {
+    // The Windows boards: not the TaishanPi 1M (RK3566).
+    for (const b of WOA_BOARDS.filter(hasUefi)) {
       const got = dirs(b.id);
       for (const d of [...REQUIRED_DRIVERS, 'dwc_eqos', 'rk3xgpio', 'rk3xi2c', 'pl330dma', 'rk3xspi', 'maliwddm', 'vdpu383', 'rknpu', 'es8323', 'csaudiork3x', 'rk3xi2sbus']) {
         expect(got, `${b.id} ${d}`).toContain(d);
@@ -61,8 +62,9 @@ describe('the RK3576 driver package, per board', () => {
 
   it('words exactly the drivers a board gets beyond the common ones', () => {
     const kind: Record<string, string> = { gt9271: 'drivers.kind.touch', bcm4345bt: 'drivers.kind.bluetooth', rk806pwrkey: 'drivers.kind.pwrkey', rkeeprom: 'drivers.kind.eeprom' };
-    const common = manifest.drivers.filter((d) => WOA_BOARDS.every((b) => d.default.includes(b.id))).map((d) => d.dir);
-    for (const b of WOA_BOARDS) {
+    const windowsBoards = WOA_BOARDS.filter(hasUefi);
+    const common = manifest.drivers.filter((d) => windowsBoards.every((b) => d.default.includes(b.id))).map((d) => d.dir);
+    for (const b of windowsBoards) {
       const extra = dirs(b.id).filter((d) => !common.includes(d));
       expect(extra.every((d) => kind[d]), `${b.id}: ${extra.join(',')} has no wording`).toBe(true);
       expect(extra.map((d) => kind[d]).sort()).toEqual([...BOARD_EXTRA_KINDS[b.id]].sort());

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickLang, translateMessage, translator } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
-import { firmwareTargets, WOA_BOARDS } from '../src/woa/boards';
+import { firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS } from '../src/woa/boards';
 
 const src = (f: string) => readFileSync(join(__dirname, '..', 'src', 'renderer', f), 'utf8');
 
@@ -33,11 +33,15 @@ describe('i18n', () => {
   it('has the board keys App.tsx builds from boards.ts', () => {
     const keys: string[] = [];
     for (const b of WOA_BOARDS) {
-      keys.push(`board.fw.${b.firmwareStorage}`, `board.maskrom.${b.maskromEntry}`, ...b.windowsTargets.map((x) => `where.${x}`), ...b.windowsTargets.map((x) => `dest.${x}`));
+      // A board without the UEFI firmware (TaishanPi 1M) is described by its own MaskROM words.
+      if (hasUefi(b)) keys.push(`board.fw.${b.firmwareStorage}`, `board.maskrom.${b.maskromEntry}`);
+      else keys.push('board.desc.linux', `board.maskrom.${b.id}`);
+      keys.push(...b.windowsTargets.map((x) => `where.${x}`), ...b.windowsTargets.map((x) => `dest.${x}`));
       if (b.windowsTargets.includes('sd')) keys.push(`dest.sd.desc.${b.sdBoot}`);
-      // English from edk2-webflash, Chinese here, step by step.
-      b.webflash.maskrom.forEach((_s, i) => keys.push(`maskrom.${b.id}.${i + 1}`));
-      if (b.webflash.maskromNote) keys.push(`maskrom.${b.id}.note`);
+      // English from edk2-webflash (or boards.ts), Chinese here, step by step.
+      const m = maskromSteps(b);
+      m.steps.forEach((_s, i) => keys.push(`maskrom.${b.id}.${i + 1}`));
+      if (m.note) keys.push(`maskrom.${b.id}.note`);
       if (b.factoryPage) keys.push(`restore.factory.${b.id}`, `sd.boot.${b.sdBoot}.title`, `sd.boot.${b.sdBoot}.armbian`, `sd.boot.${b.sdBoot}.uefi`, `next.drive.${b.sdBoot}`);
       keys.push(`s.ready.${b.id}.1`);
       // The firmware choices' Chinese, for edk2-webflash's and the app's own (ROCK 4D "keep the settings").

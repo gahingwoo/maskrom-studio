@@ -42,10 +42,15 @@ MaskROM mode, per board (the Get ready step shows the same):
   port is the MaskROM port.
 - **Radxa ROCK 4D:** a USB-A to USB-A cable from the upper USB 3.0 port to
   the PC; hold the MaskROM button while plugging in the power.
+- **JLCLab (LCKFB) TaishanPi 1M:** no button. Unplug it, short the `GND` and
+  `MSK` pads below the micro HDMI port and connect the USB-C port to the PC.
+  With the factory system still on it, holding REC while connecting works
+  too; Armbian's U-Boot has no such mode.
 
-The Get ready page shows a live line that turns green when an RK3576 in
-MaskROM mode (2207:350e) is seen. All RK3576 boards share that ID, so check
-it is the board you chose. On Windows it says when the WinUSB driver is
+The Get ready page shows a live line that turns green when the board's chip
+is seen in MaskROM mode: an RK3576 (2207:350e), or the TaishanPi 1M's RK3566
+(2207:350a). All boards with one chip share the ID, so check it is the board
+you chose. On Windows it says when the WinUSB driver is
 missing.
 
 ## Install Windows on the eMMC
@@ -444,6 +449,10 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Factory image** (Advanced mode only): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
+- **TaishanPi 1M** (RK3566, both modes): no UEFI firmware and no Windows.
+  Armbian's image for `lckfb-taishanpi` goes over the whole eMMC, replacing
+  the factory system; the old backup GPT at the end of the eMMC is cleared.
+  The eMMC only: the board starts its eMMC before an SD card.
 
 ## Running on the board itself
 

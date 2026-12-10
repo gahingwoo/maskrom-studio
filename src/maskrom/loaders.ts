@@ -43,6 +43,23 @@ export const LOADERS: Record<string, LoaderPin> = {
     size: 774649,
     sha256: '9aee33d44ecc4b30e76241a6aa6993e433edb42c4d92909aa55b81c21c142a9e',
   },
+  // rk356x_spl_loader_v1.21.113.bin (RK3566 and RK3568): DDR v1.21, usbplug v1.17, SPL v1.13. Byte for
+  // byte the file armbian/rkbin ships as rk35/rk356x_spl_loader_v1.21.113.bin (its commit e355dd7 built it
+  // with boot_merger from this ini), the loader that ran on the TaishanPi 1M.
+  'rk356x_spl_loader.bin': {
+    name: 'rk356x_spl_loader.bin',
+    commit: 'c3e0ee0f9a18013ca0a0b19a4290ffb51dde7e89',
+    ini: 'RKBOOT/RK3568MINIALL.ini',
+    files: {
+      'RKBOOT/RK3568MINIALL.ini': 'aca375c10d19757f21d949e0e38a15ce90ae150f9e030c5a181ebf29a133efba',
+      'bin/rk35/rk3568_ddr_1560MHz_v1.21.bin': 'bb19ec7197116d4e12580f947d2b9041876c78f3bdd02e1ab8cd6300c3a8c3de',
+      'bin/rk35/rk356x_usbplug_v1.17.bin': '4038b7857b840f539760decc0daf1601b8ff61cc17798101e93b11128a7f333e',
+      'bin/rk35/rk356x_spl_v1.13.bin': '180cb012aa8b3351002abdf16dcd0f59b20629a8d54a5c5b53d7d6621d812ff4',
+    },
+    when: [2024, 6, 28, 18, 56, 45],
+    size: 475584,
+    sha256: 'aaa3f13c84275bb864e78b5dec29fcce43dec2898ecac6696a06f14a3dec679e',
+  },
 };
 
 export const rkbinUrl = (pin: LoaderPin, path: string) => `https://${RKBIN_HOST}/rockchip-linux/rkbin/${pin.commit}/${path}`;

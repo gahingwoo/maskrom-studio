@@ -211,7 +211,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         if (where) return { stop: where };
         b = await readSpiPreWriteBackup(board, p, hooks.log);
         if (!b) return { stop: 'The SPI NOR flash could not be read for the copy kept before writing. Nothing was written.' };
-      } else if (board.firmwareStorage !== 'emmc') return plan(p);
+      } else if (!board.emmc) return plan(p);
+      // The eMMC's partition table, and the UEFI settings where the firmware is there (on the TaishanPi 1M the
+      // factory system's table, which a whole Armbian image replaces).
       else b = await readPreWriteBackup(job.boardId, p, hooks.log);
       if (b) {
         const s = await new Promise<{ path: string | null; error?: string }>((resolve) => {

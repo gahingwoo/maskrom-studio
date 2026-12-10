@@ -47,9 +47,11 @@ function blobLike(src: ByteSource): { size: number; slice(a: number, b: number):
 
 export async function firmwareRegions(board: WoaBoard, target: WebflashTarget, image: ByteSource,
   probe: { capacity: number | null; head: Uint8Array | null; read?: (lba: number, sectors: number) => Promise<Uint8Array | null> }): Promise<{ regions: Region[]; summary: FirmwareSummary } | { stop: string }> {
+  if (!board.webflash) return { stop: `There is no UEFI firmware for the ${board.name}. Nothing was written.` };
+  const webflash = board.webflash;
   let part: { size: number; src?: ByteSource };
   try {
-    part = prepare(board.webflash, target, blobLike(image));
+    part = prepare(webflash, target, blobLike(image));
     // As edk2-webflash's runFlash() does: a write that keeps the saved UEFI
     // settings must stop exactly where the image's nvdata slot starts.
     if (target.keepsSettings) await checkSettingsSlot(blobLike(image), target, target.keepsSettings);
@@ -97,7 +99,7 @@ export async function firmwareRegions(board: WoaBoard, target: WebflashTarget, i
     }
   }
   if (probe.capacity !== null && target.lba * 512 + src.size > probe.capacity) {
-    return { stop: `The image does not fit the ${board.webflash.storage} (${probe.capacity} bytes). Nothing was written.` };
+    return { stop: `The image does not fit the ${webflash.storage} (${probe.capacity} bytes). Nothing was written.` };
   }
   return {
     regions: [{ lba: target.lba, source: src, label: target.label }],

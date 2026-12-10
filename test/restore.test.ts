@@ -286,6 +286,14 @@ describe('a whole-disk image', () => {
     expect(p.regions.map((r) => [r.lba, r.source.size])).toEqual([[0, 1 << 20], [31272730624 / 512 - BACKUP_GPT_SECTORS, BACKUP_GPT_SECTORS * 512]]);
     expect(p.summary).toMatchObject({ kind: 'whole', clearsBackupGpt: true });
   });
+  it('clears the TaishanPi 1M factory GPT backup at the end of its 30535680-sector eMMC', () => {
+    // The factory Android image is GPT, Armbian's is MBR: the old backup table stays in the last 33 sectors otherwise.
+    const p = planWhole(bytesSource(new Uint8Array(2 << 20)), 'Armbian', 30535680 * 512);
+    if ('stop' in p) throw new Error(p.stop);
+    expect(p.regions.map((r) => [r.lba, r.source.size])).toEqual([[0, 2 << 20], [30535680 - 33, 33 * 512]]);
+    expect(p.regions[1].source.read(0, 33 * 512).every((x) => x === 0)).toBe(true);
+    expect(ARMBIAN_RESTORE.tspi1m?.slug).toBe('lckfb-taishanpi');
+  });
   it('refuses an image larger than the eMMC, or not whole sectors', () => {
     expect(planWhole(bytesSource(new Uint8Array(4096)), 'Armbian', 2048)).toMatchObject({ stop: expect.stringMatching(/larger than the eMMC/) });
     expect(planWhole(bytesSource(new Uint8Array(1000)), 'Armbian', null)).toMatchObject({ stop: expect.stringMatching(/whole number of sectors/) });

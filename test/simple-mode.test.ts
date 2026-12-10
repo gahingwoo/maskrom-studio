@@ -60,6 +60,14 @@ describe('Simple mode boards', () => {
     expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
+  it('has only Armbian on the eMMC for the TaishanPi 1M (RK3566: no UEFI firmware, no Windows)', () => {
+    expect(SIMPLE_BOARDS).toContain('tspi1m');
+    expect(simpleWindowsTarget(b('tspi1m'))).toBeNull();
+    expect(simpleFirmwareTask(b('tspi1m'))).toBeNull();
+    expect(simpleHybrid(b('tspi1m'))).toBe(false);
+    expect(simpleTasks(b('tspi1m'))).toEqual(['armbian']);
+  });
+
   it('offers Windows and Armbian where the layout fits Simple mode\'s Windows target', () => {
     expect(hybridFits('one-emmc', 'emmc')).toBe(true);
     expect(hybridFits('one-emmc', 'nvme')).toBe(false);

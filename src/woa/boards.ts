@@ -5,7 +5,8 @@
 
 import { BOARDS, type WebflashBoard, type WebflashTarget } from '../web/webflash/boards';
 
-export type BoardId = WebflashBoard['id'];
+/** edk2-webflash's boards, and the boards it has no firmware for (Armbian only: the TaishanPi 1M). */
+export type BoardId = WebflashBoard['id'] | 'tspi1m';
 
 /** Where Windows can be installed: the board's eMMC, an SD card, an NVMe drive. */
 export type WindowsTarget = 'emmc' | 'sd' | 'nvme';
@@ -31,9 +32,18 @@ export function hybridOnSd(h: HybridLayout | null): boolean {
 export interface WoaBoard {
   id: BoardId;
   name: string;
-  webflash: WebflashBoard;
-  /** Where the firmware goes: the eMMC, or the SPI NOR flash. */
-  firmwareStorage: 'emmc' | 'spinor';
+  /** The SoC, as the page names it ("RK3576"). */
+  soc: 'RK3576' | 'RK3566';
+  /** The SoC's MaskROM USB product ID (vendor 0x2207). */
+  maskromPid: number;
+  /** The MaskROM loader sent with db: a name in maskrom/loaders.ts LOADERS. */
+  loader: string;
+  /** edk2-webflash's entry: the firmware choices and the MaskROM steps; null for a board it has no firmware for. */
+  webflash: WebflashBoard | null;
+  /** The MaskROM steps of a board without an edk2-webflash entry, in its words. */
+  maskrom?: { steps: string[]; note?: string };
+  /** Where the firmware goes: the eMMC, or the SPI NOR flash; null on a board edk2-rk3576 does not support (Armbian only). */
+  firmwareStorage: 'emmc' | 'spinor' | null;
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -41,8 +51,8 @@ export interface WoaBoard {
    * which run to the end of the flash. Writing sectors 0..nvdataLba-1 keeps them.
    */
   spi?: { bytes: number; fitLba: number; nvdataLba: number };
-  /** The asset name prefix of the firmware in an edk2-rk3576 release ("TaishanPi3M-emmc-edk2-"). */
-  firmwareAsset: string;
+  /** The asset name prefix of the firmware in an edk2-rk3576 release ("TaishanPi3M-emmc-edk2-"); null without one. */
+  firmwareAsset: string | null;
   /**
    * The board's eMMC, or null when the board has none:
    * - bytes: the size seen on the boards tried. Only for what is shown before the board is read
@@ -54,8 +64,8 @@ export interface WoaBoard {
   emmc: { bytes: number; sizesGB: number[]; minBytes: number } | null;
   /** Where Windows can go on this board, in the order offered. Every text about it is made from this list. */
   windowsTargets: WindowsTarget[];
-  /** How the board starts an SD card. */
-  sdBoot: SdBoot;
+  /** How the board starts an SD card; null on a board without the UEFI firmware. */
+  sdBoot: SdBoot | null;
   /** Windows has started on this board (with the released firmware). */
   windowsBooted: boolean;
   /**
@@ -84,7 +94,7 @@ export interface WoaBoard {
    * over MaskROM as for the hybrid (armbian-once.ts).
    */
   armbianSlot: boolean;
-  /** How to get into MaskROM: a button, or two pads to short (with F4 in the firmware once it runs). */
+  /** How to get into MaskROM: a button, or two pads to short (with F4 in the firmware once it runs, where it runs). */
   maskromEntry: 'button' | 'pads';
   /** Where the board maker publishes the factory images (update.img); none for boards without a factory restore. */
   factoryPage?: { en: string; zh: string };
@@ -99,6 +109,10 @@ const wf = (id: BoardId): WebflashBoard => {
   if (!b) throw new Error(`edk2-webflash has no board ${id}`);
   return b;
 };
+
+/** The RK3576's MaskROM product ID and loader (edk2-webflash's). */
+const RK3576_MASKROM_PID = 0x350e;
+const RK3576_LOADER = 'rk3576_spl_loader.bin';
 
 const GB = 1e9;
 /** The smallest eMMC accepted: a 32 GB part reports about 31 GB, and Windows needs about 28. */
@@ -135,6 +149,7 @@ export function emmcSizesText(b: WoaBoard): string {
 export const WOA_BOARDS: WoaBoard[] = [
   {
     id: 'tspi3m', name: 'JLCLab (LCKFB) TaishanPi 3M', webflash: wf('tspi3m'), firmwareStorage: 'emmc',
+    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     firmwareAsset: 'TaishanPi3M-emmc-edk2-',
     // 62008590336 bytes on the 64 GB boards tried. Sold with 32, 64 or 128 GB (LCSC: 4G-64G and so on);
     // only the 64 GB one has run.
@@ -154,6 +169,7 @@ export const WOA_BOARDS: WoaBoard[] = [
   },
   {
     id: 'cm5io', name: 'ArmSoM CM5-IO', webflash: wf('cm5io'), firmwareStorage: 'emmc',
+    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     firmwareAsset: 'CM5IO-emmc-edk2-',
     // 31272730624 bytes on the 32 GB module tried. ArmSoM sells the CM5 with 32, 64 or 128 GB of eMMC
     // (docs.armsom.org/armsom-cm5); only the 32 GB one has run.
@@ -174,6 +190,7 @@ export const WOA_BOARDS: WoaBoard[] = [
   },
   {
     id: 'rock4d', name: 'Radxa ROCK 4D', webflash: wf('rock4d'), firmwareStorage: 'spinor',
+    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     // edk2-rk3576 docs/dev/image-layout.md and the board-session flash-keep-nv.sh: GPT at 0, SPL at sector 64,
     // FIT at sector 768, the UEFI settings from 0xFC0000 (sector 32256) to the end.
     spi: { bytes: 16 * 1024 * 1024, fitLba: 768, nvdataLba: 32256 },
@@ -194,7 +211,47 @@ export const WOA_BOARDS: WoaBoard[] = [
     compatible: ['radxa,rock-4d'],
     smbios: ['ROCK 4D'],
   },
+  {
+    // RK3566: no edk2-rk3576 firmware and no Windows; Armbian's own image (board lckfb-taishanpi) over the
+    // whole eMMC is all it takes. Seen on the board 2026-12-10: MaskROM ID 2207:350a; rk356x_spl_loader
+    // v1.21.113 (maskrom/loaders.ts) runs; a 16 GB Samsung eMMC of 30535680 sectors. The factory Android
+    // image is GPT and Armbian's is MBR, so the old backup GPT at the end is cleared (restore-plan.ts planWhole).
+    id: 'tspi1m', name: 'JLCLab (LCKFB) TaishanPi 1M', webflash: null, firmwareStorage: null,
+    soc: 'RK3566', maskromPid: 0x350a, loader: 'rk356x_spl_loader.bin',
+    maskrom: {
+      steps: [
+        'This board has no MaskROM button. Unplug it from power and from this computer.',
+        'Short the two pads marked GND and MSK, below the micro HDMI port, with tweezers or a wire.',
+        'Keep them shorted while you connect the board\'s USB-C port to this computer, then let go.',
+      ],
+      note: 'With the factory system, holding REC while the board powers on also works: it starts the factory U-Boot\'s download mode, which needs no loader. Armbian\'s U-Boot has no such mode: use the pads.',
+    },
+    firmwareAsset: null,
+    // 15634268160 bytes (30535680 sectors) on the 16 GB unit tried. Other units may differ: the whole image
+    // is planned on the size the board reports (rfi), and this size is only for the page before that.
+    emmc: { bytes: 30535680 * 512, sizesGB: [16], minBytes: 4 * GB },
+    windowsTargets: [],
+    sdBoot: null,
+    windowsBooted: false,
+    hybrid: null,
+    armbianSlot: false,
+    maskromEntry: 'pads',
+    // Written over MaskROM only: the app does not offer to write the board it runs on.
+    compatible: [],
+    smbios: [],
+  },
 ];
+
+/** The MaskROM steps of a board: edk2-webflash's, or the board's own. */
+export function maskromSteps(b: WoaBoard): { steps: string[]; note?: string } {
+  if (b.webflash) return { steps: b.webflash.maskrom, ...(b.webflash.maskromNote ? { note: b.webflash.maskromNote } : {}) };
+  return b.maskrom ?? { steps: [] };
+}
+
+/** The board has edk2-rk3576 UEFI firmware, and with it Windows, the firmware tasks and the UEFI settings. */
+export function hasUefi(b: WoaBoard): boolean {
+  return b.firmwareStorage !== null;
+}
 
 export function woaBoard(id: string): WoaBoard | undefined {
   return WOA_BOARDS.find((b) => b.id === id);
@@ -207,7 +264,7 @@ export function woaBoard(id: string): WoaBoard | undefined {
  * the sectors are those of flash-keep-nv.sh "rock4d" used on the board.
  */
 function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
-  const whole = b.webflash.targets.find((t) => t.id === 'uefi');
+  const whole = b.webflash?.targets.find((t) => t.id === 'uefi');
   if (!b.spi || !whole) return null;
   const end = b.spi.nvdataLba * 512;
   return {
@@ -221,7 +278,7 @@ function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
 
 /** The firmware choices of a board, from edk2-webflash, without U-Boot (Windows needs UEFI). */
 export function firmwareTargets(b: WoaBoard): WebflashTarget[] {
-  const out = b.webflash.targets.filter((t) => t.id === 'uefi' || t.id === 'uefi-keep');
+  const out = (b.webflash?.targets ?? []).filter((t) => t.id === 'uefi' || t.id === 'uefi-keep');
   const keep = out.some((t) => t.id === 'uefi-keep') ? null : spiKeepTarget(b);
   return keep ? [...out, keep] : out;
 }
