@@ -31,9 +31,14 @@ walk(root);
 const blob = files.filter((f) => /spl_loader|_loader_v\d|usbplug|rk3\d{3}_|rv1\d{3}_|px30_|rkbin|node-raspberrypi-usbboot|node-beaglebone-usbboot|node_modules[\\/]usb[\\/]/i.test(f));
 for (const f of files.filter((x) => /maskrom-studio-writer(\.exe)?$/.test(x))) {
   const data = readFileSync(join(root, f));
-  for (const needle of ['node-raspberrypi-usbboot/blobs', 'node-beaglebone-usbboot/blobs', 'node_modules/usb/', 'spl_loader']) {
+  for (const needle of ['node-raspberrypi-usbboot/blobs', 'node-beaglebone-usbboot/blobs', 'node_modules/usb/']) {
     if (data.includes(needle)) blob.push(`${f} (contains ${needle})`);
   }
+  // A loader bundled as a file shows up as a path ending in it. The bare
+  // name (e.g. rk3576_spl_loader.bin in the board table) is only a label:
+  // the app builds the loader from rkbin at run time.
+  const path = data.toString('latin1').match(/[\\/][\w.-]*spl_loader[\w.-]*/);
+  if (path) blob.push(`${f} (contains ${path[0]})`);
   console.log(`  writer: ${f}, ${data.length} bytes, searched for blob paths`);
 }
 const icon = files.filter((f) => /resources[\\/]icons[\\/]png[\\/]maskrom-studio-256\.png$/.test(f));
