@@ -111,7 +111,7 @@ that version; Settings still offers it. Settings:
   `ci` release, rebuilt from every green build of main, untested; offered
   when built from another commit than the running copy).
 - **Firmware and WinPE**: the same three tiers for the edk2-rk3576 firmware
-  and woa-rk3576 WinPE the writes use ([network.md](network.md)). Simple
+  and woa-rockchip WinPE the writes use ([network.md](network.md)). Simple
   mode always uses Stable.
 - **Check now**: asks at once and says the result.
 

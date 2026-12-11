@@ -40,8 +40,8 @@
    - 首次启动："Windows 设置向导（OOBE）"，或"跳过设置向导，直接创建账户"，填用户名和密码（可选计算机名、语言、键盘、时区）。语言、键盘和时区从列表中选，可输入名称或代码搜索；时区默认是本机的，语言默认按本机区域（映像没有这个语言时用映像自己的）。
    - 自动登录（只在"跳过设置向导"时可选，默认关闭）：每次开机都自动登录，不只是第一次。
    - OpenSSH 服务器：默认开启；粘贴公钥可以免密码登录。
-   - 驱动：自动安装。应用下载 woa-rk3576 发布页上的 RK3576 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块板子都装存储、以太网、GPU、视频解码、NPU、音频等，TaishanPi 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。没有驱动包的发布版装 WinPE 映像自带的驱动（没有 GPU 和 NPU）。
-   - 驱动包版本（高级模式）：驱动包来自哪个 woa-rk3576 发布版（正式版、预发布版、带提交号和日期的 CI 构建）。默认用 WinPE 所在的发布版。Windows 10 映像默认用最新的、驱动包含 Windows 10 驱动的发布版（从该发布版的 `drivers.tsv` 读出），因为 0.5.0 的驱动会让 Windows 10 第一次启动时蓝屏；选了不含 Windows 10 驱动的版本会显示警告。简单模式只显示这个选择，不能更改。安装日志和板子上的 `C:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt` 会记下用的发布版和驱动包。
+   - 驱动：自动安装。应用下载 woa-rockchip 发布页上的 RK3576 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块板子都装存储、以太网、GPU、视频解码、NPU、音频等，TaishanPi 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。没有驱动包的发布版装 WinPE 映像自带的驱动（没有 GPU 和 NPU）。
+   - 驱动包版本（高级模式）：驱动包来自哪个 woa-rockchip 发布版（正式版、预发布版、带提交号和日期的 CI 构建）。默认用 WinPE 所在的发布版。Windows 10 映像默认用最新的、驱动包含 Windows 10 驱动的发布版（从该发布版的 `drivers.tsv` 读出），因为 0.5.0 的驱动会让 Windows 10 第一次启动时蓝屏；选了不含 Windows 10 驱动的版本会显示警告。简单模式只显示这个选择，不能更改。安装日志和板子上的 `C:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt` 会记下用的发布版和驱动包。
    - 添加驱动文件夹（可选）：只用于驱动包里没有的驱动，选一个含 .inf、.cat、.sys 的文件夹。
    - 精简：推荐组合（见[精简 Windows](#精简-windows)）。
    - RK3576 工具（监视小组件、NPU 工具）：WinPE 发行版带有时默认安装。
@@ -59,7 +59,7 @@
 
 可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
-Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供，并提示“尚未在开发板上测试”。woa-rk3576 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
+Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘只在高级模式中提供，并提示“尚未在开发板上测试”。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
 
 Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
@@ -134,7 +134,7 @@ Windows 旁边再装 Armbian 时（上面三种都是），Windows 设置一步�
 
 在当前的 GPU 驱动上，它们不需要任何开关就用 GPU 渲染。旧版 RK3576 工具包把 `--disable-direct-composition` 加到了它们的快捷方式上，并用一个计划任务一直保持；这个开关从来没有起作用。每次安装都会在首次启动时把它去掉。
 
-如果板子上已经有这个开关，安装当前的 RK3576 工具（`install.cmd`）也会把它去掉。详情见 [woa-rk3576 的 BROWSER-GPU.zh-CN.md](https://github.com/gahingwoo/woa-rk3576/blob/main/tools/rk3576-tools/BROWSER-GPU.zh-CN.md)。
+如果板子上已经有这个开关，安装当前的 RK3576 工具（`install.cmd`）也会把它去掉。详情见 [woa-rockchip 的 BROWSER-GPU.zh-CN.md](https://github.com/gahingwoo/woa-rockchip/blob/main/tools/rk3576-tools/BROWSER-GPU.zh-CN.md)。
 
 ## 其他位置：SD 卡或 NVMe 硬盘
 

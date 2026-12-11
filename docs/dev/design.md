@@ -7,10 +7,10 @@ reads, and why. Using the app: [use](../use.md). Board status:
 ## Windows on the eMMC: stage, then the board installs itself
 
 The user supplies one Windows ISO (or WIM or ESD); the app fetches the
-firmware and woa-rk3576's WinPE itself. Over MaskROM it writes, behind the
+firmware and woa-rockchip's WinPE itself. Over MaskROM it writes, behind the
 firmware partition:
 
-- `WOA-STAGE-BOOT`: woa-rk3576's WinPE FAT32 volume as released, except
+- `WOA-STAGE-BOOT`: woa-rockchip's WinPE FAT32 volume as released, except
   `woa-debug\collect.cmd`, replaced by a short launcher;
 - `WOA-STAGE-DATA`: exFAT, with `install.wim` or `install.esd` (read
   straight out of the ISO), `woa-stage.ini` (edition, disk GUID, offsets,
@@ -18,7 +18,7 @@ firmware partition:
 - a new GPT: the firmware entry copied unchanged, the two staging
   partitions at the end of the disk, the backup table.
 
-The board boots WinPE from the eMMC. `woa-stage.cmd` is woa-rk3576's
+The board boots WinPE from the eMMC. `woa-stage.cmd` is woa-rockchip's
 `deploy-windows.cmd` (DISM apply, drivers, bcdboot, offline registry)
 adapted to installing onto the disk the image is on; at the end it deletes
 the staging partitions and extends Windows over them.
@@ -40,7 +40,7 @@ WinPE showing its log, and a restart retries.
   eMMC boot is WinPE; after the install only the new ESP has it. The SD
   slot and USB are tried first, so they must be empty. The firmware is not
   changed.
-- **Starting with no one typing.** woa-rk3576's `startnet.cmd` calls
+- **Starting with no one typing.** woa-rockchip's `startnet.cmd` calls
   `woa-debug\collect.cmd` from the first volume that has it. The staged
   copy has the launcher in that file (same clusters, FAT chain shortened,
   FSInfo free count adjusted; `src/woa/fat32.ts`). The launcher copies the
@@ -104,7 +104,7 @@ ROCK 4D's SPI NOR) and Windows.
   edk2-webflash's `rk3576_spl_loader.bin`), checked release downloads, the
   elevated helper, Linux disk safety rules, updates, the pretend Rockusb
   board.
-- **woa-rk3576**: the WinPE image, its startnet.cmd hook, deploy-windows.cmd.
+- **woa-rockchip**: the WinPE image, its startnet.cmd hook, deploy-windows.cmd.
 
 Written here in TypeScript: a GPT writer, a FAT32 single-file patch, an
 exFAT writer (checked with fsck.exfat in tests), a UDF reader, a WIM header
@@ -196,7 +196,7 @@ Chosen on the Windows setup page:
   (`Certificates\<SHA-1>`, value `Blob`, the certificate as serialized
   property 32), where `certutil -addstore` puts them. Not yet seen on a
   board whether Windows accepts a blob with only that property.
-- **The driver package.** woa-rk3576's `rk3576-drivers-arm64*.zip`
+- **The driver package.** woa-rockchip's `rk3576-drivers-arm64*.zip`
   (its `tools/rk3576-drivers`; `src/woa/driver-package.ts`) is downloaded
   with the WinPE image and checked against the release's SHA-256. The
   board's default list in its `manifest.json` is staged under
@@ -267,14 +267,14 @@ Chosen on the Windows setup page:
   its target exists. The scripts stay in `\Windows\Setup\Scripts`:
   `woa-diag.ps1` (read only) and `woa-ssh-fix.ps1` (both elevate through
   UAC). The drivers entry is a link to
-  woa-rk3576 docs/drivers.md: no driver installer is left on the board.
+  woa-rockchip docs/drivers.md: no driver installer is left on the board.
 - **RK3576 tools** (on when the release has them). `rk3576-tools-arm64*.zip`
-  from the woa-rk3576 release (checked against SHA256SUMS.txt and GitHub's
+  from the woa-rockchip release (checked against SHA256SUMS.txt and GitHub's
   digest) is unpacked to `rk3576-tools\` on the staging volume; CONFIGURE
   runs its `offline-install.cmd W:\` in its own cmd (a failure is logged,
   the install goes on) and SetupComplete.cmd calls
   `%ProgramFiles%\RK3576\setup\firstboot.cmd` once. Interface:
-  woa-rk3576's tools/rk3576-tools/README.md. For testing,
+  woa-rockchip's tools/rk3576-tools/README.md. For testing,
   `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
   build.
 - **Charsiu Desktop** (on). `src/woa/charsiu-desktop.ts`: the arm64
@@ -343,20 +343,20 @@ installs the arm64 Notepad app when wanted.
 
 ## Edge, Chrome and WebView2 on the GPU
 
-They need no switch on the fixed maliwddm (wddm-mali-g52 2df1808 or later):
-DirectComposition runs at 60 fps at 1440p. Version 1 of woa-rk3576's
+They need no switch on the fixed maliwddm (wddm-mali 2df1808 or later):
+DirectComposition runs at 60 fps at 1440p. Version 1 of woa-rockchip's
 `tools/rk3576-tools/setup/rk3576-browser-gpu.ps1` added
 `--disable-direct-composition` to every launch path, with a scheduled task;
-that switch never helped (wddm-mali-g52 `docs/EDGE-PRESENT.md`). Version 2
+that switch never helped (wddm-mali `docs/EDGE-PRESENT.md`). Version 2
 only takes out what version 1 added; its `BROWSER-GPU.md` is the reference.
 
 A copy lives in `src/woa/browser-gpu/` (with its PowerShell tests), turned
 into `src/woa/browser-gpu-script.ts` by `scripts/sync-browser-gpu.mjs`;
 `test/browser-gpu.test.ts` fails when they disagree, and CI warns when the
-copy differs from woa-rk3576's main. Every install puts it in
+copy differs from woa-rockchip's main. Every install puts it in
 `\Windows\Setup\Scripts`; SetupComplete.cmd runs `-Action Install` after
 Chrome and the RK3576 tools, then deletes the copy. It stays because a tools
-bundle built before version 2 (the woa-rk3576 `ci` release has one) still
+bundle built before version 2 (the woa-rockchip `ci` release has one) still
 installs version 1 at its first boot; on a Windows without the switch it
 changes nothing. `browserGpu: false` in `SetupOptions` leaves it out.
 

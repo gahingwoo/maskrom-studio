@@ -87,7 +87,7 @@ Advanced mode has two switches on the Windows setup step:
      in on every start, not only the first.
    - OpenSSH server: on by default; paste a public key to sign in without
      a password.
-   - Drivers: installed automatically. The app downloads the woa-rk3576
+   - Drivers: installed automatically. The app downloads the woa-rockchip
      release's RK3576 driver package (`rk3576-drivers-arm64.zip`), checks
      it, and installs the board's list: storage, Ethernet, GPU, video
      decoder, NPU, audio and the rest on every board, plus the touch screen
@@ -95,7 +95,7 @@ Advanced mode has two switches on the Windows setup step:
      package 0.6.1 and later), the power button on the CM5-IO and ROCK 4D,
      and the EEPROM on the ROCK 4D. A release without the package
      installs the WinPE image's drivers (no GPU or NPU).
-   - Driver package release (Advanced mode): which woa-rk3576 release the
+   - Driver package release (Advanced mode): which woa-rockchip release the
      package comes from (stable releases, pre-releases, the CI build with
      its commit and date). Default: the WinPE release's. For a Windows 10
      image the default is the newest release whose package has Windows 10
@@ -147,7 +147,7 @@ Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
 the install takes Microsoft's stornvme off NVMe drives, which faults on
 RK3576 under Windows 10. Windows 10 onto an NVMe drive is in Advanced mode
 only, with a "Not tested on a board yet" warning. Wi-Fi works on the TaishanPi 3M and CM5-IO with
-woa-rk3576 0.6.0 or later. Windows 11 21H2 has run on these boards less
+woa-rockchip 0.6.0 or later. Windows 11 21H2 has run on these boards less
 than 22H2 and 23H2.
 
 Microsoft's ARM64 ISO page offers only the current release, which is too
@@ -320,7 +320,7 @@ install takes that out again at the first start.
 
 On a board that already has the switch, install the current RK3576 tools
 (`install.cmd`): that takes it out too. Details:
-[woa-rk3576, BROWSER-GPU.md](https://github.com/gahingwoo/woa-rk3576/blob/main/tools/rk3576-tools/BROWSER-GPU.md).
+[woa-rockchip, BROWSER-GPU.md](https://github.com/gahingwoo/woa-rockchip/blob/main/tools/rk3576-tools/BROWSER-GPU.md).
 
 ## Other targets: an SD card or an NVMe drive
 

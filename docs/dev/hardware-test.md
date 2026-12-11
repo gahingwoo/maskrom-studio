@@ -111,7 +111,7 @@ Repeat test 2 (or run it once with these on):
   TrustedPublisher` list "woa-rk3576 test signing"; Device Manager shows
   no driver waiting for approval.
 - An extra driver folder (for example gt9271 from a newer WinPE run, or
-  wddm-mali-g52): the device has the driver after the first start.
+  wddm-mali): the device has the driver after the first start.
 
 ## 2c. Other targets and the PC build
 

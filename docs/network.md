@@ -8,8 +8,8 @@ browser; the app does not fetch them.
 
 | Host | When | What |
 |---|---|---|
-| GitHub API and release downloads | at start | the releases of gahingwoo/edk2-rk3576 (firmware) and gahingwoo/woa-rk3576 (WinPE, RK3576 tools); files are downloaded only when a write needs them, checked against the release's SHA-256 |
-| raw.githubusercontent.com | at start | each woa-rk3576 release's `tools/rk3576-drivers/drivers.tsv` (a few KB), to tell whether its driver package has Windows 10 drivers |
+| GitHub API and release downloads | at start | the releases of gahingwoo/edk2-rk3576 (firmware) and gahingwoo/woa-rockchip (WinPE, RK3576 tools); files are downloaded only when a write needs them, checked against the release's SHA-256 |
+| raw.githubusercontent.com | at start | each woa-rockchip release's `tools/rk3576-drivers/drivers.tsv` (a few KB), to tell whether its driver package has Windows 10 drivers |
 | raw.githubusercontent.com | first MaskROM use | the loader pieces from rockchip-linux/rkbin at a pinned commit, checked against pinned SHA-256 values, then kept |
 | github.armbian.com | Armbian chosen | Armbian's image index (armbian-images.json, about 5 MB) |
 | dl.armbian.com and its mirror | Armbian chosen | the image's .sha and .asc, its last 64 KiB (decompressed size), then the image, checked against both |

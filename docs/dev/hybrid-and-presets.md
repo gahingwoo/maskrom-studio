@@ -218,7 +218,7 @@ TaishanPi 3M eMMC, 62008590336 bytes (121110528 sectors):
   at `/mnt/shared` with the user's uid and gid.
 - **Windows on eMMC with Armbian on SD or NVMe**: two existing writes in
   one job.
-- **Driver package**: one woa-rk3576 asset
+- **Driver package**: one woa-rockchip asset
   `rk3576-windows-drivers-<version>.zip` with `SHA256SUMS.txt` and a
   `manifest.json` (`schema`, `version`, `windows.minBuild/maxBuild`,
   `boards`, `drivers[]` with `id`, `path`, `inf`, `boards`, `bootCritical`,
