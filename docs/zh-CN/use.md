@@ -146,7 +146,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 - **保留分区：** 只写固件，分区和设置保留。
 - **升级并保留 Windows**（TaishanPi 3M、CM5-IO）：通过 MaskROM 读出已安装的版本，和新版本一起显示，把 UEFI 设置保存到电脑，写入新固件时把设置放回去，从不写分区表，写入的内容全部读回比较。"重置设置"则按映像原样写入。
 - **Radxa ROCK 4D**（固件在 16 MiB 的 SPI NOR 上，只在高级模式里）："UEFI 固件"重写整个闪存，设置会重置。"UEFI 固件，保留设置"不动闪存末尾的设置（扇区见下表）；闪存上还没有 edk2-rk3576 固件时会拒绝。两者都明确选中 SPI NOR，引导组件报告的是别的存储（UFS 模块）时就停下，先把整个闪存复制到电脑，写入的内容全部读回比较。硬盘从不写入。
-- **JLCLab (LCKFB) TaishanPi 1M**（RK3566，只在高级模式里）：用最新 [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases) 发布中的 `TAISHANPI-1M_EFI.img.gz`，不是 edk2-rk3576，所以没有 Windows、设置编辑和升级。"完整映像"从扇区 0 写入全部 16 MiB。"保留分区"只写其中的 `loader` 和 `uboot` 两个分区，不动其中已保存的 UEFI 设置；eMMC 的分区表里没有这两个分区（位置和映像一致）时会拒绝。eMMC 上只能有这个固件或 Armbian 自带的 U-Boot 之一：两者都从第 64 扇区开始。已知限制：通过这个固件启动的 Linux 在 3.1 寸 DSI 屏上没有画面，要等这块屏进入主线 Linux。
+- **JLCLab (LCKFB) TaishanPi 1M**（RK3566，只在高级模式里）：用最新 [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases) 发布中的 `TAISHANPI-1M_EFI.img.gz`，不是 edk2-rk3576，所以没有设置编辑和升级。"完整映像"从扇区 0 写入全部 16 MiB。"保留分区"只写其中的 `loader` 和 `uboot` 两个分区，不动其中已保存的 UEFI 设置；eMMC 的分区表里没有这两个分区（位置和映像一致）时会拒绝。eMMC 上只能有这个固件或 Armbian 自带的 U-Boot 之一：两者都从第 64 扇区开始。已知限制：通过这个固件启动的 Linux 在 3.1 寸 DSI 屏上没有画面，要等这块屏进入主线 Linux。
 
 每个固件选项写入的范围（来自 `src/woa/boards.ts`）：
 
@@ -208,7 +208,8 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
 - **出厂映像**（只在高级模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
-- **TaishanPi 1M**（RK3566，两种模式）：没有 Windows。Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
+- **TaishanPi 1M 上的 Windows**（高级模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。还没在板上启动过。
+- **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
 
 ## 在开发板上直接运行
 

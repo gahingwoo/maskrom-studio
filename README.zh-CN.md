@@ -19,7 +19,7 @@
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上（高级模式） |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式） |
 | Radxa ROCK 4D | SPI NOR | NVMe、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
-| JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | 不支持 | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
+| JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
 
 <!-- /generated -->
 
@@ -49,6 +49,7 @@
 | ROCK 4D：把 UEFI 固件写到 SPI NOR，整个写入或保留设置 | 仅 CI |
 | Armbian 写到 eMMC、SD 卡或 U 盘 | 仅 CI |
 | TaishanPi 1M（RK3566）：Armbian 写到 eMMC | 仅 CI |
+| TaishanPi 1M（RK3566）：Windows 写到 eMMC（高级模式） | 仅 CI |
 | 出厂 `update.img`（高级模式） | 仅 CI |
 | 在开发板上的 Linux 里直接写入本机 | 仅 CI |
 | WinPE 启动 U 盘 | 仅 CI |

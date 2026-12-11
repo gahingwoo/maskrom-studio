@@ -1,6 +1,6 @@
 // The TaishanPi 1M (RK3566) in the real app: Armbian over its whole eMMC, or
 // the UEFI firmware of quartz64_uefi. Advanced mode offers the board with
-// those tasks (no Windows, UEFI settings, upgrade or factory image), Armbian
+// those tasks and Windows behind the firmware (no USB stick, UEFI settings, upgrade or factory image), Armbian
 // onto the eMMC only, the firmware's known limit, and the review shows its
 // own MaskROM steps (the GND and MSK pads). Simple mode has its card with
 // Armbian only. Then the jobs run through the WASM rkdeveloptool against a
@@ -61,11 +61,21 @@ try {
     note: await text(page, '#task-other-uefi'), armbian: await text(page, '#task-armbian'),
   };
   console.log(JSON.stringify(tasks, null, 2));
-  expect(!tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'no Windows, upgrade, settings or factory task');
+  expect(tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'Windows, but no USB stick, upgrade, settings or factory task');
   expect(tasks.uefi && tasks.keep && /UEFI firmware, whole image/.test(tasks.uefiText ?? '') && /keep the partitions/.test(tasks.keepText ?? ''), 'the two UEFI firmware writes are offered');
   expect(/3\.1in DSI screen/.test(tasks.limit ?? ''), 'the firmware\'s known limit is said');
-  expect(/no Windows/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC, replacing everything/.test(tasks.armbian ?? ''),
+  expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC, replacing everything/.test(tasks.armbian ?? ''),
     'the page says why the eMMC holds UEFI or Armbian, and the Armbian task goes onto the eMMC');
+  // Windows: onto the eMMC only, behind the firmware, not started on the board yet, staged over MaskROM.
+  await page.click('label[for="task-windows"]');
+  await page.waitForSelector('#dest-emmc');
+  const win = {
+    desc: await text(page, '#task-windows'), sd: await has(page, '#dest-sd'), nvme: await has(page, '#dest-nvme'),
+    untried: await page.evaluate(() => [...document.querySelectorAll('.pf-v6-c-alert')].map((a) => a.textContent).join(' | ')),
+  };
+  console.log(JSON.stringify(win, null, 2));
+  expect(/behind the quartz64_uefi firmware/.test(win.desc ?? '') && !win.sd && !win.nvme, 'Windows goes onto the eMMC only, behind the firmware');
+  expect(/not ready/.test(win.untried) && /quartz64_uefi firmware whose ACPI tables name the RK3566 devices/.test(win.untried), 'the page says Windows has not started on the 1M and what it needs');
   // The firmware review: quartz64_uefi's release, the two partitions, the MaskROM steps with Reset to MaskROM.
   await page.click('label[for="task-uefi-keep"]');
   await next(page);

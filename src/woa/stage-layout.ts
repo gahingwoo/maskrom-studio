@@ -4,6 +4,9 @@
 //
 //   0..33             new protective MBR and primary GPT (written last)
 //   64..131071        the edk2-rk3576 firmware partition, not written
+//                     (TaishanPi 1M: quartz64_uefi's "loader" 64..20479 and
+//                     "uboot" 20480..30719, with the UEFI settings inside it;
+//                     both entries kept, Windows from sector 32768)
 //   131072..          free: Windows goes here (ESP, MSR, NTFS)
 //   bootFirst..       WOA-STAGE-BOOT: woa-rk3576's WinPE volume, copied with
 //                     its collect.cmd replaced by the launcher
@@ -20,11 +23,12 @@
 // partitions and extends Windows over them. See docs/dev/design.md.
 
 import { FatVolume } from './fat32';
-import { versionIni } from '../shared/windows-version';
+import { maxBuild, versionIni } from '../shared/windows-version';
 import {
   buildGpt, findFirmwarePartition, parsePrimaryGpt, randomGuid, SECTOR, TYPE_BASIC_DATA,
-  FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, type GptPartition,
+  FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, type GptPartition, type GptTable,
 } from './gpt';
+import { RK356X_FIRST_LBA, RK356X_VARS_LBA, RK356X_VARS_SECTORS } from './rk356x-uefi';
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
@@ -46,6 +50,36 @@ const ALIGN = 2048; // 1 MiB
 export const MIN_WINDOWS_BYTES = 16 * 1024 ** 3;
 /** Where the Windows partitions start: right after the firmware partition. */
 export const WINDOWS_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
+/**
+ * Where they start behind quartz64_uefi's two partitions (TaishanPi 1M): 16 MiB, past the end of its
+ * 16 MiB image, whose own backup table lies in the last sectors before it.
+ */
+export const RK356X_WINDOWS_FIRST_LBA = 32768;
+
+/**
+ * The firmware's partitions on an RK356x eMMC (boards.ts otherUefi): "loader" at sector 64 as entry 1,
+ * "uboot" right after it as entry 2, ending before sector 32768 and holding the UEFI settings, as the
+ * whole image writes them (rk356x-uefi.ts). Or a sentence saying why they are not there.
+ */
+export function rk356xFirmwareParts(t: GptTable): GptPartition[] | string {
+  const loader = t.partitions.find((p) => p.name === 'loader');
+  const uboot = t.partitions.find((p) => p.name === 'uboot');
+  if (!loader || !uboot) return 'The partition table has no "loader" and "uboot" partitions, which the UEFI firmware\'s whole image writes.';
+  if (loader.index !== 1 || uboot.index !== 2) return `The firmware's partitions are entries ${loader.index} and ${uboot.index}, not 1 and 2.`;
+  if (loader.firstLba !== RK356X_FIRST_LBA || uboot.firstLba !== loader.lastLba + 1) {
+    return `The "loader" and "uboot" partitions are at sectors ${loader.firstLba} and ${uboot.firstLba}, not at 64 and right after it.`;
+  }
+  if (uboot.lastLba >= RK356X_WINDOWS_FIRST_LBA || uboot.lastLba < RK356X_VARS_LBA + RK356X_VARS_SECTORS - 1) {
+    return `The "uboot" partition ends at sector ${uboot.lastLba}, not between the UEFI settings and sector ${RK356X_WINDOWS_FIRST_LBA}.`;
+  }
+  return [loader, uboot];
+}
+
+/** A text file of the WinPE volume (an INF), as UTF-16 when it starts with a byte order mark, else as Latin-1. */
+function infText(b: Uint8Array): string {
+  if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  return new TextDecoder('latin1').decode(b);
+}
 
 export interface Region {
   /** First sector on the eMMC. */
@@ -166,15 +200,25 @@ export function targetRefusal(board: WoaBoard, target: DiskTarget): string {
 export function planStage(o: StageInput): StagePlan {
   const target = o.target ?? 'emmc';
   const diskSectors = Math.floor(o.diskBytes / SECTOR);
-  let fw: GptPartition | null = null;
+  let fw: GptPartition[] = [];
   let removed: GptPartition[] = [];
   let table: ReturnType<typeof parsePrimaryGpt> | null = null;
   if (!o.board.windowsTargets.includes(target)) throw new StageError(targetRefusal(o.board, target));
   if (target === 'emmc') {
     const size = emmcSizeProblem(o.board, o.diskBytes);
     if (size) throw new StageError(`The eMMC is ${o.diskBytes} bytes, ${size}. Nothing was written.`);
-    if (o.firmware) {
-      fw = o.firmware.partition;
+    if (o.board.otherUefi) {
+      // Another project's firmware (TaishanPi 1M): kept as it is, never written with the install.
+      if (o.firmware) throw new StageError(`The firmware is not written with a Windows install on the ${o.board.name}. Nothing was written.`);
+      try { table = parsePrimaryGpt(o.head); } catch (e) {
+        throw new StageError(`${(e as Error).message} Write the firmware with "UEFI firmware, whole image" first. Nothing was written.`);
+      }
+      const found = rk356xFirmwareParts(table);
+      if (typeof found === 'string') throw new StageError(`${found} Write the firmware with "UEFI firmware, whole image" first. Nothing was written.`);
+      fw = found;
+      removed = table.partitions.filter((p) => !found.includes(p));
+    } else if (o.firmware) {
+      fw = [o.firmware.partition];
       try { removed = parsePrimaryGpt(o.head).partitions.filter((p) => p.firstLba !== FIRMWARE_FIRST_LBA); } catch { /* no table: nothing to list */ }
     } else {
       try {
@@ -184,8 +228,8 @@ export function planStage(o: StageInput): StagePlan {
       }
       const found = findFirmwarePartition(table);
       if (typeof found === 'string') throw new StageError(`${found} Turn on "Erase the eMMC first" (or write the firmware with "UEFI firmware, whole image" first).`);
-      fw = found;
-      removed = table.partitions.filter((p) => p !== fw);
+      fw = [found];
+      removed = table.partitions.filter((p) => p !== found);
     }
   } else {
     if (o.firmware) throw new StageError('The firmware is written with a Windows install on the eMMC only. Nothing was written.');
@@ -194,13 +238,22 @@ export function planStage(o: StageInput): StagePlan {
     }
     try { table = parsePrimaryGpt(o.head); removed = table.partitions; } catch { /* no GPT: nothing to list */ }
   }
-  const windowsFirst = target === 'emmc' ? WINDOWS_FIRST_LBA : ALIGN;
+  const windowsFirst = target !== 'emmc' ? ALIGN : o.board.otherUefi ? RK356X_WINDOWS_FIRST_LBA : WINDOWS_FIRST_LBA;
+  const minWindows = target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
 
   // The WinPE volume, with the launcher in place of collect.cmd, as the parts of it that hold something.
   const peVol = winpeVolume(o.winpe);
   const fat = new FatVolume(peVol);
   for (const need of ['EFI/Boot/bootaa64.efi', 'sources/boot.wim', 'woa-drivers/dwcsdhc', 'woa-debug/collect.cmd']) {
     if (!fat.find(need)) throw new StageError(`The WinPE image has no ${need}. Use woa-rk3576 release 0.1.1 or later.`);
+  }
+  // A board whose eMMC controller has another _HID (TaishanPi 1M): WinPE's dwcsdhc must bind it, or WinPE never sees the staging volumes.
+  if (target === 'emmc' && o.board.emmcHid) {
+    const hid = o.board.emmcHid.toUpperCase();
+    const infs = fat.listFiles('woa-drivers/dwcsdhc').filter((p) => /\.inf$/i.test(p));
+    if (!infs.some((p) => infText(fat.readFile(p)).toUpperCase().includes(hid))) {
+      throw new StageError(`This WinPE release's eMMC driver (dwcsdhc) does not drive the ${o.board.soc} eMMC (${hid}), so WinPE could not install Windows on the ${o.board.name}. Use a woa-rk3576 release with ${o.board.soc} drivers. Nothing was written.`);
+    }
   }
   const launcher = fat.replaceFile('woa-debug/collect.cmd', crlf(LAUNCHER));
   const bootSectors = alignUp(Math.ceil(peVol.size / SECTOR));
@@ -217,7 +270,7 @@ export function planStage(o: StageInput): StagePlan {
   const setup = o.setup ?? { skipSetup: null, ssh: false, sshKey: '' };
   const extras = (o.extras ?? []).filter((e) => e.data.length > 0);
   for (const e of extras) {
-    if (!/^(openssh|extra-drivers|rk3576-drivers|chrome|rk3576-tools|charsiu)\/[^\\:*?"<>|]+$/.test(e.path) || e.path.split('/').some((p) => p === '..' || p === '')) {
+    if (!/^(openssh|extra-drivers|rk3576-drivers|third-party|chrome|rk3576-tools|charsiu)\/[^\\:*?"<>|]+$/.test(e.path) || e.path.split('/').some((p) => p === '..' || p === '')) {
       throw new StageError(`${e.path} cannot go on the staging volume.`);
     }
   }
@@ -228,7 +281,7 @@ export function planStage(o: StageInput): StagePlan {
   const catalogs = [
     ...fat.listFiles('woa-drivers').filter((p) => /\.cat$/i.test(p)).map((p) => fat.readFile(p)),
     ...fat.listFiles('woa-audio').filter((p) => /\.cat$/i.test(p)).map((p) => fat.readFile(p)),
-    ...extras.filter((e) => /^(extra-drivers|rk3576-drivers)\/.*\.cat$/i.test(e.path)).map((e) => e.data),
+    ...extras.filter((e) => /^(extra-drivers|rk3576-drivers|third-party)\/.*\.cat$/i.test(e.path)).map((e) => e.data),
   ];
   const certs = trustedCerts(catalogs);
   const generated = [
@@ -276,8 +329,14 @@ export function planStage(o: StageInput): StagePlan {
     disk_guid: diskGuid,
     disk_bytes: o.diskBytes,
     target,
-    fw_offset: fw ? FIRMWARE_FIRST_LBA * SECTOR : 'none',
-    fw_size: fw ? (FIRMWARE_LAST_LBA - FIRMWARE_FIRST_LBA + 1) * SECTOR : 'none',
+    fw_offset: fw.length ? fw[0].firstLba * SECTOR : 'none',
+    fw_size: fw.length ? (fw[0].lastLba - fw[0].firstLba + 1) * SECTOR : 'none',
+    // The second firmware partition (TaishanPi 1M "uboot"), kept and checked like the first.
+    ...(fw.length > 1 ? { fw2_offset: fw[1].firstLba * SECTOR, fw2_size: (fw[1].lastLba - fw[1].firstLba + 1) * SECTOR } : {}),
+    // A SoC with ARMv8.1 takes 24H2 and later; the script refuses above 22631 otherwise.
+    ...(maxBuild(o.board.soc) === null ? { max_build: 'none' } : {}),
+    // A small eMMC: a fixed page file, and no reserved storage.
+    ...(target === 'emmc' && o.board.smallWindows ? { pagefile_mb: o.board.smallWindows.pagefileMb } : {}),
     windows_offset_kb: (windowsFirst * SECTOR) / 1024,
     boot_offset: bootFirst * SECTOR,
     data_offset: dataFirst * SECTOR,
@@ -302,8 +361,8 @@ export function planStage(o: StageInput): StagePlan {
   const dataFirst = alignDown(linuxFirst - dataSectors);
   const bootFirst = dataFirst - bootSectors;
   const windowsBytes = (bootFirst - windowsFirst) * SECTOR;
-  if (windowsBytes < MIN_WINDOWS_BYTES) {
-    throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${MIN_WINDOWS_BYTES / 1e9} GB are needed. Use an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
+  if (windowsBytes < minWindows) {
+    throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${(minWindows / 1e9).toFixed(1)} GB are needed. Use an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
   }
   const ini = iniFor(bootFirst, dataFirst);
   const data = buildExfat({ files: files(ini), label: 'WOASTAGE', partitionOffset: dataFirst, serial, when });
@@ -322,7 +381,7 @@ export function planStage(o: StageInput): StagePlan {
   ]);
 
   const gpt = buildGpt({
-    diskSectors, diskGuid, keep: fw, ...(o.firmware ? { mbr: o.firmware.mbr } : table && fw ? { mbr: table.mbr } : {}),
+    diskSectors, diskGuid, keep: fw, ...(o.firmware ? { mbr: o.firmware.mbr } : table && fw.length ? { mbr: table.mbr } : {}),
     parts: [
       { type: TYPE_BASIC_DATA, guid: bootGuid, firstLba: bootFirst, lastLba: bootFirst + bootSectors - 1, name: 'WOA-STAGE-BOOT' },
       { type: TYPE_BASIC_DATA, guid: dataGuid, firstLba: dataFirst, lastLba: dataFirst + dataSectors - 1, name: 'WOA-STAGE-DATA' },

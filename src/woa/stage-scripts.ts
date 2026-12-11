@@ -94,6 +94,13 @@ if exist "%STAGE%\extra-drivers" (
   echo Adding the extra drivers.
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\extra-drivers" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
 )
+rem Third-party drivers the user agreed to download (third-party-drivers.ts): on the TaishanPi 1M
+rem worproject's usbehci_nointerlocked for the USB 2.0 port. Never shipped by Maskrom Studio.
+if exist "%STAGE%\third-party" (
+  echo Adding the third-party drivers downloaded for this install.
+  if exist "%STAGE%\third-party\SOURCE.txt" type "%STAGE%\third-party\SOURCE.txt" >> "%LOG%"
+  dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\third-party" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+)
 
 rem Windows 10 with rk3xnvme staged (CM5-IO, ROCK 4D), or going onto an NVMe drive:
 rem woa-rk3576's tools/rk3576-drivers/win10-nvme.cmd, inline and with find.exe
@@ -170,6 +177,8 @@ rem The boards' RTC keeps UTC (and on the TaishanPi 3M holds no valid time at
 rem all): read it as UTC, and let the Windows Time service start on its own.
 reg add "HKLM\WOASYS\ControlSet00!CS!\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 reg add HKLM\WOASYS\ControlSet00!CS!\Services\W32Time /v Start /t REG_DWORD /d 2 /f >> "%LOG%" 2>&1
+rem A small eMMC (pagefile_mb, boards.ts smallWindows): a fixed page file instead of one Windows sizes itself.
+if defined W_pagefile_mb reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Memory Management" /v PagingFiles /t REG_MULTI_SZ /d "C:\pagefile.sys %W_pagefile_mb% %W_pagefile_mb%" /f >> "%LOG%" 2>&1
 reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 
 echo Letting OOBE finish without a network.
@@ -186,6 +195,11 @@ if exist "%STAGE%\woa-certs.cmd" (
   call "%STAGE%\woa-certs.cmd" >> "%LOG%" 2>&1
 )
 reg unload HKLM\WOAOFF >> "%LOG%" 2>&1
+rem A small eMMC (pagefile_mb, set above): no reserved storage either (about 7 GB kept back for updates). Not a reason to stop.
+if defined W_pagefile_mb (
+  echo Small disk: page file %W_pagefile_mb% MB, reserved storage off.
+  dism /English /Image:W:\ /Set-ReservedStorageState /State:Disabled >> "%LOG%" 2>&1 || echo reserved storage could not be turned off >> "%LOG%"
+)
 
 rem --- 4b. first start: SetupComplete.cmd, woa-firstboot.ps1, the answer file, OpenSSH -----------
 mkdir W:\Windows\Setup\Scripts 2>nul
@@ -368,8 +382,10 @@ if /i not "%ARCH%"=="arm64" (
 set BUILD=
 for /f "tokens=5 delims=. " %%v in ('type X:\woa-stage\img.txt ^| find /i "Version :"') do if not defined BUILD set BUILD=%%v
 set /a BNUM=%BUILD% 2>nul
-if %BNUM% GTR 22631 (
-  echo This image is build %BNUM%. Builds above 22631 are not installed: Windows 11 24H2 and later need ARMv8.1 atomics, which RK3576 lacks.
+rem max_build=none: a SoC with ARMv8.1 (RK3566), which takes 24H2 and later.
+if not defined W_max_build set W_max_build=22631
+if /i not "%W_max_build%"=="none" if %BNUM% GTR %W_max_build% (
+  echo This image is build %BNUM%. Builds above %W_max_build% are not installed: Windows 11 24H2 and later need ARMv8.1 atomics, which RK3576 lacks.
   goto :faillog
 )
 if %BNUM% LSS 10000 (
@@ -402,6 +418,7 @@ for /l %%i in (%NPART%,-1,1) do (
   for /f "tokens=2 delims=:" %%o in ('type X:\woa-stage\dqout.txt ^| find /i "Offset in Bytes"') do for %%p in (%%o) do set OFF=%%p
   set KEEP=
   if "!OFF!"=="%W_fw_offset%" set KEEP=1
+  if "!OFF!"=="%W_fw2_offset%" set KEEP=1
   if "!OFF!"=="%W_boot_offset%" set KEEP=1
   if "!OFF!"=="%W_data_offset%" set KEEP=1
   if "!OFF!"=="%W_linux_offset%" set KEEP=1
@@ -508,10 +525,26 @@ for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and
 )
 if not "%P0OFF%"=="%W_fw_offset%" goto :badfw
 if not "%P0SIZE%"=="%W_fw_size%" goto :badfw
+rem The TaishanPi 1M's firmware has a second partition ("uboot", with the UEFI settings): partition 2.
+if not defined W_fw2_offset exit /b 0
+set P1OFF=
+set P1SIZE=
+for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and Index=1" get StartingOffset^,Size /value ^| find "="') do (
+  for %%c in (%%b) do (
+    if /i "%%a"=="StartingOffset" set P1OFF=%%c
+    if /i "%%a"=="Size" set P1SIZE=%%c
+  )
+)
+if not "%P1OFF%"=="%W_fw2_offset%" goto :badfw2
+if not "%P1SIZE%"=="%W_fw2_size%" goto :badfw2
 exit /b 0
 :badfw
 echo Disk %DISK% partition 1 starts at %P0OFF% and is %P0SIZE% bytes long, not
 echo the firmware partition ^(%W_fw_offset%, %W_fw_size%^). Stopping.
+exit /b 1
+:badfw2
+echo Disk %DISK% partition 2 starts at %P1OFF% and is %P1SIZE% bytes long, not
+echo the firmware's second partition ^(%W_fw2_offset%, %W_fw2_size%^). Stopping.
 exit /b 1
 
 :listparts

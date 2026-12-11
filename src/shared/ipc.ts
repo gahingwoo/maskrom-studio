@@ -7,7 +7,7 @@ import type { Extent } from '../woa/udf';
 import type { SetupOptions } from '../woa/setup-files';
 import type { CacheInfo, ClearResult } from '../main/cache';
 import type { ReleaseFeatures } from '../woa/firmware-features';
-import type { WindowsVersion } from './windows-version';
+import type { Soc, WindowsVersion } from './windows-version';
 import type { DriverRelease } from './driver-releases';
 
 export type JobProgress = {
@@ -50,6 +50,8 @@ export interface ExtrasWanted {
   ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number; driverTag?: string;
   /** Optional drivers of the package to add (Advanced mode only; driver-package.ts selectPackage). */
   optional?: string[];
+  /** Download worproject's usbehci_nointerlocked for this board and build, and add it (third-party-drivers.ts); only taken where ehciNeeded. */
+  ehci?: { boardId: BoardId; build: number };
   /** Where Windows goes: Windows 10 on an NVMe drive needs rk3xnvme in the package. */
   target?: WindowsTarget;
 }
@@ -97,6 +99,8 @@ export interface WindowsChoice {
   /** Why the whole image is refused (an x64 ISO), or null. */
   refuse: string | null;
   editions: EditionInfo[];
+  /** The SoC the editions were checked for (the chosen board's): 24H2 and later only on one with ARMv8.1. */
+  soc: Soc;
 }
 
 /** One Armbian image of the board (an offer of the index), as its .sha, .asc, file name and .xz index say. */
@@ -206,9 +210,9 @@ export interface ImagerApi {
   /** Download and decompress the WinPE image from the release, and serve it. */
   prepareWinpe(): Promise<Served | { error: string }>;
   /** Choose the Windows ISO, WIM or ESD (dialog), and read its editions. */
-  pickWindows(): Promise<WindowsChoice | { error: string } | null>;
+  pickWindows(soc?: Soc): Promise<WindowsChoice | { error: string } | null>;
   /** The same for a file dropped onto the window. */
-  dropWindows(file: File): Promise<WindowsChoice | { error: string }>;
+  dropWindows(file: File, soc?: Soc): Promise<WindowsChoice | { error: string }>;
   /** Read the whole image once for its SHA-256, which the board checks again. */
   hashWindows(token: string): Promise<{ sha256: string } | { error: string }>;
   /** What Armbian publishes for the board (its image index). */

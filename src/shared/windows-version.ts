@@ -11,11 +11,19 @@
 //   21H2 and later (Microsoft, KMDF version history).
 // - WiFiCx: Windows 11 21H2 and later (1.0 on 21H2, 22H2 and 23H2); Windows
 //   10 has none, so a WiFiCx Wi-Fi driver cannot run there.
-// - Builds above 22631 are refused: 24H2 (26100) and later need the ARMv8.1
-//   atomic instructions, which the RK3576's Cortex-A72 and Cortex-A53 lack;
-//   the builds between are previews.
+// - Builds above 22631 are refused on RK3576: 24H2 (26100) and later need the
+//   ARMv8.1 atomic instructions, which the RK3576's Cortex-A72 and Cortex-A53
+//   lack; the builds between are previews. The RK3566 (TaishanPi 1M) has
+//   Cortex-A55 cores (ARMv8.2), so 24H2 and 25H2 are taken there too
+//   (ARMV81_VERSIONS, through windowsVersion's soc).
 
-import type { WindowsTarget } from '../woa/boards';
+import type { WindowsTarget, WoaBoard } from '../woa/boards';
+
+/** The SoC of a board, as boards.ts names it. */
+export type Soc = WoaBoard['soc'];
+
+/** The SoCs whose cores have the ARMv8.1 atomics Windows 11 24H2 and later need. */
+export const ARMV81_SOCS: readonly Soc[] = ['RK3566'];
 
 export type WindowsFamily = 'win10' | 'win11';
 
@@ -51,12 +59,31 @@ export const WINDOWS_VERSIONS: WindowsVersion[] = [
   v(22631, 'win11', '23H2', 'tested'),
 ];
 
+/**
+ * The releases that need ARMv8.1 (24H2, 25H2): installed only on a SoC in
+ * ARMV81_SOCS, and run less than 23H2 there (no board has run them yet).
+ */
+export const ARMV81_VERSIONS: WindowsVersion[] = [
+  v(26100, 'win11', '24H2', 'less'),
+  v(26200, 'win11', '25H2', 'less'),
+];
+
 export const OLDEST_BUILD = 19041;
+/** The newest build installed on RK3576. */
 export const NEWEST_BUILD = 22631;
 
-/** The release a build is, or null when this app does not install it. */
-export function windowsVersion(build: number | null | undefined): WindowsVersion | null {
-  return WINDOWS_VERSIONS.find((x) => x.build === build) ?? null;
+/**
+ * The release a build is, or null when this app does not install it on this
+ * SoC (default RK3576). 24H2 and 25H2 only on a SoC with ARMv8.1.
+ */
+export function windowsVersion(build: number | null | undefined, soc: Soc = 'RK3576'): WindowsVersion | null {
+  return WINDOWS_VERSIONS.find((x) => x.build === build)
+    ?? (ARMV81_SOCS.includes(soc) ? ARMV81_VERSIONS.find((x) => x.build === build) ?? null : null);
+}
+
+/** The newest build installed on this SoC; null when there is no limit (a SoC with ARMv8.1). */
+export function maxBuild(soc: Soc): number | null {
+  return ARMV81_SOCS.includes(soc) ? null : NEWEST_BUILD;
 }
 
 /** "Windows 10 22H2 (19045)". */
@@ -121,7 +148,7 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
  * it) still gets its family from the build number.
  */
 export function versionIni(build: number): Record<string, string> {
-  const x = windowsVersion(build);
+  const x = windowsVersion(build) ?? ARMV81_VERSIONS.find((y) => y.build === build) ?? null;
   const family = x?.family ?? familyOfBuild(build);
   return {
     windows_family: family,

@@ -463,11 +463,17 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Factory image** (Advanced mode only): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
-- **TaishanPi 1M** (RK3566, both modes): no Windows. Armbian's image for
+- **TaishanPi 1M** (RK3566, both modes): Armbian's image for
   `lckfb-taishanpi` goes over the whole eMMC with its own U-Boot, replacing
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
+- **Windows on the TaishanPi 1M** (Advanced mode): write "UEFI firmware,
+  whole image" first; Windows is staged behind it, keeping the firmware and
+  its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
+  port needs worproject's usbehci_nointerlocked, a modified Microsoft
+  driver: the app downloads it from worproject during the install if you
+  leave its box ticked. Not started on the board yet.
 
 ## Running on the board itself
 

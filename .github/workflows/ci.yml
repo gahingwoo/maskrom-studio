@@ -86,6 +86,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-cm5io-hybrid-e2e.mjs
       - name: TaishanPi 1M (RK3566) Armbian over the whole eMMC and the quartz64_uefi firmware writes, the rk356x loader, inside Electron against a pretend RK3566
         run: xvfb-run -a node scripts/electron-tspi1m-armbian-e2e.mjs
+      - name: TaishanPi 1M (RK3566) Windows staged behind the quartz64_uefi firmware, its partitions and settings kept, inside Electron against a pretend RK3566
+        run: xvfb-run -a node scripts/electron-tspi1m-windows-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron

@@ -1,9 +1,10 @@
 // The app's WoA worker with a pretend TaishanPi 1M on navigator.usb: an RK3566
 // (USB ID 2207:350a) whose eMMC of 30535680 sectors holds a factory GPT, the
 // primary table at sector 1 and the backup in the last 33 sectors. For
-// scripts/electron-tspi1m-armbian-e2e.mjs; never part of the app.
+// scripts/electron-tspi1m-armbian-e2e.mjs and electron-tspi1m-windows-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
 import { rk356xImage, rk356xStore } from '../rk356x-fixture';
+import { parsePrimaryGpt } from '../../src/woa/gpt';
 
 const SECTORS = 30535680;
 const board = new FakeBoard({ storages: { 1: SECTORS * 512 }, defaultStorage: 1, productId: 0x350a });
@@ -34,6 +35,22 @@ self.addEventListener('message', (e: MessageEvent) => {
     firmware: same(64, 26368) && same(26624, 30720),
     settingsKept: emmc.read(26368 * 512, 0x20000).every((x, i) => x === rk356xStore(0x42)[i]),
     systemKept: emmc.read(32768 * 512, 512 * 64).every((x) => x === 0x77),
+  });
+});
+
+// For scripts/electron-tspi1m-windows-e2e.mjs: the table after a staged Windows install, and whether the
+// firmware's sectors (both partitions, the settings among them) are what preset-uefi wrote.
+self.addEventListener('message', (e: MessageEvent) => {
+  if (e.data?.type !== 'dump-stage') return;
+  const t = parsePrimaryGpt(emmc.read(0, 34 * 512));
+  const old = rk356xImage({ seed: 7 });
+  (self as unknown as Worker).postMessage({
+    type: 'dump-stage', resets: board.resets,
+    parts: t.partitions.map((p) => ({ name: p.name, first: p.firstLba, last: p.lastLba })),
+    firmwareKept: emmc.read(64 * 512, (26368 - 64) * 512).every((x, i) => x === old[64 * 512 + i])
+      && emmc.read(26624 * 512, (30720 - 26624) * 512).every((x, i) => x === old[26624 * 512 + i]),
+    settingsKept: emmc.read(26368 * 512, 0x20000).every((x, i) => x === rk356xStore(0x42)[i]),
+    backupSig: new TextDecoder().decode(emmc.read((SECTORS - 1) * 512, 8)),
   });
 });
 

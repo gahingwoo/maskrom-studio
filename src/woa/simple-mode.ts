@@ -26,6 +26,8 @@ export type SimpleTask = 'windows' | 'armbian' | 'upgrade' | 'uefi-keep';
 
 /** Where Simple mode installs Windows on the board: the eMMC, else the NVMe drive; null when neither has run. */
 export function simpleWindowsTarget(b: WoaBoard): WindowsTarget | null {
+  // Behind another project's firmware (TaishanPi 1M), not started on a board yet: Advanced mode only.
+  if (b.otherUefi) return null;
   if (b.emmc && b.windowsTargets.includes('emmc')) return 'emmc';
   if (b.windowsBooted && b.windowsTargets.includes('nvme')) return 'nvme';
   return null;

@@ -124,6 +124,18 @@ source for the page and the checks in stage-layout.ts and main.ts:
 JLCLab (LCKFB) TaishanPi 3M eMMC and SD (its mini-PCIe slot is not M.2), CM5-IO eMMC, SD
 and NVMe, ROCK 4D NVMe and SD. There is no USB-drive target for Windows.
 
+**TaishanPi 1M (RK3566).** eMMC only, staged only, Advanced mode only.
+The firmware is quartz64_uefi's: GPT entries 1 `loader` (64 to 20479) and 2
+`uboot` (20480 to 30719, the UEFI settings inside), both copied into the
+new table and checked by the script (`fw2_offset`); Windows starts at 16
+MiB. The firmware is never written with Windows. WinPE's dwcsdhc must bind
+RKCP6D40 or the plan stops. 24H2 and later are allowed (`max_build=none`):
+Cortex-A55 is ARMv8.2. `pagefile_mb` sets a fixed page file and turns
+reserved storage off. Below 26100, worproject's usbehci_nointerlocked
+(`third-party-drivers.ts`) is downloaded at install time, pinned by URL and
+SHA-256, staged under `third-party/` and added with DISM like our drivers;
+the app never ships it (user decision).
+
 **Staged onto SD or NVMe.** The eMMC layout without the firmware
 partition, written through the elevated writer (etcher-sdk block device,
 read back in full). WinPE installs onto the same disk, found by GUID. For

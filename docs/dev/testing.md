@@ -7,6 +7,14 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Untested
 
+- **TaishanPi 1M Windows on the eMMC** (Advanced mode; needs a quartz64_uefi
+  release with the 1M ACPI and a woa-rk3576 release with RK3566 drivers,
+  neither out yet): the staged WinPE boots from the eMMC behind the
+  firmware; wmic lists `loader` and `uboot` as partitions 1 and 2 (the
+  script checks both); Windows applies into the ~11 GB left while staged
+  (23H2 and 24H2 ESD); the page file (2 GB), reserved storage off; the
+  firmware and its settings survive; with usbehci_nointerlocked downloaded
+  (22631) the USB-A port works, skipped it has no driver; 24H2 without it.
 - **TaishanPi 1M (RK3566), Armbian onto the eMMC**, both modes: the live
   line turns green for 2207:350a; `db` with the pinned rk356x loader, the
   size from `rfi` (30535680 sectors on the 16 GB unit), the whole image at

@@ -32,7 +32,7 @@ import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
-import { targetProblem } from '../shared/windows-version';
+import { targetProblem, type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
@@ -48,6 +48,7 @@ import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 
 /** The eMMC size the Windows host build makes its virtual disk for (the boards' eMMC as seen). */
 import { OPENSSH, type SetupOptions } from '../woa/setup-files';
+import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-drivers';
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
@@ -363,14 +364,17 @@ ipcMain.handle('woa:release', (_e, token: string) => {
 
 const windowsImages = new Map<string, WindowsImage & { sha256?: string }>();
 
-function describeWindows(path: string): WindowsChoice | { error: string } {
+/** The SoC sent by the page, or RK3576 for anything else. */
+const socOf = (x: unknown): Soc => (x === 'RK3566' ? 'RK3566' : 'RK3576');
+
+function describeWindows(path: string, soc: Soc): WindowsChoice | { error: string } {
   try {
-    const img = inspectWindowsImage(path);
+    const img = inspectWindowsImage(path, soc);
     const token = randomBytes(16).toString('hex');
     windowsImages.set(token, img);
     return {
       token, fileName: img.fileName, container: img.container, imageName: img.imageName, imageSize: img.imageSize,
-      fileSize: img.fileSize, extents: img.extents, boot: img.boot, refuse: img.refuse,
+      fileSize: img.fileSize, extents: img.extents, boot: img.boot, refuse: img.refuse, soc: img.soc,
       editions: img.editions.map((x) => ({
         index: x.index, name: x.name, build: x.build, spBuild: x.spBuild, archName: x.archName, release: x.release, version: x.version, languages: x.languages,
         refuse: x.refuse, check: { level: x.check.level, code: x.check.code, vars: x.check.vars }, totalBytes: x.totalBytes,
@@ -383,18 +387,18 @@ function describeWindows(path: string): WindowsChoice | { error: string } {
 
 const TEST_PICK = !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK : undefined;
 
-ipcMain.handle('woa:pick-windows', async () => {
-  if (TEST_PICK) return describeWindows(TEST_PICK);
+ipcMain.handle('woa:pick-windows', async (_e, soc: unknown) => {
+  if (TEST_PICK) return describeWindows(TEST_PICK, socOf(soc));
   const r = await dialog.showOpenDialog(win!, {
     title: 'Choose the Windows ARM64 image',
     properties: ['openFile'],
     filters: [{ name: 'Windows images', extensions: ['iso', 'wim', 'esd'] }, { name: 'All files', extensions: ['*'] }],
   });
   if (r.canceled || r.filePaths.length === 0) return null;
-  return describeWindows(r.filePaths[0]);
+  return describeWindows(r.filePaths[0], socOf(soc));
 });
 
-ipcMain.handle('woa:drop-windows', (_e, path: unknown) => (typeof path === 'string' && path ? describeWindows(path) : { error: 'That is not a file on this computer.' }));
+ipcMain.handle('woa:drop-windows', (_e, path: unknown, soc: unknown) => (typeof path === 'string' && path ? describeWindows(path, socOf(soc)) : { error: 'That is not a file on this computer.' }));
 
 ipcMain.handle('woa:hash-windows', (e, token: string) => exclusive(async (signal) => {
   const img = windowsImages.get(token);
@@ -871,7 +875,19 @@ async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) 
     ...(o.chrome ? await chromeFiles(wc, signal) : []),
     ...(o.rkTools ? await toolsFiles(wc, signal) : []),
     ...(o.charsiu ? await charsiuFiles(wc, signal) : []),
+    ...(o.ehci && ehciNeeded(woaBoard(o.ehci.boardId), o.ehci.build) ? await ehciFiles(wc, signal) : []),
   ];
+}
+
+/**
+ * worproject's usbehci_nointerlocked, downloaded from its release when the user agreed (never shipped
+ * with this app; third-party-drivers.ts), checked against the pinned SHA-256, as files under third-party/.
+ */
+async function ehciFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
+  const e = EHCI_NOINTERLOCKED;
+  const zip = await fetchImage({ file: e.file, url: e.url, size: e.size, sha256: e.sha256, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const bytes = new Uint8Array(readFileSync(zip));
+  return selectEhci(unzip(bytes, (d) => new Uint8Array(inflateRawSync(d))), createHash('sha256').update(bytes).digest('hex'));
 }
 
 ipcMain.handle('woa:pick-drivers', async () => {
@@ -898,6 +914,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
+  if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
   const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
   if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
   const dir = join(app.getPath('userData'), 'host-build');
@@ -1039,6 +1056,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
+      if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
       if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
       const pe = await winpeFile(wc, signal);
@@ -1054,6 +1072,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (!img) return { ok: false, reason: 'Choose the Windows image again. Nothing was written.' };
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
+      if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });

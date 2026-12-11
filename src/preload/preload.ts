@@ -15,9 +15,9 @@ const api: ImagerApi = {
   releases: (force) => ipcRenderer.invoke('woa:releases', force === true),
   prepareFirmware: (board) => ipcRenderer.invoke('woa:prepare-firmware', board),
   prepareWinpe: () => ipcRenderer.invoke('woa:prepare-winpe'),
-  pickWindows: () => ipcRenderer.invoke('woa:pick-windows'),
+  pickWindows: (soc) => ipcRenderer.invoke('woa:pick-windows', soc),
   // Only the preload script can tell where a dropped file is.
-  dropWindows: (file) => ipcRenderer.invoke('woa:drop-windows', webUtils.getPathForFile(file)),
+  dropWindows: (file, soc) => ipcRenderer.invoke('woa:drop-windows', webUtils.getPathForFile(file), soc),
   hashWindows: (token) => ipcRenderer.invoke('woa:hash-windows', token),
   listArmbian: (board) => ipcRenderer.invoke('restore:list-armbian', board),
   findArmbian: (board, id) => ipcRenderer.invoke('restore:find-armbian', board, id),

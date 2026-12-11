@@ -8,7 +8,7 @@
 // compressed, also in solid ESD files.
 
 import type { ByteSource } from './pieces';
-import { NEWEST_BUILD, OLDEST_BUILD, windowsVersion } from '../shared/windows-version';
+import { ARMV81_SOCS, NEWEST_BUILD, OLDEST_BUILD, windowsVersion, type Soc } from '../shared/windows-version';
 
 /** Build 26100 is 24H2: it needs ARMv8.1 atomics, which RK3576 lacks. Previews below it are refused too. */
 export const MAX_BUILD = NEWEST_BUILD;
@@ -154,7 +154,8 @@ const USE = 'Use Windows 10 2004 to 22H2 (builds 19041 to 19045) or Windows 11 2
  *   19041 to 19045, Windows 11 22000, 22621, 22631); what a release still
  *   lacks on these boards is said by versionNotes there, not here;
  * - "refuse": not ARM64; no build number; older than 19041 (tooold); 24H2
- *   (26100) and later, which need ARMv8.1 atomics (new); any other build,
+ *   (26100) and later on RK3576, which need ARMv8.1 atomics (new; a SoC
+ *   with them, the RK3566, takes 24H2 and 25H2); any other build,
  *   a preview or a server build (preview).
  * `code` and `vars` let the page show the same sentence in its own language.
  */
@@ -165,7 +166,7 @@ export interface EditionCheck {
   text: string | null;
 }
 
-export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }): EditionCheck {
+export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }, soc: Soc = 'RK3576'): EditionCheck {
   const r = (level: EditionCheck['level'], code: EditionCheck['code'], text: string | null, vars: Record<string, string> = {}): EditionCheck => ({ level, code, vars, text });
   if (img.arch !== ARCH_ARM64) {
     const a = archName(img.arch);
@@ -174,19 +175,19 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
   const b = img.build;
   if (b === null) return r('refuse', 'nobuild', 'The image does not say its build number.');
   const build = String(b);
-  if (b >= 26000) {
+  if (b >= 26000 && !ARMV81_SOCS.includes(soc)) {
     return r('refuse', 'new', `This is build ${b}. Windows 11 24H2 (build 26100) and later need the ARMv8.1 atomic instructions, which the RK3576's Cortex-A72 and Cortex-A53 cores do not have, so they cannot run on it. Use Windows 11 23H2 (build 22631) or older.`, { build });
   }
   if (b < MIN_BUILD || (img.major != null && img.major < 10)) {
     return r('refuse', 'tooold', `Build ${b} is older than Windows 10 2004 (build 19041), the oldest release the RK3576 drivers are built for. ${USE}`, { build });
   }
-  if (windowsVersion(b)) return r('ok', 'ok', null, { build });
+  if (windowsVersion(b, soc)) return r('ok', 'ok', null, { build });
   return r('refuse', 'preview', `Build ${b} is a preview (Insider) or server build, not a Windows release this app installs. ${USE}`, { build });
 }
 
 /** Why this edition cannot go on an RK3576 board, or null when it can. */
-export function refuseReason(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }): string | null {
-  const c = checkEdition(img);
+export function refuseReason(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }, soc: Soc = 'RK3576'): string | null {
+  const c = checkEdition(img, soc);
   return c.level === 'refuse' ? c.text : null;
 }
 

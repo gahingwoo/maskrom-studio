@@ -34,6 +34,7 @@ import { boardSettingsRegion, readBoardArea, tryPlan, withFlashSettings, type Bo
 import type { BootChoice } from './boot-choice';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
+import { readRk356xLayout } from './rk356x-uefi';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
 export interface FileRef { url: string; size: number }
@@ -144,6 +145,16 @@ const keepFix = (board: WoaBoard, erase = true) => (board.spi || !erase
  */
 async function firmwareStep(board: WoaBoard, p: Probe, fresh: FreshChoice | undefined, boot: BootChoice | undefined, log: (line: string) => void):
   Promise<{ fresh: { firmware: FreshFirmware; summary: FreshSummary } | null; kept: string | null } | { stop: string }> {
+  if (board.otherUefi) {
+    // Another project's firmware (TaishanPi 1M): never written with Windows; its partitions and settings must be there.
+    if (fresh) return { stop: `The firmware is not written with a Windows install on the ${board.name}. Write it with "UEFI firmware, whole image" first. Nothing was written.` };
+    if (!p.read) return { stop: 'The eMMC could not be read, so the firmware on it cannot be checked. Nothing was written.' };
+    const read = p.read;
+    const l = await readRk356xLayout((lba, n) => (lba === 0 && n === 34 && p.head ? p.head : read(lba, n)));
+    if (typeof l === 'string') return { stop: `The ${board.otherUefi.project} firmware is not on this eMMC: ${l} Write it with "UEFI firmware, whole image" first. Nothing was written.` };
+    log(`Firmware kept on the eMMC: ${board.otherUefi.project}, sectors ${l.firstLba} to ${l.lastLba}, UEFI settings ${l.store ? 'present' : 'not written yet'}; not written.`);
+    return { fresh: null, kept: board.otherUefi.project };
+  }
   if (!fresh) {
     const c = await checkBoardFirmware(board, p.read, keepFix(board));
     if (!c.ok) return { stop: c.reason };

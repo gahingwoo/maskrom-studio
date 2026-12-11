@@ -76,6 +76,24 @@ export interface WoaBoard {
   /** Windows has started on this board (with the released firmware). */
   windowsBooted: boolean;
   /**
+   * Windows on a small eMMC (the TaishanPi 1M's 16 GB), where the defaults do not fit:
+   * - minBytes: the space Windows gets while the image is staged next to it (stage-layout.ts);
+   * - pagefileMb: a fixed page file of this size, and Windows' reserved storage off.
+   * Unset: 16 GiB, and Windows' own page file and reserved storage.
+   */
+  smallWindows?: { minBytes: number; pagefileMb: number };
+  /**
+   * The _HID the board's firmware gives the eMMC controller when it is not RK3576's (RKCP0D40): the
+   * WinPE release's dwcsdhc must bind it, or WinPE cannot see the staging volumes (stage-layout.ts).
+   */
+  emmcHid?: string;
+  /**
+   * The onboard USB 2.0 port is EHCI with _HID RKCP0D20, which only worproject's usbehci_nointerlocked
+   * drives on builds below 26100 (third-party-drivers.ts). Never shipped by this app: downloaded at
+   * install time when the user agrees.
+   */
+  ehciDownload?: boolean;
+  /**
    * Armbian next to Windows, started by the firmware's one-shot boot option
    * "Armbian (U-Boot)" (edk2-rk3576 RK_ARMBIAN_ONCE_ENABLE,
    * docs/ARMBIAN-CHAINLOAD.md), or null when the board cannot have both:
@@ -219,9 +237,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     smbios: ['ROCK 4D'],
   },
   {
-    // RK3566: no edk2-rk3576 firmware and no Windows. Two things go onto its eMMC: Armbian's own image
-    // (board lckfb-taishanpi, with its U-Boot), or the UEFI firmware of quartz64_uefi (otherUefi). Both
-    // start from sector 64, so the eMMC holds one or the other. Seen on the board 2026-12-10: MaskROM ID 2207:350a; rk356x_spl_loader
+    // RK3566: no edk2-rk3576 firmware. Its eMMC holds Armbian's own image (board lckfb-taishanpi, with its
+    // U-Boot), or the UEFI firmware of quartz64_uefi (otherUefi), and with the firmware Windows. Armbian and
+    // the firmware both start from sector 64, so the eMMC holds one or the other. Seen on the board 2026-12-10: MaskROM ID 2207:350a; rk356x_spl_loader
     // v1.21.113 (maskrom/loaders.ts) runs; a 16 GB Samsung eMMC of 30535680 sectors. The factory Android
     // image is GPT and Armbian's is MBR, so the old backup GPT at the end is cleared (restore-plan.ts planWhole).
     id: 'tspi1m', name: 'JLCLab (LCKFB) TaishanPi 1M', webflash: null, firmwareStorage: null,
@@ -239,9 +257,16 @@ export const WOA_BOARDS: WoaBoard[] = [
     // 15634268160 bytes (30535680 sectors) on the 16 GB unit tried. Other units may differ: the whole image
     // is planned on the size the board reports (rfi), and this size is only for the page before that.
     emmc: { bytes: 30535680 * 512, sizesGB: [16], minBytes: 4 * GB },
-    windowsTargets: [],
+    // Windows on the eMMC behind the firmware's two partitions (stage-layout.ts), staged over MaskROM only.
+    // Needs firmware whose ACPI names the RK3566 devices (RKCP6D40 eMMC, RKCP0D20 EHCI) and a woa-rk3576
+    // release with RK3566 drivers for this board; not started on the board yet.
+    windowsTargets: ['emmc'],
     sdBoot: null,
     windowsBooted: false,
+    // About 14.5 GB: the staged image and WinPE leave about 11 GB for the applied Windows (/Compact).
+    smallWindows: { minBytes: 10 * 1024 ** 3, pagefileMb: 2048 },
+    emmcHid: 'RKCP6D40',
+    ehciDownload: true,
     hybrid: null,
     armbianSlot: false,
     maskromEntry: 'pads',
@@ -257,7 +282,12 @@ export function maskromSteps(b: WoaBoard): { steps: string[]; note?: string } {
   return b.maskrom ?? { steps: [] };
 }
 
-/** The board has edk2-rk3576 UEFI firmware, and with it Windows, the firmware tasks and the UEFI settings. */
+/** Windows can be installed on this board (boards.ts windowsTargets). */
+export function hasWindows(b: WoaBoard): boolean {
+  return b.windowsTargets.length > 0;
+}
+
+/** The board has edk2-rk3576 UEFI firmware, and with it the firmware tasks and the UEFI settings. */
 export function hasUefi(b: WoaBoard): boolean {
   return b.firmwareStorage !== null;
 }

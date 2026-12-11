@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- JLCLab (LCKFB) TaishanPi 1M: Windows onto the eMMC over MaskROM, in
+  Advanced mode, staged like the RK3576 boards behind the quartz64_uefi
+  firmware (its `loader` and `uboot` partitions and the saved UEFI
+  settings are kept; Windows starts at 16 MiB). The RK3566 has ARMv8.2
+  cores, so Windows 11 24H2 and 25H2 are taken there; RK3576 boards stay at
+  23H2 and older. Small eMMC: CompactOS, a fixed 2 GB page file, reserved
+  storage and hibernation off. Below 24H2 the app offers worproject's
+  usbehci_nointerlocked for the USB 2.0 port: downloaded during the install
+  from worproject's v0.2 release (pinned URL and SHA-256), never shipped
+  with the app, with a notice and a choice to skip it. Needs a firmware
+  release with RK3566 ACPI and a woa-rk3576 release with RK3566 drivers;
+  the install stops before writing without them. Tested in CI with a
+  simulated RK3566 only; not yet run on the board.
+
 ## 0.2.8
 
 - JLCLab (LCKFB) TaishanPi 1M: UEFI firmware, in Advanced mode. The app

@@ -25,7 +25,7 @@ has the whole path from a new board to Windows or Linux.
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC (Advanced mode) |
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode) |
 | Radxa ROCK 4D | SPI NOR | NVMe, SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
-| JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | no | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
+| JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 
 <!-- /generated -->
 
@@ -59,6 +59,7 @@ only in CI, against a pretend board. Board checks still to do:
 | ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | CI only |
 | Armbian onto the eMMC, an SD card or a USB drive | CI only |
 | TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
+| TaishanPi 1M (RK3566): Windows onto the eMMC (Advanced mode) | CI only |
 | Factory `update.img` (Advanced mode) | CI only |
 | Writing the board from Linux running on it | CI only |
 | WinPE USB stick | CI only |

@@ -40,12 +40,12 @@ function factoryHead(): Uint8Array {
 }
 
 describe('the TaishanPi 1M board', () => {
-  it('has the UEFI firmware of quartz64_uefi, and still no Windows', () => {
+  it('has the UEFI firmware of quartz64_uefi, and Windows on the eMMC behind it', () => {
     expect(hasUefi(board)).toBe(false);
     expect(writesUefi(board)).toBe(true);
     expect(board.otherUefi).toEqual({ project: 'quartz64_uefi', repo: 'gahingwoo/quartz64_uefi', asset: 'TAISHANPI-1M_EFI.img.gz' });
     expect(firmwareTargets(board).map((t) => t.id)).toEqual(['uefi', 'uefi-keep']);
-    expect(board.windowsTargets).toEqual([]);
+    expect(board.windowsTargets).toEqual(['emmc']);
     expect(board.maskrom?.note).toMatch(/Reset to MaskROM/);
   });
 });

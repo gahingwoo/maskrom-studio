@@ -11,7 +11,7 @@ import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { fileSource } from '../helper/board-write';
 import type { ByteSource } from '../woa/pieces';
-import { windowsVersion, type WindowsVersion } from '../shared/windows-version';
+import { windowsVersion, type Soc, type WindowsVersion } from '../shared/windows-version';
 import { UdfVolume, extentSource, type Extent } from '../woa/udf';
 import { archName, bootFilesFrom, bootFilesProblem, checkEdition, installable, readWimInfo, releaseName, whyNotWholeImage, type BootFiles, type EditionCheck, type WimImage } from '../woa/wim';
 
@@ -27,7 +27,7 @@ export interface Edition {
   /** The release, when it is one this app installs (shared/windows-version.ts); null when refused. */
   version: WindowsVersion | null;
   languages: string[];
-  /** Why it cannot be installed on RK3576, or null. */
+  /** Why it cannot be installed on the SoC it was checked for, or null. */
   refuse: string | null;
   check: EditionCheck;
   totalBytes: number;
@@ -48,9 +48,11 @@ export interface WindowsImage {
   /** Why the image as a whole is refused (an x64 ISO), or null. Every edition is then refused too. */
   refuse: string | null;
   editions: Edition[];
+  /** The SoC the editions were checked for (24H2 and later only on one with ARMv8.1). */
+  soc: Soc;
 }
 
-export function inspectWindowsImage(path: string): WindowsImage {
+export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsImage {
   const file = fileSource(path);
   try {
     let container: WindowsImage['container'];
@@ -83,15 +85,15 @@ export function inspectWindowsImage(path: string): WindowsImage {
     if (found.length === 0) throw new Error('The image lists no Windows editions to install.');
     const refuse = bootFilesProblem(boot, found);
     const editions = found.map((i: WimImage): Edition => {
-      const check = checkEdition(i);
+      const check = checkEdition(i, soc);
       return {
         index: i.index, name: i.displayName || i.name, build: i.build, spBuild: i.spBuild, arch: i.arch,
-        archName: archName(i.arch), release: releaseName(i.build), version: check.level === 'ok' ? windowsVersion(i.build) : null, languages: i.languages,
+        archName: archName(i.arch), release: releaseName(i.build), version: check.level === 'ok' ? windowsVersion(i.build, soc) : null, languages: i.languages,
         refuse: refuse ?? (check.level === 'refuse' ? check.text : null),
         check, totalBytes: i.totalBytes,
       };
     });
-    return { path, fileName: basename(path), container, imageName, imageSize: src.size, extents, fileSize: file.size, boot, refuse, editions };
+    return { path, fileName: basename(path), container, imageName, imageSize: src.size, extents, fileSize: file.size, boot, refuse, editions, soc };
   } finally {
     file.close();
   }

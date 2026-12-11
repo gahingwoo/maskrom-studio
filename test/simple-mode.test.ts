@@ -60,7 +60,7 @@ describe('Simple mode boards', () => {
     expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
-  it('has only Armbian on the eMMC for the TaishanPi 1M (RK3566: no UEFI firmware, no Windows)', () => {
+  it('has only Armbian on the eMMC for the TaishanPi 1M (its UEFI firmware and Windows are Advanced mode only)', () => {
     expect(SIMPLE_BOARDS).toContain('tspi1m');
     expect(simpleWindowsTarget(b('tspi1m'))).toBeNull();
     expect(simpleFirmwareTask(b('tspi1m'))).toBeNull();

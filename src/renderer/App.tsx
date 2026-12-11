@@ -15,9 +15,10 @@ import { formatBytes } from '../shared/format';
 import type { ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
-import { firmwareTargets, hasUefi, hybridOnSd, maskromSteps as boardMaskrom, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
+import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
+import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
@@ -160,6 +161,8 @@ export function App() {
   const [rkToolsOn, setRkToolsOn] = useState(true);
   // Charsiu Desktop, on by default (decided 2026-11-25; charsiu-desktop.ts): the app only, no model.
   const [charsiuOn, setCharsiuOn] = useState(DEFAULT_SETUP.charsiuDesktop === true);
+  // worproject's usbehci_nointerlocked, downloaded at install time (third-party-drivers.ts): on unless the user skips it.
+  const [ehciWanted, setEhciWanted] = useState(true);
   const [driversError, setDriversError] = useState<string | null>(null);
   const [drives, setDrives] = useState<Target[] | null>(null);
   const [stick, setStick] = useState<string | null>(null);
@@ -441,7 +444,8 @@ export function App() {
   const trimKeys = isWin10 ? TRIM_KEYS.filter((k) => k !== 'classicMenu') : TRIM_KEYS;
   const trimChosen = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
   const trim = isWin10 ? { ...trimChosen, classicMenu: false } : trimChosen;
-  const toolsThere = !!releases?.winpe?.tools;
+  // The RK3576 tools are for RK3576 boards only.
+  const toolsThere = !!releases?.winpe?.tools && board?.soc === 'RK3576';
   // The RK3576 driver package, installed for the board without asking (driver-package.ts): the WinPE release's,
   // or for Windows 10 the newest release's that has Windows 10 drivers, or the one picked in Advanced mode (driver-releases.ts).
   const driverList = releases?.driverReleases ?? [];
@@ -458,6 +462,8 @@ export function App() {
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
+  const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
+  const ehciOn = ehciAsked && ehciWanted;
   const charsiuThere = !!releases?.charsiu;
   const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
@@ -607,7 +613,7 @@ export function App() {
       setStage(p.id, { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
     }
     let extraFiles: Array<{ path: string; data: Uint8Array }> = [];
-    if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId)) {
+    if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId || extras.ehci)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
@@ -688,7 +694,7 @@ export function App() {
     ...freshStage(),
     { id: 'winpe', label: t('run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
     { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
-    ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
+    ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere || ehciOn ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
     ...(hybridEmmc ? [{ id: 'armbian', label: t('run.restore.armbian'), percent: null }] : []),
     { id: 'board', label: t('run.board'), percent: null },
     { id: 'write', label: t('run.write'), percent: 0 },
@@ -714,7 +720,7 @@ export function App() {
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
-    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, target: 'emmc' as const, ...(optChosen.length ? { optional: optChosen } : {}), ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}) }, onWritten);
+    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, target: 'emmc' as const, ...(optChosen.length ? { optional: optChosen } : {}), ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}), ...(ehciOn ? { ehci: { boardId: b.id, build: ed.build! } } : {}) }, onWritten);
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
@@ -988,9 +994,12 @@ export function App() {
                 setBoardId(b.id);
                 if (b.id !== here?.boardId) setVia('maskrom');
                 if (!b.windowsTargets.includes(dest)) setDest(b.windowsTargets[0] ?? 'emmc');
-                // A board without the UEFI firmware (TaishanPi 1M) has the Armbian task only.
-                // ... or, with another project's UEFI firmware, the Armbian task and the two firmware writes.
-                if (!hasUefi(b) && task !== 'armbian' && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
+                // A board without edk2-rk3576 (TaishanPi 1M) has the Armbian task, the two firmware writes of its
+                // own UEFI firmware and Windows behind it (staged only: the PC build is edk2-rk3576's layout).
+                if (!hasUefi(b) && task !== 'armbian' && !(task === 'windows' && hasWindows(b)) && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
+                // The image's editions were checked for the old board's SoC (24H2 and later only with ARMv8.1): choose it again.
+                if (b.soc !== board?.soc) { setWindows(null); setIndex(null); }
+                if (!hasUefi(b)) setMethod('stage');
                 if ((task === 'uefi' || task === 'uefi-keep') && !firmwareTargets(b).some((x) => x.id === task)) setTask(null);
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
                 if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage))) setTask(null);
@@ -1010,6 +1019,12 @@ export function App() {
     </StepPage>
   );
 
+  // The Windows task, the same radio for every board that takes Windows (hasWindows).
+  const windowsRadio = board && (
+    <Radio id="task-windows" name="task" label={t('task.windows.any')} isChecked={task === 'windows'} isDisabled={onBoard && !board.emmc}
+      onChange={() => { setTask('windows'); if (!board.windowsTargets.includes(dest)) setDest(board.windowsTargets[0]); }}
+      description={t(board.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: whereText(board.windowsTargets), project: board.otherUefi?.project ?? '' })} />
+  );
   const taskStep = board && (
     <StepPage title={t('step.task')} lead={t('task.lead', { board: board.name })}>
       {releases && releases.problems.length > 0 && (
@@ -1023,12 +1038,10 @@ export function App() {
         ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: board.name, soc: board.soc, project: board.otherUefi.project })}</Content>
         : <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: board.name, soc: board.soc })}</Content>)}
       <Form onSubmit={(e) => e.preventDefault()}>
-        {/* Windows, the firmware and its settings need the UEFI firmware: none of them on the TaishanPi 1M. */}
+        {/* edk2-rk3576's tasks: Windows and the USB stick, its firmware and its settings. The TaishanPi 1M's are below. */}
         {hasUefi(board) && (<>
         <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>
-          <Radio id="task-windows" name="task" label={t('task.windows.any')} isChecked={task === 'windows'} isDisabled={onBoard && !board.emmc}
-            onChange={() => { setTask('windows'); if (!board.windowsTargets.includes(dest)) setDest(board.windowsTargets[0]); }}
-            description={t('task.windows.short', { where: whereText(board.windowsTargets) })} />
+          {windowsRadio}
           {board.emmc && (
             <Radio id="task-stick" name="task" label={t('task.stick')} isChecked={task === 'stick'} isDisabled={onBoard}
               onChange={() => { setTask('stick'); refreshDrives(); }} description={t('task.stick.short')} />
@@ -1060,7 +1073,10 @@ export function App() {
             onChange={() => setTask('settings')} description={onBoard ? t('task.settings.here') : t('task.settings.short')} />
         </FormGroup>
         </>)}
-        {/* Another project's UEFI firmware (TaishanPi 1M): the whole image or its two partitions, nothing else. */}
+        {/* Another project's UEFI firmware (TaishanPi 1M): Windows onto the eMMC behind it, the whole image or its two partitions. */}
+        {board.otherUefi && hasWindows(board) && (
+          <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>{windowsRadio}</FormGroup>
+        )}
         {board.otherUefi && (
           <FormGroup role="radiogroup" fieldId="task-fw" label={t('task.group.firmware')} isStack>
             {firmwareTargets(board).map((tg) => (
@@ -1096,7 +1112,7 @@ export function App() {
                   : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t('dest.nvme.desc', { board: board.name })} />))}
           </FormGroup>
           {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
-          {WIN_HOST && !onBoard ? (
+          {WIN_HOST && !onBoard && hasUefi(board) ? (
             <FormGroup role="radiogroup" fieldId="method" label={t('method.label')} isStack>
               <Radio id="method-stage" name="method" label={t('method.stage')} isChecked={method === 'stage'} onChange={() => setMethod('stage')}
                 description={t('method.stage.desc')} />
@@ -1116,7 +1132,8 @@ export function App() {
               <Content component="p">{t('noWindows.text', { board: board.name, tag: fwTag })}</Content>
               <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
             </Alert>
-          ) : !board.windowsBooted && <Alert isInline variant="warning" title={t('untried.title', { board: board.name })}>{t('untried.text')}</Alert>}
+          ) : !board.windowsBooted && <Alert isInline variant="warning" title={t('untried.title', { board: board.name })}>
+            {board.otherUefi ? t('untried.text.other', { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>}
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
@@ -1383,10 +1400,10 @@ export function App() {
         </DescriptionList>
       </ExpandableSection>
       <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
-        <FlexItem><Button variant="secondary" onClick={() => chooseWindows(() => api.pickWindows())}>{t('win.choose')}</Button></FlexItem>
+        <FlexItem><Button variant="secondary" onClick={() => chooseWindows(() => api.pickWindows(board?.soc))}>{t('win.choose')}</Button></FlexItem>
       </Flex>
       <div className="drop" onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) chooseWindows(() => api.dropWindows(f)); }}>
+        onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) chooseWindows(() => api.dropWindows(f, board?.soc)); }}>
         {t('win.drop')}
       </div>
       {windowsError && <Alert isInline variant="danger" title={windowsError} />}
@@ -1659,6 +1676,12 @@ export function App() {
               <FormHelperText><HelperText><HelperTextItem variant={optChosen.length ? 'warning' : 'default'}>{t('drv.optional.help')}</HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
+          {ehciAsked && (
+            <Alert isInline variant="info" id="ehci-download" title={t('ehci.title')}>
+              <Content component="p">{t('ehci.text', { board: board?.name ?? '', url: EHCI_NOINTERLOCKED.url })}</Content>
+              <Checkbox id="ehci-on" label={t('ehci.check')} isChecked={ehciWanted} onChange={(_e, v) => setEhciWanted(v)} />
+            </Alert>
+          )}
           <Content component="p" id="drivers-auto">{packageThere
             ? t('setup.drivers.auto', { all: t('drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
@@ -1732,7 +1755,8 @@ export function App() {
         })] as [string, string]] : []),
         [t('review.ssh'), ssh ? t('review.ssh.on', { key: sshKey.trim() ? t('review.ssh.key') : '' }) : t('review.ssh.off')],
         [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { label: driverWords, file: driverFile, extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })
-          + (driverNotice === 'warn' ? t('review.drivers.win10') : '') + (optChosen.length ? t('review.drivers.optional', { list: optChosen.join(', ') }) : '')],
+          + (driverNotice === 'warn' ? t('review.drivers.win10') : '') + (optChosen.length ? t('review.drivers.optional', { list: optChosen.join(', ') }) : '')
+          + (ehciAsked ? t(ehciOn ? 'review.drivers.ehci' : 'review.drivers.ehci.off') : '')],
         [t('review.trim'), anyTrim(trim) ? trimKeys.filter((k) => trim[k]).map((k) => t(`trim.${k}`)).join('; ') : t('review.trim.none')],
         [t('review.tools'), rkTools ? t('tools.on') : t('review.trim.none')],
         [t('review.charsiu'), charsiuDesktop ? t('review.charsiu.on', { tag: releases?.charsiu?.tag ?? '' }) : t('review.trim.none')],
@@ -2127,7 +2151,7 @@ export function App() {
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
-            <Flex><FlexItem><Button id="s-win" variant="secondary" onClick={() => chooseWindows(() => api.pickWindows())}>{t('s.windows.choose')}</Button></FlexItem></Flex>
+            <Flex><FlexItem><Button id="s-win" variant="secondary" onClick={() => chooseWindows(() => api.pickWindows(board?.soc))}>{t('s.windows.choose')}</Button></FlexItem></Flex>
             <FormHelperText><HelperText>
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>

@@ -232,7 +232,7 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth'],
   cm5io: ['drivers.kind.pwrkey'],
   rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom'],
-  // No Windows on the RK3566.
+  // The RK3566 drivers are the SoC's only (GPIO, I2C, LED, SARADC, eMMC, SD); nothing board-specific yet.
   tspi1m: [],
 };
 
