@@ -5,8 +5,9 @@
 The app is in English and Simplified Chinese; it follows the system
 language until you pick one at the top. **Simple** mode (the default) has
 four steps with the recommended choices: board, what to do, get ready,
-confirm. On the ROCK 4D, Simple mode puts Windows 11 on an NVMe drive
-connected to this computer, and Armbian on an SD card, beside Windows or alone. **Advanced** mode has every option: firmware variants, disk
+confirm. On the ROCK 4D, Simple mode puts Windows 11 on the NVMe drive in
+the board through an SD card (below), and Armbian on an SD card, beside
+Windows (then Windows goes to an NVMe drive in a USB enclosure) or alone. **Advanced** mode has every option: firmware variants, disk
 layout, SD cards and USB drives, release tiers, the WinPE stick, the
 factory image.
 
@@ -194,6 +195,21 @@ Windows gets the rest, at least 32 GB).
   would overwrite the UEFI firmware.
 - Not on the CM5-IO (eMMC too small): there Armbian goes onto an SD card,
   see below.
+
+## ROCK 4D: Windows onto the board's NVMe drive from an SD card
+
+No USB enclosure: the app writes WinPE and the Windows image to an SD card
+(16 GB or more); the SPI NOR flash is not touched. Not run on a board yet.
+
+1. Write the card, put it in the ROCK 4D (NVMe drive fitted, keyboard
+   connected) and power on. If another system starts, choose the SD card
+   in Boot Manager (Esc or F2 during the countdown).
+2. WinPE shows the NVMe drive it found (model, size, PCIe location) and
+   erases it only after you type `ERASE`. It stops if it finds no NVMe
+   drive or more than one.
+3. When it says so, take the card out. WinPE has already made the card
+   unbootable, so it cannot start the install again; write it again to
+   reuse it.
 
 ## ROCK 4D: Windows on NVMe, Armbian on an SD card
 

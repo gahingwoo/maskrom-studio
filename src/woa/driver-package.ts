@@ -175,7 +175,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   for (const r of REQUIRED_DRIVERS) {
     if (!picked.some((d) => d.dir === r)) throw new Error(`The driver package ${m.version} has no ${r} for this board${build ? ` and Windows build ${build}` : ''}. Nothing was written.`);
   }
-  if (opts.target === 'nvme' && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
+  if ((opts.target === 'nvme' || opts.target === 'board-nvme') && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
     throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rk3576 0.6.0 or later. Nothing was written.`);
   }
   const offered = optionalDrivers(m, board, build);

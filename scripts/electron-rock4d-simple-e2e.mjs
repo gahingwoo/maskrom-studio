@@ -1,7 +1,8 @@
 // The ROCK 4D in Simple mode, in the real app with made-up releases and
-// drives: Windows 11 goes to an NVMe drive of this computer (no MaskROM on the
-// Get ready step), the drive is picked by name on Confirm and Start stays off
-// until then; Windows 10 is refused there; "Windows and Armbian" offers the
+// drives: Windows 11 alone goes to the NVMe drive in the board through an SD
+// card of this computer (no MaskROM, no USB enclosure on the Get ready step),
+// the card is picked by name on Confirm, which also says the board's NVMe
+// drive is erased, and Start stays off until then; Windows 10 is refused there; "Windows and Armbian" offers the
 // vendor or edge kernel, needs the default system, asks for MaskROM (the
 // firmware is read first) and for an SD card that is not the NVMe drive; the
 // firmware update is the SPI image keeping the settings. Nothing is started.
@@ -64,20 +65,23 @@ try {
     && /SD card/.test(await page.evaluate(() => document.getElementById('s-task-armbian')?.closest('.pf-v6-c-radio')?.textContent ?? '')), 'Armbian alone is offered, onto an SD card');
   expect(await page.$('#s-task-uefi-keep') !== null, 'the firmware update is the SPI image keeping the settings');
   await page.click('label[for="s-task-windows"]');
-  expect(/NVMe drive/.test(await page.evaluate(() => document.getElementById('s-task-windows')?.closest('.pf-v6-c-radio')?.textContent ?? '')), 'Install Windows says NVMe drive');
+  const winDesc = await page.evaluate(() => document.getElementById('s-task-windows')?.closest('.pf-v6-c-radio')?.textContent ?? '');
+  expect(/NVMe drive in the Radxa ROCK 4D/.test(winDesc) && /No USB enclosure/.test(winDesc), 'Install Windows says the NVMe drive in the board, no USB enclosure');
   await page.click('#s-win');
   await page.waitForSelector('#s-win-ok');
   expect(await page.$('#s-systems-both') !== null && /New:/.test(await text(page, '#s-hybrid-new')), 'Windows and Armbian is offered, marked new');
   await next(page);
   await page.waitForSelector('#s-ready-drives');
   expect(!/Flashing mode/.test(await body(page)), 'Get ready asks for no MaskROM: the board is not connected');
+  expect(/SD card of at least 16 GB/.test(await text(page, '#s-ready-drives')) && !/USB enclosure/.test(await text(page, '#s-ready-drives')), 'Get ready asks for an SD card, not an enclosure');
   await next(page);
-  await page.waitForSelector('#disk-\\/dev\\/sdx');
-  expect(await page.$('#sd-drive') === null && await page.$('#sd-\\/dev\\/sdy') === null, 'no SD card asked for with Windows only');
-  expect(await disabled(page) === true && /Choose the drive below/.test(await body(page)), 'Start is off until a drive is chosen, and says so');
+  await page.waitForSelector('#disk-\\/dev\\/sdy');
+  expect(await page.$('#sd-drive') === null, 'no second (Armbian) card asked for with Windows only');
+  expect(await disabled(page) === true && /Choose the drive below/.test(await body(page)), 'Start is off until a card is chosen, and says so');
   expect(await page.evaluate(() => [...document.querySelectorAll('input[name="disk"]')].every((x) => !x.checked)), 'no drive is preselected');
-  await page.click('label[for="disk-/dev/sdx"]');
-  expect(/Everything on USB NVMe enclosure/.test(await body(page)), 'Confirm names the chosen drive as erased');
+  await page.click('label[for="disk-/dev/sdy"]');
+  expect(/Everything on SD card reader: it becomes the installer card/.test(await body(page)), 'Confirm names the chosen card as erased');
+  expect(/everything on the NVMe drive is erased too/.test(await body(page)) && /type ERASE/.test(await body(page)), 'Confirm says the board\'s NVMe drive is erased, after ERASE on the board');
   expect(await disabled(page) === true, 'Start is still off until the box is ticked');
   await page.click('label[for="s-understand"]');
   expect(await disabled(page) === false, 'then Start is on');

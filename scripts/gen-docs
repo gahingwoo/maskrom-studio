@@ -176,7 +176,7 @@ def rk356x_consts():
 ZH = {
     "Board": "开发板", "Firmware on": "固件位置", "Windows on": "Windows 装到", "MaskROM": "MaskROM",
     "Windows and Armbian": "Windows 和 Armbian 同时装", "Choice": "选项", "Writes": "写入",
-    "eMMC": "eMMC", "SPI NOR": "SPI NOR", "SD card": "SD 卡", "NVMe": "NVMe",
+    "eMMC": "eMMC", "SPI NOR": "SPI NOR", "SD card": "SD 卡", "NVMe": "NVMe", "NVMe in the board (from an SD card)": "板上的 NVMe（用 SD 卡安装）", "NVMe (USB enclosure)": "NVMe（USB 硬盘盒）",
     "button": "按键", "pads": "短接 MSK 焊盘，或在固件里按 F4",
     "one-emmc": "都装在 eMMC 上（高级模式）", "nvme-and-sd": "Windows 在 NVMe，Armbian 在 SD 卡（高级模式）",
     "windows-and-sd": "Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式）",
@@ -226,7 +226,7 @@ def sec_boards(lang):
         storage = {"emmc": "eMMC", "spinor": "SPI NOR", None: "none"}[b["firmwareStorage"]]
         other = b.get("otherUefi")
         targets = ("、" if lang == "zh" else ", ").join(
-            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe"}[t]) for t in b["windowsTargets"]) or tr(lang, "no")
+            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe (USB enclosure)" if "board-nvme" in b["windowsTargets"] else "NVMe", "board-nvme": "NVMe in the board (from an SD card)"}[t]) for t in b["windowsTargets"]) or tr(lang, "no")
         maskrom = "maskrom-" + b["id"] if "maskrom-" + b["id"] in EN else b["maskromEntry"]
         rows.append([name(b, lang), tr(lang, "other", project=other["project"]) if other else tr(lang, storage), targets, tr(lang, maskrom),
                      tr(lang, b["hybrid"] or "no")])

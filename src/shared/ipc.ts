@@ -1,7 +1,7 @@
 // What the preload script exposes to the page as window.imager.
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
-import type { BoardId, WindowsTarget } from '../woa/boards';
+import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import type { Extent } from '../woa/udf';
 import type { SetupOptions } from '../woa/setup-files';
@@ -173,6 +173,7 @@ export interface BoardHereInfo {
 
 /** A staged install or a host build onto an SD card or NVMe drive attached to this PC. */
 export interface HostBuildRequest {
+  /** board-nvme only staged (stage-disk): a host build never makes an SD card that installs onto the board. */
   target: 'emmc' | 'sd' | 'nvme';
   boardId: BoardId;
   /** sd, nvme: the drive (drivelist device). */
@@ -188,7 +189,7 @@ export interface HostBuildRequest {
 export type HostBuildResult = { ok: true; vhd?: Served } | { ok: false; reason: string; detail?: string };
 
 export type BoardJobRequest =
-  | { kind: 'stage-disk'; target: 'sd' | 'nvme'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
+  | { kind: 'stage-disk'; target: DriveTarget; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
   | { kind: 'stage'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
   | { kind: 'firmware'; boardId: BoardId; device: string; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };

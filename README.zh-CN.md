@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上（高级模式） |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡（高级模式） |
-| Radxa ROCK 4D | SPI NOR | NVMe、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
+| Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡（高级模式） |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
 
 <!-- /generated -->
@@ -34,6 +34,7 @@
 | 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | 仅 CI |
 | 64 或 128 GB 的 eMMC（CM5 模组、TaishanPi 3M） | 仅 CI |
 | 把 Windows 写到电脑上的 NVMe 硬盘 | 上板测试通过（ROCK 4D） |
+| ROCK 4D：用 SD 卡把 Windows 装到板上的 NVMe 硬盘（不需要硬盘盒） | 仅 CI |
 | 把 Windows 10 装到 NVMe 硬盘（高级模式） | 尚未上板测试 |
 | 驱动包中的可选驱动（高级模式） | 尚未上板测试 |
 | 把 Windows 写到电脑上的 SD 卡 | 仅 CI |

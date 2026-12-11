@@ -29,10 +29,12 @@ describe('Simple mode boards', () => {
     for (const id of SIMPLE_BOARDS) expect(existsSync(join(__dirname, '..', 'resources', 'boards', `${id}.png`)), id).toBe(true);
   });
 
-  it('installs Windows on the eMMC, or on the ROCK 4D on the NVMe drive (never the SD card)', () => {
+  it('installs Windows on the eMMC, or on the ROCK 4D on the NVMe drive (never onto the SD card)', () => {
     expect(simpleWindowsTarget(b('tspi3m'))).toBe('emmc');
     expect(simpleWindowsTarget(b('cm5io'))).toBe('emmc');
-    expect(simpleWindowsTarget(b('rock4d'))).toBe('nvme');
+    // The drive in the board, through an SD card that only carries WinPE; with Armbian on the card, an enclosure.
+    expect(simpleWindowsTarget(b('rock4d'))).toBe('board-nvme');
+    expect(simpleWindowsTarget(b('rock4d'), true)).toBe('nvme');
   });
 
   it('keeps Windows 10 off the ROCK 4D\'s NVMe drive: untested, Advanced mode only', () => {

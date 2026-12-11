@@ -11,7 +11,10 @@
 //   on an NVMe drive reached the desktop on 2026-11-26; Windows from an SD
 //   card was never tried there and Windows 10 from NVMe is untested
 //   (UNTESTED_WIN10_NVME), so Simple mode installs Windows to the NVMe drive
-//   and refuses Windows 10 there. The firmware update is the SPI image
+//   and refuses Windows 10 there. Windows alone goes to the NVMe drive in
+//   the board through an SD card that starts WinPE ('board-nvme', no USB
+//   enclosure; not run on the board yet); "Windows and Armbian" needs the SD
+//   card for Armbian, so there Windows goes to the drive in an enclosure. The firmware update is the SPI image
 //   without the saved UEFI settings ("uefi-keep"). Armbian has no place of
 //   its own on the board: an SD card is started only by the firmware's
 //   one-shot "Armbian (U-Boot)", so Armbian comes as the SD card half of
@@ -24,11 +27,15 @@ import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type Wind
 /** The tasks Simple mode has: Windows, Armbian alone, the firmware update (eMMC "upgrade" or SPI "uefi-keep"). */
 export type SimpleTask = 'windows' | 'armbian' | 'upgrade' | 'uefi-keep';
 
-/** Where Simple mode installs Windows on the board: the eMMC, else the NVMe drive; null when neither has run. */
-export function simpleWindowsTarget(b: WoaBoard): WindowsTarget | null {
+/**
+ * Where Simple mode installs Windows on the board: the eMMC, else the NVMe drive (the board's own through an
+ * SD card when it has that target and no Armbian card is wanted, else in an enclosure); null when neither has run.
+ */
+export function simpleWindowsTarget(b: WoaBoard, withArmbian = false): WindowsTarget | null {
   // Behind another project's firmware (TaishanPi 1M), not started on a board yet: Advanced mode only.
   if (b.otherUefi) return null;
   if (b.emmc && b.windowsTargets.includes('emmc')) return 'emmc';
+  if (b.windowsBooted && !withArmbian && b.windowsTargets.includes('board-nvme')) return 'board-nvme';
   if (b.windowsBooted && b.windowsTargets.includes('nvme')) return 'nvme';
   return null;
 }
@@ -69,7 +76,7 @@ export function hybridFits(h: HybridLayout, target: WindowsTarget): boolean {
 
 /** "Windows and Armbian" in Simple mode: the board has a hybrid layout that fits Simple mode's Windows target. */
 export function simpleHybrid(b: WoaBoard): boolean {
-  const target = simpleWindowsTarget(b);
+  const target = simpleWindowsTarget(b, true);
   return !!b.hybrid && !!ARMBIAN_RESTORE[b.id] && !!target && hybridFits(b.hybrid, target);
 }
 

@@ -24,7 +24,7 @@ has the whole path from a new board to Windows or Linux.
 |---|---|---|---|---|
 | JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC (Advanced mode) |
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode) |
-| Radxa ROCK 4D | SPI NOR | NVMe, SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
+| Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 
 <!-- /generated -->
@@ -44,6 +44,7 @@ only in CI, against a pretend board. Board checks still to do:
 | Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CI only |
 | A 64 or 128 GB eMMC (CM5 module, TaishanPi 3M) | CI only |
 | Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
+| ROCK 4D: Windows onto the board's NVMe drive from an SD card (no enclosure) | CI only |
 | Windows 10 onto an NVMe drive (Advanced mode) | not tested on a board |
 | Optional drivers of the package (Advanced mode) | not tested on a board |
 | Windows onto an SD card in the PC | CI only |

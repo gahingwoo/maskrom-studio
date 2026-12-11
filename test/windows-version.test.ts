@@ -41,7 +41,7 @@ describe('where each release can go', () => {
     for (const b of WOA_BOARDS) {
       for (const tg of b.windowsTargets) {
         for (const x of WINDOWS_VERSIONS) {
-          expect(targetProblem(x, tg), `${b.id} ${tg} ${x.build}`).toBe(x.family === 'win10' && tg === 'nvme' ? 'ver.nvme.blocked' : null);
+          expect(targetProblem(x, tg), `${b.id} ${tg} ${x.build}`).toBe(x.family === 'win10' && (tg === 'nvme' || tg === 'board-nvme') ? 'ver.nvme.blocked' : null);
         }
       }
     }

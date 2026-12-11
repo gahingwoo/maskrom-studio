@@ -12,6 +12,14 @@
 //           when Windows is in place the staging partitions are deleted and
 //           the Windows partition is extended over them. The DISM, driver,
 //           bcdboot and registry steps are deploy-windows.cmd's, unchanged.
+//           With stage_disk=sd (target board-nvme, the ROCK 4D) the staged
+//           disk is the SD card WinPE started from and Windows goes onto the
+//           NVMe drive in the board: exactly one disk diskpart calls NVMe,
+//           behind the M.2 slot's PCIe root complex (nvme_location), never
+//           the staged card, never USB; its model and size are shown and
+//           ERASE must be typed, as in deploy-windows.cmd. The drive is
+//           cleaned and gets a fresh GPT; afterwards WinPE is taken off the
+//           card's boot path so the card cannot start the install again.
 //           Added: the board's drivers from the release's driver package
 //           (driver-package.ts), extra driver packages, the drivers' test certificates
 //           (woa-certs.cmd, certs.ts), SetupComplete.cmd, the answer file
@@ -284,6 +292,13 @@ rem What the target is called on the screen.
 set "TGT=this board's eMMC"
 if /i "%W_target%"=="sd" set "TGT=the SD card"
 if /i "%W_target%"=="nvme" set "TGT=the NVMe drive"
+if /i "%W_stage_disk%"=="sd" set "TGT=the NVMe drive in the board"
+if /i "%W_stage_disk%"=="sd" for %%k in (nvme_location nvme_location_len) do (
+  if not defined W_%%k (
+    echo woa-stage.ini has no %%k. Stopping.
+    goto :fail
+  )
+)
 for %%k in (target disk_guid disk_bytes fw_offset fw_size boot_offset data_offset windows_offset_kb image index build) do (
   if not defined W_%%k (
     echo woa-stage.ini has no %%k. Stopping.
@@ -360,11 +375,25 @@ if not defined GBOK (
 
 call :checkfw || goto :fail
 echo.
+set SDDISK=
+if /i "%W_stage_disk%"=="sd" goto :tonvme
 if "%W_fw_offset%"=="none" (
   echo Target: disk %DISK% ^(%W_target%^), the staged disk.
 ) else (
   echo eMMC: disk %DISK%. Firmware partition found at sector 64; it is kept.
 )
+goto :image
+
+:tonvme
+rem --- 1b. the NVMe drive in the board (stage_disk=sd): the staged disk is the SD card ---
+set SDDISK=%DISK%
+echo SD card ^(this WinPE and the Windows image^): disk %SDDISK%. It is not erased.
+echo sd_disk=%SDDISK% >> "%LOG%"
+call :findnvme || goto :fail
+set DISK=%NVDISK%
+call :confirmnvme || goto :end
+
+:image
 
 rem --- 2. the image ---------------------------------------------------------
 dism /English /Get-ImageInfo /ImageFile:"%WIM%" /Index:%W_index% > X:\woa-stage\img.txt 2>&1 || (
@@ -406,6 +435,10 @@ if exist X:\Windows\System32\certutil.exe if defined W_image_sha256 (
 )
 
 rem --- 3. partitions: clear the gap, then ESP + MSR + Windows in it ----------
+if /i "%W_stage_disk%"=="sd" (
+  call :partnvme || goto :faillog
+  goto :apply
+)
 call :listparts || goto :faillog
 > X:\woa-stage\dp.txt echo select disk %DISK%
 set NDEL=0
@@ -452,8 +485,10 @@ if not exist S:\ goto :faillog
 if not exist W:\ goto :faillog
 call :checkfw || goto :faillog
 
+:apply
 set APPLY_OPTS=/Compact /Verify
-${CONFIGURE}rem --- 5. remove the staging partitions, give their space to Windows ---------
+${CONFIGURE}if /i "%W_stage_disk%"=="sd" goto :sddone
+rem --- 5. remove the staging partitions, give their space to Windows ---------
 echo Removing the staging partitions and giving their space to Windows (and the data partition).
 mkdir W:\Windows\Logs 2>nul
 copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul
@@ -512,6 +547,145 @@ ping -n 16 127.0.0.1 >nul
 wpeutil reboot
 goto :end
 
+:sddone
+rem --- 5 (stage_disk=sd). the SD card off the boot path -------------------------
+rem The card would start WinPE and this install again, and while it holds
+rem \sources\boot.wim edk2-rk3576 treats every start as an OS installation
+rem (no system list, Armbian not started: OsPicker.c PlatformOsSetupPending).
+rem WinPE runs from its RAM disk by now, so its files on the card can be renamed.
+mkdir W:\Windows\Logs 2>nul
+set SDOFF=1
+ren "%PE%\EFI\Boot\bootaa64.efi" bootaa64.efi.installed >> "%LOG%" 2>&1 || set SDOFF=
+ren "%PE%\sources\boot.wim" boot.wim.installed >> "%LOG%" 2>&1 || set SDOFF=
+ren "%STAGE%\woa-stage.ini" woa-stage.ini.installed >> "%LOG%" 2>&1 || set SDOFF=
+if defined SDOFF (echo the SD card no longer starts WinPE >> "%LOG%") else (echo could not rename WinPE's files on the SD card >> "%LOG%")
+copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul
+echo.
+echo ======================================================================
+echo  Done. Windows is on the NVMe drive in the board.
+echo  TAKE THE SD CARD OUT NOW. The board restarts into Windows in 30
+echo  seconds; the first start takes a few minutes and restarts once.
+if not defined SDOFF (
+  echo  WinPE could not be taken off the card: with the card in, the board
+  echo  would start this install again ^(it asks before erasing anything^).
+)
+echo  The log is in C:\Windows\Logs\woa-stage.log.
+echo ======================================================================
+ping -n 31 127.0.0.1 >nul
+wpeutil reboot
+goto :end
+
+:findnvme
+rem Every disk WinPE sees, with what diskpart says of it; exactly one must be the NVMe drive.
+set NVDISK=
+set NVN=0
+> X:\woa-stage\disks.txt echo Disks WinPE sees ^(disk, type, location path, size, model^):
+for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do for %%b in (%%a) do call :nvmecheck %%b
+type X:\woa-stage\disks.txt >> "%LOG%"
+echo nvme candidates: %NVN% >> "%LOG%"
+if "%NVN%"=="1" exit /b 0
+echo.
+if "%NVN%"=="0" (
+  echo No NVMe drive was found in the board's M.2 slot. Is the drive fitted,
+  echo and does the firmware show it? Nothing was changed.
+) else (
+  echo %NVN% disks look like the NVMe drive in the board's M.2 slot; there
+  echo must be exactly one. Nothing was changed.
+)
+type X:\woa-stage\disks.txt
+exit /b 1
+
+:nvmecheck
+rem %1: a disk index. Taken only when diskpart calls it NVMe, its Location Path
+rem starts with nvme_location (the M.2 slot's PCIe root complex) and has no USB
+rem step, and it is not the staged SD card. Values are read with ! only: they hold ( and ).
+set D=%1
+set TYP=none
+set LOC=none
+> X:\woa-stage\dp.txt echo select disk %D%
+>> X:\woa-stage\dp.txt echo detail disk
+diskpart /s X:\woa-stage\dp.txt > X:\woa-stage\dd.txt 2>&1
+for /f "usebackq tokens=1,* delims=:" %%k in ("X:\woa-stage\dd.txt") do (
+  set "K=%%k"
+  set "K=!K: =!"
+  set "V=%%l"
+  if /i "!K!"=="Type" for /f "tokens=*" %%v in ("!V!") do set "TYP=%%v"
+  if /i "!K!"=="LocationPath" for /f "tokens=*" %%v in ("!V!") do set "LOC=%%v"
+)
+set SZ=
+for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%D%" get Size /value ^| find "="') do for %%b in (%%a) do set SZ=%%b
+set DGBN=0
+if not "!SZ:~9,1!"=="" if "!SZ:~18,1!"=="" set /a DGBN=!SZ:~0,-9! 2>nul
+set MODEL=
+for /f "tokens=1,* delims==" %%a in ('wmic diskdrive where "Index=%D%" get Model /value ^| find "="') do set "MODEL=%%b"
+set HIT=
+if /i "!TYP!"=="NVMe" set HIT=1
+set "HEAD=!LOC:~0,%W_nvme_location_len%!"
+if /i not "!HEAD!"=="!W_nvme_location!" set HIT=
+if not "!LOC:USB=!"=="!LOC!" set HIT=
+if "%D%"=="%SDDISK%" set HIT=
+set WHY=
+if "%D%"=="%SDDISK%" set "WHY= (the SD card this WinPE started from)"
+if defined HIT set "WHY= (the NVMe drive in the M.2 slot)"
+>> X:\woa-stage\disks.txt echo   disk %D%: !TYP!, !LOC!, !DGBN! GB!WHY!, !MODEL!
+if not defined HIT exit /b 0
+set NVDISK=%D%
+set "NVLOC=!LOC!"
+set "NVMODEL=!MODEL!"
+set NVGB=!DGBN!
+set /a NVN+=1
+exit /b 0
+
+:confirmnvme
+echo.
+echo ======================================================================
+echo  About to ERASE the NVMe drive in the board's M.2 slot:
+echo    disk %DISK%, about !NVGB! GB
+echo    model !NVMODEL!
+echo    location !NVLOC!
+echo  Every partition on it is deleted and everything on it is lost; then
+echo  Windows is installed there. The SD card is not erased.
+echo ======================================================================
+if !NVGB! LSS 32 (
+  echo The drive is !NVGB! GB; Windows needs at least 32 GB. Nothing was changed.
+  exit /b 1
+)
+set ANS=
+set /p ANS=Type ERASE to continue, anything else to stop: 
+if "!ANS!"=="ERASE" (
+  echo erase confirmed for disk %DISK% >> "%LOG%"
+  exit /b 0
+)
+echo Stopped. Nothing was changed. Take the SD card out and restart the board
+echo to start it as before.
+echo erase not confirmed >> "%LOG%"
+exit /b 1
+
+:partnvme
+rem The NVMe drive, cleaned, a fresh GPT: ESP, MSR, Windows over the whole drive.
+if "%DISK%"=="%SDDISK%" exit /b 1
+if not defined NVDISK exit /b 1
+if not "%DISK%"=="%NVDISK%" exit /b 1
+> X:\woa-stage\dp.txt (
+  echo select disk %DISK%
+  echo clean
+  echo convert gpt
+  echo create partition efi size=260
+  echo format quick fs=fat32 label=System
+  echo assign letter=S
+  echo create partition msr size=16
+  echo create partition primary
+  echo format quick fs=ntfs label=Windows
+  echo assign letter=W
+  echo list partition
+)
+type X:\woa-stage\dp.txt >> "%LOG%"
+echo Erasing the NVMe drive and creating the Windows partitions.
+diskpart /s X:\woa-stage\dp.txt >> "%LOG%" 2>&1 || exit /b 1
+if not exist S:\ exit /b 1
+if not exist W:\ exit /b 1
+exit /b 0
+
 :checkfw
 rem An SD card or NVMe drive has no firmware partition to keep.
 if "%W_fw_offset%"=="none" exit /b 0
@@ -563,6 +737,12 @@ type "%LOG%"
 if exist W:\Windows copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul 2>&1
 :fail
 echo.
+if /i "%W_stage_disk%"=="sd" (
+  echo The SD card still holds the install: restarting the board with the
+  echo card in runs it again ^(it asks before erasing^). To stop for good,
+  echo take the card out.
+  goto :end
+)
 echo The staging partitions are still on %TGT%: restarting the board runs
 echo this install again.
 if "%W_fw_offset%"=="none" (

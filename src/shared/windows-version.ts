@@ -17,7 +17,7 @@
 //   Cortex-A55 cores (ARMv8.2), so 24H2 and 25H2 are taken there too
 //   (ARMV81_VERSIONS, through windowsVersion's soc).
 
-import type { WindowsTarget, WoaBoard } from '../woa/boards';
+import { windowsOnNvme, type WindowsTarget, type WoaBoard } from '../woa/boards';
 
 /** The SoC of a board, as boards.ts names it. */
 export type Soc = WoaBoard['soc'];
@@ -111,7 +111,7 @@ export const UNTESTED_WIN10_NVME = 'win10-nvme';
 
 /** The untested choice this Windows on this target is, or null when it is board-tested. */
 export function targetUntested(x: WindowsVersion | null, target: WindowsTarget): typeof UNTESTED_WIN10_NVME | null {
-  return x?.family === 'win10' && target === 'nvme' && !WIN10_DRIVERS.nvme ? UNTESTED_WIN10_NVME : null;
+  return x?.family === 'win10' && windowsOnNvme(target) && !WIN10_DRIVERS.nvme ? UNTESTED_WIN10_NVME : null;
 }
 
 /**
@@ -133,7 +133,7 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
   if (!x) return [];
   const out: string[] = [];
   if (x.family === 'win10') {
-    if (targets.includes('nvme') && !WIN10_DRIVERS.nvme) out.push('ver.note.nvme');
+    if (targets.some(windowsOnNvme) && !WIN10_DRIVERS.nvme) out.push('ver.note.nvme');
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
   if (x.tested === 'less') out.push('ver.note.less');

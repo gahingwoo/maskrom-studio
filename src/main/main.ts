@@ -41,7 +41,7 @@ import type { BoardId } from '../woa/boards';
 import type { SettingsSchema } from '../shared/ipc';
 import { fileSource, planDiskStage, type BoardJob } from '../helper/board-write';
 import { hostBuildFiles } from '../woa/host-build';
-import { MIN_DISK_BYTES, targetRefusal } from '../woa/stage-layout';
+import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout';
 import { backupFileProblem } from '../woa/pre-write-backup';
 import { WOA_BOARDS, woaBoard } from '../woa/boards';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
@@ -1036,7 +1036,7 @@ async function stageDiskMac(wc: WebContents, signal: AbortSignal, job: Extract<B
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, regions: planned.regions, minSize: MIN_DISK_BYTES, helperPath: writerPath(RAWDISK),
+      signal, device: job.device, regions: planned.regions, minSize: minDiskBytes(job.target), helperPath: writerPath(RAWDISK),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
     });
     return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };

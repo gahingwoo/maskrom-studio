@@ -12,10 +12,10 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
 import { formatBytes } from '../shared/format';
-import type { ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
-import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
+import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, minDiskBytes, WOA_BOARDS, woaBoard, type BoardId, type DriveTarget, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
@@ -45,13 +45,13 @@ import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type 
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
 type Via = 'maskrom' | 'here';
-type Dest = 'emmc' | 'sd' | 'nvme';
+type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
 const WIN_HOST = api.platform === 'win32';
 
 const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
-/** The smallest drive Windows is staged on (stage-layout.ts MIN_DISK_BYTES), and the smallest card listed for Armbian. */
-const DISK_MIN = 30e9;
+/** The smallest drive Windows is staged on (stage-layout.ts minDiskBytes: 30 GB, a 16 GB card for board-nvme), and the smallest card listed for Armbian. */
+const diskMin = (d: Dest) => minDiskBytes(d);
 const SD_MIN = 4e9;
 
 interface Stage { id: string; label: string; percent: number | null; note?: string }
@@ -167,7 +167,9 @@ export function App() {
   const [drives, setDrives] = useState<Target[] | null>(null);
   const [stick, setStick] = useState<string | null>(null);
   const [dest, setDest] = useState<Dest>('emmc');
-  const [method, setMethod] = useState<Method>('stage');
+  const [methodChosen, setMethod] = useState<Method>('stage');
+  // From an SD card onto the board's NVMe drive (board-nvme): staged only, the method choice is not shown for it.
+  const method: Method = dest === 'board-nvme' ? 'stage' : methodChosen;
   const [disk, setDisk] = useState<string | null>(null);
   const [layoutMode, setLayoutMode] = useState<'whole' | 'custom'>('whole');
   const [winGb, setWinGb] = useState('');
@@ -394,7 +396,10 @@ export function App() {
   const hybridMode = mode === 'advanced' || (mode === 'simple' && !!board && simpleHybrid(board));
   const hybridPossible = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
     && (hybridKind === 'one-emmc' ? staged && dest === 'emmc'
-      : hybridKind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme' : dest === 'nvme');
+      : hybridKind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme'
+      // Simple mode on the ROCK 4D: Windows alone goes to the board's NVMe drive through an SD card; choosing
+      // "Windows and Armbian" moves it to a drive in an enclosure (simple-mode.ts simpleWindowsTarget).
+      : dest === 'nvme' || (mode === 'simple' && dest === 'board-nvme'));
   const hybridNoFirmware = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
   const hybridOn = hybridPossible && withArmbian;
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
@@ -428,13 +433,14 @@ export function App() {
     ? { fresh: { image: { url: s.fw.url, size: s.fw.size }, keepSettings: freshKeep, ...(hybridSdEmmc ? { armbianOnce: true } : {}) } } : {});
   const freshPrep = (b: WoaBoard) => (fresh ? [{ id: 'fw', get: () => api.prepareFirmware(b.id) }] : []);
   const freshStage = (): Stage[] => (fresh ? [{ id: 'fw', label: t('run.fw', { tag: fwTag }), percent: null }] : []);
-  const layoutChoice: LayoutChoice | undefined = !staged || layoutMode === 'whole' || hybridEmmc ? undefined : {
+  // From an SD card (board-nvme) Windows takes the whole NVMe drive, whose size is known only on the board.
+  const layoutChoice: LayoutChoice | undefined = !staged || layoutMode === 'whole' || hybridEmmc || dest === 'board-nvme' ? undefined : {
     windowsBytes: gbToBytes(winGb), rest, dataLabel, linuxReserveBytes: linuxGb.trim() === '' ? 0 : gbToBytes(linuxGb),
   };
   const layoutDisk = dest === 'emmc' ? (board?.emmc?.bytes ?? null) : (drives?.find((x) => x.device === disk)?.size ?? null);
   const layoutFree = layoutDisk ? freeBytesOf(layoutDisk, dest === 'emmc') : null;
   const layoutMaxWin = layoutFree ? Math.floor((layoutFree - (ESP_MIB + MSR_MIB + 2) * MiB) / MiB) * MiB : null;
-  const customPossible = layoutMaxWin === null || layoutMaxWin >= MIN_WINDOWS_CHOSEN;
+  const customPossible = dest !== 'board-nvme' && (layoutMaxWin === null || layoutMaxWin >= MIN_WINDOWS_CHOSEN);
   const layoutPlan = layoutChoice && layoutFree ? planLayout(layoutFree, layoutChoice)
     : layoutChoice && (Number.isNaN(layoutChoice.windowsBytes) || Number.isNaN(layoutChoice.linuxReserveBytes)) ? { problem: 'layout.number' } : null;
   const layoutErr = layoutChoice && (Number.isNaN(layoutChoice.windowsBytes!) || Number.isNaN(layoutChoice.linuxReserveBytes)) ? t('layout.number')
@@ -527,10 +533,10 @@ export function App() {
     return () => { live = false; };
   }, [hybridOn, boardId, hybridId]);
 
-  const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : DISK_MIN);
+  const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : diskMin(dest));
   const refreshDrives = (min = 600e6) => { setDrives(null); api.listDrives(min).then((dl) => setDrives(dl.targets.filter((x) => !x.disabled))); };
   const onPc = task === 'windows' && dest !== 'emmc';
-  const diskChoices = (drives ?? []).filter((x) => x.size >= DISK_MIN);
+  const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
   const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
@@ -765,7 +771,7 @@ export function App() {
           ...(dest === 'emmc' ? [...freshStage(), { id: 'board', label: t('run.board'), percent: null }, { id: 'write', label: t('run.write'), percent: 0 }, { id: 'check', label: t('run.check'), percent: null }] : []),
         ] });
         const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('build', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-        const r = await api.hostBuild({ ...req, ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
+        const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
         setStage('build', { percent: 100, note: t('run.written') });
         if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot')] }); return; }
@@ -774,8 +780,10 @@ export function App() {
         return;
       }
       setRun({ title: t('run.stagingDisk'), log: driversLog(), confirm: null, result: null, stages: [{ id: 'write', label: t('run.stagingDisk.stage'), percent: 0 }] });
-      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as 'sd' | 'nvme', device: disk! }));
-      finish(resultOf(r, t('result.stagedDisk'), [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
+      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
+      finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
+        ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name }))
+        : [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
       return;
     }
     if (task === 'settings') {
@@ -933,10 +941,10 @@ export function App() {
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
     if (method === 'host') {
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-      const r = await api.hostBuild({ ...req, device: disk! }).finally(off);
+      const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
       if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
     } else {
-      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as 'sd' | 'nvme', device: disk! }));
+      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
       if (!r.ok) { finish(resultOf(r, '')); return; }
     }
     setStage('write', { percent: 100, note: t('run.written') });
@@ -1109,10 +1117,10 @@ export function App() {
                 onChange={() => { setDest(x); setDisk(null); refreshDisks(); }}
                 description={edition && targetProblem(edition.version, x, acceptUntested) ? t(`${targetProblem(edition.version, x, acceptUntested)!}.here`, { version: versionText(edition) })
                   : edition && targetUntested(edition.version, x) ? t('ver.nvme.untested.here', { version: versionText(edition) })
-                  : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t('dest.nvme.desc', { board: board.name })} />))}
+                  : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t(`dest.${x}.desc`, { board: board.name })} />))}
           </FormGroup>
           {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
-          {WIN_HOST && !onBoard && hasUefi(board) ? (
+          {WIN_HOST && !onBoard && hasUefi(board) && dest !== 'board-nvme' ? (
             <FormGroup role="radiogroup" fieldId="method" label={t('method.label')} isStack>
               <Radio id="method-stage" name="method" label={t('method.stage')} isChecked={method === 'stage'} onChange={() => setMethod('stage')}
                 description={t('method.stage.desc')} />
@@ -1768,6 +1776,8 @@ export function App() {
         ...(fresh ? [[t('review.fresh.settings'), t(freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset')
           + (hybridOn && bootChoice ? ` ${t('review.fresh.settings.boot')}` : '')] as [string, string]] : []),
         [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
+        // From an SD card: the board's NVMe drive is erased too, on the board, after ERASE is typed there (stage-scripts.ts).
+        ...(dest === 'board-nvme' ? [[t('review.erased.boardNvme.label'), t('review.erased.boardNvme', { board: board.name })] as [string, string]] : []),
         ...(hybridSd ? [
           [t('review.erased.sd.label'), sdDrive ? t('review.erased.disk', { drive: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive }) : t('review.sd.choose')],
           [t('review.hybrid.check'), fresh && hybridSdEmmc ? t('review.hybrid.check.fresh') : t('review.hybrid.check.value', { board: board.name })],
@@ -1775,7 +1785,7 @@ export function App() {
         ...(method === 'stage' ? [
           [t('review.written'), t(dest === 'emmc' ? 'review.written.windows' : `review.written.windows.${dest}`, { size: windows ? formatBytes(windows.imageSize + 560e6) : '' }) + (onBoard || dest !== 'emmc' ? '' : t('review.written.maskrom'))],
           [t('review.checked'), dest !== 'emmc' ? t('review.checked.disk') : onBoard ? t('review.checked.here') : t('review.checked.maskrom')],
-          [t('review.then'), t(dest === 'emmc' ? 'review.then.windows' : 'review.then.windows.disk') + (hybridSd ? ` ${t('review.then.armbian.sd')}` : hybridOn ? ` ${t('review.then.armbian')}` : '')],
+          [t('review.then'), t(dest === 'emmc' ? 'review.then.windows' : dest === 'board-nvme' ? 'review.then.windows.board-nvme' : 'review.then.windows.disk') + (hybridSd ? ` ${t('review.then.armbian.sd')}` : hybridOn ? ` ${t('review.then.armbian')}` : '')],
         ] as Array<[string, string]> : [
           [t('review.checked'), dest === 'emmc' ? t('review.checked.host.emmc') : t('review.checked.host.disk')],
           ...(hybridSd ? [[t('review.then'), t('review.then.armbian.sd')] as [string, string]] : []),
@@ -1917,7 +1927,7 @@ export function App() {
       {onPc && (
         <FormGroup role="radiogroup" fieldId="disk" label={t(`review.drive.${dest}`)} isStack>
           {drives === null ? <Content component="p">{t('review.usb.looking')}</Content>
-            : diskChoices.length === 0 ? <Content component="p">{t('review.drive.none')}</Content>
+            : diskChoices.length === 0 ? <Content component="p">{t(dest === 'board-nvme' ? 'review.drive.none.card' : 'review.drive.none')}</Content>
               : diskChoices.map((x) => (
                 <Radio key={x.device} id={`disk-${x.device}`} name="disk" isChecked={disk === x.device} isDisabled={hybridSd && sdDrive === x.device}
                   onChange={() => setDisk(x.device)} label={`${x.description} (${formatBytes(x.size)})`} description={x.device} />
@@ -1982,7 +1992,7 @@ export function App() {
   // --- Simple mode -------------------------------------------------------------
   // Simple mode's boards, tasks and targets come from simple-mode.ts: every board, Windows on the eMMC or (ROCK 4D)
   // the NVMe drive, the firmware update for the board's storage, Armbian alone only onto an eMMC.
-  const simpleTarget: Dest = board ? simpleWindowsTarget(board) ?? 'emmc' : 'emmc';
+  const simpleTarget: Dest = board ? simpleWindowsTarget(board, withArmbian && simpleHybrid(board)) ?? 'emmc' : 'emmc';
   const simpleTaskList: Task[] = board ? simpleTasks(board) : ['windows', 'armbian', 'upgrade'];
   const fwTask = board ? simpleTaskList.find((x) => x === 'upgrade' || x === 'uefi-keep') ?? null : null;
   // The Armbian kernel branch: of the image for the Armbian task, or for the Armbian half of "Windows and Armbian".
@@ -2115,7 +2125,7 @@ export function App() {
               <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board',
                 variant: 'single', isChecked: boardId === id, onChange: () => {
                   setBoardId(id); setVia('maskrom'); setFactory(null); setUpgrade(null);
-                  const to = simpleWindowsTarget(b) ?? 'emmc';
+                  const to = simpleWindowsTarget(b, withArmbian && simpleHybrid(b)) ?? 'emmc';
                   if (dest !== to) { setDest(to); setDisk(null); }
                   setSdDrive(null);
                   if (task && !(simpleTasks(b) as Task[]).includes(task)) setTask(null);
@@ -2142,7 +2152,7 @@ export function App() {
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
           {/* A board without the UEFI firmware (TaishanPi 1M) has Armbian only: no Windows, no firmware update. */}
-          {hasUefi(board) && simpleChoice('windows', t('s.what.windows'), t(simpleTarget === 'nvme' ? 's.what.windows.desc.nvme' : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
+          {hasUefi(board) && simpleChoice('windows', t('s.what.windows'), t(simpleWindowsTarget(board) === 'nvme' || simpleWindowsTarget(board) === 'board-nvme' ? `s.what.windows.desc.${simpleWindowsTarget(board)}` : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
           {/* Armbian alone goes onto the eMMC; on a board without one it is the SD card beside Windows. */}
           {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t(!hasUefi(board) ? 's.what.armbian.desc.linux' : board.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd')
             : simpleHybrid(board) ? t('s.what.armbian.desc.hybrid', { board: board.name }) : t('s.what.armbian.desc'), !simpleTaskList.includes('armbian'))}
@@ -2185,9 +2195,13 @@ export function App() {
         {/* Windows only, or Windows and Armbian (boards.ts hybrid), where the board's layout fits Simple mode's target. */}
         {task === 'windows' && (hybridPossible || hybridNoFirmware) && (
           <FormGroup role="radiogroup" fieldId="s-systems" label={t('s.systems.label')} isStack>
-            <Radio id="s-systems-windows" name="s-systems" label={t('s.systems.windows')} isChecked={!withArmbian} onChange={() => setWithArmbian(false)} />
+            <Radio id="s-systems-windows" name="s-systems" label={t('s.systems.windows')} isChecked={!withArmbian}
+              onChange={() => { setWithArmbian(false); const to = simpleWindowsTarget(board) ?? 'emmc'; if (dest !== to) { setDest(to); setDisk(null); } }} />
             <Radio id="s-systems-both" name="s-systems" label={t('s.systems.both')} isChecked={withArmbian && hybridPossible} isDisabled={!hybridPossible}
-              onChange={() => { setWithArmbian(true); setHybridId(null); setSdDrive(null); setHybridDefault(null); }}
+              onChange={() => {
+                setWithArmbian(true); setHybridId(null); setSdDrive(null); setHybridDefault(null);
+                const to = simpleWindowsTarget(board, true) ?? 'emmc'; if (dest !== to) { setDest(to); setDisk(null); }
+              }}
               description={spaced(t(sdKind ? 's.systems.both.sd' : 's.systems.both.emmc', { board: board.name, where: t(`where.${simpleTarget}`) }))} />
             <FormHelperText><HelperText>
               {hybridNoFirmware ? <HelperTextItem id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</HelperTextItem>
@@ -2252,7 +2266,8 @@ export function App() {
   );
   const driveName = (dev: string | null) => (dev ? drives?.find((x) => x.device === dev)?.description ?? dev : null);
   const eraseText = task === 'windows'
-    ? [onPc ? t('s.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
+    ? [onPc ? t(dest === 'board-nvme' ? 's.erase.installer' : 's.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
+      ...(dest === 'board-nvme' && board ? [t('s.erase.boardNvme', { board: board.name })] : []),
       ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
     : driveTask ? t('s.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
     : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t(board && !hasUefi(board) ? 's.erase.all.linux' : 's.erase.all');

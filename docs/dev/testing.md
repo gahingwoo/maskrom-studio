@@ -7,6 +7,17 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Untested
 
+- **ROCK 4D, Windows onto the board's NVMe drive from an SD card**
+  (`board-nvme`, Simple mode's default there): the firmware starts WinPE
+  from the card; WinPE sees the card (dwcmshc) and the NVMe drive; diskpart
+  `detail disk` gives the drive Type `NVMe` and a Location Path starting
+  `PCIROOT(0)#` (the prefix in boards.ts is a reading of the DSDT, never
+  seen); a USB stick and the card are listed but not taken; a wrong answer
+  to ERASE changes nothing; after the install `bootaa64.efi`, `boot.wim`
+  and `woa-stage.ini` on the card are renamed, a reboot with the card in
+  reaches Windows; os-setup-pending removed by SetupComplete; a board whose
+  DefaultBootOs was Armbian still reaches Windows through setup.
+
 - **TaishanPi 1M Windows on the eMMC** (Advanced mode; needs a quartz64_uefi
   release with the 1M ACPI and a woa-rockchip release with RK3566 drivers,
   neither out yet): the staged WinPE boots from the eMMC behind the

@@ -31,7 +31,7 @@ describe('boards (edk2-webflash data)', () => {
   it('offers Windows only where each board can take it', () => {
     // The TaishanPi 3M has no M.2 slot; the ROCK 4D has no eMMC.
     expect(Object.fromEntries(WOA_BOARDS.map((b) => [b.id, b.windowsTargets]))).toEqual({
-      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['nvme', 'sd'], tspi1m: ['emmc'],
+      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['board-nvme', 'nvme', 'sd'], tspi1m: ['emmc'],
     });
     for (const b of WOA_BOARDS.filter(hasUefi)) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
     expect(WOA_BOARDS.map((b) => [b.id, b.maskromEntry, b.sdBoot])).toEqual([

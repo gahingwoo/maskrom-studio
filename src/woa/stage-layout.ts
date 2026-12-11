@@ -32,7 +32,8 @@ import { RK356X_FIRST_LBA, RK356X_VARS_LBA, RK356X_VARS_SECTORS } from './rk356x
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
-import { emmcSizeProblem, type WindowsTarget, type WoaBoard } from './boards';
+import { emmcSizeProblem, minDiskBytes, type WindowsTarget, type WoaBoard } from './boards';
+export { MIN_DISK_BYTES, MIN_INSTALLER_BYTES, minDiskBytes, windowsOnNvme } from './boards';
 import { certsCmd, trustedCerts } from './certs';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, untestedIni, type SetupOptions } from './setup-files';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
@@ -101,11 +102,12 @@ export interface StageImage {
 /**
  * Where Windows goes. The eMMC keeps the edk2-rk3576 firmware partition; an
  * SD card or an NVMe drive gets a fresh GPT with Windows from 1 MiB on.
+ * 'board-nvme': the disk written is an SD card that only carries WinPE and
+ * the image (a fresh GPT, the staging partitions alone); WinPE on the board
+ * erases the board's NVMe drive and installs Windows there (stage-scripts.ts).
  */
 export type DiskTarget = WindowsTarget;
 
-/** The smallest SD card or NVMe drive a staged install is offered for. */
-export const MIN_DISK_BYTES = 30e9;
 
 export interface StageInput {
   board: WoaBoard;
@@ -189,7 +191,7 @@ export function stageIni(f: Record<string, string | number>): string {
   return `${lines.join('\r\n')}\r\n`;
 }
 
-const TARGET_WORDS: Record<DiskTarget, string> = { emmc: 'the eMMC', sd: 'an SD card', nvme: 'an NVMe drive' };
+const TARGET_WORDS: Record<DiskTarget, string> = { emmc: 'the eMMC', sd: 'an SD card', nvme: 'an NVMe drive', 'board-nvme': 'the NVMe drive in the board from an SD card' };
 
 /** Why Windows cannot go to this target on this board (boards.ts windowsTargets). */
 export function targetRefusal(board: WoaBoard, target: DiskTarget): string {
@@ -204,6 +206,13 @@ export function planStage(o: StageInput): StagePlan {
   let removed: GptPartition[] = [];
   let table: ReturnType<typeof parsePrimaryGpt> | null = null;
   if (!o.board.windowsTargets.includes(target)) throw new StageError(targetRefusal(o.board, target));
+  // Windows onto the board's NVMe drive: the disk written here is the SD card WinPE starts from.
+  const viaSd = target === 'board-nvme';
+  if (viaSd && !o.board.boardNvme) throw new StageError(`The app does not know the NVMe slot of the ${o.board.name}. Nothing was written.`);
+  const asked = o.layout ?? o.setup?.layout;
+  if (viaSd && asked && (asked.windowsBytes !== null || asked.linuxReserveBytes > 0)) {
+    throw new StageError('Installed from an SD card, Windows takes the whole NVMe drive; no other layout can be chosen. Nothing was written.');
+  }
   if (target === 'emmc') {
     const size = emmcSizeProblem(o.board, o.diskBytes);
     if (size) throw new StageError(`The eMMC is ${o.diskBytes} bytes, ${size}. Nothing was written.`);
@@ -233,13 +242,14 @@ export function planStage(o: StageInput): StagePlan {
     }
   } else {
     if (o.firmware) throw new StageError('The firmware is written with a Windows install on the eMMC only. Nothing was written.');
-    if (o.diskBytes < MIN_DISK_BYTES) {
-      throw new StageError(`The ${target === 'sd' ? 'SD card' : 'NVMe drive'} is ${(o.diskBytes / 1e9).toFixed(1)} GB; at least ${MIN_DISK_BYTES / 1e9} GB are needed. Nothing was written.`);
+    if (o.diskBytes < minDiskBytes(target)) {
+      throw new StageError(`The ${target === 'nvme' ? 'NVMe drive' : 'SD card'} is ${(o.diskBytes / 1e9).toFixed(1)} GB; at least ${minDiskBytes(target) / 1e9} GB are needed. Nothing was written.`);
     }
     try { table = parsePrimaryGpt(o.head); removed = table.partitions; } catch { /* no GPT: nothing to list */ }
   }
   const windowsFirst = target !== 'emmc' ? ALIGN : o.board.otherUefi ? RK356X_WINDOWS_FIRST_LBA : WINDOWS_FIRST_LBA;
-  const minWindows = target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
+  // With viaSd nothing is installed onto the card: the staging partitions alone (the drive's size is checked on the board).
+  const minWindows = viaSd ? 0 : target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
 
   // The WinPE volume, with the launcher in place of collect.cmd, as the parts of it that hold something.
   const peVol = winpeVolume(o.winpe);
@@ -267,7 +277,10 @@ export function planStage(o: StageInput): StagePlan {
   // The staging data volume. Its size does not depend on where it goes, and
   // the script's numbers do not change its cluster count, so two passes settle it.
   // The drivers' test certificates: WinPE's driver catalogs, the driver package's and those of the extra drivers.
-  const setup = o.setup ?? { skipSetup: null, ssh: false, sshKey: '' };
+  const setup0: SetupOptions = o.setup ?? { skipSetup: null, ssh: false, sshKey: '' };
+  // From an SD card: os-setup-pending on the new ESP until SetupComplete.cmd, so that the firmware follows the
+  // boot order through Windows setup's restarts even when Armbian was the default system (OsPicker.c).
+  const setup: SetupOptions = viaSd ? { ...setup0, osSetupPending: true } : setup0;
   const extras = (o.extras ?? []).filter((e) => e.data.length > 0);
   for (const e of extras) {
     if (!/^(openssh|extra-drivers|rk3576-drivers|third-party|chrome|rk3576-tools|charsiu)\/[^\\:*?"<>|]+$/.test(e.path) || e.path.split('/').some((p) => p === '..' || p === '')) {
@@ -328,7 +341,14 @@ export function planStage(o: StageInput): StagePlan {
     board: o.board.id,
     disk_guid: diskGuid,
     disk_bytes: o.diskBytes,
-    target,
+    // What the configure steps see: Windows on an NVMe drive. stage_disk=sd: the staged disk is the SD card, and
+    // WinPE finds the NVMe drive by its PCIe location (boards.ts boardNvme), shows it and asks for ERASE.
+    target: viaSd ? 'nvme' : target,
+    ...(viaSd ? {
+      stage_disk: 'sd',
+      nvme_location: o.board.boardNvme!.locationPrefix,
+      nvme_location_len: o.board.boardNvme!.locationPrefix.length,
+    } : {}),
     fw_offset: fw.length ? fw[0].firstLba * SECTOR : 'none',
     fw_size: fw.length ? (fw[0].lastLba - fw[0].firstLba + 1) * SECTOR : 'none',
     // The second firmware partition (TaishanPi 1M "uboot"), kept and checked like the first.
@@ -361,6 +381,9 @@ export function planStage(o: StageInput): StagePlan {
   const dataFirst = alignDown(linuxFirst - dataSectors);
   const bootFirst = dataFirst - bootSectors;
   const windowsBytes = (bootFirst - windowsFirst) * SECTOR;
+  if (viaSd && bootFirst < windowsFirst) {
+    throw new StageError(`WinPE and the Windows image take ${Math.ceil(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB; the SD card is ${(o.diskBytes / 1e9).toFixed(1)} GB. Use a larger card. Nothing was written.`);
+  }
   if (windowsBytes < minWindows) {
     throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${(minWindows / 1e9).toFixed(1)} GB are needed. Use an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
   }

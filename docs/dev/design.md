@@ -118,6 +118,7 @@ and XML reader.
 | eMMC, on the board | as above | Linux on the board | no |
 | SD card in the PC's reader | fresh GPT, Windows from 1 MiB | any host | Windows host: DISM onto the card |
 | NVMe in a USB enclosure | fresh GPT, Windows from 1 MiB | any host | Windows host: DISM onto the drive |
+| NVMe in the board, from an SD card (`board-nvme`, ROCK 4D) | card: staging partitions only; drive: cleaned, fresh GPT | any host | no |
 
 A board's targets are `windowsTargets` in `src/woa/boards.ts`, the one
 source for the page and the checks in stage-layout.ts and main.ts:
@@ -146,6 +147,23 @@ src/main/mac-write.ts `macWriteRegions`) writes them: the disk comes from
 authopen after the password dialog, each region is preceded by a 16-byte
 header (offset, length) with a zero-length end, every region is sent back
 for comparison, and the disk is ejected afterwards.
+
+**From an SD card onto the board's NVMe drive (`board-nvme`).** The card
+gets the staged layout and nothing else; `woa-stage.ini` says `target=nvme`
+(the configure steps are the NVMe ones) and `stage_disk=sd`. On the board
+the card is found by its GUID as usual, then every disk is read with
+diskpart `detail disk`: exactly one must have Type `NVMe`, a Location Path
+starting with `nvme_location` (boards.ts `boardNvme`: `PCIROOT(0)#`,
+edk2-rk3576's `\_SB.PCI0`, the M.2 FPC connector on pcie0) and no `USB` in
+it, and not be the card; zero or several stop the install. Its model, size
+and location are shown and `ERASE` must be typed (deploy-windows.cmd's
+confirmation). The drive is cleaned and partitioned, Windows takes all of
+it (no layout choice), and `os-setup-pending` is written to the new ESP so
+the firmware follows the boot order through setup even when Armbian was the
+default. Last, WinPE renames `EFI\Boot\bootaa64.efi`, `sources\boot.wim`
+and `woa-stage.ini` on the card: the card no longer boots, and the firmware
+no longer sees an OS installation running. The SPI NOR flash is never
+written.
 
 **Drivers and configuration.** Both the board's WinPE and the PC build run
 the shared `CONFIGURE` block (stage-scripts.ts; a test checks both scripts

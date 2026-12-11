@@ -18,7 +18,8 @@ import { join } from 'node:path';
 import { boardHere } from '../main/board-here';
 import { firmwareTargets, woaBoard } from '../woa/boards';
 import { firmwareRegions } from '../woa/firmware-plan';
-import { MIN_DISK_BYTES, planStage, StageError, type Region } from '../woa/stage-layout';
+import { minDiskBytes, planStage, StageError, type Region } from '../woa/stage-layout';
+import type { DriveTarget } from '../woa/boards';
 import { isOfferedTarget, type DriveInfo } from '../shared/targets';
 import { withDiskFacts } from '../main/linux-disks';
 import { extentSource, type Extent } from '../woa/udf';
@@ -35,7 +36,7 @@ export type BoardJob =
   /** The SPI NOR flash with flashcp; targetId "uefi-keep" writes only up to the saved UEFI settings (default "uefi"). */
   | { kind: 'spinor'; device: string; boardId: string; image: string; targetId?: string }
   /** The staged layout on an SD card or NVMe drive attached to this computer (not the board). */
-  | { kind: 'stage-disk'; target: 'sd' | 'nvme'; device: string; boardId: string; winpe: string; appVersion: string;
+  | { kind: 'stage-disk'; target: DriveTarget; device: string; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number };
       setup: SetupOptions; extras: Array<{ path: string; base64: string }> };
@@ -50,7 +51,7 @@ async function runDiskJob(job: Extract<BoardJob, { kind: 'stage-disk' }>, send: 
   // built-in disk or a read-only one, looked up again here.
   const drivelist = await import('drivelist');
   const drives = await withDiskFacts(await drivelist.list() as unknown as DriveInfo[]);
-  if (!isOfferedTarget(job.device, drives, { minSize: MIN_DISK_BYTES, platform: process.platform, internal: false })) {
+  if (!isOfferedTarget(job.device, drives, { minSize: minDiskBytes(job.target), platform: process.platform, internal: false })) {
     return fail(`${job.device} is not a drive the imager writes to (system disk, read-only, too small, or gone). Nothing was written.`);
   }
   const d = drives.find((x) => x.device === job.device)!;

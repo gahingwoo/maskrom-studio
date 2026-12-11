@@ -8,8 +8,30 @@ import { BOARDS, type WebflashBoard, type WebflashTarget } from '../web/webflash
 /** edk2-webflash's boards, and the boards it has no firmware for (Armbian only: the TaishanPi 1M). */
 export type BoardId = WebflashBoard['id'] | 'tspi1m';
 
-/** Where Windows can be installed: the board's eMMC, an SD card, an NVMe drive. */
-export type WindowsTarget = 'emmc' | 'sd' | 'nvme';
+/**
+ * Where Windows can be installed: the board's eMMC, an SD card, an NVMe drive (in a USB enclosure on the
+ * PC), or the NVMe drive already in the board ('board-nvme'): an SD card written on the PC starts WinPE on
+ * the board, and WinPE installs Windows onto the drive (stage-layout.ts, stage-scripts.ts).
+ */
+export type WindowsTarget = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
+
+/** The targets a drive of this computer is written for (everything but the eMMC over MaskROM). */
+export type DriveTarget = Exclude<WindowsTarget, 'emmc'>;
+
+/** The smallest SD card or NVMe drive a staged install is offered for. */
+export const MIN_DISK_BYTES = 30e9;
+/** The smallest SD card that carries WinPE and the image for 'board-nvme' (a 16 GB card). */
+export const MIN_INSTALLER_BYTES = 14e9;
+
+/** The smallest drive of this computer written for this target. */
+export function minDiskBytes(target: WindowsTarget): number {
+  return target === 'board-nvme' ? MIN_INSTALLER_BYTES : MIN_DISK_BYTES;
+}
+
+/** Windows ends up on an NVMe drive (written on the PC, or installed by WinPE from an SD card). */
+export function windowsOnNvme(t: WindowsTarget): boolean {
+  return t === 'nvme' || t === 'board-nvme';
+}
 
 /**
  * How the board starts an SD card:
@@ -71,6 +93,13 @@ export interface WoaBoard {
   emmc: { bytes: number; sizesGB: number[]; minBytes: number } | null;
   /** Where Windows can go on this board, in the order offered. Every text about it is made from this list. */
   windowsTargets: WindowsTarget[];
+  /**
+   * With 'board-nvme': how WinPE knows the NVMe drive in the board's M.2 slot. Only a disk that diskpart
+   * reports as Type NVMe, whose Location Path starts with `locationPrefix` (the PCIe root complex the
+   * firmware's DSDT gives the slot) and holds no USB step, is taken; the SD card WinPE started from never
+   * (it is the staged disk, found by its GUID, and its Type is SD).
+   */
+  boardNvme?: { locationPrefix: string; rootComplex: string };
   /** How the board starts an SD card; null on a board without the UEFI firmware. */
   sdBoot: SdBoot | null;
   /** Windows has started on this board (with the released firmware). */
@@ -221,7 +250,12 @@ export const WOA_BOARDS: WoaBoard[] = [
     spi: { bytes: 16 * 1024 * 1024, fitLba: 768, nvdataLba: 32256 },
     firmwareAsset: 'ROCK4D-spi-edk2-',
     emmc: null,
-    windowsTargets: ['nvme', 'sd'],
+    // board-nvme first: no USB enclosure needed (an SD card starts WinPE, WinPE installs onto the board's NVMe).
+    windowsTargets: ['board-nvme', 'nvme', 'sd'],
+    // edk2-rk3576 Platform/Radxa/ROCK4D/AcpiTables/Dsdt.asl: the M.2 adapter's FPC connector is pcie0 on
+    // combphy0, Device (PCI0) with _UID 0 and _SEG 0 (RK3576 Pcie.asl); pcie1 is not PCIe on this board.
+    // Windows names a disk behind it PCIROOT(0)#PCI(....)#...#NVME(...). Not yet read on the board.
+    boardNvme: { locationPrefix: 'PCIROOT(0)#', rootComplex: '\\_SB.PCI0 (pcie0, segment 0)' },
     sdBoot: 'spi-firmware',
     // Windows 11 23H2 installed to NVMe by this app reached the desktop on 2026-11-26, with
     // edk2-rk3576 main (ACPI for the ROCK 4D is not in a release yet: 0.4.1 has none).
