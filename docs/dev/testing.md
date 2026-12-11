@@ -8,7 +8,7 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 ## Untested
 
 - **TaishanPi 1M Windows on the eMMC** (Advanced mode; needs a quartz64_uefi
-  release with the 1M ACPI and a woa-rk3576 release with RK3566 drivers,
+  release with the 1M ACPI and a woa-rockchip release with RK3566 drivers,
   neither out yet): the staged WinPE boots from the eMMC behind the
   firmware; wmic lists `loader` and `uboot` as partitions 1 and 2 (the
   script checks both); Windows applies into the ~11 GB left while staged

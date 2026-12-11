@@ -12,7 +12,7 @@
   usbehci_nointerlocked for the USB 2.0 port: downloaded during the install
   from worproject's v0.2 release (pinned URL and SHA-256), never shipped
   with the app, with a notice and a choice to skip it. Needs a firmware
-  release with RK3566 ACPI and a woa-rk3576 release with RK3566 drivers;
+  release with RK3566 ACPI and a woa-rockchip release with RK3566 drivers;
   the install stops before writing without them. Tested in CI with a
   simulated RK3566 only; not yet run on the board.
 
