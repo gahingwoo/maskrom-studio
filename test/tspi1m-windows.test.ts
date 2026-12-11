@@ -97,8 +97,8 @@ describe('quartz64_uefi firmware partitions', () => {
     expect(rk356xFirmwareParts(parsePrimaryGpt(moved))).toMatch(/20544, not at 64 and right after/);
     const swapped = rk356xImage({ parts: [{ name: 'uboot', first: 20480, last: 30719 }, { name: 'loader', first: 64, last: 20479 }] }).slice(0, 34 * 512);
     expect(rk356xFirmwareParts(parsePrimaryGpt(swapped))).toMatch(/entries 2 and 1/);
-    const long = rk356xImage({ parts: [{ name: 'loader', first: 64, last: 20479 }, { name: 'uboot', first: 20480, last: 32767 }] }).slice(0, 34 * 512);
-    expect(rk356xFirmwareParts(parsePrimaryGpt(long))).toMatch(/ends at sector 32767/);
+    const short = rk356xImage({ parts: [{ name: 'loader', first: 64, last: 20479 }, { name: 'uboot', first: 20480, last: 26000 }] }).slice(0, 34 * 512);
+    expect(rk356xFirmwareParts(parsePrimaryGpt(short))).toMatch(/ends at sector 26000, not between the UEFI settings and sector 32768/);
   });
 });
 

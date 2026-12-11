@@ -60,10 +60,13 @@ const run = async (preset) => {
     const o = location.origin;
     const result = await new Promise((resolve) => {
       w.onerror = (e) => resolve({ workerError: String(e.message ?? e.type) });
+      // A job that never ends is a failure with what it said so far, not a hang.
+      setTimeout(() => resolve({ timeout: true, stages: [...stages], log: [...log] }), 240000);
       w.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'stage') stages.push(m.stage);
         if (m.type === 'log') log.push(m.line);
+        if (m.type === 'log' && /stop|Nothing was written|error/i.test(m.line)) console.log(m.line);
         if (m.type === 'pre-backup') { backup = { files: m.files.map((f) => `${f.name}:${f.data.length}`), notes: m.notes }; w.postMessage({ type: 'woa-backup-saved', path: 'e2e' }); }
         if (m.type === 'planned') { planned = m.summary; w.postMessage({ type: 'woa-confirm', ok: true }); }
         if (m.type === 'result') resolve(m.result);
@@ -76,11 +79,12 @@ const run = async (preset) => {
             sha256: null, index: 1, edition: 'Windows 11 Pro', build: 26100 } } });
     });
     const dump = await new Promise((resolve) => {
+      setTimeout(() => resolve(null), 30000);
       w.onmessage = (e) => { if (e.data.type === 'dump-stage') resolve(e.data); };
       w.postMessage({ type: 'dump-stage' });
     });
     w.terminate();
-    return { result, stages, planned, backup, dump, log: log.filter((l) => /Firmware kept|quartz64/.test(l)) };
+    return { result, stages, planned, backup, dump, log: log.filter((l) => /Firmware kept|quartz64/.test(l)), tail: log.slice(-8) };
   }, { win, winpeSize: 66 << 20, preset });
   await app.close();
   app = null;
@@ -88,7 +92,7 @@ const run = async (preset) => {
 };
 try {
 
-  const ok = await run(true);
+  const ok = process.env.E2E_ONLY_REFUSED ? { log: [] } : await run(true);
   console.log(JSON.stringify(ok, null, 2));
   const parts = ok.dump?.parts ?? [];
   expect(ok.result?.ok === true, 'the staged install is written to the pretend 1M with its firmware');
@@ -102,7 +106,7 @@ try {
   expect(ok.planned?.firmware?.mode === 'kept', 'the review says the firmware is kept');
 
   const refused = await run(false);
-  console.log(JSON.stringify({ result: refused.result, stages: refused.stages }, null, 2));
+  console.log(JSON.stringify({ result: refused.result, stages: refused.stages, tail: refused.tail }, null, 2));
   expect(refused.result?.ok === false && /UEFI firmware, whole image/.test(refused.result?.reason ?? '') && !refused.stages.includes('write'),
     'the factory eMMC (no firmware) stops before anything is written');
 } finally {
