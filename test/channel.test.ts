@@ -77,6 +77,6 @@ describe('firmware and WinPE by tier', () => {
   });
   it('says when a repository has no CI release', async () => {
     const none = async (url: string) => new Response(url.includes('/releases?') ? JSON.stringify(releases.slice(1)) : '');
-    await expect(tierRelease('gahingwoo/woa-rk3576', 'ci', none)).rejects.toThrow(/no CI build release/);
+    await expect(tierRelease('gahingwoo/woa-rockchip', 'ci', none)).rejects.toThrow(/no CI build release/);
   });
 });

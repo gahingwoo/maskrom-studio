@@ -12,7 +12,7 @@ import { DRIVERS_ASSET } from './driver-package';
 import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
 
 export const FIRMWARE_REPO = 'gahingwoo/edk2-rk3576';
-export const WINPE_REPO = 'gahingwoo/woa-rk3576';
+export const WINPE_REPO = 'gahingwoo/woa-rockchip';
 
 export interface ReleaseAsset {
   file: string;

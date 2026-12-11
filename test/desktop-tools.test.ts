@@ -29,8 +29,8 @@ describe('the RK3576 Tools desktop folder', () => {
     const zh = desktopListing('zh-CN');
     expect(en.find((e) => e.file === 'User guide.url')!.opens).toBe('https://github.com/gahingwoo/maskrom-studio/blob/main/docs/use.md');
     expect(zh.find((e) => e.file === '使用说明.url')!.opens).toBe('https://github.com/gahingwoo/maskrom-studio/blob/main/docs/zh-CN/use.md');
-    expect(en.find((e) => e.file.startsWith('Drivers'))!.opens).toMatch(/woa-rk3576\/blob\/main\/docs\/drivers\.md$/);
-    expect(zh.find((e) => e.file.startsWith('驱动'))!.opens).toMatch(/woa-rk3576\/blob\/main\/docs\/drivers\.zh-CN\.md$/);
+    expect(en.find((e) => e.file.startsWith('Drivers'))!.opens).toMatch(/woa-rockchip\/blob\/main\/docs\/drivers\.md$/);
+    expect(zh.find((e) => e.file.startsWith('驱动'))!.opens).toMatch(/woa-rockchip\/blob\/main\/docs\/drivers\.zh-CN\.md$/);
   });
 
   it('makes shortcuts only, on the Public Desktop, each only when its target is there', () => {

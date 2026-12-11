@@ -35,7 +35,7 @@ export type ToolsLang = 'en' | 'zh-CN';
 export const DESKTOP_FOLDER: Record<ToolsLang, string> = { en: 'RK3576 Tools', 'zh-CN': 'RK3576 工具' };
 
 const DOCS = 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs';
-const WOA_DOCS = 'https://github.com/gahingwoo/woa-rk3576/blob/main/docs';
+const WOA_DOCS = 'https://github.com/gahingwoo/woa-rockchip/blob/main/docs';
 
 export interface DesktopEntry {
   id: 'selftest' | 'monitor' | 'drivers' | 'diag' | 'ssh' | 'docs';
