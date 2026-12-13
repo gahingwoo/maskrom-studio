@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Simple and Advanced mode now install the same things on every board;
   Advanced mode only adds choices (other targets, release tiers, optional
@@ -11,8 +11,8 @@
   install. The setup page now words the drivers of the woa-rockchip
   package of 2026-12-13 per board, the TaishanPi 1M's included (touch
   screen, backlight, Bluetooth, Wi-Fi, power button, speaker, USB 2.0).
-- JLCLab (LCKFB) TaishanPi 1M: Windows onto the eMMC over MaskROM, in
-  Advanced mode, staged like the RK3576 boards behind the quartz64_uefi
+- JLCLab (LCKFB) TaishanPi 1M: Windows onto the eMMC over MaskROM,
+  staged like the RK3576 boards behind the quartz64_uefi
   firmware (its `loader` and `uboot` partitions and the saved UEFI
   settings are kept; Windows starts at 16 MiB). The RK3566 has ARMv8.2
   cores, so Windows 11 24H2 and 25H2 are taken there; RK3576 boards stay at
@@ -22,8 +22,10 @@
   from worproject's v0.2 release (pinned URL and SHA-256), never shipped
   with the app, with a notice and a choice to skip it. Needs a firmware
   release with RK3566 ACPI and a woa-rockchip release with RK3566 drivers;
-  the install stops before writing without them. Tested in CI with a
-  simulated RK3566 only; not yet run on the board.
+  the install stops before writing without them (quartz64_uefi
+  v2.3-tspi1m.3 and woa-rockchip 0.7.0 are those releases). Tested in CI
+  with a simulated RK3566 only; not yet run on the board, and Windows has
+  not been run with the mainline SPL of v2.3-tspi1m.3.
 
 ## 0.2.8
 
