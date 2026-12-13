@@ -224,16 +224,24 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
 }
 
 /**
- * What the setup page lists for a board beyond the drivers every board gets
- * (message keys, drivers.kind.*). The package's manifest decides what is
- * installed; this only words it, and the tests hold the two together.
+ * What the setup page lists for a board: the drivers every board of its SoC gets (BOARD_BASE_KIND, a
+ * message key) and what it gets beyond them (BOARD_EXTRA_KINDS, message keys, drivers.kind.*), as the
+ * woa-rockchip package of 2026-12-13 (main 1836212, drivers.tsv) gives them over Windows 10, 11 and 24H2.
+ * The package's manifest decides what is installed; this only words it, and the tests hold the two together.
  */
+export const BOARD_BASE_KIND: Record<BoardId, string> = {
+  tspi3m: 'drivers.kind.all',
+  cm5io: 'drivers.kind.all',
+  rock4d: 'drivers.kind.all',
+  // The RK3566 has no video decoder, NPU, SPI or 40-pin UART driver in the package.
+  tspi1m: 'drivers.kind.all.rk3566',
+};
 export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
-  tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth'],
-  cm5io: ['drivers.kind.pwrkey'],
-  rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom'],
-  // The RK3566 drivers are the SoC's only (GPIO, I2C, LED, SARADC, eMMC, SD); nothing board-specific yet.
-  tspi1m: [],
+  tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth', 'drivers.kind.wifi'],
+  cm5io: ['drivers.kind.pwrkey', 'drivers.kind.bluetooth', 'drivers.kind.wifi', 'drivers.kind.nvme10'],
+  rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom', 'drivers.kind.nvme10'],
+  tspi1m: ['drivers.kind.touch', 'drivers.kind.backlight', 'drivers.kind.bluetooth', 'drivers.kind.wifi', 'drivers.kind.pwrkey',
+    'drivers.kind.speaker', 'drivers.kind.usb2'],
 };
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */

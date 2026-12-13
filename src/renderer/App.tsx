@@ -34,7 +34,7 @@ import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
-import { BOARD_EXTRA_KINDS } from '../woa/driver-package';
+import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
 import { defaultDriverRelease, optionalFor, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
@@ -1691,7 +1691,7 @@ export function App() {
             </Alert>
           )}
           <Content component="p" id="drivers-auto">{packageThere
-            ? t('setup.drivers.auto', { all: t('drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
+            ? t('setup.drivers.auto', { all: t(board ? BOARD_BASE_KIND[board.id] : 'drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
           <Content component="p" className="muted">{t('setup.drivers.desc')}</Content>
           <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -2231,7 +2231,7 @@ export function App() {
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
             <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
-            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords }) : t('setup.drivers.winpe')}</Content>
+            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')}</Content>
             {driverAlert}
           </FormGroup>
         )}

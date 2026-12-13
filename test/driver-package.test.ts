@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
-import { hasUefi, WOA_BOARDS, type BoardId } from '../src/woa/boards';
+import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
+import { hasUefi, hasWindows, WOA_BOARDS, type BoardId } from '../src/woa/boards';
+import { MESSAGES } from '../src/renderer/messages';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
 import { trustedCerts } from '../src/woa/certs';
@@ -61,13 +62,31 @@ describe('the RK3576 driver package, per board', () => {
   });
 
   it('words exactly the drivers a board gets beyond the common ones', () => {
-    const kind: Record<string, string> = { gt9271: 'drivers.kind.touch', bcm4345bt: 'drivers.kind.bluetooth', rk806pwrkey: 'drivers.kind.pwrkey', rkeeprom: 'drivers.kind.eeprom' };
-    const windowsBoards = WOA_BOARDS.filter(hasUefi);
-    const common = manifest.drivers.filter((d) => windowsBoards.every((b) => d.default.includes(b.id))).map((d) => d.dir);
+    // The woa-rockchip package of 2026-12-13 (CI build of main 1836212, the drivers.tsv of 0.7.0), over
+    // Windows 10, Windows 11 and 24H2 (the TaishanPi 1M takes 24H2).
+    const now = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-1836212-manifest.json'), 'utf8'));
+    const all = (b: BoardId) => [...new Set([19045, 22631, 26100].flatMap((n) => boardDrivers(now, b, n).map((d) => d.dir)))];
+    const kind: Record<string, string> = {
+      gt9271: 'drivers.kind.touch', ft5x06: 'drivers.kind.touch', gp7101: 'drivers.kind.backlight', bcm4345bt: 'drivers.kind.bluetooth',
+      bcmwlwdi: 'drivers.kind.wifi', bcmwlwifi: 'drivers.kind.wifi', rk806pwrkey: 'drivers.kind.pwrkey', rkeeprom: 'drivers.kind.eeprom',
+      rk3xnvme: 'drivers.kind.nvme10', rk809codec: 'drivers.kind.speaker', 'rkcp0d20-ehci': 'drivers.kind.usb2',
+    };
+    const windowsBoards = WOA_BOARDS.filter(hasWindows);
+    expect(windowsBoards.map((b) => b.id)).toContain('tspi1m');
+    const common = (bs: typeof windowsBoards) => all(bs[0].id).filter((d) => bs.every((b) => all(b.id).includes(d)));
+    // drivers.kind.all: what every RK3576 board gets; drivers.kind.all.rk3566: what every board gets.
+    const rk3576 = common(windowsBoards.filter((b) => b.soc === 'RK3576'));
+    const every = common(windowsBoards);
+    expect([...every].sort()).toEqual(['csaudiork3x', 'dwc_eqos', 'dwc_eqos10', 'dwcmshc', 'dwcsdhc', 'maliwddm', 'pl330dma',
+      'rk3576-null', 'rk3xgpio', 'rk3xi2c', 'rk3xi2sbus', 'rk3xsaradc', 'rkled']);
+    expect(rk3576.filter((d) => !every.includes(d)).sort()).toEqual(['es8323', 'malivop', 'rk3xspi', 'rk3xuart', 'rknpu', 'vdpu383']);
     for (const b of windowsBoards) {
-      const extra = dirs(b.id).filter((d) => !common.includes(d));
+      const base = b.soc === 'RK3576' ? rk3576 : every;
+      expect(BOARD_BASE_KIND[b.id]).toBe(b.soc === 'RK3576' ? 'drivers.kind.all' : 'drivers.kind.all.rk3566');
+      const extra = all(b.id).filter((d) => !base.includes(d));
       expect(extra.every((d) => kind[d]), `${b.id}: ${extra.join(',')} has no wording`).toBe(true);
-      expect(extra.map((d) => kind[d]).sort()).toEqual([...BOARD_EXTRA_KINDS[b.id]].sort());
+      expect([...new Set(extra.map((d) => kind[d]))].sort(), b.id).toEqual([...BOARD_EXTRA_KINDS[b.id]].sort());
+      for (const k of [BOARD_BASE_KIND[b.id], ...BOARD_EXTRA_KINDS[b.id]]) expect(MESSAGES[k], k).toBeDefined();
     }
   });
 });
