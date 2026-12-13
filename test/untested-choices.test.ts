@@ -185,7 +185,7 @@ describe('the record of untested choices', () => {
     expect(u).toEqual({ untested: 'win10-nvme optional-driver:bcm4345bt badname' });
     expect(stageIni(u)).toContain('\r\nuntested=win10-nvme optional-driver:bcm4345bt badname\r\n');
     expect(CONFIGURE).toMatch(/^rem --- 4\. apply[^\n]*\necho\.\nrem [^\n]*\nif defined W_untested \(/);
-    expect(CONFIGURE).toContain('echo untested=%W_untested% ^(chosen in Advanced mode, not tested on a board yet^) >> "%LOG%"');
+    expect(CONFIGURE).toContain('echo untested=%W_untested% ^(chosen, not tested on a board yet^) >> "%LOG%"');
   });
 
   it('has words for every choice in both languages', () => {

@@ -477,7 +477,7 @@ export const MESSAGES: Dict = {
   'untested.item.hybrid': d('Armbian next to Windows', 'Windows 旁边的 Armbian'),
   'untested.item.factory-restore': d('the factory restore', '恢复出厂固件'),
   'untested.item.optional': d('optional driver {dir}', '可选驱动 {dir}'),
-  'run.log.untested': d('Not tested on a board yet: {list}. Going ahead as chosen in Advanced mode.', '尚未在开发板上测试：{list}。按高级模式中的选择继续。'),
+  'run.log.untested': d('Not tested on a board yet: {list}. Going ahead as chosen.', '尚未在开发板上测试：{list}。按所选继续。'),
   'drv.optional.label': d('Also install optional drivers (untested on this board)', '同时安装可选驱动（未在这块开发板上测试）'),
   'drv.optional.help': d('The driver package lists these for this board but does not install them by default, because they have not been tested on it.',
     '驱动包为这块开发板列出了这些驱动，但默认不安装，因为它们还没有在这块开发板上测试过。'),

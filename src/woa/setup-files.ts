@@ -110,7 +110,7 @@ export interface SetupOptions {
    */
   osSetupPending?: boolean;
   /**
-   * Choices made in Advanced mode that have not been run on a board yet
+   * Choices made in either mode that have not been run on a board yet
    * (untestedChoices: "win10-nvme", "hybrid", "optional-drivers"). They are
    * allowed; woa-stage.ini and host-build.ini carry them as untested= and the
    * install log says them first.
