@@ -40,7 +40,7 @@ import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-featu
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
 import { sdioWifiEdits } from '../woa/sdio-wifi';
-import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
+import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
@@ -286,9 +286,9 @@ export function App() {
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
-  // Choices not tested on a board yet (Windows 10 on an NVMe drive): Advanced mode allows them with a warning, Simple mode never offers them.
-  const acceptUntested: string[] = mode === 'advanced' ? [UNTESTED_WIN10_NVME] : [];
-  // The chosen Windows cannot use the chosen target (Windows 10 on an NVMe drive, in Simple mode): a message key.
+  // Choices not tested on a board yet (Windows 10 on an NVMe drive): both modes allow them with a warning.
+  const acceptUntested: string[] = [UNTESTED_WIN10_NVME];
+  // The chosen Windows cannot use the chosen target: a message key.
   const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest, acceptUntested) : null;
   const destUntested = task === 'windows' && edition && !destProblem ? targetUntested(edition.version, dest) : null;
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
@@ -1033,6 +1033,30 @@ export function App() {
       onChange={() => { setTask('windows'); if (!board.windowsTargets.includes(dest)) setDest(board.windowsTargets[0]); }}
       description={t(board.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: whereText(board.windowsTargets), project: board.otherUefi?.project ?? '' })} />
   );
+  // The third-party USB 2.0 driver downloaded at install time (TaishanPi 1M): said and asked in both modes.
+  const ehciGroup = ehciAsked && (
+    <Alert isInline variant="info" id="ehci-download" title={t('ehci.title')}>
+      <Content component="p">{t('ehci.text', { board: board?.name ?? '', url: EHCI_NOINTERLOCKED.url })}</Content>
+      <Checkbox id="ehci-on" label={t('ehci.check')} isChecked={ehciWanted} onChange={(_e, v) => setEhciWanted(v)} />
+    </Alert>
+  );
+  // The release's firmware has no Windows, or Windows has not started on this board yet: in both modes.
+  const windowsReadyAlert = board && (fwNoWindows ? (
+    <Alert isInline variant="danger" id="fw-no-windows" title={t('noWindows.title', { board: board.name, tag: fwTag })}>
+      <Content component="p">{t('noWindows.text', { board: board.name, tag: fwTag })}</Content>
+      <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
+    </Alert>
+  ) : !board.windowsBooted && <Alert isInline variant="warning" id="untried" title={t('untried.title', { board: board.name })}>
+    {board.otherUefi ? t('untried.text.other', { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>);
+  // Allowed, but not tested on a board yet (Windows 10 starting from an NVMe drive): in both modes; Advanced mode
+  // also offers another target here.
+  const untestedAlert = board && edition && destUntested && (
+    <Alert isInline variant="warning" id="ver-untested" title={t('untested.title')}
+      actionLinks={mode !== 'advanced' ? undefined : board.windowsTargets.filter((x) => !targetUntested(edition.version, x)).slice(0, 1).map((x) => (
+        <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
+      {t('ver.nvme.untested', { version: versionText(edition) })}
+    </Alert>
+  );
   const taskStep = board && (
     <StepPage title={t('step.task')} lead={t('task.lead', { board: board.name })}>
       {releases && releases.problems.length > 0 && (
@@ -1135,13 +1159,7 @@ export function App() {
               )}
             </FormGroup>
           )}
-          {fwNoWindows ? (
-            <Alert isInline variant="danger" id="fw-no-windows" title={t('noWindows.title', { board: board.name, tag: fwTag })}>
-              <Content component="p">{t('noWindows.text', { board: board.name, tag: fwTag })}</Content>
-              <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
-            </Alert>
-          ) : !board.windowsBooted && <Alert isInline variant="warning" title={t('untried.title', { board: board.name })}>
-            {board.otherUefi ? t('untried.text.other', { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>}
+          {windowsReadyAlert}
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
@@ -1222,6 +1240,32 @@ export function App() {
     if ('error' in r) { setFactory(null); setFactoryError(errorText(r.error)); return; }
     setFactory(r);
   };
+  // The factory image: where to get it, the untested note, the chooser and what was read from it (both modes).
+  const factoryGroup = board && (
+    <>
+      <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>
+      <Content component="p">{t(`restore.factory.${board.id}`)}{' '}
+        <Button variant="link" isInline component="a" href={factoryLink} target="_blank">{t('restore.factory.where')}</Button></Content>
+      <Alert isInline variant="custom" title={t('restore.factory.untested')}>{t('restore.factory.untestedText')}</Alert>
+      <Flex><FlexItem><Button variant="secondary" onClick={chooseFactory}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
+      {factoryError && <Alert isInline variant="danger" title={factoryError} />}
+      {factory && (
+        <DescriptionList isCompact isHorizontal aria-label={t('restore.factory.choose')}>
+          {([
+            [t('restore.file'), `${factory.fileName}, ${formatBytes(factory.size)}`],
+            [t('restore.factory.chip'), factory.loaderChip && factory.loaderChip !== factory.chip ? `${factory.chip} (loader ${factory.loaderChip})` : factory.chip],
+            [t('restore.factory.model'), [factory.manufacturer, factory.model].filter(Boolean).join(' ') || '?'],
+            [t('restore.factory.version'), `${factory.version}, ${factory.released}`],
+            [t('restore.factory.parts'), factory.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ')],
+            [t('restore.factory.md5'), factory.hasMd5 ? t('restore.factory.md5.yes') : t('restore.factory.md5.no')],
+          ] as Array<[string, string]>).map(([k, v]) => (
+            <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
+          ))}
+        </DescriptionList>
+      )}
+      {factory?.refuse && <Alert isInline variant="danger" title={t('restore.factory.refused')}>{msg(factory.refuse)}</Alert>}
+    </>
+  );
   // Advanced mode: the fresh install and the UEFI settings it keeps (Simple mode always uses both defaults).
   const freshGroup = freshPossible && mode === 'advanced' && (
     <FormSection title={t('fresh.title')} titleElement="h3">
@@ -1317,31 +1361,7 @@ export function App() {
           <Content component="p"><Button variant="link" isInline component="a" href={ARMBIAN_RESTORE[board.id]!.page} target="_blank">{t('restore.armbianPage')}</Button></Content>
         </>
       )}
-      {task === 'factory' && (
-        <>
-          <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>
-          <Content component="p">{t(`restore.factory.${board.id}`)}{' '}
-            <Button variant="link" isInline component="a" href={factoryLink} target="_blank">{t('restore.factory.where')}</Button></Content>
-          <Alert isInline variant="custom" title={t('restore.factory.untested')}>{t('restore.factory.untestedText')}</Alert>
-          <Flex><FlexItem><Button variant="secondary" onClick={chooseFactory}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
-          {factoryError && <Alert isInline variant="danger" title={factoryError} />}
-          {factory && (
-            <DescriptionList isCompact isHorizontal aria-label={t('restore.factory.choose')}>
-              {([
-                [t('restore.file'), `${factory.fileName}, ${formatBytes(factory.size)}`],
-                [t('restore.factory.chip'), factory.loaderChip && factory.loaderChip !== factory.chip ? `${factory.chip} (loader ${factory.loaderChip})` : factory.chip],
-                [t('restore.factory.model'), [factory.manufacturer, factory.model].filter(Boolean).join(' ') || '?'],
-                [t('restore.factory.version'), `${factory.version}, ${factory.released}`],
-                [t('restore.factory.parts'), factory.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ')],
-                [t('restore.factory.md5'), factory.hasMd5 ? t('restore.factory.md5.yes') : t('restore.factory.md5.no')],
-              ] as Array<[string, string]>).map(([k, v]) => (
-                <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
-              ))}
-            </DescriptionList>
-          )}
-          {factory?.refuse && <Alert isInline variant="danger" title={t('restore.factory.refused')}>{msg(factory.refuse)}</Alert>}
-        </>
-      )}
+      {task === 'factory' && factoryGroup}
     </StepPage>
   );
   const restoreReady = task === 'armbian' ? !!armbianFound && !armbianTooBig : task === 'factory' ? !!factory && !factory.refuse : true;
@@ -1429,14 +1449,7 @@ export function App() {
           {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
         </Alert>
       )}
-      {/* Advanced mode: allowed, but not tested on a board yet (Windows 10 starting from an NVMe drive). */}
-      {board && edition && destUntested && (
-        <Alert isInline variant="warning" id="ver-untested" title={t('untested.title')}
-          actionLinks={board.windowsTargets.filter((x) => !targetUntested(edition.version, x)).slice(0, 1).map((x) => (
-            <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
-          {t('ver.nvme.untested', { version: versionText(edition) })}
-        </Alert>
-      )}
+      {untestedAlert}
       {/* What this version still lacks on the board (Windows 10: NVMe and Wi-Fi drivers; 21H2: run less). */}
       {board && edition && !destProblem && !destUntested && noteTexts(board, edition, board.windowsTargets).length > 0 && (
         <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: versionText(edition) })}>
@@ -1684,12 +1697,7 @@ export function App() {
               <FormHelperText><HelperText><HelperTextItem variant={optChosen.length ? 'warning' : 'default'}>{t('drv.optional.help')}</HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
-          {ehciAsked && (
-            <Alert isInline variant="info" id="ehci-download" title={t('ehci.title')}>
-              <Content component="p">{t('ehci.text', { board: board?.name ?? '', url: EHCI_NOINTERLOCKED.url })}</Content>
-              <Checkbox id="ehci-on" label={t('ehci.check')} isChecked={ehciWanted} onChange={(_e, v) => setEhciWanted(v)} />
-            </Alert>
-          )}
+          {ehciGroup}
           <Content component="p" id="drivers-auto">{packageThere
             ? t('setup.drivers.auto', { all: t(board ? BOARD_BASE_KIND[board.id] : 'drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
@@ -1990,11 +1998,11 @@ export function App() {
   );
 
   // --- Simple mode -------------------------------------------------------------
-  // Simple mode's boards, tasks and targets come from simple-mode.ts: every board, Windows on the eMMC or (ROCK 4D)
-  // the NVMe drive, the firmware update for the board's storage, Armbian alone only onto an eMMC.
+  // Simple mode's boards, tasks and targets come from simple-mode.ts: every board with every task Advanced mode
+  // has for it, Windows on the eMMC or (ROCK 4D) the NVMe drive, the firmware writes for the board's storage.
   const simpleTarget: Dest = board ? simpleWindowsTarget(board, withArmbian && simpleHybrid(board)) ?? 'emmc' : 'emmc';
   const simpleTaskList: Task[] = board ? simpleTasks(board) : ['windows', 'armbian', 'upgrade'];
-  const fwTask = board ? simpleTaskList.find((x) => x === 'upgrade' || x === 'uefi-keep') ?? null : null;
+  const fwTasks: Task[] = board ? simpleFirmwareTasks(board) : [];
   // The Armbian kernel branch: of the image for the Armbian task, or for the Armbian half of "Windows and Armbian".
   const simpleArmbianPick = task === 'windows' ? hybridId : armbianId;
   const simpleBranch: SimpleBranch = branchOf(offerList, simpleArmbianPick) ?? RECOMMENDED_BRANCH;
@@ -2051,7 +2059,7 @@ export function App() {
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
-    : task === 'uefi-keep' ? !!fwRelease : false;
+    : task === 'uefi' || task === 'uefi-keep' ? (board?.otherUefi ? !!otherFw : !!fwRelease) : false;
   const [understood2, setUnderstood2] = useState(false);
   useEffect(() => { setUnderstood2(false); setUnderstood(false); }, [task, boardId, dest, disk, stick, method, restoreTo, sdDrive, withArmbian]);
   const term = (word: string, help: string) => (
@@ -2141,23 +2149,24 @@ export function App() {
       </Gallery>
     </StepPage>
   );
-  // The editions Simple mode lists: those tested on these boards, else every one it can install (as chooseWindows).
-  const simpleEditions = (() => {
-    const ok = windows?.editions.filter((e) => !e.refuse) ?? [];
-    const clean = ok.filter((e) => e.version?.tested === 'tested');
-    return clean.length ? clean : ok;
-  })();
+  // The editions Simple mode lists: every one it can install, as Advanced mode; the tested one is preselected (chooseWindows).
+  const simpleEditions = windows?.editions.filter((e) => !e.refuse) ?? [];
   const simpleWhatStep = board && (
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
-          {/* A board without the UEFI firmware (TaishanPi 1M) has Armbian only: no Windows, no firmware update. */}
-          {hasUefi(board) && simpleChoice('windows', t('s.what.windows'), t(simpleWindowsTarget(board) === 'nvme' || simpleWindowsTarget(board) === 'board-nvme' ? `s.what.windows.desc.${simpleWindowsTarget(board)}` : 's.what.windows.desc', { board: board.name }), !simpleTaskList.includes('windows'))}
+          {/* Every board that takes Windows; behind another project's firmware (TaishanPi 1M) that firmware goes first. */}
+          {hasWindows(board) && simpleChoice('windows', t('s.what.windows'), t(board.otherUefi ? 's.what.windows.desc.other'
+            : simpleWindowsTarget(board) === 'nvme' || simpleWindowsTarget(board) === 'board-nvme' ? `s.what.windows.desc.${simpleWindowsTarget(board)}` : 's.what.windows.desc',
+          { board: board.name, project: board.otherUefi?.project ?? '' }), !simpleTaskList.includes('windows'))}
           {/* Armbian alone goes onto the eMMC; on a board without one it is the SD card beside Windows. */}
           {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t(!hasUefi(board) ? 's.what.armbian.desc.linux' : board.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd')
             : simpleHybrid(board) ? t('s.what.armbian.desc.hybrid', { board: board.name }) : t('s.what.armbian.desc'), !simpleTaskList.includes('armbian'))}
-          {/* The factory restore is in Advanced mode only until it has run on a board (UX audit D1). */}
-          {hasUefi(board) && simpleChoice(fwTask ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTask)}
+          {/* The firmware: one update on edk2-rk3576 boards; another project's firmware (TaishanPi 1M) has Advanced mode's two writes, with its words. */}
+          {board.otherUefi ? firmwareTargets(board).filter((tg) => fwTasks.includes(tg.id as Task)).map((tg) => simpleChoice(tg.id as Task, fwText(board, tg, 'label'), fwText(board, tg, 'note')))
+            : hasUefi(board) && simpleChoice(fwTasks[0] ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTasks.length)}
+          {/* The factory restore, not run on a board yet: the same note as in Advanced mode. */}
+          {simpleTaskList.includes('factory') && simpleChoice('factory', t('s.what.factory'), `${t('task.factory.short')} ${t('task.factory.untested')}`)}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2172,12 +2181,14 @@ export function App() {
             </HelperText></FormHelperText>
             {/* The edition: Pro is preselected (chooseWindows); the same table as Advanced mode, when the image has others it can install. */}
             {simpleEditions.length > 1 && editionTable(simpleEditions)}
-            {/* Windows 10 from an NVMe drive has not run on a board: Simple mode does not install it (Advanced mode offers it as untested). */}
+            {/* This Windows cannot go where Simple mode writes it; or it can, untested (Windows 10 from an NVMe drive), as in Advanced mode. */}
             {edition && destProblem && (
               <Alert isInline variant="danger" id="s-ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}>
-                {t('s.windows.win10nvme', { version: versionText(edition), board: board.name })}
+                {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
               </Alert>
             )}
+            {untestedAlert}
+            {windowsReadyAlert}
             <ExpandableSection toggleText={t('win.get')} className="sources">
               <Content component="p">{t('win.get.text')}</Content>
               <DescriptionList isCompact>
@@ -2231,6 +2242,7 @@ export function App() {
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
             <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
+            {ehciGroup}
             <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')}</Content>
             {driverAlert}
           </FormGroup>
@@ -2253,8 +2265,16 @@ export function App() {
             <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t('s.upgrade.loading')}</Content>
           </FormGroup>
         )}
+        {/* Another project's firmware (TaishanPi 1M): the release, and the known limit Advanced mode shows. */}
+        {board.otherUefi && (task === 'uefi' || task === 'uefi-keep') && (
+          <FormGroup fieldId="s-upgrade" label={fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'label')}>
+            <Content component="p" id="s-fw-other">{otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : releases ? t('why.firmware.other', { project: board.otherUefi.project }) : t('s.upgrade.loading')}</Content>
+            <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>
+          </FormGroup>
+        )}
+        {task === 'factory' && <FormGroup fieldId="s-factory" label={t('s.what.factory')}>{factoryGroup}</FormGroup>}
         {/* SPI NOR boards (ROCK 4D): the release's image without the saved UEFI settings, as "UEFI firmware, keep the settings". */}
-        {task === 'uefi-keep' && (
+        {!board.otherUefi && task === 'uefi-keep' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
             <Content component="p">{fwRelease ? t('s.upgrade.info.spi', { version: fwTag }) : releases ? t('why.firmware') : t('s.upgrade.loading')}</Content>
             <FormHelperText><HelperText><HelperTextItem>{t('s.upgrade.spi.first', { board: board.name })}</HelperTextItem></HelperText></FormHelperText>
@@ -2270,6 +2290,7 @@ export function App() {
       ...(dest === 'board-nvme' && board ? [t('s.erase.boardNvme', { board: board.name })] : []),
       ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
     : driveTask ? t('s.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
+    : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'erases')
     : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t(board && !hasUefi(board) ? 's.erase.all.linux' : 's.erase.all');
   // s.ready.<board>.1, .2, ... as many as messages.ts has.
   const readySteps = (id: BoardId): string[] => {
@@ -2315,14 +2336,17 @@ export function App() {
   );
   const simpleFrom = task === 'windows' ? windows?.fileName : task === 'factory' ? factory?.fileName
     : task === 'armbian' ? armbianFound?.file : task === 'upgrade' && upgradeReady ? `edk2-rk3576 ${upgrade.version ?? upgrade.origin}`
+    : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? (otherFw ? `${otherFw.project} ${otherFw.tag} (${otherFw.file})` : '')
     : task === 'uefi-keep' && fwRelease ? `edk2-rk3576 ${fwTag} (${fwRelease.file})` : '';
-  // The firmware update has one name in Simple mode, on the eMMC or the SPI NOR flash.
+  // The firmware update has one name in Simple mode, on the eMMC or the SPI NOR flash; another project's
+  // firmware (TaishanPi 1M) keeps Advanced mode's names and words for its two writes.
   const simpleWhat = task === 'uefi-keep' ? 'upgrade' : task;
+  const otherTarget = board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? firmwareTargets(board).find((x) => x.id === task) ?? null : null;
   const simpleConfirmStep = board && task && (
     <StepPage title={t('s.step.confirm')} lead={t('s.confirm.lead')}>
       <Review rows={[
         [t('s.confirm.board'), board.name],
-        [t('s.confirm.what'), t(hybridOn ? 's.what.both' : `s.what.${simpleWhat}`)],
+        [t('s.confirm.what'), otherTarget ? fwText(board, otherTarget, 'label') : t(hybridOn ? 's.what.both' : `s.what.${simpleWhat}`)],
         [t('s.confirm.file'), simpleFrom ?? ''],
         ...(task === 'windows' && edition ? [[t('s.confirm.version'), `${edition.name}, ${versionText(edition)}`] as [string, string]] : []),
         ...(task === 'windows' ? [[t('s.confirm.where'), t(`s.where.${dest}`)] as [string, string]] : []),
@@ -2337,7 +2361,7 @@ export function App() {
         [t('s.confirm.checked'), t('s.confirm.checked.value')],
         ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
           : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
-        [t('s.confirm.after'), [t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeepSd ? 's.after.armbianKeepSd' : armbianKeep ? 's.after.armbianKeep'
+        [t('s.confirm.after'), [otherTarget ? fwText(board, otherTarget, 'done') : t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeepSd ? 's.after.armbianKeepSd' : armbianKeep ? 's.after.armbianKeep'
           : driveTask ? 's.after.armbianCard' : `s.after.${simpleWhat}`, { board: board.name }),
           ...(hybridOn ? [t(hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])].join(' ')],
       ]} />

@@ -2,7 +2,7 @@
 // drives: Windows 11 alone goes to the NVMe drive in the board through an SD
 // card of this computer (no MaskROM, no USB enclosure on the Get ready step),
 // the card is picked by name on Confirm, which also says the board's NVMe
-// drive is erased, and Start stays off until then; Windows 10 is refused there; "Windows and Armbian" offers the
+// drive is erased, and Start stays off until then; Windows 10 goes there as untested; "Windows and Armbian" offers the
 // vendor or edge kernel, needs the default system, asks for MaskROM (the
 // firmware is read first) and for an SD card that is not the NVMe drive; the
 // firmware update is the SPI image keeping the settings. Nothing is started.
@@ -42,6 +42,7 @@ const expect = (ok, what) => { if (!ok) failures.push(what); else console.log(`o
 const primary = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const next = (page) => page.click(primary);
 const disabled = (page) => page.evaluate((s) => [...document.querySelectorAll(s)].pop()?.disabled ?? null, primary);
+const has = (page, sel) => page.evaluate((s) => document.querySelector(s) !== null, sel);
 const text = (page, sel) => page.evaluate((s) => document.querySelector(s)?.textContent ?? null, sel);
 const body = (page) => page.evaluate(() => document.body.textContent);
 
@@ -87,13 +88,15 @@ try {
   expect(await disabled(page) === false, 'then Start is on');
   await app.close();
 
-  // Windows 10: refused onto the NVMe drive in Simple mode.
+  // Windows 10: onto the NVMe drive as untested, with Advanced mode's warning, and listed on Confirm.
   ({ app, page } = await toWhat(win10Wim()));
   await page.click('label[for="s-task-windows"]');
   await page.click('#s-win');
-  await page.waitForSelector('#s-ver-blocked');
-  expect(/has not been tested on a board yet/.test(await text(page, '#s-ver-blocked')) && /Advanced mode offers/.test(await text(page, '#s-ver-blocked')), 'Windows 10 is refused with the reason');
-  expect(await disabled(page) === true, 'and Next stays off');
+  await page.waitForSelector('#ver-untested');
+  expect(/has not been tested on a board yet/.test(await text(page, '#ver-untested')) && !(await has(page, '#s-ver-blocked')), 'Windows 10 is offered with the untested warning');
+  expect(!(await has(page, '#ver-use-other')), 'without Advanced mode\'s other target');
+  await page.waitForFunction((s) => !document.querySelector(s)?.disabled, primary, { timeout: 30000 });
+  expect(true, 'and Next is on');
   await app.close();
 
   // Windows and Armbian: the kernel branch, the default system, MaskROM, both drives.

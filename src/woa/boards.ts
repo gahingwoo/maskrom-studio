@@ -291,9 +291,11 @@ export const WOA_BOARDS: WoaBoard[] = [
     // 15634268160 bytes (30535680 sectors) on the 16 GB unit tried. Other units may differ: the whole image
     // is planned on the size the board reports (rfi), and this size is only for the page before that.
     emmc: { bytes: 30535680 * 512, sizesGB: [16], minBytes: 4 * GB },
-    // Windows on the eMMC behind the firmware's two partitions (stage-layout.ts), staged over MaskROM only.
-    // Needs firmware whose ACPI names the RK3566 devices (RKCP6D40 eMMC, RKCP0D20 EHCI) and a woa-rk3576
-    // release with RK3566 drivers for this board; not started on the board yet.
+    // Windows on the eMMC behind the firmware's two partitions (stage-layout.ts), staged over MaskROM only,
+    // in Simple and Advanced mode. Needs firmware whose ACPI names the RK3566 devices (RKCP6D40 eMMC,
+    // RKCP0D20 EHCI) and the woa-rockchip package's 1M drivers (0.7.0 and its CI builds). Windows 11 22631
+    // reached the desktop on the board on 2026-12-12, installed by woa-rockchip's own deploy; windowsBooted
+    // stays false until this app's install has started it with a released firmware.
     windowsTargets: ['emmc'],
     sdBoot: null,
     windowsBooted: false,

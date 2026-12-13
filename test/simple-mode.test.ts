@@ -1,7 +1,8 @@
 // Simple mode's boards and recommended choices (src/woa/simple-mode.ts):
-// every board, the ROCK 4D with Windows on NVMe, its SPI firmware update,
-// no Armbian alone without an eMMC, Windows and Armbian where the layout
-// fits, and the vendor or edge Armbian branch.
+// every board with every task Advanced mode has for it, the ROCK 4D with
+// Windows on NVMe, its SPI firmware update, the TaishanPi 1M's Windows and
+// firmware, Windows and Armbian where the layout fits, and the vendor or
+// edge Armbian branch.
 
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,10 +10,10 @@ import { join } from 'node:path';
 import { WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import {
   branchOf, hybridFits, RECOMMENDED_BRANCH, SIMPLE_BOARDS, simpleArmbianAlone, simpleArmbianShare, simpleBranches,
-  simpleFirmwareTask, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch,
+  simpleFactory, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch,
 } from '../src/woa/simple-mode';
 import { parseArmbianIndex, simpleOffers } from '../src/woa/armbian-restore';
-import { targetProblem, UNTESTED_WIN10_NVME, windowsVersion } from '../src/shared/windows-version';
+import { targetProblem, targetUntested, UNTESTED_WIN10_NVME, windowsVersion } from '../src/shared/windows-version';
 import { MESSAGES } from '../src/renderer/messages';
 
 const b = (id: string) => woaBoard(id)!;
@@ -37,37 +38,45 @@ describe('Simple mode boards', () => {
     expect(simpleWindowsTarget(b('rock4d'), true)).toBe('nvme');
   });
 
-  it('keeps Windows 10 off the ROCK 4D\'s NVMe drive: untested, Advanced mode only', () => {
+  it('installs Windows 10 on the ROCK 4D\'s NVMe drive as untested, as Advanced mode does', () => {
     const win10 = windowsVersion(19045);
-    const win11 = windowsVersion(22631);
     const target = simpleWindowsTarget(b('rock4d'))!;
-    // Simple mode accepts no untested choice; Advanced mode accepts UNTESTED_WIN10_NVME.
-    expect(targetProblem(win10, target, [])).toBe('ver.nvme.blocked');
+    // Both modes accept UNTESTED_WIN10_NVME (App.tsx acceptUntested); the refusal text is gone.
     expect(targetProblem(win10, target, [UNTESTED_WIN10_NVME])).toBeNull();
-    expect(targetProblem(win11, target, [])).toBeNull();
-    expect(MESSAGES['s.windows.win10nvme']).toBeDefined();
+    expect(targetUntested(win10, target)).toBe(UNTESTED_WIN10_NVME);
+    expect(MESSAGES['s.windows.win10nvme']).toBeUndefined();
   });
 
   it('updates the firmware where the board keeps it: the eMMC upgrade, the ROCK 4D\'s SPI image keeping the settings', () => {
-    expect(simpleFirmwareTask(b('tspi3m'))).toBe('upgrade');
-    expect(simpleFirmwareTask(b('cm5io'))).toBe('upgrade');
-    expect(simpleFirmwareTask(b('rock4d'))).toBe('uefi-keep');
+    expect(simpleFirmwareTasks(b('tspi3m'))).toEqual(['upgrade']);
+    expect(simpleFirmwareTasks(b('cm5io'))).toEqual(['upgrade']);
+    expect(simpleFirmwareTasks(b('rock4d'))).toEqual(['uefi-keep']);
   });
 
   it('puts Armbian alone onto the eMMC, or on the ROCK 4D onto an SD card its SPI firmware starts', () => {
     expect(simpleArmbianAlone(b('tspi3m'))).toBe(true);
     expect(simpleArmbianAlone(b('cm5io'))).toBe(true);
     expect(simpleArmbianAlone(b('rock4d'))).toBe(true);
-    expect(simpleTasks(b('tspi3m'))).toEqual(['windows', 'armbian', 'upgrade']);
+    expect(simpleTasks(b('tspi3m'))).toEqual(['windows', 'armbian', 'upgrade', 'factory']);
+    expect(simpleTasks(b('cm5io'))).toEqual(['windows', 'armbian', 'upgrade', 'factory']);
     expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
-  it('has only Armbian on the eMMC for the TaishanPi 1M (its UEFI firmware and Windows are Advanced mode only)', () => {
+  it('offers the factory restore where Advanced mode does (eMMC boards with a factory image page)', () => {
+    for (const x of WOA_BOARDS) expect(simpleFactory(x), x.id).toBe(!!x.emmc && !!x.factoryPage);
+  });
+
+  it('has Windows, Armbian and both firmware writes on the TaishanPi 1M, as Advanced mode', () => {
     expect(SIMPLE_BOARDS).toContain('tspi1m');
-    expect(simpleWindowsTarget(b('tspi1m'))).toBeNull();
-    expect(simpleFirmwareTask(b('tspi1m'))).toBeNull();
+    expect(simpleWindowsTarget(b('tspi1m'))).toBe('emmc');
+    // The whole image first (Windows goes behind it), then updates that keep the partitions.
+    expect(simpleFirmwareTasks(b('tspi1m'))).toEqual(['uefi', 'uefi-keep']);
     expect(simpleHybrid(b('tspi1m'))).toBe(false);
-    expect(simpleTasks(b('tspi1m'))).toEqual(['armbian']);
+    expect(simpleTasks(b('tspi1m'))).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep']);
+  });
+
+  it('leaves no Windows board without a Simple mode Windows target', () => {
+    for (const x of WOA_BOARDS) expect(simpleWindowsTarget(x) !== null, x.id).toBe(x.windowsTargets.length > 0);
   });
 
   it('offers Windows and Armbian where the layout fits Simple mode\'s Windows target', () => {

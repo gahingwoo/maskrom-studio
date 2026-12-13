@@ -3,7 +3,7 @@
 // those tasks and Windows behind the firmware (no USB stick, UEFI settings, upgrade or factory image), Armbian
 // onto the eMMC only, the firmware's known limit, and the review shows its
 // own MaskROM steps (the GND and MSK pads). Simple mode has its card with
-// Armbian only. Then the jobs run through the WASM rkdeveloptool against a
+// the same tasks: Windows, Armbian and the firmware's two writes. Then the jobs run through the WASM rkdeveloptool against a
 // pretend RK3566 (test/electron/fake-tspi1m-worker.ts, USB ID 2207:350a) with
 // the rk356x loader: Armbian's whole image lands at sector 0 and the factory
 // GPT's backup in the last 33 sectors is cleared; "keep the partitions" is
@@ -118,7 +118,7 @@ try {
   expect(/No board in MaskROM mode yet/.test(review.live ?? ''), 'the live MaskROM line is there');
   await app.close();
 
-  // Simple mode: the board's card, with Armbian only.
+  // Simple mode: the board's card, with the same tasks as Advanced mode.
   app = await electron.launch({ args: ['.'], env: { ...base, WOA_IMAGER_UI_MODE: 'simple' } });
   page = await app.firstWindow();
   await page.evaluate(() => { localStorage.setItem('lang', 'zh-CN'); });
@@ -127,13 +127,20 @@ try {
   await page.click('#s-board-tspi1m');
   await next(page);
   await page.waitForSelector('#s-task-armbian');
+  const on = (sel) => page.evaluate((s) => document.querySelector(s)?.disabled === false, sel);
   const simple = {
-    armbian: await page.evaluate(() => document.getElementById('s-task-armbian')?.disabled === false),
+    armbian: await on('#s-task-armbian'),
     desc: await text(page, '#s-task-armbian'),
-    windows: await has(page, '#s-task-windows'), upgrade: await has(page, '#s-task-upgrade'),
+    windows: await on('#s-task-windows'), windowsDesc: await text(page, '#s-task-windows'),
+    whole: await on('#s-task-uefi'), parts: await on('#s-task-uefi-keep'), upgrade: await has(page, '#s-task-upgrade'),
   };
   console.log(JSON.stringify(simple, null, 2));
-  expect(simple.armbian && /出厂系统/.test(simple.desc ?? '') && !simple.windows && !simple.upgrade, 'Simple mode offers Armbian only, in Chinese');
+  expect(simple.armbian && /出厂系统/.test(simple.desc ?? ''), 'Simple mode offers Armbian, in Chinese');
+  expect(simple.windows && /quartz64_uefi/.test(simple.windowsDesc ?? ''), 'Simple mode offers Windows behind the firmware');
+  expect(simple.whole && simple.parts && !simple.upgrade, 'Simple mode offers the firmware\'s two writes, as Advanced mode');
+  await page.click('label[for="s-task-uefi"]');
+  await page.waitForSelector('#s-fw-other');
+  expect(/quartz64_uefi/.test(await page.evaluate(() => document.getElementById('s-fw-other')?.textContent ?? '')), 'the firmware write names the release');
   await app.close();
 
   // The job: the whole image over MaskROM to a pretend RK3566 with the rk356x loader.

@@ -1,54 +1,64 @@
 // Simple mode's recommended choices per board: where Windows goes, which
-// firmware update is offered, whether Armbian alone or Armbian next to
+// firmware write is offered, whether Armbian alone or Armbian next to
 // Windows is offered, the Armbian kernel branches and Armbian's share of a
-// shared eMMC. App.tsx reads these; Advanced mode offers everything else.
+// shared eMMC. App.tsx reads these. Simple and Advanced mode offer the same
+// tasks on every board (decided 2026-12-13); Advanced mode adds other
+// targets, channels, optional drivers and skip options.
 //
 // Board facts behind them (boards.ts):
 // - TaishanPi 3M, CM5-IO: Windows, Armbian and the firmware update go to the eMMC.
-// - TaishanPi 1M (RK3566): no Windows; Armbian alone onto the eMMC is its only task here (its UEFI
-//   firmware, quartz64_uefi, is in Advanced mode only).
-// - ROCK 4D: no eMMC, the firmware is on the SPI NOR flash. Windows 11 23H2
-//   on an NVMe drive reached the desktop on 2026-11-26; Windows from an SD
-//   card was never tried there and Windows 10 from NVMe is untested
-//   (UNTESTED_WIN10_NVME), so Simple mode installs Windows to the NVMe drive
-//   and refuses Windows 10 there. Windows alone goes to the NVMe drive in
-//   the board through an SD card that starts WinPE ('board-nvme', no USB
-//   enclosure; not run on the board yet); "Windows and Armbian" needs the SD
-//   card for Armbian, so there Windows goes to the drive in an enclosure. The firmware update is the SPI image
-//   without the saved UEFI settings ("uefi-keep"). Armbian has no place of
-//   its own on the board: an SD card is started only by the firmware's
-//   one-shot "Armbian (U-Boot)", so Armbian comes as the SD card half of
-//   "Windows and Armbian" (hybrid nvme-and-sd).
+// - TaishanPi 1M (RK3566): Windows and Armbian go to the eMMC; its UEFI firmware is
+//   quartz64_uefi, written whole (first install) or as its two partitions (update).
+// - ROCK 4D: no eMMC, the firmware is on the SPI NOR flash. Windows alone goes
+//   to the NVMe drive in the board through an SD card that starts WinPE
+//   ('board-nvme', no USB enclosure); "Windows and Armbian" needs the SD card
+//   for Armbian, so there Windows goes to the drive in an enclosure. Windows
+//   10 from NVMe is untested (UNTESTED_WIN10_NVME): offered with the same
+//   warning as in Advanced mode. The firmware update is the SPI image
+//   without the saved UEFI settings ("uefi-keep"). Armbian alone goes onto
+//   an SD card that the firmware starts.
+// - The factory restore: on the boards with a factory image page, untested, as in Advanced mode.
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
-/** The tasks Simple mode has: Windows, Armbian alone, the firmware update (eMMC "upgrade" or SPI "uefi-keep"). */
-export type SimpleTask = 'windows' | 'armbian' | 'upgrade' | 'uefi-keep';
+/**
+ * The tasks Simple mode has: Windows, Armbian alone, the factory restore and the firmware writes (eMMC
+ * "upgrade", SPI "uefi-keep", or another project's firmware whole "uefi" or as its partitions "uefi-keep").
+ */
+export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'upgrade' | 'uefi' | 'uefi-keep';
+export type SimpleFirmwareTask = 'upgrade' | 'uefi' | 'uefi-keep';
 
 /**
  * Where Simple mode installs Windows on the board: the eMMC, else the NVMe drive (the board's own through an
- * SD card when it has that target and no Armbian card is wanted, else in an enclosure); null when neither has run.
+ * SD card when it has that target and no Armbian card is wanted, else in an enclosure), else the board's first
+ * target; null only on a board without Windows. Advanced mode offers the other targets.
  */
 export function simpleWindowsTarget(b: WoaBoard, withArmbian = false): WindowsTarget | null {
-  // Behind another project's firmware (TaishanPi 1M), not started on a board yet: Advanced mode only.
-  if (b.otherUefi) return null;
   if (b.emmc && b.windowsTargets.includes('emmc')) return 'emmc';
-  if (b.windowsBooted && !withArmbian && b.windowsTargets.includes('board-nvme')) return 'board-nvme';
-  if (b.windowsBooted && b.windowsTargets.includes('nvme')) return 'nvme';
-  return null;
+  if (!withArmbian && b.windowsTargets.includes('board-nvme')) return 'board-nvme';
+  if (b.windowsTargets.includes('nvme')) return 'nvme';
+  return b.windowsTargets[0] ?? null;
 }
 
 /** The boards Simple mode offers: every board with a task it has (a recommended Windows target, or Armbian alone). */
 export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleTasks(b).length > 0).map((b) => b.id);
 
-/** Simple mode's firmware update: the eMMC upgrade, or on an SPI NOR board the image that keeps the saved settings. */
-export function simpleFirmwareTask(b: WoaBoard): 'upgrade' | 'uefi-keep' | null {
-  // Another project's firmware (TaishanPi 1M): Advanced mode only.
-  if (b.otherUefi) return null;
-  if (b.firmwareStorage === 'emmc') return 'upgrade';
-  return firmwareTargets(b).some((t) => t.id === 'uefi-keep') ? 'uefi-keep' : null;
+/**
+ * Simple mode's firmware writes: the eMMC upgrade, or on an SPI NOR board the image that keeps the saved
+ * settings, or for another project's firmware (TaishanPi 1M) both of Advanced mode's choices: the whole image
+ * (needed once before Windows) and its two partitions (an update that keeps the system).
+ */
+export function simpleFirmwareTasks(b: WoaBoard): SimpleFirmwareTask[] {
+  if (b.otherUefi) return firmwareTargets(b).map((t) => t.id).filter((id): id is 'uefi' | 'uefi-keep' => id === 'uefi' || id === 'uefi-keep');
+  if (b.firmwareStorage === 'emmc') return ['upgrade'];
+  return firmwareTargets(b).some((t) => t.id === 'uefi-keep') ? ['uefi-keep'] : [];
+}
+
+/** The factory restore, where Advanced mode offers it: an eMMC board with Armbian and a factory image page. */
+export function simpleFactory(b: WoaBoard): boolean {
+  return !!ARMBIAN_RESTORE[b.id] && !!b.emmc && !!b.factoryPage;
 }
 
 /**
@@ -64,8 +74,8 @@ export function simpleTasks(b: WoaBoard): SimpleTask[] {
   const out: SimpleTask[] = [];
   if (simpleWindowsTarget(b)) out.push('windows');
   if (simpleArmbianAlone(b)) out.push('armbian');
-  const fw = simpleFirmwareTask(b);
-  if (fw) out.push(fw);
+  out.push(...simpleFirmwareTasks(b));
+  if (simpleFactory(b)) out.push('factory');
   return out;
 }
 
