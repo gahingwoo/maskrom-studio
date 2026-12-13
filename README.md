@@ -22,9 +22,9 @@ has the whole path from a new board to Windows or Linux.
 
 | Board | Firmware on | Windows on | MaskROM | Windows and Armbian |
 |---|---|---|---|---|
-| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC (Advanced mode) |
-| ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card (Advanced mode) |
-| Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card (Advanced mode) |
+| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC |
+| ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card |
+| Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 
 <!-- /generated -->
@@ -45,12 +45,12 @@ only in CI, against a pretend board. Board checks still to do:
 | A 64 or 128 GB eMMC (CM5 module, TaishanPi 3M) | CI only |
 | Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
 | ROCK 4D: Windows onto the board's NVMe drive from an SD card (no enclosure) | CI only |
-| Windows 10 onto an NVMe drive (Advanced mode) | not tested on a board |
+| Windows 10 onto an NVMe drive | not tested on a board |
 | Optional drivers of the package (Advanced mode) | not tested on a board |
 | Windows onto an SD card in the PC | CI only |
 | Windows built on a Windows PC with DISM | CI only |
-| Windows and Armbian on one eMMC (TaishanPi 3M, Advanced mode) | off by default |
-| ROCK 4D: Windows on NVMe and Armbian on an SD card (Advanced mode) | CI only |
+| Windows and Armbian on one eMMC (TaishanPi 3M) | off by default |
+| ROCK 4D: Windows on NVMe and Armbian on an SD card | CI only |
 | Windows trimming, recommended set | CI only |
 | Browser switch cleanup (an older tools bundle's `--disable-direct-composition` taken out) | CI only |
 | Self-test on Windows' first desktop | CI only |
@@ -60,8 +60,8 @@ only in CI, against a pretend board. Board checks still to do:
 | ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | CI only |
 | Armbian onto the eMMC, an SD card or a USB drive | CI only |
 | TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
-| TaishanPi 1M (RK3566): Windows onto the eMMC (Advanced mode) | CI only |
-| Factory `update.img` (Advanced mode) | CI only |
+| TaishanPi 1M (RK3566): Windows onto the eMMC | CI only |
+| Factory `update.img` | CI only |
 | Writing the board from Linux running on it | CI only |
 | WinPE USB stick | CI only |
 

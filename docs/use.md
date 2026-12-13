@@ -7,20 +7,20 @@ language until you pick one at the top. **Simple** mode (the default) has
 four steps with the recommended choices: board, what to do, get ready,
 confirm. On the ROCK 4D, Simple mode puts Windows 11 on the NVMe drive in
 the board through an SD card (below), and Armbian on an SD card, beside
-Windows (then Windows goes to an NVMe drive in a USB enclosure) or alone. **Advanced** mode has every option: firmware variants, disk
-layout, SD cards and USB drives, release tiers, the WinPE stick, the
-factory image.
+Windows (then Windows goes to an NVMe drive in a USB enclosure) or alone.
+Both modes install the same things on every board. **Advanced** mode adds
+choices: firmware variants, disk layout, other targets, SD cards and USB
+drives, release tiers, optional drivers, the WinPE stick.
 
 ## Not tested on a board yet
 
-Advanced mode also offers what has not run on a board yet, each with a
+Both modes offer what has not run on a board yet, each with a
 "Not tested on a board yet" warning: Windows 10 onto an NVMe drive,
-optional drivers ("Also install optional drivers" on the setup step),
-Armbian next to Windows and
-the factory image. The review page lists
+Armbian next to Windows, the factory image and Windows on the TaishanPi
+1M. Advanced mode also offers optional drivers ("Also install optional
+drivers" on the setup step). The review page lists
 the untested choices, and the install log records them (`untested=` in
-`woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Simple mode
-offers only Armbian next to Windows ("Windows and Armbian", marked new), none of the others. Refused in every mode: images that are not ARM64,
+`woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Refused in every mode: images that are not ARM64,
 24H2 and later, unreadable images, a disk that is too small, the wrong
 board, a driver package without the drivers Windows starts from.
 
@@ -146,8 +146,8 @@ in place, never copied.
 
 Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
 the install takes Microsoft's stornvme off NVMe drives, which faults on
-RK3576 under Windows 10. Windows 10 onto an NVMe drive is in Advanced mode
-only, with a "Not tested on a board yet" warning. Wi-Fi works on the TaishanPi 3M and CM5-IO with
+RK3576 under Windows 10. Windows 10 onto an NVMe drive comes with a "Not
+tested on a board yet" warning. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rockchip 0.6.0 or later. Windows 11 21H2 has run on these boards less
 than 22H2 and 23H2.
 
@@ -358,7 +358,8 @@ itself.
   settings on the PC, writes the new firmware with the settings put back,
   never touches the partition table, and reads back everything written.
   "Reset the settings" writes the image as it is.
-- **Radxa ROCK 4D** (firmware on the 16 MiB SPI NOR; Advanced mode only):
+- **Radxa ROCK 4D** (firmware on the 16 MiB SPI NOR; Simple mode writes
+  "keep the settings"):
   "UEFI firmware" rewrites the whole flash and resets the settings. "UEFI
   firmware, keep the settings" leaves the settings at the end of the flash
   alone (sectors in the table below); it refuses a flash that does
@@ -366,10 +367,10 @@ itself.
   explicitly and stop if the loader reports any other storage (a UFS
   module), copy the whole flash to the PC first, and read back everything
   written. Disks are never touched.
-- **JLCLab (LCKFB) TaishanPi 1M** (RK3566; Advanced mode only): the
+- **JLCLab (LCKFB) TaishanPi 1M** (RK3566; both modes): the
   `TAISHANPI-1M_EFI.img.gz` image of the newest
   [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases)
-  release, not edk2-rk3576, so no Windows, settings editor or upgrade.
+  release, not edk2-rk3576, so no settings editor or upgrade.
   "Whole image" writes its 16 MiB from sector 0. "Keep the partitions"
   writes only its `loader` and `uboot` partitions and leaves the saved
   UEFI settings inside them alone; it refuses an eMMC whose table does not
@@ -476,7 +477,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
   It can also go onto an SD card or USB drive. The CM5-IO starts such a
   card only when the eMMC has no bootloader; the TaishanPi 3M never starts
   one by itself.
-- **Factory image** (Advanced mode only): an `update.img` from the board
+- **Factory image** (both modes; not tested on a board yet): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
 - **TaishanPi 1M** (RK3566, both modes): Armbian's image for
@@ -484,7 +485,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
-- **Windows on the TaishanPi 1M** (Advanced mode): write "UEFI firmware,
+- **Windows on the TaishanPi 1M** (both modes): write "UEFI firmware,
   whole image" first; Windows is staged behind it, keeping the firmware and
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
   port needs worproject's usbehci_nointerlocked, a modified Microsoft

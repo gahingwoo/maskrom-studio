@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Simple and Advanced mode now install the same things on every board;
+  Advanced mode only adds choices (other targets, release tiers, optional
+  drivers, disk layout, skipping OOBE). Simple mode gains: Windows and both
+  UEFI firmware writes on the TaishanPi 1M, Windows 10 onto the ROCK 4D's
+  NVMe drive (with the "not tested on a board yet" warning), the factory
+  image (untested, as in Advanced mode), and every edition the image can
+  install. The setup page now words the drivers of the woa-rockchip
+  package of 2026-12-13 per board, the TaishanPi 1M's included (touch
+  screen, backlight, Bluetooth, Wi-Fi, power button, speaker, USB 2.0).
 - JLCLab (LCKFB) TaishanPi 1M: Windows onto the eMMC over MaskROM, in
   Advanced mode, staged like the RK3576 boards behind the quartz64_uefi
   firmware (its `loader` and `uboot` partitions and the saved UEFI
