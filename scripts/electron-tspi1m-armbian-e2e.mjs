@@ -66,7 +66,7 @@ try {
   expect(/3\.1in DSI screen/.test(tasks.limit ?? ''), 'the firmware\'s known limit is said');
   expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC, replacing everything/.test(tasks.armbian ?? ''),
     'the page says why the eMMC holds UEFI or Armbian, and the Armbian task goes onto the eMMC');
-  // Windows: onto the eMMC only, behind the firmware, not started on the board yet, staged over MaskROM.
+  // Windows: onto the eMMC only, behind the firmware (started on the board), staged over MaskROM.
   await page.click('label[for="task-windows"]');
   await page.waitForSelector('#dest-emmc');
   const win = {
@@ -75,7 +75,7 @@ try {
   };
   console.log(JSON.stringify(win, null, 2));
   expect(/behind the quartz64_uefi firmware/.test(win.desc ?? '') && !win.sd && !win.nvme, 'Windows goes onto the eMMC only, behind the firmware');
-  expect(/not ready/.test(win.untried) && /quartz64_uefi firmware whose ACPI tables name the RK3566 devices/.test(win.untried), 'the page says Windows has not started on the 1M and what it needs');
+  expect(!/not ready|has not started/.test(win.untried), 'the page no longer says Windows has not started on the 1M');
   // The firmware review: quartz64_uefi's release, the two partitions, the MaskROM steps with Reset to MaskROM.
   await page.click('label[for="task-uefi-keep"]');
   await next(page);
