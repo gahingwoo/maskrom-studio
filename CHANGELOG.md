@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - TaishanPi 1M: no longer says Windows has not started on the board.
   Windows 11 23H2 (22631) runs there since 2026-12-12 with quartz64_uefi
-  firmware and woa-rockchip 0.7.0 drivers (Ethernet, touch, and the GPU
-  on the DSI screen and HDMI). This app's own 1M install has still not
-  been run on the board.
+  firmware and woa-rockchip 0.7.0 drivers (Ethernet, touch, Wi-Fi,
+  Bluetooth, and the GPU on the DSI screen and HDMI). This app's own 1M
+  install has still not been run on the board.
 
 ## 0.3.0
 
