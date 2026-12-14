@@ -294,11 +294,12 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows on the eMMC behind the firmware's two partitions (stage-layout.ts), staged over MaskROM only,
     // in Simple and Advanced mode. Needs firmware whose ACPI names the RK3566 devices (RKCP6D40 eMMC,
     // RKCP0D20 EHCI) and the woa-rockchip package's 1M drivers (0.7.0 and its CI builds). Windows 11 22631
-    // reached the desktop on the board on 2026-12-12, installed by woa-rockchip's own deploy; windowsBooted
-    // stays false until this app's install has started it with a released firmware.
+    // runs on the board since 2026-12-12 (quartz64_uefi v2.3-tspi1m.2, woa-rockchip's own deploy): Ethernet,
+    // touch, and the GPU on the DSI screen and HDMI at once (2026-12-13). This app's own
+    // install has not been run on the board yet.
     windowsTargets: ['emmc'],
     sdBoot: null,
-    windowsBooted: false,
+    windowsBooted: true,
     // About 14.5 GB: the staged image and WinPE leave about 11 GB for the applied Windows (/Compact).
     smallWindows: { minBytes: 10 * 1024 ** 3, pagefileMb: 2048 },
     emmcHid: 'RKCP6D40',

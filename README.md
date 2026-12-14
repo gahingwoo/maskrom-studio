@@ -7,7 +7,8 @@
 A desktop app that installs Windows 11 23H2 or Windows 10 22H2, the
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI firmware,
 Armbian or a factory image on Rockchip RK3576 boards from a PC over USB
-(MaskROM mode), and Armbian on the TaishanPi 1M (RK3566). No USB stick is
+(MaskROM mode), and Windows, the UEFI firmware or Armbian on the
+TaishanPi 1M (RK3566). No USB stick is
 needed for Windows.
 
 New to these boards? The

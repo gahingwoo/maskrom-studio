@@ -490,7 +490,9 @@ Both replace everything on the eMMC, Windows and the firmware included.
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
   port needs worproject's usbehci_nointerlocked, a modified Microsoft
   driver: the app downloads it from worproject during the install if you
-  leave its box ticked. Not started on the board yet.
+  leave its box ticked. Windows 11 23H2 (22631) runs on the board since
+  2026-12-12, installed with woa-rockchip's own tools; this app's install
+  has not been run on the board yet.
 
 ## Running on the board itself
 

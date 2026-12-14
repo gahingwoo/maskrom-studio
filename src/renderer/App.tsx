@@ -347,7 +347,7 @@ export function App() {
     if (lang === 'en') return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} or ${w[w.length - 1]}`;
     return spaced(w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`);
   };
-  const boardDesc = (b: WoaBoard): string => (b.otherUefi ? t('board.desc.otherUefi', { soc: b.soc, project: b.otherUefi.project, maskrom: t(`board.maskrom.${b.id}`) })
+  const boardDesc = (b: WoaBoard): string => (b.otherUefi ? t(b.windowsBooted ? 'board.desc.otherUefi' : 'board.desc.otherUefi.untried', { soc: b.soc, project: b.otherUefi.project, maskrom: t(`board.maskrom.${b.id}`) })
     : !hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
     firmware: t(`board.fw.${b.firmwareStorage}`), where: whereText(b.windowsTargets), maskrom: t(`board.maskrom.${b.maskromEntry}`),
   }));

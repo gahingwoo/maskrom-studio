@@ -50,7 +50,7 @@ describe('boards (edk2-webflash data)', () => {
   it('has the TaishanPi 1M without edk2-rk3576 (Armbian, or quartz64_uefi)', () => {
     const b = woaBoard('tspi1m')!;
     expect(hasUefi(b)).toBe(false);
-    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted]).toEqual([null, null, null, false, false]);
+    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted]).toEqual([null, null, null, false, true]);
     // Its own MaskROM steps: the GND and MSK pads by the micro HDMI port, or REC with the factory U-Boot.
     const m = maskromSteps(b);
     expect(m.steps.join(' ')).toMatch(/GND and MSK.*micro HDMI/);
