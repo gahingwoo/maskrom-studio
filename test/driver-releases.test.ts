@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultDriverRelease, driverRanges, osRange, parseDriverTable, sortDriverReleases, win10Notice, win10Support, type DriverRange, type DriverRelease } from '../src/shared/driver-releases';
+import { defaultDriverRelease, driverRanges, osRange, parseDriverTable, releasesForBoard, sortDriverReleases, TABLE_ALL_BOARDS, tableBoards, win10Notice, win10Support, type DriverRange, type DriverRelease } from '../src/shared/driver-releases';
+import { WOA_BOARDS } from '../src/woa/boards';
 import { driverReleaseList, loadDriverReleases, releaseRef, type GithubRelease } from '../src/woa/releases';
 import { boardDrivers, driverStamp, DRIVERS_STAMP, parseManifest, selectPackage } from '../src/woa/driver-package';
 import { CONFIGURE } from '../src/woa/stage-scripts';
@@ -189,12 +190,39 @@ describe('a package with build ranges, and the stamp the install keeps', () => {
     for (const d of man.drivers) files.push({ path: `rk3576-drivers/drivers/${d.dir}/${d.dir}.inf`, data: enc('[Version]\r\n') });
     const selection = selectPackage(files, 'cm5io', 19045);
     const s = driverStamp({ release: 'CI build 6830eaf', commit: '6830eaf', file: 'rk3576-drivers-arm64.zip', sha256: 'ab'.repeat(32), selection, board: 'cm5io', build: 19045 });
-    expect(s).toContain('release=woa-rk3576 CI build 6830eaf\r\n');
+    expect(s).toContain('release=woa-rockchip CI build 6830eaf\r\n');
     expect(s).toContain('commit=6830eaf\r\n');
     expect(s).toContain('windows_build=19045\r\n');
     expect(s).toMatch(/drivers=.*\bdwc_eqos10\b/);
     expect(DRIVERS_STAMP).toBe('rk3576-drivers/VERSION.txt');
     expect(CONFIGURE).toContain('type "%STAGE%\\rk3576-drivers\\VERSION.txt" >> "%LOG%"');
     expect(CONFIGURE).toContain('"W:\\ProgramData\\Maskrom Studio\\rk3576-drivers-VERSION.txt"');
+  });
+});
+
+describe('the driver releases a board can use', () => {
+  // drivers.tsv of woa-rockchip 0.7.0 (excerpt): "all" is the RK3576 boards, the TaishanPi 1M is named.
+  const TSV_070 = `# dir default optional from [os] what
+dwcsdhc      all,tspi1m     -         woa    eMMC (dwcsdhc)
+dwc_eqos10   all,tspi1m     -         woa    win10:dwc_eqos  Ethernet (GMAC), NetAdapterCx 2.0 build for Windows 10
+rknpu        all            -         npu    NPU (rknpu)
+`;
+  const rel = (tag: string, tsv: string): DriverRelease => {
+    const rows = parseDriverTable(tsv);
+    return { tag, label: tag, kind: 'stable', commit: null, date: null, file: 'x.zip', size: 1, ranges: driverRanges(rows), boards: tableBoards(rows) };
+  };
+  it('reads "all" as the RK3576 boards, as woa-rockchip assemble.py does', () => {
+    expect([...TABLE_ALL_BOARDS].sort()).toEqual(WOA_BOARDS.filter((b) => b.soc === 'RK3576').map((b) => b.id).sort());
+  });
+  it('lists for the TaishanPi 1M only the releases with drivers for it', () => {
+    const list = [rel('0.7.0', TSV_070), rel('0.5.0', TSV_050), { ...rel('0.6.9', TSV_050), boards: null }];
+    expect(releasesForBoard(list, 'tspi1m').map((r) => r.tag)).toEqual(['0.7.0', '0.6.9']);
+    expect(releasesForBoard(list, 'tspi3m').map((r) => r.tag)).toEqual(['0.7.0', '0.5.0', '0.6.9']);
+  });
+  it('does not take a Windows 10 row for "all" as one for the TaishanPi 1M', () => {
+    const old = rel('0.6.0', TSV_MAIN);
+    expect(win10Support(old, 19045, 'cm5io')).toBe('yes');
+    expect(win10Support(old, 19045, 'tspi1m')).toBe('no');
+    expect(win10Support(rel('0.7.0', TSV_070), 19045, 'tspi1m')).toBe('yes');
   });
 });

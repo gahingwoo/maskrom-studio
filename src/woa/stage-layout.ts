@@ -255,14 +255,14 @@ export function planStage(o: StageInput): StagePlan {
   const peVol = winpeVolume(o.winpe);
   const fat = new FatVolume(peVol);
   for (const need of ['EFI/Boot/bootaa64.efi', 'sources/boot.wim', 'woa-drivers/dwcsdhc', 'woa-debug/collect.cmd']) {
-    if (!fat.find(need)) throw new StageError(`The WinPE image has no ${need}. Use woa-rk3576 release 0.1.1 or later.`);
+    if (!fat.find(need)) throw new StageError(`The WinPE image has no ${need}. Use woa-rockchip release 0.1.1 or later.`);
   }
   // A board whose eMMC controller has another _HID (TaishanPi 1M): WinPE's dwcsdhc must bind it, or WinPE never sees the staging volumes.
   if (target === 'emmc' && o.board.emmcHid) {
     const hid = o.board.emmcHid.toUpperCase();
     const infs = fat.listFiles('woa-drivers/dwcsdhc').filter((p) => /\.inf$/i.test(p));
     if (!infs.some((p) => infText(fat.readFile(p)).toUpperCase().includes(hid))) {
-      throw new StageError(`This WinPE release's eMMC driver (dwcsdhc) does not drive the ${o.board.soc} eMMC (${hid}), so WinPE could not install Windows on the ${o.board.name}. Use a woa-rk3576 release with ${o.board.soc} drivers. Nothing was written.`);
+      throw new StageError(`This WinPE release's eMMC driver (dwcsdhc) does not drive the ${o.board.soc} eMMC (${hid}), so WinPE could not install Windows on the ${o.board.name}. Use a woa-rockchip release with ${o.board.soc} drivers. Nothing was written.`);
     }
   }
   const launcher = fat.replaceFile('woa-debug/collect.cmd', crlf(LAUNCHER));
@@ -291,6 +291,7 @@ export function planStage(o: StageInput): StagePlan {
   if (setup.trim?.chrome && !extras.some((e) => e.path === CHROME_MSI.path)) throw new StageError('Chrome is chosen, but its installer is missing.');
   if (setup.rkTools && !extras.some((e) => e.path === 'rk3576-tools/offline-install.cmd')) throw new StageError('The RK3576 tools are chosen, but the bundle is missing.');
   if (setup.charsiuDesktop && !extras.some((e) => e.path === CHARSIU_SETUP_PATH)) throw new StageError('Charsiu Desktop is chosen, but its installer is missing.');
+  if (setup.charsiuDesktop && !o.board.npu) throw new StageError(`Charsiu Desktop runs on the NPU, and the ${o.board.name} (${o.board.soc}) has no NPU driver. Turn it off. Nothing was written.`);
   const catalogs = [
     ...fat.listFiles('woa-drivers').filter((p) => /\.cat$/i.test(p)).map((p) => fat.readFile(p)),
     ...fat.listFiles('woa-audio').filter((p) => /\.cat$/i.test(p)).map((p) => fat.readFile(p)),
@@ -301,8 +302,8 @@ export function planStage(o: StageInput): StagePlan {
     ...(certs.length ? [{ name: 'woa-certs.cmd', source: bytesSource(crlf(certsCmd(certs))) }] : []),
     { name: 'SetupComplete.cmd', source: bytesSource(crlf(setupComplete(setup))) },
     { name: FIRSTBOOT_FILE, source: bytesSource(crlf(firstBootScript())) },
-    { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion }))) },
-    ...desktopScripts().map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
+    { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion, soc: o.board.soc }))) },
+    ...desktopScripts(o.board.soc).map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
     ...(setup.browserGpu !== false ? [{ name: BROWSER_GPU_FILE, source: bytesSource(crlf(browserGpuScript())) }] : []),
     ...(setup.charsiuDesktop ? charsiuGenerated(extras).map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })) : []),
     { name: 'unattend.xml', source: bytesSource(crlf(answerFile(setup))) },

@@ -1,4 +1,4 @@
-// The RK3576 driver package in the real app: the Windows setup step says the
+// The Windows driver package in the real app: the Windows setup step says the
 // board's drivers are installed automatically (and which ones), the package
 // is downloaded from a local server, checked against its SHA-256, and the
 // board's list comes out of it; a release without a package says what is
@@ -77,14 +77,25 @@ async function setupText(page, board, lang) {
   await page.click('label[for="task-windows"]');
   await next();
   await page.waitForSelector('.drop');
+  const winAlert = await page.evaluate(() => document.querySelector('.pf-v6-c-alert__title')?.textContent ?? '');
   await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file|选择文件/.test(b.textContent))?.click(); });
   await page.waitForSelector('text=Windows 11 Pro');
   await next();
   await page.waitForSelector('#drivers-auto');
-  return page.evaluate(() => ({
-    auto: document.querySelector('#drivers-auto').textContent,
-    optional: [...document.querySelectorAll('button')].map((b) => b.textContent).find((x) => /driver folder|驱动文件夹/.test(x)) ?? '',
-  }));
+  return page.evaluate((winAlert) => {
+    // A checkbox of the setup step: ticked, greyed out, and what it says under it.
+    const box = (id) => {
+      const el = document.getElementById(id);
+      return el ? { checked: el.checked, disabled: el.disabled, desc: el.closest('.pf-v6-c-check')?.querySelector('.pf-v6-c-check__description')?.textContent ?? '' } : null;
+    };
+    return {
+      winAlert,
+      charsiu: box('charsiu-desktop'),
+      tools: box('rk-tools'),
+      auto: document.querySelector('#drivers-auto').textContent,
+      optional: [...document.querySelectorAll('button')].map((b) => b.textContent).find((x) => /driver folder|驱动文件夹/.test(x)) ?? '',
+    };
+  }, winAlert);
 }
 
 try {
@@ -97,6 +108,17 @@ try {
   const c = await setupText(page, 'cm5io', 'zh-CN');
   expect(/自动安装/.test(c.auto) && /电源键/.test(c.auto) && !/触摸屏/.test(c.auto), `CM5-IO in Chinese: power button, no touch screen (${c.auto})`);
   expect(/可选/.test(c.optional), `zh: adding a driver folder is optional (${c.optional})`);
+  expect(/cannot run on RK3576/.test(t.winAlert), `TaishanPi 3M: 24H2 and later cannot run on RK3576 (${t.winAlert})`);
+  // The made-up releases carry no Charsiu Desktop installer, so the box is off here for that reason, never for the NPU.
+  expect(t.charsiu && !/NPU driver/.test(t.charsiu.desc), `TaishanPi 3M: Charsiu Desktop is not refused for the NPU (${JSON.stringify(t.charsiu)})`);
+  // TaishanPi 1M (RK3566): no NPU driver, so no Charsiu Desktop; no RK3576 tools; 24H2 is taken; the package is worded for the RK3566.
+  const m = await setupText(page, 'tspi1m', 'en');
+  expect(/24H2 and 25H2 can run on the RK3566/.test(m.winAlert), `TaishanPi 1M: 24H2 and 25H2 can run on the RK3566 (${m.winAlert})`);
+  expect(m.charsiu && m.charsiu.disabled && !m.charsiu.checked && /RK3566 has no NPU driver/.test(m.charsiu.desc), `TaishanPi 1M: Charsiu Desktop off and not offered, with the reason (${JSON.stringify(m.charsiu)})`);
+  expect(m.tools && m.tools.disabled && !m.tools.checked && /Only for RK3576 boards/.test(m.tools.desc), `TaishanPi 1M: no RK3576 tools, with the reason (${JSON.stringify(m.tools)})`);
+  expect(/\(RK3566\)/.test(m.auto) && !/NPU|video decoder|RK3576/.test(m.auto), `TaishanPi 1M: the package is worded for the RK3566, without NPU or decoder (${m.auto})`);
+  const mz = await setupText(page, 'tspi1m', 'zh-CN');
+  expect(mz.charsiu?.disabled && /没有 NPU 驱动/.test(mz.charsiu.desc), `TaishanPi 1M in Chinese: Charsiu Desktop not offered (${mz.charsiu?.desc})`);
 
   // What the app stages for each board, out of the downloaded package.
   const staged = {};

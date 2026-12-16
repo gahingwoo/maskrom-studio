@@ -223,7 +223,7 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       const { rel, sums, tier } = await tiered(WINPE_REPO, channel, fetchFn);
       winpe = winpeRelease(rel, sums);
       winpeTier = tier;
-    } catch (e) { problems.push(`woa-rk3576: ${(e as Error).message}`); winpe = null; winpeTier = null; }
+    } catch (e) { problems.push(`woa-rockchip: ${(e as Error).message}`); winpe = null; winpeTier = null; }
   }
   // The newest release with each such board's image, whatever the channel: these projects have no tiers.
   if (!FAKE_RELEASES && (!otherUefi || force)) {
@@ -245,7 +245,7 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
   if (!FAKE_RELEASES && (!driverRels || force)) {
     try { driverRels = await loadDriverReleases(WINPE_REPO, fetchFn, driverTables); } catch (e) {
       driverRels = null;
-      problems.push(`woa-rk3576 driver packages: ${(e as Error).message}`);
+      problems.push(`woa-rockchip driver packages: ${(e as Error).message}`);
     }
   }
   if (!FAKE_RELEASES && (!charsiuInstaller || force)) {
@@ -331,7 +331,7 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (s
 /** The WinPE image, decompressed once into the cache (about 540 MB). */
 let winpeImg: { tag: string; path: string; size: number; sha256: string } | null = null;
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
-  if (!winpe?.image) throw new Error('The woa-rk3576 release has no WinPE image (or it could not be read).');
+  if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
   if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
   const xz = await fetchImage(winpe.image, cacheDir(), (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
@@ -771,7 +771,7 @@ function toolsAsset(): { file: string; url: string; size: number; sha256: string
 /** The bundle, checked against its SHA-256, as files under rk3576-tools/ (the folder holding offline-install.cmd). */
 async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = toolsAsset();
-  if (!a) throw new Error('The woa-rk3576 release has no RK3576 tools bundle. Turn the RK3576 tools off, or try again later.');
+  if (!a) throw new Error('The woa-rockchip release has no RK3576 tools bundle. Turn the RK3576 tools off, or try again later.');
   const zip = await fetchImage({ ...a, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
@@ -823,7 +823,7 @@ async function packageAsset(tag?: string): Promise<{ asset: { file: string; url:
     return a ? { asset: a, label: process.env.WOA_IMAGER_RK3576_DRIVERS_URL ? 'test override' : winpeTier?.label ?? winpe?.tag ?? '?', commit: winpeTier?.commit ?? null } : null;
   }
   const x = driverRels?.find((r) => r.info.tag === tag);
-  if (!x) throw new Error(`woa-rk3576 ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
+  if (!x) throw new Error(`woa-rockchip ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
   const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => net.fetch(u)), x.info.file);
   if (typeof a === 'string') throw new Error(`${a}. Nothing was written.`);
   return { asset: a, label: x.info.label, commit: x.info.commit };

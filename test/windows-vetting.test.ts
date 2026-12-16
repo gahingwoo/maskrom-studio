@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { bytesSource } from '../src/woa/pieces';
 import { bootFilesFrom, bootFilesProblem, checkEdition, installable, readWimInfo, releaseName } from '../src/woa/wim';
 import { inspectWindowsImage } from '../src/main/windows-image';
-import { WINDOWS_SOURCES, isWindowsSourceUrl } from '../src/shared/windows-sources';
+import { WINDOWS_SOURCES, isWindowsSourceUrl, sourceFits } from '../src/shared/windows-sources';
 import { MESSAGES } from '../src/renderer/messages';
 import { versionLabel } from '../src/shared/windows-version';
 
@@ -226,5 +226,12 @@ describe('where to get Windows', () => {
   it('recommends NTriver to everyone, not only in mainland China, and nothing else', () => {
     expect(WINDOWS_SOURCES.filter((s) => s.recommended).map((s) => s.id)).toEqual(['ntriver']);
     expect(WINDOWS_SOURCES[0].recommended).toEqual({ en: 'recommended', 'zh-CN': '推荐' });
+  });
+  it('offers Microsoft\'s 24H2 page on the RK3566 (TaishanPi 1M), not on RK3576', () => {
+    const ms = WINDOWS_SOURCES.find((s) => s.id === 'microsoft-arm64')!;
+    expect(sourceFits(ms)).toBe(false);
+    expect(sourceFits(ms, 'RK3576')).toBe(false);
+    expect(sourceFits(ms, 'RK3566')).toBe(true);
+    expect(WINDOWS_SOURCES.filter((s) => s.id !== 'microsoft-arm64').every((s) => sourceFits(s) && sourceFits(s, 'RK3566'))).toBe(true);
   });
 });

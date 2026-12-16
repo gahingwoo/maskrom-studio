@@ -66,6 +66,22 @@ describe('the RK3576 Tools desktop folder', () => {
   });
 });
 
+describe('the folder and the self-test on another SoC', () => {
+  it('names them for the RK3566 on the TaishanPi 1M, and keeps the RK3576 tools bundle\'s own folder', () => {
+    const [tools, diag] = desktopScripts('RK3566');
+    expect(tools.text).toContain("'RK3566 Tools'");
+    expect(tools.text).toContain("'RK3566 工具'");
+    expect(tools.text).not.toContain("'RK3576 Tools'");
+    expect(tools.text).toContain("$Rk = Join-Path $env:ProgramFiles 'RK3576'");
+    expect(diag.text).toContain("'RK3566-diag-'");
+    const st = selfTestScript({ appVersion: 't', soc: 'RK3566' });
+    expect(st).toContain("'RK3566 self-test'");
+    expect(st).toContain('RK3566-selftest.txt');
+    expect(st).not.toMatch(/RK3576 self-test|RK3576-selftest/);
+    expect(desktopScripts()[0].text).toBe(desktopToolsScript());
+  });
+});
+
 describe('the scripts behind the shortcuts', () => {
   it('are UTF-8 with a BOM, have no em or en dashes, and elevate themselves where they need to', () => {
     for (const f of desktopScripts()) {

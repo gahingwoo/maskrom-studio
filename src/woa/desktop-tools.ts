@@ -34,6 +34,15 @@ export type ToolsLang = 'en' | 'zh-CN';
 
 export const DESKTOP_FOLDER: Record<ToolsLang, string> = { en: 'RK3576 Tools', 'zh-CN': 'RK3576 工具' };
 
+/**
+ * The scripts with the board's SoC in the names the user sees (the folder, the self-test, the
+ * diagnostics file) in place of RK3576: "RK3566 Tools" on the TaishanPi 1M. The RK3576 tools
+ * bundle's own folder and its monitor keep their name (that bundle is for RK3576 boards only).
+ */
+export function forSoc(text: string, soc: string): string {
+  return soc === 'RK3576' ? text : text.replace(/RK3576(?= Tools| 工具| self-test| 自检|-diag-| diagnostics|-selftest\.txt)/g, soc);
+}
+
 const DOCS = 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs';
 const WOA_DOCS = 'https://github.com/gahingwoo/woa-rockchip/blob/main/docs';
 
@@ -296,11 +305,11 @@ Add-Type -AssemblyName System.Windows.Forms
 `;
 }
 
-/** Every script, by file name, for the staging volume. */
-export function desktopScripts(): Array<{ name: string; text: string }> {
+/** Every script, by file name, for the staging volume, named for the board's SoC (forSoc). */
+export function desktopScripts(soc = 'RK3576'): Array<{ name: string; text: string }> {
   return [
-    { name: DESKTOP_TOOLS_FILE, text: desktopToolsScript() },
-    { name: DIAG_FILE, text: diagScript() },
+    { name: DESKTOP_TOOLS_FILE, text: forSoc(desktopToolsScript(), soc) },
+    { name: DIAG_FILE, text: forSoc(diagScript(), soc) },
     { name: SSH_FIX_FILE, text: sshFixScript() },
   ];
 }

@@ -176,7 +176,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
     if (!picked.some((d) => d.dir === r)) throw new Error(`The driver package ${m.version} has no ${r} for this board${build ? ` and Windows build ${build}` : ''}. Nothing was written.`);
   }
   if ((opts.target === 'nvme' || opts.target === 'board-nvme') && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
-    throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rk3576 0.6.0 or later. Nothing was written.`);
+    throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rockchip 0.6.0 or later. Nothing was written.`);
   }
   const offered = optionalDrivers(m, board, build);
   const optional: string[] = [];
@@ -250,8 +250,8 @@ export const DRIVERS_STAMP = `${DRIVERS_STAGE_DIR}/VERSION.txt`;
 /** The stamp's text: which release and package, the board, the build and the drivers staged. */
 export function driverStamp(o: { release: string; commit: string | null; file: string; sha256: string; selection: PackageSelection; board: BoardId; build?: number }): string {
   return [
-    'RK3576 driver package, installed by Maskrom Studio',
-    `release=woa-rk3576 ${o.release}`,
+    'Windows driver package (woa-rockchip), installed by Maskrom Studio',
+    `release=woa-rockchip ${o.release}`,
     ...(o.commit ? [`commit=${o.commit}`] : []),
     `package=${o.selection.version}`,
     `file=${o.file}`,

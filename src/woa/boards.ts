@@ -56,6 +56,11 @@ export interface WoaBoard {
   name: string;
   /** The SoC, as the page names it ("RK3576"). */
   soc: 'RK3576' | 'RK3566';
+  /**
+   * The board's driver package has an NPU driver (woa-rockchip rknpu): what Charsiu Desktop runs on.
+   * False on the TaishanPi 1M: the RK3566 has no NPU driver, so Charsiu Desktop is not offered there.
+   */
+  npu: boolean;
   /** The SoC's MaskROM USB product ID (vendor 0x2207). */
   maskromPid: number;
   /** The MaskROM loader sent with db: a name in maskrom/loaders.ts LOADERS. */
@@ -203,7 +208,7 @@ export function emmcSizesText(b: WoaBoard): string {
 export const WOA_BOARDS: WoaBoard[] = [
   {
     id: 'tspi3m', name: 'JLCLab (LCKFB) TaishanPi 3M', webflash: wf('tspi3m'), firmwareStorage: 'emmc',
-    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
+    soc: 'RK3576', npu: true, maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     firmwareAsset: 'TaishanPi3M-emmc-edk2-',
     // 62008590336 bytes on the 64 GB boards tried. Sold with 32, 64 or 128 GB (LCSC: 4G-64G and so on);
     // only the 64 GB one has run.
@@ -223,7 +228,7 @@ export const WOA_BOARDS: WoaBoard[] = [
   },
   {
     id: 'cm5io', name: 'ArmSoM CM5-IO', webflash: wf('cm5io'), firmwareStorage: 'emmc',
-    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
+    soc: 'RK3576', npu: true, maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     firmwareAsset: 'CM5IO-emmc-edk2-',
     // 31272730624 bytes on the 32 GB module tried. ArmSoM sells the CM5 with 32, 64 or 128 GB of eMMC
     // (docs.armsom.org/armsom-cm5); only the 32 GB one has run.
@@ -244,7 +249,7 @@ export const WOA_BOARDS: WoaBoard[] = [
   },
   {
     id: 'rock4d', name: 'Radxa ROCK 4D', webflash: wf('rock4d'), firmwareStorage: 'spinor',
-    soc: 'RK3576', maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
+    soc: 'RK3576', npu: true, maskromPid: RK3576_MASKROM_PID, loader: RK3576_LOADER,
     // edk2-rk3576 docs/dev/image-layout.md and the board-session flash-keep-nv.sh: GPT at 0, SPL at sector 64,
     // FIT at sector 768, the UEFI settings from 0xFC0000 (sector 32256) to the end.
     spi: { bytes: 16 * 1024 * 1024, fitLba: 768, nvdataLba: 32256 },
@@ -277,7 +282,7 @@ export const WOA_BOARDS: WoaBoard[] = [
     // v1.21.113 (maskrom/loaders.ts) runs; a 16 GB Samsung eMMC of 30535680 sectors. The factory Android
     // image is GPT and Armbian's is MBR, so the old backup GPT at the end is cleared (restore-plan.ts planWhole).
     id: 'tspi1m', name: 'JLCLab (LCKFB) TaishanPi 1M', webflash: null, firmwareStorage: null,
-    soc: 'RK3566', maskromPid: 0x350a, loader: 'rk356x_spl_loader.bin',
+    soc: 'RK3566', npu: false, maskromPid: 0x350a, loader: 'rk356x_spl_loader.bin',
     maskrom: {
       steps: [
         'This board has no MaskROM button. Unplug it from power and from this computer.',

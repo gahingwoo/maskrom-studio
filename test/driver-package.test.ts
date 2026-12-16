@@ -89,6 +89,15 @@ describe('the RK3576 driver package, per board', () => {
       for (const k of [BOARD_BASE_KIND[b.id], ...BOARD_EXTRA_KINDS[b.id]]) expect(MESSAGES[k], k).toBeDefined();
     }
   });
+
+  it('gives a board the NPU capability (Charsiu Desktop) exactly when its package installs rknpu', () => {
+    const now = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-1836212-manifest.json'), 'utf8'));
+    for (const b of WOA_BOARDS.filter(hasWindows)) {
+      const npu = [19045, 22631, 26100].some((n) => boardDrivers(now, b.id, n).some((d) => d.dir === 'rknpu'));
+      expect(b.npu, b.id).toBe(npu);
+    }
+    expect(WOA_BOARDS.find((b) => b.id === 'tspi1m')!.npu).toBe(false);
+  });
 });
 
 describe('taking the board\'s drivers out of the package', () => {

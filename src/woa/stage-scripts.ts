@@ -82,10 +82,10 @@ if /i "%W_target%"=="sd" echo Applying the image. This takes a while; SD cards a
 if /i "%W_target%"=="nvme" echo Applying the image. This takes a while.
 dism /English /Apply-Image /ImageFile:"%WIM%" /Index:%W_index% /ApplyDir:W:\ %APPLY_OPTS% >> "%LOG%" 2>&1 || goto :faillog
 
-rem The board's drivers from the release's RK3576 driver package (driver-package.ts),
+rem The board's drivers from the release's Windows driver package (driver-package.ts),
 rem or, from a release without one, the drivers the WinPE image carries.
 if exist "%STAGE%\rk3576-drivers\dwcsdhc" (
-  echo Adding the RK3576 driver package for this board.
+  echo Adding the Windows driver package for this board.
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\rk3576-drivers" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
   rem Which release and package, from driver-package.ts driverStamp: into the log, and kept on the board.
   if exist "%STAGE%\rk3576-drivers\VERSION.txt" (
@@ -94,7 +94,7 @@ if exist "%STAGE%\rk3576-drivers\dwcsdhc" (
     copy /y "%STAGE%\rk3576-drivers\VERSION.txt" "W:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt" >> "%LOG%" 2>&1
   )
 ) else (
-  echo Adding the RK3576 drivers of the WinPE image.
+  echo Adding the drivers of the WinPE image.
   dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
   if exist "%AUDIO%" dism /English /Image:W:\ /Add-Driver /Driver:"%AUDIO%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
 )

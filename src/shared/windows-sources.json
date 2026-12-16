@@ -1,5 +1,5 @@
 {
-  "comment": "Where to get Windows ARM64: Windows 11 23H2 (recommended) and Windows 10 22H2. Shown on the Windows image step in this order; add a source by adding an entry. The app opens only the URLs listed here. fits: false marks a page that does not offer an image that runs on RK3576 (shown so it is not mistaken for one). recommended: a short label, or null. fetched: when the page was last checked. Texts: en and zh-CN.",
+  "comment": "Where to get Windows ARM64: Windows 11 23H2 (recommended) and Windows 10 22H2. Shown on the Windows image step in this order; add a source by adding an entry. The app opens only the URLs listed here. fits: false marks a page that does not offer an image that runs on RK3576 (shown so it is not mistaken for one); fitsArmv81: true marks one whose images run on a SoC with ARMv8.1 (the RK3566 of the TaishanPi 1M). recommended: a short label, or null. fetched: when the page was last checked. Texts: en and zh-CN.",
   "sources": [
     {
       "id": "ntriver",
@@ -82,6 +82,7 @@
     {
       "id": "microsoft-arm64",
       "fits": false,
+      "fitsArmv81": true,
       "recommended": null,
       "url": "https://www.microsoft.com/software-download/windows11arm64",
       "fetched": "2026-11-23",
@@ -90,8 +91,8 @@
         "zh-CN": "Microsoft：适用于 Arm 电脑的 Windows 11"
       },
       "text": {
-        "en": "Offers only the current release (24H2 or later), which cannot run on RK3576. There is no 23H2 there.",
-        "zh-CN": "只提供当前版本（24H2 或更新），无法在 RK3576 上运行。这里没有 23H2。"
+        "en": "Offers only the current release (24H2 or later), which cannot run on RK3576 boards; the TaishanPi 1M (RK3566) can take it. There is no 23H2 there.",
+        "zh-CN": "只提供当前版本（24H2 或更新），无法在 RK3576 开发板上运行；TaishanPi 1M（RK3566）可以用。这里没有 23H2。"
       }
     }
   ]

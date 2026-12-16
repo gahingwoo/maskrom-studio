@@ -34,6 +34,34 @@ export interface DriverRelease {
   ranges: DriverRange[] | null;
   /** The table's optional rows (optionalRows), or null when the table could not be read or this is not known. */
   optional?: DriverOptional[] | null;
+  /** The boards its package has drivers for (tableBoards), or null when the table could not be read or this is not known. */
+  boards?: string[] | null;
+}
+
+/**
+ * The boards "all" names in drivers.tsv: the RK3576 boards (woa-rockchip assemble.py ALL_BOARDS). The
+ * TaishanPi 1M (RK3566) takes a driver only where its row names it.
+ */
+export const TABLE_ALL_BOARDS: readonly string[] = ['tspi3m', 'cm5io', 'rock4d'];
+
+/** A board column of drivers.tsv names this board, itself or through "all". */
+export function namesBoard(boards: readonly string[], board: string): boolean {
+  return boards.includes(board) || (boards.includes('all') && TABLE_ALL_BOARDS.includes(board));
+}
+
+/** The boards a table installs drivers on by default: those of its eMMC driver (dwcsdhc), which every board needs. */
+export function tableBoards(rows: DriverRow[] | null): string[] | null {
+  const r = rows?.find((x) => x.dir === 'dwcsdhc');
+  return r ? r.boards : null;
+}
+
+/**
+ * The releases whose package can be installed on this board: those whose table names it,
+ * and those whose table could not be read (the install checks the package itself). No board: all of them.
+ */
+export function releasesForBoard(list: DriverRelease[], board: string | null | undefined): DriverRelease[] {
+  if (!board) return list;
+  return list.filter((r) => !r.boards || namesBoard(r.boards, board));
 }
 
 /** A row of drivers.tsv installed only when asked for: on these boards, for these builds. */
@@ -47,12 +75,12 @@ export function optionalRows(rows: DriverRow[] | null): DriverOptional[] | null 
 
 /**
  * The optional drivers a release offers for this board and Windows build
- * ("all" boards included): untested on that board, installed only when asked for.
+ * ("all" naming it included): untested on that board, installed only when asked for.
  */
 export function optionalFor(r: Pick<DriverRelease, 'optional'> | null, board: string | null | undefined, build?: number | null): DriverOptional[] {
   if (!r?.optional || !board) return [];
   const b = build ?? 22631;
-  return r.optional.filter((x) => (x.boards.includes(board) || x.boards.includes('all')) && x.builds[0] <= b && b <= x.builds[1]);
+  return r.optional.filter((x) => namesBoard(x.boards, board) && x.builds[0] <= b && b <= x.builds[1]);
 }
 
 /** A row of drivers.tsv that is for some builds only: the boards it is installed on by default ("all" for every board) and the builds. */
@@ -117,7 +145,7 @@ export const WIN10_REFERENCE = 19045;
  */
 export function win10Support(r: Pick<DriverRelease, 'ranges'>, build: number, board?: string | null): Win10Support {
   if (!r.ranges) return 'unknown';
-  return r.ranges.some((x) => (!board || x.boards.includes('all') || x.boards.includes(board)) && x.builds[0] <= build && build <= x.builds[1] && x.builds[1] < WIN11_FIRST)
+  return r.ranges.some((x) => (!board || namesBoard(x.boards, board)) && x.builds[0] <= build && build <= x.builds[1] && x.builds[1] < WIN11_FIRST)
     ? 'yes' : 'no';
 }
 

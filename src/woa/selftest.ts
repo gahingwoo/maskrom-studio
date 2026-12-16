@@ -27,6 +27,7 @@
 // name, serial numbers or addresses. No NPU test (decided 2026-11-25).
 
 import { WOA_BOARDS, type BoardId } from './boards';
+import { forSoc } from './desktop-tools';
 
 /**
  * Devices that have no Windows driver on purpose: woa-rk3576's
@@ -66,7 +67,7 @@ export const KNOWN_NO_DRIVER: KnownNoDriver[] = [
     // as optional only (never installed by this app). From 0.6.1 it is a default driver and this
     // entry no longer matches anything (code 28 only).
     boards: ['cm5io'], id: 'ACPI\\RKCP4362*',
-    why: { en: 'Bluetooth (BCM4362A2), not in this driver package (expected; woa-rk3576 0.6.1 and later install it)', zh: '蓝牙（BCM4362A2），这个驱动包没有安装它（正常；woa-rk3576 0.6.1 起会安装）' },
+    why: { en: 'Bluetooth (BCM4362A2), not in this driver package (expected; woa-rockchip 0.6.1 and later install it)', zh: '蓝牙（BCM4362A2），这个驱动包没有安装它（正常；woa-rockchip 0.6.1 起会安装）' },
   },
   {
     // The ROCK 4D's AIC8800D80 USB Wi-Fi: no driver in the package.
@@ -90,7 +91,11 @@ function knownTable(): string {
 }
 
 /** The script. Saved with a UTF-8 BOM so Windows PowerShell 5.1 reads the Chinese text right. */
-export function selfTestScript(o: { appVersion: string }): string {
+export function selfTestScript(o: { appVersion: string; soc?: string }): string {
+  return forSoc(selfTestText(o), o.soc ?? 'RK3576');
+}
+
+function selfTestText(o: { appVersion: string }): string {
   return `﻿# Written by Maskrom Studio (src/woa/selftest.ts). Runs once on the first desktop;
 # -Now (the desktop folder's shortcut) runs it again without the wait, and always shows the report.
 param([switch]$Now)

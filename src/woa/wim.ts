@@ -179,13 +179,13 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
     return r('refuse', 'new', `This is build ${b}. Windows 11 24H2 (build 26100) and later need the ARMv8.1 atomic instructions, which the RK3576's Cortex-A72 and Cortex-A53 cores do not have, so they cannot run on it. Use Windows 11 23H2 (build 22631) or older.`, { build });
   }
   if (b < MIN_BUILD || (img.major != null && img.major < 10)) {
-    return r('refuse', 'tooold', `Build ${b} is older than Windows 10 2004 (build 19041), the oldest release the RK3576 drivers are built for. ${USE}`, { build });
+    return r('refuse', 'tooold', `Build ${b} is older than Windows 10 2004 (build 19041), the oldest release the board drivers are built for. ${USE}`, { build });
   }
   if (windowsVersion(b, soc)) return r('ok', 'ok', null, { build });
   return r('refuse', 'preview', `Build ${b} is a preview (Insider) or server build, not a Windows release this app installs. ${USE}`, { build });
 }
 
-/** Why this edition cannot go on an RK3576 board, or null when it can. */
+/** Why this edition cannot go on a board with this SoC (default RK3576), or null when it can. */
 export function refuseReason(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }, soc: Soc = 'RK3576'): string | null {
   const c = checkEdition(img, soc);
   return c.level === 'refuse' ? c.text : null;

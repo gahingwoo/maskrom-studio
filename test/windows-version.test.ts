@@ -62,9 +62,11 @@ describe('where each release can go', () => {
     expect(versionNotes(v(22621), ['emmc', 'nvme'])).toEqual([]);
     expect(versionNotes(v(22631), ['emmc', 'sd', 'nvme'])).toEqual([]);
     expect(versionNotes(null, ['nvme'])).toEqual([]);
+    // 24H2 on the TaishanPi 1M (RK3566): its own note, not the 21H2 one.
+    expect(versionNotes(windowsVersion(26100, 'RK3566'), ['emmc'])).toEqual(['ver.note.armv81']);
   });
   it('has every note and refusal in both languages, plain, without dashes', () => {
-    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.less', 'ver.nvme.blocked', 'ver.nvme.blocked.here', 'ver.nvme.refused', 'ver.blocked.title', 'ver.blocked.use', 'ver.notes.title']) {
+    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.less', 'ver.note.armv81', 'ver.nvme.blocked', 'ver.nvme.blocked.here', 'ver.nvme.refused', 'ver.blocked.title', 'ver.blocked.use', 'ver.notes.title']) {
       for (const l of ['en', 'zh-CN'] as const) {
         const m = MESSAGES[k]?.[l];
         expect(m, `${k} ${l}`).toBeTruthy();

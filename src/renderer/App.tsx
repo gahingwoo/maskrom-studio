@@ -24,8 +24,8 @@ import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, ty
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
 import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
-import { WINDOWS_SOURCES } from '../shared/windows-sources';
-import { targetProblem, targetUntested, UNTESTED_WIN10_NVME, versionLabel, versionNotes } from '../shared/windows-version';
+import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
+import { maxBuild, targetProblem, targetUntested, UNTESTED_WIN10_NVME, versionLabel, versionNotes } from '../shared/windows-version';
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
@@ -35,7 +35,7 @@ import { MaskromLive } from './maskrom-live';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
-import { defaultDriverRelease, optionalFor, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
+import { defaultDriverRelease, optionalFor, releasesForBoard, WIN10_REFERENCE, win10Notice, win10Support, type DriverRelease } from '../shared/driver-releases';
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
@@ -242,6 +242,9 @@ export function App() {
   }, []);
 
   const board = boardId ? woaBoard(boardId)! : null;
+  // The board's SoC, and whether it takes Windows 11 24H2 and later (ARMv8.1: the TaishanPi 1M's RK3566).
+  const soc = board?.soc ?? 'RK3576';
+  const armv81 = maxBuild(soc) === null;
   // The Armbian task's targets: the eMMC and a drive of this computer, or on a board without an eMMC (ROCK 4D) the card only.
   const armbianTargetList = board ? armbianTargets(board) : [];
   const restoreTo: ArmbianTarget = armbianTargetList.includes(restorePick) ? restorePick : armbianTargetList[0] ?? restorePick;
@@ -362,7 +365,7 @@ export function App() {
   // The tier a release came from (Settings): nothing for Stable, a word for the others.
   const tierWord = (tr: ReleaseTier) => (tr.used === 'stable' ? '' : ` (${t(`tier.${tr.used}`)})`);
   const tierNotice = (() => {
-    const list = [releases?.firmware && { repo: 'edk2-rk3576', tier: releases.firmware.tier }, releases?.winpe && { repo: 'woa-rk3576', tier: releases.winpe.tier }]
+    const list = [releases?.firmware && { repo: 'edk2-rk3576', tier: releases.firmware.tier }, releases?.winpe && { repo: 'woa-rockchip', tier: releases.winpe.tier }]
       .filter((x): x is { repo: string; tier: ReleaseTier } => !!x && (x.tier.used !== 'stable' || x.tier.asked !== 'stable'));
     if (list.length === 0) return null;
     const ci = list.some((x) => x.tier.used === 'ci');
@@ -451,10 +454,12 @@ export function App() {
   const trimChosen = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
   const trim = isWin10 ? { ...trimChosen, classicMenu: false } : trimChosen;
   // The RK3576 tools are for RK3576 boards only.
-  const toolsThere = !!releases?.winpe?.tools && board?.soc === 'RK3576';
+  const toolsBoard = board?.soc === 'RK3576';
+  const toolsThere = !!releases?.winpe?.tools && toolsBoard;
   // The RK3576 driver package, installed for the board without asking (driver-package.ts): the WinPE release's,
   // or for Windows 10 the newest release's that has Windows 10 drivers, or the one picked in Advanced mode (driver-releases.ts).
-  const driverList = releases?.driverReleases ?? [];
+  // Only the releases whose package has drivers for this board (older ones have none for the TaishanPi 1M).
+  const driverList = releasesForBoard(releases?.driverReleases ?? [], boardId);
   const driverAuto = defaultDriverRelease(driverList, releases?.winpe?.tag ?? null, edition?.build, boardId);
   const driverTag = mode === 'advanced' && driverPick && driverList.some((r) => r.tag === driverPick) ? driverPick : driverAuto.tag;
   const driverRel = driverList.find((r) => r.tag === driverTag) ?? null;
@@ -464,13 +469,14 @@ export function App() {
   const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
   const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
   // The install log's first line about the drivers (the board's woa-stage.log gets the package's own stamp).
-  const driversLog = () => [...untestedLog(), ...(packageThere ? [t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile })] : [])];
+  const driversLog = () => [...untestedLog(), ...(packageThere ? [t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile })] : [])];
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
   const ehciOn = ehciAsked && ehciWanted;
-  const charsiuThere = !!releases?.charsiu;
+  // Charsiu Desktop runs on the NPU: only on boards whose driver package has an NPU driver (boards.ts npu).
+  const charsiuThere = !!releases?.charsiu && !!board?.npu;
   const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
   // Optional drivers (Advanced mode): what the chosen package offers for this board and build, and what is ticked of it.
@@ -624,7 +630,7 @@ export function App() {
       const x = await withProgress('extras', () => api.prepareExtras(extras));
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
       extraFiles = x.files;
-      if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rk3576 ${driverWords}`, file: driverFile }));
+      if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile }));
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
@@ -1410,8 +1416,9 @@ export function App() {
   );
 
   const windowsStep = (
-    <StepPage title={t('step.windows')} lead={t('win.lead')}>
-      <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>
+    <StepPage title={t('step.windows')} lead={t(armv81 ? 'win.lead.armv81' : 'win.lead')}>
+      {armv81 ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t('win.24h2.ok.text', { soc })}</Alert>
+        : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
       <ExpandableSection toggleText={t('win.get')} isIndented className="sources">
         <Content component="p">{t('win.get.text')}</Content>
         <DescriptionList isCompact>
@@ -1420,7 +1427,7 @@ export function App() {
               <DescriptionListTerm>
                 <Button variant="link" isInline component="a" href={src.url} target="_blank">{src.title[lang]}</Button>
                 {src.recommended && <span className="muted"> ({src.recommended[lang]})</span>}
-                {!src.fits && <span className="muted"> ({t('win.get.unsuitable')})</span>}
+                {!sourceFits(src, soc) && <span className="muted"> ({t('win.get.unsuitable', { soc })})</span>}
               </DescriptionListTerm>
               <DescriptionListDescription>{src.text[lang]}</DescriptionListDescription>
             </DescriptionListGroup>
@@ -1437,7 +1444,7 @@ export function App() {
       {windowsError && <Alert isInline variant="danger" title={windowsError} />}
       {windows && windowsFound(windows)}
       {windows && (windows.refuse || windows.editions.every((e) => e.refuse)) && (
-        <Alert isInline variant="danger" title={t('win.refused')}>
+        <Alert isInline variant="danger" title={t('win.refused', { soc })}>
           {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}
         </Alert>
       )}
@@ -1618,9 +1625,10 @@ export function App() {
   const toolsGroup = (
     <FormGroup label={t('tools.label')} fieldId="rk-tools" role="group">
       <Checkbox id="rk-tools" label={t('tools.on')} isChecked={rkTools} isDisabled={!toolsThere} onChange={(_e, v) => setRkToolsOn(v)}
-        description={toolsThere ? t('tools.desc') : t('tools.missing')} />
+        description={board && !toolsBoard ? t('tools.notBoard', { board: board.name, soc: board.soc }) : toolsThere ? t('tools.desc') : t('tools.missing')} />
       <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={charsiuDesktop} isDisabled={!charsiuThere} onChange={(_e, v) => setCharsiuOn(v)}
-        description={releases?.charsiu ? t('charsiu.desc', { tag: releases.charsiu.tag, size: formatBytes(releases.charsiu.size) }) : t('charsiu.missing')} />
+        description={board && !board.npu ? t('charsiu.noNpu', { board: board.name, soc: board.soc })
+          : releases?.charsiu ? t('charsiu.desc', { tag: releases.charsiu.tag, size: formatBytes(releases.charsiu.size) }) : t('charsiu.missing')} />
     </FormGroup>
   );
   const setupStep = (
@@ -1683,7 +1691,7 @@ export function App() {
                 {!driverTag && <FormSelectOption value="" label={t('drv.opt.winpe', { label: releases?.winpe?.tier.label ?? '' })} />}
                 {driverList.map((r) => <FormSelectOption key={r.tag} value={r.tag} label={driverOption(r)} />)}
               </FormSelect>
-              <FormHelperText><HelperText><HelperTextItem>{t('drv.select.help')}{driverPick && driverPick !== driverAuto.tag && (
+              <FormHelperText><HelperText><HelperTextItem>{board && !board.npu ? t('drv.select.help.nonpu', { soc: board.soc }) : t('drv.select.help')}{driverPick && driverPick !== driverAuto.tag && (
                 <>{' '}<Button variant="link" isInline onClick={() => setDriverPick(null)}>{t('drv.reset')}</Button></>)}</HelperTextItem></HelperText></FormHelperText>
             </>
           )}
@@ -1699,7 +1707,7 @@ export function App() {
           )}
           {ehciGroup}
           <Content component="p" id="drivers-auto">{packageThere
-            ? t('setup.drivers.auto', { all: t(board ? BOARD_BASE_KIND[board.id] : 'drivers.kind.all'), board: board?.name ?? '', extra: boardKinds })
+            ? t('setup.drivers.auto', { all: t(board ? BOARD_BASE_KIND[board.id] : 'drivers.kind.all'), board: board?.name ?? '', soc: board?.soc ?? '', extra: boardKinds })
             : t('setup.drivers.winpe')}</Content>
           <Content component="p" className="muted">{t('setup.drivers.desc')}</Content>
           <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -1761,7 +1769,7 @@ export function App() {
     if (task === 'windows') {
       reviewRows = reviewRows.concat(([
         [t('review.windows'), edition ? t('review.windows.value', { edition: edition.name, version: versionText(edition), build: `${edition.build}${edition.spBuild ? `.${edition.spBuild}` : ''}`, file: windows!.fileName }) : t('review.notChosen')],
-        [t('review.winpe'), releases?.winpe ? `woa-rk3576 ${releases.winpe.tier.label} (${releases.winpe.file})${tierWord(releases.winpe.tier)}` : t('review.unavailable')],
+        [t('review.winpe'), releases?.winpe ? `woa-rockchip ${releases.winpe.tier.label} (${releases.winpe.file})${tierWord(releases.winpe.tier)}` : t('review.unavailable')],
         [t('review.setup'), skipOn ? t('review.setup.skip', { user: account.user, auto: account.autoLogonAlways ? t('review.setup.auto') : '' }) : t('review.setup.oobe')],
         // The codes the answer file gets, as picked on the setup step.
         ...(skipOn ? [[t('review.intl'), t('review.intl.value', {
@@ -1783,7 +1791,7 @@ export function App() {
         ...(freshPossible ? [[t('review.fresh'), fresh ? t('review.fresh.on', { tag: fwTag, file: fwRelease?.file ?? '' }) : t('review.fresh.off')] as [string, string]] : []),
         ...(fresh ? [[t('review.fresh.settings'), t(freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset')
           + (hybridOn && bootChoice ? ` ${t('review.fresh.settings.boot')}` : '')] as [string, string]] : []),
-        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
+        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : board?.otherUefi ? 'review.erased.windows.other' : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
         // From an SD card: the board's NVMe drive is erased too, on the board, after ERASE is typed there (stage-scripts.ts).
         ...(dest === 'board-nvme' ? [[t('review.erased.boardNvme.label'), t('review.erased.boardNvme', { board: board.name })] as [string, string]] : []),
         ...(hybridSd ? [
@@ -2175,7 +2183,7 @@ export function App() {
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
                 : edition && !destProblem ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
-                : edition ? null : <HelperTextItem>{t('s.windows.which')}</HelperTextItem>}
+                : edition ? null : <HelperTextItem>{t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
@@ -2192,7 +2200,7 @@ export function App() {
             <ExpandableSection toggleText={t('win.get')} className="sources">
               <Content component="p">{t('win.get.text')}</Content>
               <DescriptionList isCompact>
-                {WINDOWS_SOURCES.filter((src) => src.fits).map((src) => (
+                {WINDOWS_SOURCES.filter((src) => sourceFits(src, soc)).map((src) => (
                   <DescriptionListGroup key={src.id}>
                     <DescriptionListTerm><Button variant="link" isInline component="a" href={src.url} target="_blank">{src.title[lang]}</Button>
                       {src.recommended && <span className="muted"> ({src.recommended[lang]})</span>}</DescriptionListTerm>
@@ -2398,7 +2406,8 @@ export function App() {
     [t('confirm.fresh.settings'), f.settings === 'kept' ? t('confirm.fresh.settings.kept') : f.why
       ? t('confirm.fresh.settings.default.why', { why: f.why }) : t('confirm.fresh.settings.default')],
   ] : [
-    [t('confirm.kept'), f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
+    [t('confirm.kept'), board?.otherUefi ? (f?.mode === 'kept' ? t('confirm.kept.checked.other', { v: f.installed || board.otherUefi.project }) : t('confirm.kept.value.other'))
+      : f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
   ]);
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[

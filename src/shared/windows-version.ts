@@ -126,8 +126,9 @@ export function targetProblem(x: WindowsVersion | null, target: WindowsTarget, a
 
 /**
  * What to say about this version on a board with these targets (message
- * keys, in order): the drivers Windows 10 still waits for, and that 21H2
- * has run less on these boards than 22H2 and 23H2.
+ * keys, in order): the drivers Windows 10 still waits for, that 21H2
+ * has run less on these boards than 22H2 and 23H2, and that 24H2 and 25H2
+ * have not run on a board yet.
  */
 export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[]): string[] {
   if (!x) return [];
@@ -136,7 +137,8 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
     if (targets.some(windowsOnNvme) && !WIN10_DRIVERS.nvme) out.push('ver.note.nvme');
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
-  if (x.tested === 'less') out.push('ver.note.less');
+  // 24H2 and 25H2 (only on a SoC with ARMv8.1) have their own note: they have not run on a board yet.
+  if (x.tested === 'less') out.push(ARMV81_VERSIONS.includes(x) ? 'ver.note.armv81' : 'ver.note.less');
   return out;
 }
 

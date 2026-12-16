@@ -7,7 +7,7 @@
 import type { BoardId } from './boards';
 import { WOA_BOARDS } from './boards';
 import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
-import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, type DriverRelease } from '../shared/driver-releases';
+import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, tableBoards, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
 import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
 
@@ -219,6 +219,7 @@ export async function loadDriverReleases(repo: string, fetchFn: Fetch, tables = 
     const rows = text === null ? null : parseDriverTable(text);
     x.info.ranges = driverRanges(rows);
     x.info.optional = optionalRows(rows);
+    x.info.boards = tableBoards(rows);
   }));
   return list;
 }

@@ -89,16 +89,17 @@ Advanced mode has two switches on the Windows setup step:
    - OpenSSH server: on by default; paste a public key to sign in without
      a password.
    - Drivers: installed automatically. The app downloads the woa-rockchip
-     release's RK3576 driver package (`rk3576-drivers-arm64.zip`), checks
+     release's Windows driver package (`rk3576-drivers-arm64.zip`), checks
      it, and installs the board's list: storage, Ethernet, GPU, video
-     decoder, NPU, audio and the rest on every board, plus the touch screen
+     decoder, NPU, audio and the rest on every RK3576 board (no video
+     decoder, NPU, SPI or 40-pin UART on the TaishanPi 1M), plus the touch screen
      and Bluetooth on the TaishanPi 3M, Bluetooth on the CM5-IO (driver
      package 0.6.1 and later), the power button on the CM5-IO and ROCK 4D,
      and the EEPROM on the ROCK 4D. A release without the package
      installs the WinPE image's drivers (no GPU or NPU).
    - Driver package release (Advanced mode): which woa-rockchip release the
      package comes from (stable releases, pre-releases, the CI build with
-     its commit and date). Default: the WinPE release's. For a Windows 10
+     its commit and date), among those with drivers for the board. Default: the WinPE release's. For a Windows 10
      image the default is the newest release whose package has Windows 10
      drivers (read from that release's `drivers.tsv`), since 0.5.0's stop
      Windows 10 at its first start; choosing one without them shows a
@@ -109,7 +110,9 @@ Advanced mode has two switches on the Windows setup step:
      package, as a folder with .inf, .cat and .sys files.
    - Trimming: the recommended set ([Trimming Windows](#trimming-windows)).
    - RK3576 tools (monitor widget, NPU tools): on when the WinPE release
-     carries them.
+     carries them. RK3576 boards only.
+   - Charsiu Desktop: on by default. Not offered on the TaishanPi 1M: the
+     RK3566 has no NPU driver.
 5. **Confirm:** check what is erased, tick the box, put the board in
    MaskROM mode and start.
 6. The app reads the board and shows the eMMC size and the partitions it
@@ -295,7 +298,7 @@ shows the report.
 ## The RK3576 Tools folder on the desktop
 
 Every install puts a folder **RK3576 Tools** (**RK3576 工具** on a Chinese
-Windows) on the desktop of every account. It holds shortcuts only;
+Windows; **RK3566 Tools** on the TaishanPi 1M) on the desktop of every account. It holds shortcuts only;
 deleting it changes nothing. A shortcut is there only when what it opens
 is installed.
 

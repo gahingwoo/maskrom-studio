@@ -41,7 +41,7 @@ export interface HostBuildInput {
 export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: Uint8Array }> {
   const fat = new FatVolume(winpeVolume(o.winpe));
   const drivers = fat.listFiles('woa-drivers');
-  if (!drivers.some((p) => /dwcsdhc\.inf$/i.test(p))) throw new StageError('The WinPE image has no woa-drivers\\dwcsdhc. Use woa-rk3576 release 0.1.1 or later.');
+  if (!drivers.some((p) => /dwcsdhc\.inf$/i.test(p))) throw new StageError('The WinPE image has no woa-drivers\\dwcsdhc. Use woa-rockchip release 0.1.1 or later.');
   // woa-audio: the WinPE image's audio drivers, added when the release has no driver package.
   const out: Array<{ path: string; data: Uint8Array }> = [...drivers, ...fat.listFiles('woa-audio')].map((p) => ({ path: p, data: fat.readFile(p) }));
   const catalogs = [
