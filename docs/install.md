@@ -43,7 +43,8 @@ MaskROM writing needs the WinUSB driver, once per computer:
    Devices, if it is not shown), select **WinUSB** and click
    **Install Driver**. If Rockchip's tools (RKDevTool, the driver
    assistant) are installed, the device already has their Rockusb driver:
-   close those tools and replace it with WinUSB the same way. The app says
+   close those tools, pick "Rockusb Device" in Zadig, select WinUSB
+   and click **Replace Driver**. The app says
    when a board is connected with another driver.
 
 The app does not install this driver itself. Zadig on Windows on Arm has
