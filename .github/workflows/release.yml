@@ -339,7 +339,7 @@ jobs:
         run: node scripts/native-for-target.mjs ${{ matrix.arch }}
       - name: Where the native addons are before packaging
         run: find node_modules -name '*.node' -not -path '*/test/*' | sort
-      # Unsigned: SmartScreen will warn. See docs/install.md.
+      # Signed further down on tagged releases (SignPath); see CODE_SIGNING_POLICY.md.
       - name: Installer and zip
         run: npx electron-builder --win nsis zip --${{ matrix.arch }} --publish never
       - name: Icon and no firmware blobs in the app
@@ -358,6 +358,34 @@ jobs:
           rc=$?
           cat app.log
           [ "$rc" = 124 ] || { echo "FAIL: exited with $rc"; exit 1; }
+      # Signed by SignPath (CODE_SIGNING_POLICY.md) on tagged releases once the
+      # repository has the SIGNPATH_ORGANIZATION_ID variable and the
+      # SIGNPATH_API_TOKEN secret; otherwise the files stay unsigned.
+      - id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}-unsigned
+          path: |
+            dist/*-setup.exe
+            dist/*-windows-${{ matrix.arch }}.zip
+      - name: Sign with SignPath
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: maskrom-studio
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Signed files in place of the unsigned ones
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          ls -l signed
+          cp signed/* dist/
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ matrix.arch }}
@@ -381,7 +409,7 @@ jobs:
       - name: Checksums
         run: |
           mkdir out
-          find artifacts -path artifacts/rkdeveloptool-wasm -prune -o -type f -exec cp {} out/ \;
+          find artifacts \( -path artifacts/rkdeveloptool-wasm -o -path 'artifacts/*-unsigned' \) -prune -o -type f -exec cp {} out/ \;
           (cd out && sha256sum -- * > SHA256SUMS)
           cat out/SHA256SUMS
       # The tag decides: vX.Y.Z is a normal release, which the app and
@@ -408,7 +436,7 @@ jobs:
       - name: Files and checksums
         run: |
           mkdir out
-          find artifacts -path artifacts/rkdeveloptool-wasm -prune -o -type f -exec cp {} out/ \;
+          find artifacts \( -path artifacts/rkdeveloptool-wasm -o -path 'artifacts/*-unsigned' \) -prune -o -type f -exec cp {} out/ \;
           # Version-less copies of the DMGs: the maskrom-studio@nightly cask's URL stays the same.
           for a in arm64 x86_64; do
             f=$(ls out/maskrom-studio-*-macos-$a.dmg 2>/dev/null | head -1 || true)
