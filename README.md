@@ -35,31 +35,31 @@ ROCK 4D needs [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/relea
 
 ## Status
 
-Board-tested on 2026-11-26: Windows onto an NVMe drive for the ROCK 4D,
-end to end (install, desktop, drivers, Ethernet). Everything else has run
-only in CI, against a pretend board. Board checks still to do:
+Rows marked board-tested passed on real boards (the 2026-11-26 ROCK 4D
+NVMe run and the regression runs since). Rows marked CI only have run only
+against a pretend board. Board checks still to do:
 [docs/dev/testing.md](docs/dev/testing.md).
 
 | Feature | Status |
 |---|---|
-| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CI only |
+| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | board-tested |
 | A 64 or 128 GB eMMC (CM5 module, TaishanPi 3M) | CI only |
 | Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
-| ROCK 4D: Windows onto the board's NVMe drive from an SD card (no enclosure) | CI only |
+| ROCK 4D: Windows onto the board's NVMe drive from an SD card (no enclosure) | board-tested |
 | Windows 10 onto an NVMe drive | not tested on a board |
 | Optional drivers of the package (Advanced mode) | not tested on a board |
 | Windows onto an SD card in the PC | CI only |
 | Windows built on a Windows PC with DISM | CI only |
-| Windows and Armbian on one eMMC (TaishanPi 3M) | off by default |
+| Windows and Armbian on one eMMC (TaishanPi 3M) | board-tested, off by default |
 | ROCK 4D: Windows on NVMe and Armbian on an SD card | CI only |
-| Windows trimming, recommended set | CI only |
+| Windows trimming, recommended set | board-tested |
 | Browser switch cleanup (an older tools bundle's `--disable-direct-composition` taken out) | CI only |
-| Self-test on Windows' first desktop | CI only |
+| Self-test on Windows' first desktop | board-tested |
 | Automatic sign-in on every start | off by default |
-| UEFI firmware: whole image, keep the partitions | CI only |
-| UEFI firmware upgrade keeping Windows and the settings | CI only |
-| ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | CI only |
-| Armbian onto the eMMC, an SD card or a USB drive | CI only |
+| UEFI firmware: whole image, keep the partitions | board-tested |
+| UEFI firmware upgrade keeping Windows and the settings | board-tested |
+| ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | board-tested |
+| Armbian onto the eMMC, an SD card or a USB drive | board-tested |
 | TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
 | TaishanPi 1M (RK3566): Windows onto the eMMC | CI only |
 | Factory `update.img` | CI only |

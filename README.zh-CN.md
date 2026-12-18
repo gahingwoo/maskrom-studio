@@ -27,28 +27,28 @@
 
 ## 现状
 
-2026-11-26 上板测试通过：为 ROCK 4D 把 Windows 写到 NVMe 硬盘，全程（安装、桌面、驱动、以太网）。其余功能只在 CI 里用模拟开发板跑过。还要上板检查的项目见 [docs/dev/testing.md](docs/dev/testing.md)（英文）。
+标"已上板测试"的在真板上跑通过（2026-11-26 ROCK 4D NVMe 全程，以及之后的回归）。标"仅 CI"的只在 CI 里用模拟开发板跑过。还要上板检查的项目见 [docs/dev/testing.md](docs/dev/testing.md)（英文）。
 
 | 功能 | 状态 |
 |---|---|
-| 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | 仅 CI |
+| 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | 已上板测试 |
 | 64 或 128 GB 的 eMMC（CM5 模组、TaishanPi 3M） | 仅 CI |
 | 把 Windows 写到电脑上的 NVMe 硬盘 | 上板测试通过（ROCK 4D） |
-| ROCK 4D：用 SD 卡把 Windows 装到板上的 NVMe 硬盘（不需要硬盘盒） | 仅 CI |
+| ROCK 4D：用 SD 卡把 Windows 装到板上的 NVMe 硬盘（不需要硬盘盒） | 已上板测试 |
 | 把 Windows 10 装到 NVMe 硬盘 | 尚未上板测试 |
 | 驱动包中的可选驱动（高级模式） | 尚未上板测试 |
 | 把 Windows 写到电脑上的 SD 卡 | 仅 CI |
 | 在 Windows 电脑上用 DISM 生成 Windows | 仅 CI |
-| 同一块 eMMC 上装 Windows 和 Armbian（TaishanPi 3M） | 默认关闭 |
+| 同一块 eMMC 上装 Windows 和 Armbian（TaishanPi 3M） | 已上板测试，默认关闭 |
 | ROCK 4D：Windows 装到 NVMe，Armbian 写到 SD 卡 | 仅 CI |
-| 精简 Windows（推荐组合） | 仅 CI |
+| 精简 Windows（推荐组合） | 已上板测试 |
 | 浏览器开关清理（去掉旧版工具包加上的 `--disable-direct-composition`） | 仅 CI |
-| Windows 第一次进桌面时的自检 | 仅 CI |
+| Windows 第一次进桌面时的自检 | 已上板测试 |
 | 每次开机自动登录 | 默认关闭 |
-| UEFI 固件：完整映像、保留分区 | 仅 CI |
-| 保留 Windows 和设置的固件升级 | 仅 CI |
-| ROCK 4D：把 UEFI 固件写到 SPI NOR，整个写入或保留设置 | 仅 CI |
-| Armbian 写到 eMMC、SD 卡或 U 盘 | 仅 CI |
+| UEFI 固件：完整映像、保留分区 | 已上板测试 |
+| 保留 Windows 和设置的固件升级 | 已上板测试 |
+| ROCK 4D：把 UEFI 固件写到 SPI NOR，整个写入或保留设置 | 已上板测试 |
+| Armbian 写到 eMMC、SD 卡或 U 盘 | 已上板测试 |
 | TaishanPi 1M（RK3566）：Armbian 写到 eMMC | 仅 CI |
 | TaishanPi 1M（RK3566）：Windows 写到 eMMC | 仅 CI |
 | 出厂 `update.img` | 仅 CI |
