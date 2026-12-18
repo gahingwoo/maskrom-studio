@@ -2552,6 +2552,8 @@ export function App() {
               <Card>
                 <CardTitle>{t('noboard.title')}</CardTitle>
                 <CardBody>
+                  {/* On Windows this also tells a board on Rockchip's Rockusb driver apart from no board at all. */}
+                  {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
                   <List>
                     <ListItem>{t('noboard.mode')}</ListItem>
                     <ListItem>{t('noboard.cable')}</ListItem>

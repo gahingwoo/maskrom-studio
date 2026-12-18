@@ -53,7 +53,7 @@ The Get ready page shows a live line that turns green when the board's chip
 is seen in MaskROM mode: an RK3576 (2207:350e), or the TaishanPi 1M's RK3566
 (2207:350a). All boards with one chip share the ID, so check it is the board
 you chose. On Windows it says when the WinUSB driver is
-missing.
+missing, or when the board has another driver (Rockchip's Rockusb).
 
 ## Install Windows on the eMMC
 

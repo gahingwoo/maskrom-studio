@@ -22,7 +22,7 @@
 - **Radxa ROCK 4D：** 用 USB-A 对 USB-A 线，把上方的 USB 3.0 口接到电脑；按住 MaskROM 键再插电源。
 - **JLCLab (LCKFB) TaishanPi 1M：** 没有按键。拔掉线，短接 micro HDMI 口下方的 `GND` 和 `MSK` 两个焊盘，再用 USB-C 口连电脑。板上还是出厂系统时，按住 REC 键再连电脑也可以；Armbian 的 U-Boot 没有这个模式。板上是 UEFI 固件时，可以不短接焊盘，在启动管理器中选“Reset to MaskROM”。
 
-"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），或 TaishanPi 1M 的 RK3566（2207:350a）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。在 Windows 上，缺 WinUSB 驱动时它会提示。
+"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），或 TaishanPi 1M 的 RK3566（2207:350a）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。在 Windows 上，缺 WinUSB 驱动、或开发板用的是别的驱动（瑞芯微的 Rockusb）时，它会提示。
 
 ## 把 Windows 装到 eMMC
 

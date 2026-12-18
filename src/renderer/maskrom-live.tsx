@@ -3,7 +3,9 @@
 // pages see Rockchip devices) every 1.5 s while the page is shown and the
 // window is visible, and at once when a device comes or goes. On Windows a
 // device seen for the first time is opened once and closed again: if that
-// fails, WinUSB is not installed for it yet (the Zadig steps are below).
+// fails, WinUSB is not installed for it yet (the Zadig steps are below). When
+// WebUSB sees nothing, Plug and Play is asked (main/pnp-rockchip.ts): a board on
+// another driver, usually Rockchip's Rockusb, is invisible to WebUSB.
 
 import { useEffect, useState } from 'react';
 import { Alert } from '@patternfly/react-core';
@@ -32,7 +34,11 @@ async function look(pid: number): Promise<MaskromStatus> {
     }
     seen.push({ vendorId: d.vendorId, productId: d.productId, opens });
   }
-  return maskromStatus(seen, pid);
+  const s = maskromStatus(seen, pid);
+  // WebUSB does not see a board bound to another driver (Rockchip's Rockusb): ask
+  // Plug and Play which driver the board has, so the line does not just say "no board".
+  if (api.platform === 'win32' && s.kind === 'none') return maskromStatus(seen, pid, await api.maskromPnp().catch(() => []));
+  return s;
 }
 
 /** `soc` and `pid`: the chosen board's SoC ("RK3576") and its MaskROM product ID. */
@@ -65,10 +71,11 @@ export function MaskromLive({ board, soc, pid, onStatus }: { board: string; soc:
     <Alert isInline id="maskrom-live" variant={s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
       title={s.kind === 'ready' ? t('live.ready', { board, soc })
         : s.kind === 'no-driver' ? t('live.noDriver')
+        : s.kind === 'wrong-driver' ? t('live.wrongDriver', { service: s.service })
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t('live.none')}>
-      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
+      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'wrong-driver' ? t('live.wrongDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
     </Alert>
   );
 }

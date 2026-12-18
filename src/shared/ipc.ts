@@ -264,6 +264,8 @@ export interface ImagerApi {
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
   getLoader(name: string): Promise<{ url: string } | { error: string }>;
+  /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
+  maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;

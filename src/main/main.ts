@@ -31,6 +31,7 @@ import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restar
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
+import { rockchipPnp } from './pnp-rockchip';
 import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
 import { targetProblem, type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
@@ -1170,6 +1171,8 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
 ipcMain.handle('job:cancel', () => { job?.abort(); });
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------
+
+ipcMain.handle('maskrom:pnp', () => rockchipPnp());
 
 ipcMain.handle('maskrom:loader', async (_e, name: string) => {
   try {

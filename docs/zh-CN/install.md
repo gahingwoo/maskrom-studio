@@ -23,7 +23,7 @@ MaskROM 写入需要 WinUSB 驱动，每台电脑装一次：
 
 1. 让开发板进入 MaskROM 模式并连上电脑（简单模式的"准备"一步或高级模式的"检查"一步有说明，也列出了下面这些步骤）。
 2. 从 https://zadig.akeo.ie/ 下载 Zadig 并运行。
-3. 选择 USB ID 以 2207 开头的设备（没显示的话点 Options，勾选 List All Devices），选 **WinUSB**，点 **Install Driver**。
+3. 选择 USB ID 以 2207 开头的设备（没显示的话点 Options，勾选 List All Devices），选 **WinUSB**，点 **Install Driver**。如果装过瑞芯微的工具（RKDevTool、驱动助手），设备已经被它们的 Rockusb 驱动占着：先关闭这些工具，再用同样的方法换成 WinUSB。开发板接在别的驱动上时，本应用会提示。
 
 应用不会自己安装这个驱动。Windows on Arm 上的 Zadig 还没有测试过。
 

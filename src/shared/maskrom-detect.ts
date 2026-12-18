@@ -21,14 +21,36 @@ export type MaskromStatus =
   | { kind: 'none' }
   | { kind: 'ready' }
   | { kind: 'no-driver' }
+  | { kind: 'wrong-driver'; service: string }
   | { kind: 'other-soc'; pid: string }
   | { kind: 'several'; count: number };
 
 const hex = (n: number) => n.toString(16).padStart(4, '0');
 
-export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID): MaskromStatus {
+/**
+ * Windows only: a Rockchip USB device as Plug and Play lists it (main/pnp-rockchip.ts).
+ * WebUSB cannot see a device bound to another driver at all, so to WebUSB "no board"
+ * and "board on the wrong driver" look the same; Plug and Play tells them apart.
+ */
+export interface PnpDevice {
+  productId: number;
+  /** The bound driver's service name ("WinUSB", "rockusb", ...); "" when no driver is installed. */
+  service: string;
+}
+
+const isWinusb = (service: string) => service.toLowerCase() === 'winusb';
+
+export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID, pnp: PnpDevice[] = []): MaskromStatus {
   const rk = devices.filter((d) => d.vendorId === ROCKCHIP_VID);
-  if (rk.length === 0) return { kind: 'none' };
+  if (rk.length === 0) {
+    // Seen by Plug and Play but not by WebUSB: bound to another driver (usually the
+    // Rockusb driver of Rockchip's own tools), or to none.
+    const mine = pnp.filter((d) => d.productId === pid);
+    const wrong = mine.find((d) => d.service && !isWinusb(d.service));
+    if (wrong) return { kind: 'wrong-driver', service: wrong.service };
+    if (mine.some((d) => !d.service)) return { kind: 'no-driver' };
+    return { kind: 'none' };
+  }
   if (rk.length > 1) return { kind: 'several', count: rk.length };
   const d = rk[0];
   if (d.productId !== pid) return { kind: 'other-soc', pid: `${hex(ROCKCHIP_VID)}:${hex(d.productId)}` };

@@ -26,4 +26,12 @@ describe('the live MaskROM line', () => {
     expect(maskromStatus([rk3566])).toEqual({ kind: 'other-soc', pid: '2207:350a' });
     expect(maskromStatus([rk3576], 0x350a)).toEqual({ kind: 'other-soc', pid: '2207:350e' });
   });
+  it('on Windows, names a board that WebUSB cannot see because another driver has it', () => {
+    expect(maskromStatus([], 0x350e, [{ productId: 0x350e, service: 'rockusb' }])).toEqual({ kind: 'wrong-driver', service: 'rockusb' });
+    expect(maskromStatus([], 0x350e, [{ productId: 0x350e, service: '' }])).toEqual({ kind: 'no-driver' });
+    expect(maskromStatus([], 0x350e, [{ productId: 0x350e, service: 'WinUSB' }])).toEqual({ kind: 'none' });
+    expect(maskromStatus([], 0x350e, [{ productId: 0x350a, service: 'rockusb' }])).toEqual({ kind: 'none' });
+    // WebUSB's own answer wins when it sees the board
+    expect(maskromStatus([rk3576], 0x350e, [{ productId: 0x350e, service: 'rockusb' }])).toEqual({ kind: 'ready' });
+  });
 });
