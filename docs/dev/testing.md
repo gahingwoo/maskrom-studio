@@ -34,10 +34,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   MaskROM, Try again finishes; the same for an SD card pulled from the
   reader. Report a problem has nothing personal in it on all three hosts;
   Save full log writes the file.
-- **Live MaskROM line**: green within two seconds of entering MaskROM on
-  Linux, macOS and Windows; without WinUSB it says the driver is missing,
-  then green after Zadig; unplugging resets it; the write right after still
-  finds the board.
+- **Live MaskROM line**: green within two seconds on Linux and macOS; on
+  Windows the new Rockusb line (a board on Rockchip's driver) shown with the
+  app; a board with no driver at all; unplugging resets it; the write right
+  after still finds the board.
 - **Copy before a write**: Armbian, factory image, firmware and Windows on
   both boards each leave gpt-sectors-0-33.bin, nvdata-sector-43648-384.bin
   (when there were settings) and backup.txt with matching SHA-256; the
@@ -99,6 +99,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Tested
 
+- **Windows, a board on Rockchip's Rockusb driver** (2026-12-18, a
+  user's x64 PC with RKDevTool installed): Zadig showed "Rockusb Device",
+  2207 350E, Rockusb 5.14.0.0; after Replace Driver with WinUSB the live
+  line turned green.
 - **Regression runs** (TaishanPi 3M and CM5-IO, from 2026-11-29): Windows
   onto the eMMC over MaskROM, Windows + Armbian on one eMMC, firmware
   upgrade keeping Windows and the settings, UEFI firmware whole image and
