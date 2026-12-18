@@ -77,6 +77,12 @@ Packages for Windows, macOS and Linux are on the
 pre-release tagged `ci` is the latest untested build of main). Per system,
 including the MaskROM driver: [docs/install.md](docs/install.md).
 
+Code signing of the Windows releases: free code signing provided by
+[SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/) (applied for; releases are
+unsigned until it is approved). See
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## Documentation
 
 - [Using the app](docs/use.md), step by step
