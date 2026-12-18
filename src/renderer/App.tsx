@@ -394,7 +394,8 @@ export function App() {
   // Offered only when the chosen firmware release can start it (FEATURES.json armbianOnce); with Armbian on an
   // SD card the SPL on the board is still read over MaskROM before anything is written (armbian-once.ts).
   const hybridFirmware = fwHas('armbianOnce') !== false;
-  // Never run end to end on a board yet: Advanced mode's box says experimental, Simple mode offers it as
+  // Windows and Armbian on one eMMC has run end to end on a board (TaishanPi 3M, 2026-11-29); the SD card
+  // variants have not: for those Advanced mode's box says experimental, Simple mode adds a short note. Simple mode offers it as
   // "Windows and Armbian" with a short note, on the boards whose layout fits its target (simple-mode.ts).
   const hybridMode = mode === 'advanced' || (mode === 'simple' && !!board && simpleHybrid(board));
   const hybridPossible = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && hybridFirmware
@@ -405,6 +406,7 @@ export function App() {
       : dest === 'nvme' || (mode === 'simple' && dest === 'board-nvme'));
   const hybridNoFirmware = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
   const hybridOn = hybridPossible && withArmbian;
+  const hybridTested = hybridKind === 'one-emmc';
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
   const hybridSd = hybridOn && sdKind;
   // The default system and the boot list's timeout, written into the board's UEFI settings (boot-choice.ts).
@@ -485,7 +487,7 @@ export function App() {
   // What this job does that has not run on a board yet: recorded in woa-stage.ini (untested=), the review and the run log.
   const untested: string[] = task === 'factory' ? ['factory-restore'] : task !== 'windows' ? [] : [
     ...(destUntested ? [destUntested] : []),
-    ...(hybridOn ? ['hybrid'] : []),
+    ...(hybridOn && !hybridTested ? ['hybrid'] : []),
     ...optChosen.map((d) => `optional-driver:${d}`),
   ];
   const untestedWords = untested.map((u) => (u.startsWith('optional-driver:') ? t('untested.item.optional', { dir: u.slice(16) }) : t(`untested.item.${u}`))).join('; ');
@@ -1525,7 +1527,7 @@ export function App() {
       <Checkbox id="hybrid-on" label={t(sdKind ? 'hybrid.on.sd' : 'hybrid.on')}
         description={hybridKind === 'windows-and-sd' ? spaced(t('hybrid.wsd.on.desc', { where: t(`where.${dest}`) })) : t(sdKind ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')} isChecked={withArmbian}
         onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); setHybridDefault(null); if (sdKind) refreshDrives(SD_MIN); } }} />
-      <Content component="p" id="hybrid-experimental">{t('hybrid.experimental')}</Content>
+      {!hybridTested && <Content component="p" id="hybrid-experimental">{t('hybrid.experimental')}</Content>}
       {/* The ROCK 4D: what the firmware must have, said before anything is chosen; the app checks it over MaskROM. */}
       {hybridKind === 'nvme-and-sd' && (
         <Alert isInline variant="warning" id="hybrid-firmware" title={t('hybrid.sd.fw.title')}>
@@ -2224,7 +2226,7 @@ export function App() {
               description={spaced(t(sdKind ? 's.systems.both.sd' : 's.systems.both.emmc', { board: board.name, where: t(`where.${simpleTarget}`) }))} />
             <FormHelperText><HelperText>
               {hybridNoFirmware ? <HelperTextItem id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</HelperTextItem>
-                : <HelperTextItem id="s-hybrid-new">{t('s.systems.new')}</HelperTextItem>}
+                : !hybridTested && <HelperTextItem id="s-hybrid-new">{t('s.systems.new')}</HelperTextItem>}
             </HelperText></FormHelperText>
           </FormGroup>
         )}

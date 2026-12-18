@@ -1234,7 +1234,7 @@ export const MESSAGES: Dict = {
   'hybrid.title': d('Armbian next to Windows (experimental)', 'Windows 旁边再装 Armbian（实验性）'),
   'hybrid.experimental': d('Experimental: installing Windows and Armbian together has not yet been run from start to finish on a board. The firmware\'s "Armbian (U-Boot)" start has been tested on every board.',
     '实验性功能：Windows 和 Armbian 一起安装，还没有在开发板上从头到尾完整跑过。固件的 “Armbian (U-Boot)” 启动已经在每块开发板上测过。'),
-  'hybrid.on': d('Also install Armbian on the eMMC (experimental)', '同时在 eMMC 上安装 Armbian（实验性）'),
+  'hybrid.on': d('Also install Armbian on the eMMC', '同时在 eMMC 上安装 Armbian'),
   'hybrid.on.desc': d('Windows and Armbian share the eMMC. Windows starts by default; Armbian starts once each time you choose "Armbian (U-Boot)" in the firmware\'s boot manager, with Armbian\'s own U-Boot, kernel and device tree.',
     'Windows 和 Armbian 共用 eMMC。默认启动 Windows；在固件的启动管理器里选 “Armbian (U-Boot)” 时启动一次 Armbian，用 Armbian 自己的 U-Boot、内核和设备树。'),
   'hybrid.image': d('Armbian image', 'Armbian 映像'),
