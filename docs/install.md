@@ -47,8 +47,9 @@ MaskROM writing needs the WinUSB driver, once per computer:
    and click **Replace Driver**. The app says
    when a board is connected with another driver.
 
-The app does not install this driver itself. Zadig on Windows on Arm has
-not been tested.
+The app does not install this driver itself. Zadig also works on Windows
+on Arm. If Windows still does not recognise the board after Zadig, use a
+Linux computer instead (see [Linux](#linux)).
 
 ## macOS
 
