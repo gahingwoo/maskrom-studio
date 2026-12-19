@@ -166,10 +166,21 @@ describe('the one restart for the firmware', () => {
     expect(ps1).toContain('[Microsoft.Win32.RegistryOptions]::Volatile');
     expect(at('$new = Test-FirmwareFiles', step)).toBeLessThan(at('New-VolatileKey $PendingKey', step));
     expect(step).toContain('if ($new -and -not (New-VolatileKey $PendingKey))');
-    // Nothing else creates it; the Requested value is written into the key that is there.
-    expect(ps1.match(/New-VolatileKey \$PendingKey/g)).toHaveLength(1);
+    // Only the two firmware steps create it, each only when it placed new files; the Requested value is written into the key that is there.
+    expect(ps1.match(/New-VolatileKey \$PendingKey/g)).toHaveLength(2);
+    expect(ps1.match(/if \(\$new -and -not \(New-VolatileKey \$PendingKey\)\)/g)).toHaveLength(2);
     expect(ps1).not.toMatch(/Set-RegValue \$PendingKey/);
     expect(fn).toContain('$k = Open-Reg $PendingKey $true');
+  });
+  it('the driver-firmware step runs each package firmware script until it succeeded once, and logs each', () => {
+    const d = ps1.slice(ps1.indexOf("'driver-firmware' = @{"), ps1.indexOf("'setup-pending' = @{"));
+    expect(d).toContain('Always = $true');
+    expect(d).toContain('Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$($f.Path)`""');
+    expect(d).toContain('Log "  $($f.Dir): $($f.File) ($($f.What)) exit $rc"');
+    expect(d).toContain('if ($rc -eq 0) {');
+    expect(at('if ($rc -eq 0) {', d)).toBeLessThan(at('Set-Content -LiteralPath $f.Done', d));
+    expect(ps1).toContain("$FwDir = Join-Path $Scripts 'woa-firmware'");
+    expect(ps1).toContain("Join-Path $FwDir 'scripts.tsv'");
   });
   it('never during Windows setup, never twice, and only while a restart is pending', () => {
     expect(at("if (-not (Test-RegKey $PendingKey)) { return }")).toBeLessThan(at("if ($From -eq 'SetupComplete')"));

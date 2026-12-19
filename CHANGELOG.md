@@ -15,6 +15,15 @@
   either. Windows 11 23H2 and later only (24H2 and 25H2 too), with the
   woa-rockchip package that names the board (after 0.7.0): rknpu below
   24H2, rknpumcdm from 24H2, worproject's RK3588 SD card driver.
+- First start: every firmware script the driver package names for the
+  board now runs, not only the Broadcom one. They are found the way the
+  package's install.cmd /online finds them (install-online.ps1's
+  per-board table, and any driver folder's install-firmware.ps1 that
+  takes no -Chip), checked against the package's SHA-256 list, and run
+  until each succeeded once, with one restart when new files were placed;
+  each result goes into woa-firstboot.log. On the TaishanPi 4M: the
+  Mali-G610 mali_csffw.bin and the RTL8852B Wi-Fi files. Not run on a
+  board yet.
 
 ## 0.3.1
 

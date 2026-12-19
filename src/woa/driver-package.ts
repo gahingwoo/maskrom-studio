@@ -149,6 +149,54 @@ export function needsFirmwareScript(dirs: string[], script: string | null): bool
   return dirs.includes(BT_DRIVER) && script !== null && PATCHRAM_FILES.some((f) => script.includes(f));
 }
 
+/**
+ * Firmware the package cannot carry, fetched by a script of the package at the first start (woa-firstboot.ps1
+ * step driver-firmware), beside the Broadcom script above. Found the way the package's own install.cmd /online
+ * finds them, so a new script needs no change here:
+ * - install-online.ps1's $BoardFirmware table: per board, a driver folder, the script (relative to the package
+ *   root) and what it installs (TaishanPi 4M: maliwddm's install-gpu-firmware.ps1, mali_csffw.bin;
+ *   rtw8852bewifi's drivers\rtw8852bewifi\install-firmware.ps1, the RTL8852B files);
+ * - and the install-firmware.ps1 of any installed driver folder that takes no -Chip (the Broadcom copies take one
+ *   and run in the wifi-firmware step).
+ * Each script downloads from a pinned commit, checks the SHA-256 and exits 0 when its files are in place.
+ */
+export interface FirmwareScript {
+  /** The driver folder it is for. */
+  dir: string;
+  /** Relative to the package root, with forward slashes. */
+  script: string;
+  what: string;
+  /** Its staged name in FIRMWARE_DIR_STAGE. */
+  stage: string;
+}
+
+/** Where the scripts are staged, with FIRMWARE_LIST beside them (CONFIGURE copies the folder for the first start). */
+export const FIRMWARE_DIR_STAGE = `${DRIVERS_STAGE_DIR}/firmware`;
+/** One line per script: staged name, driver folder, what it installs, tab separated. */
+export const FIRMWARE_LIST = 'scripts.tsv';
+
+/** install-online.ps1's $BoardFirmware entries for a board: { Dir; Script; What } (Script with backslashes as written). */
+export function boardFirmwareTable(installOnline: string, board: string): Array<{ dir: string; script: string; what: string }> {
+  const start = installOnline.search(/^\$BoardFirmware\s*=\s*@\{/m);
+  if (start < 0) return [];
+  // The table ends at the first line that is only "}".
+  const rest = installOnline.slice(start);
+  const end = rest.search(/^\}\s*$/m);
+  const table = end < 0 ? rest : rest.slice(0, end);
+  const m = new RegExp(`'${board.replace(/[^a-z0-9]/gi, '')}'\\s*=\\s*@\\(([\\s\\S]*?)\\n\\s*\\)`).exec(table);
+  if (!m) return [];
+  const out: Array<{ dir: string; script: string; what: string }> = [];
+  for (const e of m[1].matchAll(/@\{([^}]*)\}/g)) {
+    const f = (k: string) => new RegExp(`\\b${k}\\s*=\\s*'([^']*)'`).exec(e[1])?.[1];
+    const dir = f('Dir'), script = f('Script'), what = f('What');
+    if (dir && script && what) out.push({ dir, script, what });
+  }
+  return out;
+}
+
+/** A per-driver install-firmware.ps1 that takes -Chip is a Broadcom copy (the wifi-firmware step runs those). */
+const takesChip = (text: string) => /\$Chip\b/.test(text);
+
 export interface SelectOptions {
   /** Optional entries to install as well, by folder name (optionalDrivers); each must be one for this board and build. */
   optional?: readonly string[];
@@ -161,6 +209,8 @@ export interface PackageSelection {
   drivers: PackageDriver[];
   /** The optional entries among drivers (asked for, untested on this board). */
   optional: string[];
+  /** The firmware scripts staged for the first start (FirmwareScript). */
+  firmware: FirmwareScript[];
   files: Array<{ path: string; data: Uint8Array }>;
 }
 
@@ -225,7 +275,37 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
     }
     files.push({ path: FIRMWARE_SCRIPT_STAGE, data: fw.data });
   }
-  return { version: m.version, drivers: picked, optional, files };
+  // The other firmware scripts, found as install.cmd /online finds them (FirmwareScript).
+  const dirs = picked.map((d) => d.dir);
+  const online = entries.find((e) => e.path === `${root}install-online.ps1`);
+  const wanted: Array<{ dir: string; script: string; what: string }> = online
+    ? boardFirmwareTable(new TextDecoder().decode(online.data), board).filter((x) => dirs.includes(x.dir)).map((x) => ({ ...x, script: x.script.replace(/\\/g, '/') }))
+    : [];
+  for (const d of dirs) {
+    const script = `drivers/${d}/${FIRMWARE_SCRIPT}`;
+    const e = entries.find((x) => x.path === `${root}${script}` && x.data.length > 0);
+    if (e && !takesChip(new TextDecoder().decode(e.data)) && !wanted.some((w) => w.script === script)) wanted.push({ dir: d, script, what: `${d} firmware` });
+  }
+  const firmware: FirmwareScript[] = [];
+  for (const w of wanted) {
+    if (w.script.split('/').some((p) => p === '' || p === '..' || /[\\:*?"<>|]/.test(p)) || !/\.ps1$/i.test(w.script) || /[\t\r\n]/.test(w.what)) {
+      throw new Error(`The driver package names a firmware script that cannot be staged: ${w.script}. Nothing was written.`);
+    }
+    const e = entries.find((x) => x.path === `${root}${w.script}` && x.data.length > 0);
+    if (!e) throw new Error(`The driver package ${m.version} has no ${w.script}, which ${w.dir} needs for its firmware (${w.what}). Nothing was written.`);
+    if (sumsEntry) {
+      const want = sums.get(w.script);
+      if (!want) throw new Error(`The driver package's SHA256SUMS.txt does not list ${w.script}. Nothing was written.`);
+      if (bytesToHex(sha256(e.data)) !== want) throw new Error(`${w.script} in the driver package does not match its SHA-256. Nothing was written.`);
+    }
+    const stage = `${w.dir}-${w.script.split('/').pop()}`;
+    firmware.push({ ...w, stage });
+    files.push({ path: `${FIRMWARE_DIR_STAGE}/${stage}`, data: e.data });
+  }
+  if (firmware.length) {
+    files.push({ path: `${FIRMWARE_DIR_STAGE}/${FIRMWARE_LIST}`, data: new TextEncoder().encode(firmware.map((f) => `${f.stage}\t${f.dir}\t${f.what}\r\n`).join('')) });
+  }
+  return { version: m.version, drivers: picked, optional, firmware, files };
 }
 
 /**
@@ -269,6 +349,7 @@ export function driverStamp(o: { release: string; commit: string | null; file: s
     `windows_build=${o.build ?? 'not known'}`,
     `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
     ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode, not tested on this board)`] : []),
+    ...(o.selection.firmware?.length ? [`firmware_scripts=${o.selection.firmware.map((f) => `${f.script} (${f.dir}: ${f.what})`).join('; ')} (run at the first start, with a network)`] : []),
     '',
   ].join('\r\n');
 }

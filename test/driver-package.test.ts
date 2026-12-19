@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, requiredDrivers, selectPackage } from '../src/woa/driver-package';
+import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, boardFirmwareTable, DRIVERS_ASSET, driverStamp, FIRMWARE_DIR_STAGE, FIRMWARE_LIST, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, requiredDrivers, selectPackage } from '../src/woa/driver-package';
 import { hasUefi, hasWindows, WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { MESSAGES } from '../src/renderer/messages';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
@@ -284,5 +284,92 @@ describe('the install scripts and the package', () => {
     const woa = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'woa-rk3576-0.1.1-dwcsdhc.cat')));
     const certs = trustedCerts([woa, cat]);
     expect(certs.length).toBe(2);
+  });
+});
+
+describe('the package\'s other firmware scripts (FirmwareScript)', () => {
+  // install-online.ps1's table as woa-rockchip ci-36c66c6 writes it.
+  const online = [
+    '$WifiFirmware = @{',
+    "    'bcmwlwifi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752'; 'tspi1m' = '43430' }",
+    '}',
+    '# Firmware per board and driver that is not the Broadcom set above: the',
+    '# script (relative to the package root) and what it puts in place.',
+    '$BoardFirmware = @{',
+    "    'tspi4m' = @(",
+    "        @{ Dir = 'maliwddm'; Script = 'install-gpu-firmware.ps1'; What = 'Mali-G610 firmware, mali_csffw.bin' }",
+    "        @{ Dir = 'rtw8852bewifi'; Script = 'drivers\\rtw8852bewifi\\install-firmware.ps1'; What = 'RTL8852B Wi-Fi firmware' }",
+    '    )',
+    '}',
+    '$MarkOnlyIfNoDriver = @{',
+    "    'wp-dwcmshc' = 'x'",
+    '}',
+  ].join('\r\n');
+  const text4m = readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-36c66c6-manifest.json'), 'utf8');
+  const gpu = enc("param([string]$WindowsDir = '', [string]$Dir = '')\r\n# mali_csffw.bin\r\n");
+  const rtw = enc("param([string]$Dir = '', [string]$WindowsDir = '')\r\n# rtw8852b_fw-2.bin\r\n");
+  const brcm = enc("param([Parameter(Mandatory)][string]$Chip, [string]$WindowsDir = '')\r\n");
+  const pkg4m = (o: { drop?: string; badSum?: string; newDriverScript?: boolean } = {}) => fakePackage(text4m, (fs) => {
+    const add = [
+      { path: 'rk3576-drivers/install-online.ps1', data: enc(online) },
+      { path: 'rk3576-drivers/install-gpu-firmware.ps1', data: gpu },
+      { path: 'rk3576-drivers/drivers/rtw8852bewifi/install-firmware.ps1', data: rtw },
+      { path: 'rk3576-drivers/drivers/bcmwlwifi/install-firmware.ps1', data: brcm },
+      // A later driver with its own script that the table does not name yet: found anyway.
+      ...(o.newDriverScript ? [{ path: 'rk3576-drivers/drivers/rkohci/install-firmware.ps1', data: enc('param([string]$WindowsDir)\r\n') }] : []),
+    ].filter((f) => f.path !== o.drop);
+    fs.push(...add);
+    // The sums are made before tamper runs: add theirs to the list fakePackage writes after it.
+    const extra = add.map((f) => `${f.path === o.badSum ? '0'.repeat(64) : bytesToHex(sha256(f.data))}  ${f.path.slice('rk3576-drivers/'.length)}`);
+    fs.push({ path: 'rk3576-drivers/.extra-sums', data: enc(extra.join('\n')) });
+  });
+  /** fakePackage writes SHA256SUMS.txt from the files before tamper; fold the extra sums into it. */
+  const fold = (files: Array<{ path: string; data: Uint8Array }>) => {
+    const extra = files.find((f) => f.path === 'rk3576-drivers/.extra-sums');
+    const sums = files.find((f) => f.path === 'rk3576-drivers/SHA256SUMS.txt')!;
+    sums.data = enc(`${new TextDecoder().decode(sums.data)}${new TextDecoder().decode(extra!.data)}\n`);
+    return files.filter((f) => f !== extra);
+  };
+
+  it('reads install-online.ps1\'s table for the board, and nothing for a board it does not name', () => {
+    expect(boardFirmwareTable(online, 'tspi4m')).toEqual([
+      { dir: 'maliwddm', script: 'install-gpu-firmware.ps1', what: 'Mali-G610 firmware, mali_csffw.bin' },
+      { dir: 'rtw8852bewifi', script: 'drivers\\rtw8852bewifi\\install-firmware.ps1', what: 'RTL8852B Wi-Fi firmware' },
+    ]);
+    expect(boardFirmwareTable(online, 'tspi3m')).toEqual([]);
+    expect(boardFirmwareTable('# no table\r\n', 'tspi4m')).toEqual([]);
+  });
+
+  it('stages the TaishanPi 4M\'s G610 and RTL8852B scripts with their list, never a Broadcom -Chip copy', () => {
+    const s = selectPackage(fold(pkg4m()), 'tspi4m', 22631);
+    expect(s.firmware.map((f) => [f.dir, f.script, f.stage])).toEqual([
+      ['maliwddm', 'install-gpu-firmware.ps1', 'maliwddm-install-gpu-firmware.ps1'],
+      ['rtw8852bewifi', 'drivers/rtw8852bewifi/install-firmware.ps1', 'rtw8852bewifi-install-firmware.ps1'],
+    ]);
+    const at = (p: string) => s.files.find((f) => f.path === `${FIRMWARE_DIR_STAGE}/${p}`)?.data;
+    expect(at('maliwddm-install-gpu-firmware.ps1')).toEqual(gpu);
+    expect(at('rtw8852bewifi-install-firmware.ps1')).toEqual(rtw);
+    expect(new TextDecoder().decode(at(FIRMWARE_LIST))).toBe(
+      'maliwddm-install-gpu-firmware.ps1\tmaliwddm\tMali-G610 firmware, mali_csffw.bin\r\nrtw8852bewifi-install-firmware.ps1\trtw8852bewifi\tRTL8852B Wi-Fi firmware\r\n');
+    expect(driverStamp({ release: 'ci', commit: null, file: 'x.zip', sha256: 'a'.repeat(64), selection: s, board: 'tspi4m', build: 22631 }))
+      .toContain('firmware_scripts=install-gpu-firmware.ps1 (maliwddm: Mali-G610 firmware, mali_csffw.bin); drivers/rtw8852bewifi/install-firmware.ps1');
+  });
+
+  it('finds a driver folder\'s own script the table does not name yet', () => {
+    const s = selectPackage(fold(pkg4m({ newDriverScript: true })), 'tspi4m', 22631);
+    expect(s.firmware.map((f) => f.stage)).toContain('rkohci-install-firmware.ps1');
+  });
+
+  it('refuses a missing or tampered script, and stages none for a board whose drivers need none', () => {
+    expect(() => selectPackage(fold(pkg4m({ drop: 'rk3576-drivers/install-gpu-firmware.ps1' })), 'tspi4m', 22631)).toThrow(/has no install-gpu-firmware\.ps1, which maliwddm needs/);
+    expect(() => selectPackage(fold(pkg4m({ badSum: 'rk3576-drivers/install-gpu-firmware.ps1' })), 'tspi4m', 22631)).toThrow(/install-gpu-firmware\.ps1 in the driver package does not match its SHA-256/);
+    const t = selectPackage(fold(pkg4m()), 'tspi3m', 22631);
+    expect(t.firmware).toEqual([]);
+    expect(t.files.some((f) => f.path.startsWith(FIRMWARE_DIR_STAGE))).toBe(false);
+  });
+
+  it('the install copies them for the first start, which runs each', () => {
+    expect(CONFIGURE).toContain('copy /y "%STAGE%\\rk3576-drivers\\firmware\\*" W:\\Windows\\Setup\\Scripts\\woa-firmware\\ >nul || goto :faillog');
+    expect(CONFIGURE).toContain('type "%STAGE%\\rk3576-drivers\\firmware\\scripts.tsv" >> "%LOG%"');
   });
 });

@@ -55,7 +55,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 3
+$FbVersion = 4
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -254,6 +254,20 @@ function Test-FirmwareFiles {
     return $true
 }
 
+# The driver package's other firmware scripts (driver-package.ts FirmwareScript), copied by the install
+# with their list: scripts.tsv, one line per script, "<file>`t<driver folder>`t<what it installs>".
+# Each downloads from a pinned commit, checks the SHA-256 and exits 0 when its files are in place; a
+# script that did is marked with <file>.done beside it.
+$FwDir = Join-Path $Scripts 'woa-firmware'
+function Get-DriverFirmware {
+    $list = Join-Path $FwDir 'scripts.tsv'
+    if (-not (Test-Path -LiteralPath $list)) { return @() }
+    return @(Get-Content -LiteralPath $list -ErrorAction SilentlyContinue | Where-Object { $_ -match "^[^`t]+`t[^`t]+`t" } | ForEach-Object {
+        $f = $_ -split "`t"
+        [pscustomobject]@{ File = $f[0]; Dir = $f[1]; What = $f[2]; Path = (Join-Path $FwDir $f[0]); Done = (Join-Path $FwDir "$($f[0]).done") }
+    })
+}
+
 # The machine steps of this install: SetupComplete.cmd's sections, and the steps that decide for themselves.
 function Get-MachineStepNames {
     $sec = Get-MachineSections
@@ -327,6 +341,35 @@ $MachineSteps = [ordered]@{
             $new = Test-FirmwareFiles
             if ($new -and -not (New-VolatileKey $PendingKey)) { Log "  $PendingKey not created: no restart for the firmware" }
             "install-firmware.ps1 -Chip $(Get-WifiChip) exit $rc ($(@(Get-FirmwareFiles) -join ' ')$(if ($new) { '; the drivers load them after one restart of Windows' }))"
+        }
+    }
+    # The package's other firmware (Get-DriverFirmware): the TaishanPi 4M's Mali-G610 mali_csffw.bin and
+    # RTL8852B Wi-Fi files from linux-firmware, and whatever later scripts the package names. Each
+    # script runs until it has succeeded once; the drivers read the files when they start, so new
+    # files take the one restart, as the Broadcom ones do.
+    'driver-firmware' = @{
+        Timeout = 900
+        Always = $true
+        Needs = { @(Get-DriverFirmware | Where-Object { Test-Path -LiteralPath $_.Path }).Count -gt 0 }
+        Ready = {
+            foreach ($h in @('gitlab.com', 'raw.githubusercontent.com')) { try { [void][Net.Dns]::GetHostAddresses($h); return $null } catch { } }
+            'no network yet'
+        }
+        Check = { @(Get-DriverFirmware | Where-Object { (Test-Path -LiteralPath $_.Path) -and -not (Test-Path -LiteralPath $_.Done) }).Count -eq 0 }
+        Act = {
+            $res = @()
+            $new = $false
+            foreach ($f in @(Get-DriverFirmware | Where-Object { (Test-Path -LiteralPath $_.Path) -and -not (Test-Path -LiteralPath $_.Done) })) {
+                $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$($f.Path)`"" 280
+                Log "  $($f.Dir): $($f.File) ($($f.What)) exit $rc"
+                if ($rc -eq 0) {
+                    try { Set-Content -LiteralPath $f.Done -Value (Get-Date -Format s) -Encoding ascii -ErrorAction Stop; $new = $true } catch { Log "  $($f.Done) not written: $($_.Exception.Message)" }
+                }
+                $res += "$($f.File) exit $rc"
+            }
+            $script:ActOk = ($res.Count -gt 0) -and -not ($res -match 'exit -?[1-9]')
+            if ($new -and -not (New-VolatileKey $PendingKey)) { Log "  $PendingKey not created: no restart for the firmware" }
+            "firmware scripts: $($res -join '; ')$(if ($new) { '; the drivers load the files after one restart of Windows' })"
         }
     }
     'setup-pending' = @{

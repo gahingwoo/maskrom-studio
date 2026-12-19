@@ -55,11 +55,13 @@ export const FIRSTBOOT_TASK = 'Maskrom Studio first boot';
 export const FIRSTBOOT_RUN_VALUE = 'Maskrom Studio first boot';
 /** Where the install script puts woa-rk3576's firmware fetcher (install-firmware.ps1: Wi-Fi firmware and Bluetooth patchram; the package root's copy, else the bcmwl* driver's). */
 export const WIFI_FIRMWARE_FILE = 'woa-wifi-firmware.ps1';
+/** Where the install puts the package's other firmware scripts and their list (driver-package.ts FirmwareScript; the driver-firmware step). */
+export const DRIVER_FIRMWARE_DIR = 'woa-firmware';
 export const FIRSTBOOT_LOG = '%WINDIR%\\Logs\\woa-firstboot.log';
 /** The machine steps in the order the script runs them (its $MachineSteps). */
-export const MACHINE_STEPS = ['grow-windows', 'ssh', 'timesync', 'wifi-firmware', 'setup-pending', 'chrome', 'rk3576-tools', 'browser-gpu', 'desktop-tools', 'autologon', 'unattend'] as const;
+export const MACHINE_STEPS = ['grow-windows', 'ssh', 'timesync', 'wifi-firmware', 'driver-firmware', 'setup-pending', 'chrome', 'rk3576-tools', 'browser-gpu', 'desktop-tools', 'autologon', 'unattend'] as const;
 /** Machine steps the script runs without a SetupComplete.cmd section: they check for themselves whether they apply. */
-export const SCRIPT_STEPS = ['wifi-firmware'] as const;
+export const SCRIPT_STEPS = ['wifi-firmware', 'driver-firmware'] as const;
 export type MachineStep = Exclude<(typeof MACHINE_STEPS)[number], (typeof SCRIPT_STEPS)[number]>;
 
 export function firstBootScript(): string {
