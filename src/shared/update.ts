@@ -265,8 +265,12 @@ export function judgeChannel(current: string, commit: string, list: AppRelease[]
   const ci = list.find((r) => r && !r.draft && r.tag_name === 'ci');
   const built = ci ? (/\bCI build ([0-9a-f]{7,40})\b/i.exec(ci.name ?? '')?.[1] ?? /\bBuilt from ([0-9a-f]{7,40})\b/i.exec(ci.body ?? '')?.[1] ?? null) : null;
   const same = !!built && !!commit && commit !== 'unknown' && (built.startsWith(commit) || commit.startsWith(built));
-  if (ci && built && !same) {
-    const asset = pickAsset(ci.assets, o.kind, o.arch);
+  // A build whose file for this copy never uploaded (a macOS runner that
+  // failed) is not offered: a copy that can update itself would only be
+  // told it cannot. Brew and apt do not take a file from the release.
+  const asset = ci ? pickAsset(ci.assets, o.kind, o.arch) : null;
+  const needsFile = o.kind !== 'brew' && o.kind !== 'apt' && o.kind !== 'none';
+  if (ci && built && !same && (asset || !needsFile)) {
     return { state: 'newer', offer: {
       version: `CI build ${built.slice(0, 7)}`, url: ci.html_url, beta: true, notes: whatsNew(ci.body), kind: o.kind,
       asset: asset ? { name: asset.name, size: asset.size } : null,

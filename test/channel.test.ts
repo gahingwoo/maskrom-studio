@@ -49,7 +49,11 @@ describe('app updates by tier', () => {
   it('CI offers the ci release when it was built from another commit', () => {
     expect(judgeChannel('0.2.0', 'aaaaaaa', app, { ...o, channel: 'ci' })).toMatchObject({ state: 'newer', offer: { version: 'CI build 1a2b3c4', asset: { name: 'maskrom-studio-0.2.0-linux-x86_64.AppImage' } } });
     expect(judgeChannel('0.2.0', '1a2b3c4', app, { ...o, channel: 'ci' })).toMatchObject({ state: 'current' });
-    expect(judgeChannel('0.2.0', '1a2b3c4', app.slice(1), { ...o, channel: 'ci' })).toMatchObject({ state: 'current' });
+    expect(judgeChannel('0.2.0', '1a2b3c4', app.slice(1), { ...o, channel: 'ci' })).toMatchObject({ state: 'current' });  });
+  it('CI does not offer a build that has no file for this copy', () => {
+    const noFile = [{ ...app[0], assets: [] }, ...app.slice(1)];
+    expect(judgeChannel('0.2.0', 'aaaaaaa', noFile, { ...o, channel: 'ci' })).toMatchObject({ state: 'current' });
+    expect(judgeChannel('0.2.0', 'aaaaaaa', noFile, { ...o, kind: 'brew', channel: 'ci' })).toMatchObject({ state: 'newer' });
   });
   it('finds the Windows arm64 installer', () => {
     const assets = ['x64', 'arm64'].map((a) => ({ name: `maskrom-studio-0.2.0-windows-${a}-setup.exe`, size: 1, browser_download_url: 'u' }));
