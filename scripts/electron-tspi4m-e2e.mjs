@@ -31,8 +31,8 @@ try {
   await page.reload();
   await page.waitForSelector('#board-tspi4m');
   const boardText = await text(page, '#board-tspi4m');
-  expect(/JLCLab \(LCKFB\) TaishanPi 4M/.test(boardText) && /RK3588/.test(boardText) && /edk2-rk3588/.test(boardText) && /MSK/.test(boardText) && /not started/.test(boardText),
-    `the board is listed with its chip, firmware, MaskROM button and Windows untried (${boardText})`);
+  expect(/JLCLab \(LCKFB\) TaishanPi 4M/.test(boardText) && /RK3588/.test(boardText) && /edk2-rk3588/.test(boardText) && /MSK/.test(boardText) && !/not started/.test(boardText),
+    `the board is listed with its chip, firmware and MaskROM button (${boardText})`);
   await page.click('label[for="board-tspi4m"]');
   await next(page);
   await page.waitForSelector('#task-armbian');

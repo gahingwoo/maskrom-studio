@@ -64,7 +64,6 @@ describe('the TaishanPi 1M takes Windows', () => {
   it('on its eMMC only, with the small-eMMC settings, the RK3566 eMMC HID and the EHCI download', () => {
     expect(hasWindows(board)).toBe(true);
     expect(board.windowsTargets).toEqual(['emmc']);
-    expect(board.windowsBooted).toBe(true);
     expect(board.smallWindows).toEqual({ minBytes: 10 * 1024 ** 3, pagefileMb: 2048 });
     expect(board.emmcHid).toBe('RKCP6D40');
     expect(board.ehciDownload).toBe(true);

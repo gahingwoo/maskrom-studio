@@ -4,10 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { familyOfBuild, NEWEST_BUILD, OLDEST_BUILD, targetProblem, versionIni, versionLabel, versionNotes, WINDOWS_VERSIONS, windowsVersion } from '../src/shared/windows-version';
+import { familyOfBuild, NEWEST_BUILD, OLDEST_BUILD, versionIni, versionLabel, versionNotes, WINDOWS_VERSIONS, windowsVersion } from '../src/shared/windows-version';
 import { checkEdition } from '../src/woa/wim';
 import { boardDrivers, parseManifest } from '../src/woa/driver-package';
-import { WOA_BOARDS, woaBoard } from '../src/woa/boards';
+import { woaBoard } from '../src/woa/boards';
 import { MESSAGES } from '../src/renderer/messages';
 import { WINDOWS_SOURCES } from '../src/shared/windows-sources';
 
@@ -37,22 +37,6 @@ describe('the Windows releases', () => {
 });
 
 describe('where each release can go', () => {
-  it('keeps Windows 10 off NVMe drives unless accepted as untested (Advanced mode), and nothing else', () => {
-    for (const b of WOA_BOARDS) {
-      for (const tg of b.windowsTargets) {
-        for (const x of WINDOWS_VERSIONS) {
-          expect(targetProblem(x, tg), `${b.id} ${tg} ${x.build}`).toBe(x.family === 'win10' && (tg === 'nvme' || tg === 'board-nvme') ? 'ver.nvme.blocked' : null);
-        }
-      }
-    }
-    expect(targetProblem(null, 'nvme')).toBeNull();
-  });
-  it('leaves the ROCK 4D only an SD card for Windows 10, and the CM5-IO its eMMC and SD card', () => {
-    const left = (id: string) => woaBoard(id)!.windowsTargets.filter((tg) => !targetProblem(v(19045), tg));
-    expect(left('rock4d')).toEqual(['sd']);
-    expect(left('cm5io')).toEqual(['emmc', 'sd']);
-    expect(left('tspi3m')).toEqual(['emmc', 'sd']);
-  });
   it('notes NVMe only where the board takes NVMe, no Wi-Fi note, and 21H2 as run less', () => {
     expect(versionNotes(v(19045), woaBoard('rock4d')!.windowsTargets)).toEqual(['ver.note.nvme']);
     expect(versionNotes(v(19041), woaBoard('cm5io')!.windowsTargets)).toEqual(['ver.note.nvme']);
@@ -66,7 +50,7 @@ describe('where each release can go', () => {
     expect(versionNotes(windowsVersion(26100, 'RK3566'), ['emmc'])).toEqual(['ver.note.armv81']);
   });
   it('has every note and refusal in both languages, plain, without dashes', () => {
-    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.less', 'ver.note.armv81', 'ver.nvme.blocked', 'ver.nvme.blocked.here', 'ver.nvme.refused', 'ver.blocked.title', 'ver.blocked.use', 'ver.notes.title']) {
+    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.less', 'ver.note.armv81', 'ver.notes.title']) {
       for (const l of ['en', 'zh-CN'] as const) {
         const m = MESSAGES[k]?.[l];
         expect(m, `${k} ${l}`).toBeTruthy();

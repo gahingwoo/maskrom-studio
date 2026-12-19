@@ -2,7 +2,7 @@
 // drives: Windows 11 alone goes to the NVMe drive in the board through an SD
 // card of this computer (no MaskROM, no USB enclosure on the Get ready step),
 // the card is picked by name on Confirm, which also says the board's NVMe
-// drive is erased, and Start stays off until then; Windows 10 goes there as untested; "Windows and Armbian" offers the
+// drive is erased, and Start stays off until then; Windows 10 goes there too; "Windows and Armbian" offers the
 // vendor or edge kernel, needs the default system, asks for MaskROM (the
 // firmware is read first) and for an SD card that is not the NVMe drive; the
 // firmware update is the SPI image keeping the settings. Nothing is started.
@@ -70,7 +70,7 @@ try {
   expect(/NVMe drive in the Radxa ROCK 4D/.test(winDesc) && /No USB enclosure/.test(winDesc), 'Install Windows says the NVMe drive in the board, no USB enclosure');
   await page.click('#s-win');
   await page.waitForSelector('#s-win-ok');
-  expect(await page.$('#s-systems-both') !== null && /New:/.test(await text(page, '#s-hybrid-new')), 'Windows and Armbian is offered, marked new');
+  expect(await page.$('#s-systems-both') !== null && !(await has(page, '#s-hybrid-new')), 'Windows and Armbian is offered, without a warning');
   await next(page);
   await page.waitForSelector('#s-ready-drives');
   expect(!/Flashing mode/.test(await body(page)), 'Get ready asks for no MaskROM: the board is not connected');
@@ -88,13 +88,13 @@ try {
   expect(await disabled(page) === false, 'then Start is on');
   await app.close();
 
-  // Windows 10: onto the NVMe drive as untested, with Advanced mode's warning, and listed on Confirm.
+  // Windows 10: onto the NVMe drive as an ordinary choice, with the rk3xnvme note.
   ({ app, page } = await toWhat(win10Wim()));
   await page.click('label[for="s-task-windows"]');
   await page.click('#s-win');
-  await page.waitForSelector('#ver-untested');
-  expect(/has not been tested on a board yet/.test(await text(page, '#ver-untested')) && !(await has(page, '#s-ver-blocked')), 'Windows 10 is offered with the untested warning');
-  expect(!(await has(page, '#ver-use-other')), 'without Advanced mode\'s other target');
+  await page.waitForSelector('#s-win-ok');
+  expect(!(await has(page, '#ver-untested')) && !(await has(page, '#s-ver-blocked')), 'Windows 10 is offered without a warning or refusal');
+  expect(/rk3xnvme/.test(await text(page, '#s-ver-note')), 'with the note on the RK3576 NVMe driver');
   await page.waitForFunction((s) => !document.querySelector(s)?.disabled, primary, { timeout: 30000 });
   expect(true, 'and Next is on');
   await app.close();

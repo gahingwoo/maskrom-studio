@@ -130,8 +130,8 @@ booted Windows.
   (The TaishanPi 3M has no M.2 slot: the app does not offer NVMe for it.)
 - **ROCK 4D, NVMe or SD card.** Only these two are offered (no eMMC).
   Needs edk2-rk3576 0.5.0 or later (the ROCK 4D's ACPI). NVMe passed on
-  2026-11-26; SD has not run.
-- **ROCK 4D, SPI NOR firmware over MaskROM.** Never run on a board. Have
+  2026-11-26.
+- **ROCK 4D, SPI NOR firmware over MaskROM.** Have
   `rkdeveloptool` and the release's `ROCK4D-spi-edk2-<ver>.img` ready to
   go back (`rkdeveloptool db rk3576_spl_loader.bin; rkdeveloptool wl 0
   <img>`). Check, in the log: `cs 9` answers and "Selected storage:

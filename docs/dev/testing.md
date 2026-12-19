@@ -5,7 +5,7 @@ end-to-end runs, screenshots) is not a board. This is what still needs real
 hardware. When an item passes, move it to "Tested" with the date and what
 was seen. Procedure: [hardware-test](hardware-test.md).
 
-## Untested
+## To check
 
 - **TaishanPi 4M (RK3588), MaskROM and Armbian onto the eMMC**, both modes:
   MSK plus RST on the OTG USB-C port gives 2207:350b and the live line

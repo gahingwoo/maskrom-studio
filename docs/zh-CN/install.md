@@ -35,7 +35,7 @@ MaskROM 写入需要 WinUSB 驱动，每台电脑装一次：
 brew trust gahingwoo/tap
 brew install --cask gahingwoo/tap/maskrom-studio           # 稳定版
 brew install --cask gahingwoo/tap/maskrom-studio@beta      # 预发布版
-brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI：main 的最新构建，未经测试
+brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI：main 的最新构建
 ```
 
 稳定版和测试版的 cask 要等有了带标签的发行版才会出现。也可以打开 DMG，把 Maskrom Studio 拖进"应用程序"。应用没有经过公证，第一次打开时：
@@ -68,7 +68,7 @@ macOS 上 MaskROM 写入不需要驱动。
 应用启动时向 GitHub 查询自己的发行版，每天最多一次。有新版本时，步骤上方出现提示，写明发行说明的第一行，带**更新**按钮（写入进行中不会出现）。关闭提示会隐藏这个版本；"设置"里仍然可以更新。"设置"里：
 
 - **每天检查一次新版本**：打开或关闭。
-- **发布类型**，默认稳定版：**稳定版**（最新的非预发布版本）、**预发布版**（包括 vX.Y.Z-beta.N）、**CI**（滚动的 `ci` 发行版，由 main 的每次成功构建重建，未经测试；和正在运行的版本来自不同提交时才提示）。
+- **发布类型**，默认稳定版：**稳定版**（最新的非预发布版本）、**预发布版**（包括 vX.Y.Z-beta.N）、**CI**（滚动的 `ci` 发行版，由 main 的每次成功构建重建；和正在运行的版本来自不同提交时才提示）。
 - **固件和 WinPE**：对写入用的 edk2-rk3576 固件和 woa-rockchip WinPE 使用同样的三种类型（见 [network.md](../network.md)，英文）。简单模式始终用稳定版。
 - **立即检查**：马上查询并告诉你结果。
 

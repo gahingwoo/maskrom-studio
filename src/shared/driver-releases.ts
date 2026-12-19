@@ -75,7 +75,7 @@ export function optionalRows(rows: DriverRow[] | null): DriverOptional[] | null 
 
 /**
  * The optional drivers a release offers for this board and Windows build
- * ("all" naming it included): untested on that board, installed only when asked for.
+ * ("all" naming it included): installed on that board only when asked for.
  */
 export function optionalFor(r: Pick<DriverRelease, 'optional'> | null, board: string | null | undefined, build?: number | null): DriverOptional[] {
   if (!r?.optional || !board) return [];
@@ -106,7 +106,7 @@ export function osRange(tok: string): { builds: [number, number]; of: string | n
 
 export interface DriverRow {
   dir: string; boards: string[]; os: string | null; builds: [number, number]; of: string | null;
-  /** The boards it is installed on only when asked for (the optional column; untested there). */
+  /** The boards it is installed on only when asked for (the optional column). */
   optional?: string[];
   /** The what column. */
   what?: string;

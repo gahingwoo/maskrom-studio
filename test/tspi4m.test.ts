@@ -73,11 +73,10 @@ function withFirmware(head: Uint8Array, store: Uint8Array | null, seed = 1): Uin
 }
 
 describe('the TaishanPi 4M board', () => {
-  it('has edk2-rk3588, Windows on the eMMC behind it, Armbian over the eMMC, all untested', () => {
+  it('has edk2-rk3588, Windows on the eMMC behind it, Armbian over the eMMC', () => {
     expect(hasUefi(board)).toBe(false);
     expect(writesUefi(board)).toBe(true);
     expect(hasWindows(board)).toBe(true);
-    expect(board.windowsBooted).toBe(false);
     expect(board.soc).toBe('RK3588');
     expect(board.maskromPid).toBe(0x350b);
     expect(LOADERS[board.loader]).toMatchObject({ name: 'rk3588_spl_loader.bin', size: 487872, ini: 'RKBOOT/RK3588MINIALL.ini' });

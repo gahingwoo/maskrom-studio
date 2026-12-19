@@ -12,12 +12,11 @@
 // - ROCK 4D: no eMMC, the firmware is on the SPI NOR flash. Windows alone goes
 //   to the NVMe drive in the board through an SD card that starts WinPE
 //   ('board-nvme', no USB enclosure); "Windows and Armbian" needs the SD card
-//   for Armbian, so there Windows goes to the drive in an enclosure. Windows
-//   10 from NVMe is untested (UNTESTED_WIN10_NVME): offered with the same
-//   warning as in Advanced mode. The firmware update is the SPI image
+//   for Armbian, so there Windows goes to the drive in an enclosure. The
+//   firmware update is the SPI image
 //   without the saved UEFI settings ("uefi-keep"). Armbian alone goes onto
 //   an SD card that the firmware starts.
-// - The factory restore: on the boards with a factory image page, untested, as in Advanced mode.
+// - The factory restore: on the boards with a factory image page, as in Advanced mode.
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';

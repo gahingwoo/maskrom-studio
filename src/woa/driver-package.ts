@@ -5,7 +5,7 @@
 // release's SHA-256 like every other asset), takes the chosen board's
 // default list out of it, checks each file against the package's own
 // SHA256SUMS.txt, and stages the drivers as rk3576-drivers/<dir>/... for
-// DISM. Optional entries (untested on that board) are installed only when
+// DISM. Optional entries (not default on that board) are installed only when
 // asked for by name (Advanced mode, SelectOptions.optional).
 //
 // A release without the package (0.1.1 and older) installs the drivers the
@@ -207,7 +207,7 @@ export interface SelectOptions {
 export interface PackageSelection {
   version: string;
   drivers: PackageDriver[];
-  /** The optional entries among drivers (asked for, untested on this board). */
+  /** The optional entries among drivers (asked for, not default on this board). */
   optional: string[];
   /** The firmware scripts staged for the first start (FirmwareScript). */
   firmware: FirmwareScript[];
@@ -348,7 +348,7 @@ export function driverStamp(o: { release: string; commit: string | null; file: s
     `board=${o.board}`,
     `windows_build=${o.build ?? 'not known'}`,
     `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
-    ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode, not tested on this board)`] : []),
+    ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode)`] : []),
     ...(o.selection.firmware?.length ? [`firmware_scripts=${o.selection.firmware.map((f) => `${f.script} (${f.dir}: ${f.what})`).join('; ')} (run at the first start, with a network)`] : []),
     '',
   ].join('\r\n');

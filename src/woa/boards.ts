@@ -114,8 +114,6 @@ export interface WoaBoard {
   boardNvme?: { locationPrefix: string; rootComplex: string };
   /** How the board starts an SD card; null on a board without the UEFI firmware. */
   sdBoot: SdBoot | null;
-  /** Windows has started on this board (with the released firmware). */
-  windowsBooted: boolean;
   /**
    * Windows on a small eMMC (the TaishanPi 1M's 16 GB), where the defaults do not fit:
    * - minBytes: the space Windows gets while the image is staged next to it (stage-layout.ts);
@@ -229,7 +227,6 @@ export const WOA_BOARDS: WoaBoard[] = [
     emmc: { bytes: 62008590336, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
     windowsTargets: ['emmc', 'sd'],
     sdBoot: 'spl-on-emmc',
-    windowsBooted: true,
     hybrid: 'one-emmc',
     armbianSlot: true,
     maskromEntry: 'pads',
@@ -249,7 +246,6 @@ export const WOA_BOARDS: WoaBoard[] = [
     emmc: { bytes: 31272730624, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
     windowsTargets: ['emmc', 'sd', 'nvme'],
     sdBoot: 'bootrom-emmc-first',
-    windowsBooted: true,
     // The 32 GB eMMC has no room for both, so Armbian goes onto an SD card. edk2-rk3576 0.5.0 builds its SPL
     // (U-Boot v2026.10) with the one-shot, request on the eMMC; board-tested 2026-11-27 with the firmware on the eMMC.
     hybrid: 'windows-and-sd',
@@ -276,9 +272,6 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows names a disk behind it PCIROOT(0)#PCI(....)#...#NVME(...). Not yet read on the board.
     boardNvme: { locationPrefix: 'PCIROOT(0)#', rootComplex: '\\_SB.PCI0 (pcie0, segment 0)' },
     sdBoot: 'spi-firmware',
-    // Windows 11 23H2 installed to NVMe by this app reached the desktop on 2026-11-26, with
-    // edk2-rk3576 main (ACPI for the ROCK 4D is not in a release yet: 0.4.1 has none).
-    windowsBooted: true,
     // The SPL and the firmware are on the SPI NOR flash and there is no eMMC: the one-shot request and
     // Armbian's U-Boot are on the SD card (docs/ARMBIAN-CHAINLOAD.md "SPI NOR boards"). Only firmware built
     // with the U-Boot v2026.10 SPL (edk2-rk3576 c81c13f, branch rock4d-parity) has it; the app checks.
@@ -318,7 +311,6 @@ export const WOA_BOARDS: WoaBoard[] = [
     // install has not been run on the board yet.
     windowsTargets: ['emmc'],
     sdBoot: null,
-    windowsBooted: true,
     // About 14.5 GB: the staged image and WinPE leave about 11 GB for the applied Windows (/Compact).
     smallWindows: { minBytes: 10 * 1024 ** 3, pagefileMb: 2048 },
     emmcHid: 'RKCP6D40',
@@ -361,11 +353,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     emmc: { bytes: 121110528 * 512, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
     // Windows on the eMMC behind the firmware's "uboot" partition (stage-layout.ts), staged over MaskROM,
     // in Simple and Advanced mode. Needs the woa-rockchip package that names tspi4m (its WinPE has the RK3588
-    // eMMC in dwcsdhc, woa-rockchip 1f569ae). Windows 11 22631 ran on the board from woa-rockchip's own
-    // deploy (2026-12-15 on); this app's install has not.
+    // eMMC in dwcsdhc, woa-rockchip 1f569ae).
     windowsTargets: ['emmc'],
     sdBoot: null,
-    windowsBooted: false,
     // No /Compact (user decision 2026-12-19): 20 GiB while staged. A 28 GB eMMC, less the 16 MiB before
     // Windows and a 6 GB image with WinPE, leaves about 21.9 GB; after the install Windows takes the rest.
     uncompressedWindows: { minBytes: 20 * 1024 ** 3 },

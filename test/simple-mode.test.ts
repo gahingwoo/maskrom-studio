@@ -13,7 +13,7 @@ import {
   simpleFactory, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch,
 } from '../src/woa/simple-mode';
 import { parseArmbianIndex, simpleOffers } from '../src/woa/armbian-restore';
-import { targetProblem, targetUntested, UNTESTED_WIN10_NVME, windowsVersion } from '../src/shared/windows-version';
+import { versionNotes, windowsVersion } from '../src/shared/windows-version';
 import { MESSAGES } from '../src/renderer/messages';
 
 const b = (id: string) => woaBoard(id)!;
@@ -38,12 +38,11 @@ describe('Simple mode boards', () => {
     expect(simpleWindowsTarget(b('rock4d'), true)).toBe('nvme');
   });
 
-  it('installs Windows 10 on the ROCK 4D\'s NVMe drive as untested, as Advanced mode does', () => {
+  it('installs Windows 10 on the ROCK 4D\'s NVMe drive, as Advanced mode does', () => {
     const win10 = windowsVersion(19045);
     const target = simpleWindowsTarget(b('rock4d'))!;
-    // Both modes accept UNTESTED_WIN10_NVME (App.tsx acceptUntested); the refusal text is gone.
-    expect(targetProblem(win10, target, [UNTESTED_WIN10_NVME])).toBeNull();
-    expect(targetUntested(win10, target)).toBe(UNTESTED_WIN10_NVME);
+    // Only the note on how Windows 10 starts from NVMe (rk3xnvme); no refusal.
+    expect(versionNotes(win10, [target])).toEqual(['ver.note.nvme']);
     expect(MESSAGES['s.windows.win10nvme']).toBeUndefined();
   });
 

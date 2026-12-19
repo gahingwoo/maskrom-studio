@@ -2,11 +2,11 @@
 
 [English](../use.md)。安装应用本身见[安装](install.md)。
 
-界面有英文和简体中文，默认跟随系统语言，顶部可以切换。**简单模式**（默认）四个步骤，全部用推荐设置：开发板、做什么、准备、确认。在 ROCK 4D 上，简单模式用一张 SD 卡把 Windows 11 装到板上的 NVMe 硬盘（不需要 USB 硬盘盒：电脑写卡，开发板从卡上启动 WinPE，显示找到的 NVMe 硬盘，输入 `ERASE` 后才清除并安装；SPI NOR 闪存不动；装完后 WinPE 让这张卡不再能启动，按提示取出卡；尚未上板测试）。Armbian 装到 SD 卡（和 Windows 一起时 Windows 装到 USB 硬盘盒里的 NVMe 硬盘，或单独装）。两种模式在每块板上能装的东西相同。**高级模式**多一些选择：固件的各种写法、磁盘布局、其他安装位置、SD 卡和 U 盘、发布类型、可选驱动、WinPE 启动 U 盘。
+界面有英文和简体中文，默认跟随系统语言，顶部可以切换。**简单模式**（默认）四个步骤，全部用推荐设置：开发板、做什么、准备、确认。在 ROCK 4D 上，简单模式用一张 SD 卡把 Windows 11 装到板上的 NVMe 硬盘（不需要 USB 硬盘盒：电脑写卡，开发板从卡上启动 WinPE，显示找到的 NVMe 硬盘，输入 `ERASE` 后才清除并安装；SPI NOR 闪存不动；装完后 WinPE 让这张卡不再能启动，按提示取出卡）。Armbian 装到 SD 卡（和 Windows 一起时 Windows 装到 USB 硬盘盒里的 NVMe 硬盘，或单独装）。两种模式在每块板上能装的东西相同。**高级模式**多一些选择：固件的各种写法、磁盘布局、其他安装位置、SD 卡和 U 盘、发布类型、可选驱动（设置一步的“同时安装可选驱动”，记录在 `rk3576-drivers-VERSION.txt` 的 `optional=`）、WinPE 启动 U 盘。
 
-## 尚未在开发板上测试的功能
+## 任何模式都会拒绝
 
-两种模式都提供还没有在开发板上运行过的功能，每项都会提示“尚未在开发板上测试”：把 Windows 10 装到 NVMe 硬盘、Windows 旁边的 Armbian、出厂映像、TaishanPi 1M 上的 Windows。高级模式还提供可选驱动（设置一步的“同时安装可选驱动”）。确认页列出这些选择，安装日志也会记录（`woa-stage.log` 中的 `untested=`，`rk3576-drivers-VERSION.txt` 中的 `optional=`）。任何模式都会拒绝：不是 ARM64 的映像、24H2 及以后、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
+不是 ARM64 的映像、24H2 及以后、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
 
 ## 开始之前
 
@@ -61,7 +61,7 @@
 
 可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
-Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。把 Windows 10 装到 NVMe 硬盘时会提示“尚未在开发板上测试”。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
+Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。
 
 Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
@@ -69,7 +69,7 @@ Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows �
 
 默认 Windows 占满整个磁盘。高级模式下可以给 Windows 设定大小（至少 32 GB），其余建成数据分区（NTFS 或 exFAT），或在末尾留一部分给 Linux。写入前会显示布局。32 GB 的 eMMC（约 31 GB）只放得下 Windows。
 
-eMMC 容量：CM5 模组和 TaishanPi 3M 有 32、64、128 GB 三种 eMMC，都可以安装（至少 28 GB）。无论多大，Windows 都占用 eMMC 的其余空间；在 Windows 电脑上生成的 Windows 会在第一次启动时扩展过去。在开发板上测试过的：32 GB 的 CM5-IO 和 64 GB 的 TaishanPi 3M。其他容量仅 CI。
+eMMC 容量：CM5 模组和 TaishanPi 3M 有 32、64、128 GB 三种 eMMC，都可以安装（至少 28 GB）。无论多大，Windows 都占用 eMMC 的其余空间；在 Windows 电脑上生成的 Windows 会在第一次启动时扩展过去。
 
 ## 同一块 eMMC 上装 Windows 和 Armbian
 
@@ -92,7 +92,7 @@ TaishanPi 3M，高级模式，通过 MaskROM 把 Windows 装到 eMMC。在 Windo
 
 ## CM5-IO：Windows 装到 eMMC 或 NVMe，Armbian 写到 SD 卡
 
-实验性功能，高级模式。Windows 选装到 eMMC（通过 MaskROM）或 NVMe 硬盘。在 Windows 设置一步勾选 **同时把 Armbian 写到一张 SD 卡上**，选一个 Armbian 映像。最后一页选 SD 卡（Windows 装到 NVMe 时也选 NVMe 硬盘）；Armbian 占用整张卡。选 eMMC 时，一次任务里先检查开发板，再把 Windows 暂存到 eMMC，最后写卡。
+高级模式。Windows 选装到 eMMC（通过 MaskROM）或 NVMe 硬盘。在 Windows 设置一步勾选 **同时把 Armbian 写到一张 SD 卡上**，选一个 Armbian 映像。最后一页选 SD 卡（Windows 装到 NVMe 时也选 NVMe 硬盘）；Armbian 占用整张卡。选 eMMC 时，一次任务里先检查开发板，再把 Windows 暂存到 eMMC，最后写卡。
 
 - **需要 edk2-rk3576 0.5.0 或更新的固件。** Windows 装到 eMMC 时，全新安装会写入所选固件，并先检查它的 SPL 是否带 Armbian 单次启动。关闭"先清除 eMMC"或 Windows 装到 NVMe 时保留开发板上的固件：点开始后先通过 MaskROM 读取它，没有固件或没有 Armbian 单次启动就停下，什么都不写。这时请先写入 UEFI 固件。
 - 启动方式：平时启动 Windows。重启，倒计时期间按 Esc 或 F2，打开 Boot Manager（启动管理器），选 **"Armbian (U-Boot)"**：固件在 eMMC 上写一个一次性的请求并重启，SPL 擦掉请求，从卡上加载 Armbian 的 U-Boot。下一次启动又回到 Windows。只有卡插着时才列出这一项。
@@ -149,7 +149,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 - **升级并保留 Windows**（TaishanPi 3M、CM5-IO）：通过 MaskROM 读出已安装的版本，和新版本一起显示，把 UEFI 设置保存到电脑，写入新固件时把设置放回去，从不写分区表，写入的内容全部读回比较。"重置设置"则按映像原样写入。
 - **Radxa ROCK 4D**（固件在 16 MiB 的 SPI NOR 上，简单模式写“保留设置”）："UEFI 固件"重写整个闪存，设置会重置。"UEFI 固件，保留设置"不动闪存末尾的设置（扇区见下表）；闪存上还没有 edk2-rk3576 固件时会拒绝。两者都明确选中 SPI NOR，引导组件报告的是别的存储（UFS 模块）时就停下，先把整个闪存复制到电脑，写入的内容全部读回比较。硬盘从不写入。
 - **JLCLab (LCKFB) TaishanPi 1M**（RK3566，两种模式都有）：用最新 [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases) 发布中的 `TAISHANPI-1M_EFI.img.gz`，不是 edk2-rk3576，所以没有设置编辑和升级。"完整映像"从扇区 0 写入全部 16 MiB。"保留分区"只写其中的 `loader` 和 `uboot` 两个分区，不动其中已保存的 UEFI 设置；eMMC 的分区表里没有这两个分区（位置和映像一致）时会拒绝。eMMC 上只能有这个固件或 Armbian 自带的 U-Boot 之一：两者都从第 64 扇区开始。已知限制：通过这个固件启动的 Linux 在 3.1 寸 DSI 屏上没有画面，要等这块屏进入主线 Linux。
-- **JLCLab (LCKFB) TaishanPi 4M**（RK3588，两种模式都有，尚未在开发板上测试）：用最新 [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) 发布中的 `tspi-4m_UEFI_Release_<版本>.img`（预发布也算，第一个是 v1.1-tspi4m.1）。没有这样的发布时，这两项和 4M 上的 Windows 都不能选。"整个映像"从扇区 0 写入，替换分区表。"保留分区表"只写分区表之后的部分，已装的系统保留；eMMC 第 2048 扇区没有固件的 `uboot` 分区时会拒绝。两者都不写映像之后的已保存 UEFI 设置（扇区见下表）。
+- **JLCLab (LCKFB) TaishanPi 4M**（RK3588，两种模式都有）：用最新 [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) 发布中的 `tspi-4m_UEFI_Release_<版本>.img`（预发布也算，第一个是 v1.1-tspi4m.1）。没有这样的发布时，这两项和 4M 上的 Windows 都不能选。"整个映像"从扇区 0 写入，替换分区表。"保留分区表"只写分区表之后的部分，已装的系统保留；eMMC 第 2048 扇区没有固件的 `uboot` 分区时会拒绝。两者都不写映像之后的已保存 UEFI 设置（扇区见下表）。
 
 每个固件选项写入的范围（来自 `src/woa/boards.ts`）：
 
@@ -215,11 +215,11 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 两者都会替换 eMMC 上的全部内容，包括 Windows 和固件。
 
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
-- **出厂映像**（两种模式，尚未上板测试）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
-- **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。Windows 11 23H2（22631）从 2026-12-12 起已在板上运行（用 woa-rockchip 自带的工具安装）；本应用的安装流程还没在板上跑过。
-- **TaishanPi 4M 上的 Windows**（两种模式，尚未在开发板上测试）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
+- **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
+- **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。
+- **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
 - **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
-- **TaishanPi 4M**（RK3588，两种模式，尚未在开发板上测试）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。Armbian 目前还没有为它发布映像，发布之前页面会说明。
+- **TaishanPi 4M**（RK3588，两种模式）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。Armbian 目前还没有为它发布映像，发布之前页面会说明。
 
 ## 在开发板上直接运行
 

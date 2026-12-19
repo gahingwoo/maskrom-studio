@@ -38,7 +38,7 @@ import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
 import { emmcSizeProblem, minDiskBytes, type WindowsTarget, type WoaBoard } from './boards';
 export { MIN_DISK_BYTES, MIN_INSTALLER_BYTES, minDiskBytes, windowsOnNvme } from './boards';
 import { certsCmd, trustedCerts } from './certs';
-import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, untestedIni, type SetupOptions } from './setup-files';
+import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { anyTrim, CHROME_MSI, trimCmd } from './trim';
 import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
@@ -364,7 +364,6 @@ export function planStage(o: StageInput): StagePlan {
     linux_offset: o.armbian ? linuxFirst * SECTOR : 'none',
     ...(setup.armbianOnSd ? { armbian_sd: 1 } : {}),
     ...(setup.osSetupPending ? { os_setup_pending: 1 } : {}),
-    ...untestedIni(setup),
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
   });
   const when = o.now ?? new Date();

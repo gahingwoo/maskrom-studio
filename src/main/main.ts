@@ -33,7 +33,7 @@ import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { rockchipPnp } from './pnp-rockchip';
 import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
-import { targetProblem, type Soc } from '../shared/windows-version';
+import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
@@ -924,8 +924,6 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
   if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
-  const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
-  if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
   const dir = join(app.getPath('userData'), 'host-build');
   try {
     let diskNumber: number | undefined;
@@ -1067,8 +1065,6 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
-      const notHere = targetProblem(ed.version, req.target, acceptedUntested(req.setup));
-      if (notHere) return { ok: false, reason: 'ver.nvme.refused' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
@@ -1213,11 +1209,6 @@ ipcMain.handle('cache:clear', (_e, o: { nvdata: boolean }) => {
 function uiMode(): 'simple' | 'advanced' {
   const forced = !app.isPackaged ? process.env.WOA_IMAGER_UI_MODE : undefined;
   return forced === 'simple' || forced === 'advanced' ? forced : loadSettings().uiMode;
-}
-
-/** The untested choices a request may make (SetupOptions.untested): none unless the app is in Advanced mode. */
-function acceptedUntested(setup: { untested?: string[] }): string[] {
-  return uiMode() === 'advanced' ? setup.untested ?? [] : [];
 }
 
 ipcMain.handle('settings:get', () => {

@@ -1,7 +1,5 @@
-// Advanced mode allows what has not run on a board yet (Windows 10 starting
-// from an NVMe drive, optional drivers, Armbian next to Windows, the factory
-// restore), with a warning and a record; Simple mode keeps to what has run.
-// And every Windows 10 install that stages rk3xnvme takes stornvme off
+// Windows 10 onto an NVMe drive (rk3xnvme as its boot driver) and the
+// package's optional drivers (Advanced mode). And every Windows 10 install that stages rk3xnvme takes stornvme off
 // PCI\CC_010802, as woa-rk3576's win10-nvme.cmd does.
 
 import { describe, expect, it } from 'vitest';
@@ -10,10 +8,7 @@ import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { driverStamp, optionalDrivers, parseManifest, selectPackage, WIN10_NVME_DRIVER } from '../src/woa/driver-package';
-import { targetProblem, targetUntested, UNTESTED_WIN10_NVME, windowsVersion } from '../src/shared/windows-version';
 import { optionalFor, optionalRows, parseDriverTable } from '../src/shared/driver-releases';
-import { untestedIni } from '../src/woa/setup-files';
-import { stageIni } from '../src/woa/stage-layout';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
 import { MESSAGES } from '../src/renderer/messages';
 
@@ -60,19 +55,6 @@ function nvme10(vars: Record<string, string>, staged: string[]): boolean {
 const NVME_DIR = 'rk3576-drivers\\rk3xnvme';
 
 describe('Windows 10 on an NVMe drive', () => {
-  const w10 = windowsVersion(19045);
-  const w11 = windowsVersion(22631);
-
-  it('is refused unless accepted as untested, which only Advanced mode does', () => {
-    expect(targetUntested(w10, 'nvme')).toBe(UNTESTED_WIN10_NVME);
-    expect(targetProblem(w10, 'nvme')).toBe('ver.nvme.blocked');
-    expect(targetProblem(w10, 'nvme', [UNTESTED_WIN10_NVME])).toBeNull();
-    expect(targetProblem(w10, 'nvme', ['hybrid'])).toBe('ver.nvme.blocked');
-    for (const tg of ['emmc', 'sd'] as const) expect(targetUntested(w10, tg)).toBeNull();
-    expect(targetUntested(w11, 'nvme')).toBeNull();
-    expect(targetProblem(w11, 'nvme')).toBeNull();
-  });
-
   it('needs rk3xnvme in the driver package', () => {
     expect(() => selectPackage(fakePackage(manifestText), 'rock4d', 19045, { target: 'nvme' })).toThrow(/rk3xnvme/);
     const s = selectPackage(fakePackage(withNvme), 'rock4d', 19045, { target: 'nvme' });
@@ -147,7 +129,7 @@ describe('optional drivers', () => {
     expect(s.optional).toEqual(['bcm4345bt']);
     expect(s.files.map((f) => f.path)).toContain('rk3576-drivers/bcm4345bt/bcm4345bt.inf');
     const stamp = driverStamp({ release: 'ci', commit: null, file: 'x.zip', sha256: '0', selection: s, board: 'cm5io', build: 22631 });
-    expect(stamp).toMatch(/\r\noptional=bcm4345bt \(asked for in Advanced mode, not tested on this board\)\r\n/);
+    expect(stamp).toMatch(/\r\noptional=bcm4345bt \(asked for in Advanced mode\)\r\n/);
   });
 
   it('refuses a name the package does not offer as optional for the board', () => {
@@ -177,21 +159,19 @@ describe('optional drivers', () => {
   });
 });
 
-describe('the record of untested choices', () => {
-  it('goes into the ini as untested=, which the install log says first', () => {
-    expect(untestedIni({})).toEqual({});
-    expect(untestedIni({ untested: [] })).toEqual({});
-    const u = untestedIni({ untested: [UNTESTED_WIN10_NVME, 'optional-driver:bcm4345bt', 'bad%!name'] });
-    expect(u).toEqual({ untested: 'win10-nvme optional-driver:bcm4345bt badname' });
-    expect(stageIni(u)).toContain('\r\nuntested=win10-nvme optional-driver:bcm4345bt badname\r\n');
-    expect(CONFIGURE).toMatch(/^rem --- 4\. apply[^\n]*\necho\.\nrem [^\n]*\nif defined W_untested \(/);
-    expect(CONFIGURE).toContain('echo untested=%W_untested% ^(chosen, not tested on a board yet^) >> "%LOG%"');
-  });
-
-  it('has words for every choice in both languages', () => {
-    for (const k of ['untested.title', 'untested.item.win10-nvme', 'untested.item.hybrid', 'untested.item.factory-restore', 'untested.item.optional', 'run.log.untested', 'ver.nvme.untested', 'ver.nvme.untested.here', 'drv.optional.label', 'drv.optional.help']) {
+describe('optional driver words', () => {
+  it('are there in both languages', () => {
+    for (const k of ['drv.optional.label', 'drv.optional.help', 'review.drivers.optional']) {
       expect(MESSAGES[k]?.en, k).toBeTruthy();
       expect(MESSAGES[k]?.['zh-CN'], k).toBeTruthy();
     }
+  });
+
+  it('say nothing about board testing', () => {
+    for (const [k, v] of Object.entries(MESSAGES)) {
+      expect(`${v.en}`, k).not.toMatch(/not (been )?tested on (a|this) board|not run on a board|has not started on this board/i);
+      expect(`${v['zh-CN']}`, k).not.toMatch(/尚未在开发板上测试|未在这块开发板上测试|还没有在这块板上启动过/);
+    }
+    expect(CONFIGURE).not.toContain('untested');
   });
 });

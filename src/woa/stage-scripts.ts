@@ -70,11 +70,6 @@ echo Maskrom Studio: could not copy the install script from %STAGE% to X:.
  */
 export const CONFIGURE = String.raw`rem --- 4. apply, drivers, boot (deploy-windows.cmd) ----------------------------
 echo.
-rem Choices that have not run on a board yet (setup-files.ts untestedIni): said first.
-if defined W_untested (
-  echo Not tested on a board yet: %W_untested%. Installing anyway, as chosen.
-  echo untested=%W_untested% ^(chosen, not tested on a board yet^) >> "%LOG%"
-)
 rem Only the eMMC install on the board has been timed (20 to 40 minutes).
 if /i "%W_target%"=="emmc" if /i not "%W_mode%"=="vhd" echo Applying the image. This takes a while ^(20 to 40 minutes on eMMC^).
 if /i "%W_target%"=="emmc" if /i "%W_mode%"=="vhd" echo Applying the image. This takes a while.

@@ -49,7 +49,7 @@ describe('the RK3576 driver package, per board', () => {
       expect(dirs(b)).not.toContain('gt9271');
       expect(dirs(b)).not.toContain('bcm4345bt');
     }
-    // CM5-IO Bluetooth is optional (untested): never installed by the app.
+    // CM5-IO Bluetooth is optional: not installed by default.
     expect(manifest.drivers.find((d) => d.dir === 'bcm4345bt')!.optional).toEqual(['cm5io']);
   });
 

@@ -202,12 +202,11 @@ the firmware FIT and should fall back to the eMMC's when the card has no FIT
 at sector 16384 (documented with the card out, not seen with a Windows card
 in). A board whose firmware lives on the SD card cannot have Windows there.
 On the CM5-IO an SD card in the slot caused WinPE freezes (fixed in
-firmware at ExitBootServices). Windows from SD has not run on any board.
+firmware at ExitBootServices).
 
 **NVMe.** stornvme is inbox; the firmware must boot NVMe and describe PCIe
 in ACPI (done and verified on the CM5-IO and, since 2026-11-26, the ROCK
-4D, whose ACPI is in edk2-rk3576 0.5.0). The app
-still shows its "not started on this board yet" notice for the ROCK 4D.
+4D, whose ACPI is in edk2-rk3576 0.5.0).
 
 ## How the installed Windows comes out
 
@@ -236,8 +235,8 @@ Chosen on the Windows setup page:
   `rk3576-drivers\`, each file checked against the package's
   `SHA256SUMS.txt`; a package without `dwcsdhc` and `dwcmshc` for the board
   is refused. The install script adds that folder instead of the WinPE's
-  `woa-drivers\`. Optional entries (untested on a board) are never
-  installed. A release without the package (0.1.1) adds `woa-drivers\` and
+  `woa-drivers\`. Optional entries are installed only
+  when chosen. A release without the package (0.1.1) adds `woa-drivers\` and
   `woa-audio\` as before. For a build not yet released:
   `WOA_IMAGER_RK3576_DRIVERS_URL`, `_SHA256`, `_SIZE`.
 - **More drivers.** A user folder is staged under `extra-drivers\` and
@@ -566,7 +565,7 @@ hold that plus 1 GiB (no desktop) or 4 GiB (desktop) for the first-start
 resize (`minimumDiskBytes`); smaller drives are listed but disabled, and
 checked again after the download.
 
-**Factory image** (`src/woa/rkfw.ts`, not run on a board). The app does not
+**Factory image** (`src/woa/rkfw.ts`). The app does not
 download vendor images. It reads the RKFW header (chip "6753" = RK3576),
 the RKBOOT loader inside (its chip too), the RKAF archive and parameter.txt,
 refuses another chip, a part larger than its partition or past the file

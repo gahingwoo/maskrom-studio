@@ -2,14 +2,19 @@
 
 ## Unreleased
 
+- The "Not tested on a board yet" warnings are gone, in both modes:
+  Windows 10 onto an NVMe drive, Armbian next to Windows, the factory
+  image, optional drivers and Windows on the TaishanPi 4M are ordinary
+  choices. The review page, the run log and `woa-stage.ini` no longer
+  carry an `untested=` list. Real checks (releases, Windows build, sizes)
+  stay.
 - TaishanPi 4M: Windows is applied without CompactOS (`/Compact`), on
   the board and in a PC build. Code Integrity re-reads every driver
   catalog at boot, and decompressing them added seconds to the boot.
   Staged on the eMMC, Windows now needs 20 GiB while the image sits next
   to it (16 GiB before), which a 28 GB eMMC still has with a 6 GB image.
   Other boards are unchanged.
-- JLCLab (LCKFB) TaishanPi 4M (RK3588), in both modes, none of it run on
-  the board yet: Armbian (`lckfb-taishanpi-4m`, vendor kernel) over the
+- JLCLab (LCKFB) TaishanPi 4M (RK3588), in both modes: Armbian (`lckfb-taishanpi-4m`, vendor kernel) over the
   eMMC; the edk2-rk3588 UEFI firmware, as the whole image or from sector
   34 so an installed system's partition table stays, never writing the
   saved settings at sector 15872; and Windows staged on the eMMC behind
@@ -25,8 +30,7 @@
   pre-releases included (v1.1-tspi4m.1, the first, is one), and never the
   `-from-lba34` copy of the image those releases also carry: the app cuts
   the whole image itself. With it and woa-rockchip 0.8.0 (whose package
-  names the 4M), the 4M's firmware and Windows tasks open. Still not run
-  on a board.
+  names the 4M), the 4M's firmware and Windows tasks open.
 - First start: every firmware script the driver package names for the
   board now runs, not only the Broadcom one. They are found the way the
   package's install.cmd /online finds them (install-online.ps1's
@@ -34,8 +38,7 @@
   takes no -Chip), checked against the package's SHA-256 list, and run
   until each succeeded once, with one restart when new files were placed;
   each result goes into woa-firstboot.log. On the TaishanPi 4M: the
-  Mali-G610 mali_csffw.bin and the RTL8852B Wi-Fi files. Not run on a
-  board yet.
+  Mali-G610 mali_csffw.bin and the RTL8852B Wi-Fi files.
 
 ## 0.3.1
 

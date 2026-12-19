@@ -12,7 +12,7 @@ import { parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource, type ByteSource } from '../src/woa/pieces';
 import { INSTALL, LAUNCHER } from '../src/woa/stage-scripts';
 import { simpleHybrid, simpleWindowsTarget } from '../src/woa/simple-mode';
-import { targetProblem, targetUntested } from '../src/shared/windows-version';
+import { versionNotes, windowsVersion } from '../src/shared/windows-version';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']) && has('sfdisk', ['--version']);
@@ -71,11 +71,8 @@ describe('board-nvme: the target and its choices', () => {
     expect(simpleWindowsTarget(woaBoard('tspi3m')!)).toBe('emmc');
   });
 
-  it('treats Windows 10 as on any NVMe drive: untested, refused unless accepted', () => {
-    const w10 = { family: 'win10', tested: 'yes' } as unknown as Parameters<typeof targetUntested>[0];
-    expect(targetUntested(w10, 'board-nvme')).toBe('win10-nvme');
-    expect(targetProblem(w10, 'board-nvme')).toBe('ver.nvme.blocked');
-    expect(targetProblem(w10, 'board-nvme', ['win10-nvme'])).toBeNull();
+  it('treats Windows 10 as on any NVMe drive: the rk3xnvme note, no refusal', () => {
+    expect(versionNotes(windowsVersion(19045), ['board-nvme'])).toEqual(['ver.note.nvme']);
   });
 
   it('refuses another layout, a board without the target and a card too small', () => {

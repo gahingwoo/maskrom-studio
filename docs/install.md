@@ -59,7 +59,7 @@ conflict):
 brew trust gahingwoo/tap
 brew install --cask gahingwoo/tap/maskrom-studio           # Stable
 brew install --cask gahingwoo/tap/maskrom-studio@beta      # Prerelease
-brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI: latest build of main, untested
+brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI: latest build of main
 ```
 
 The stable and beta casks appear once a tagged release exists. Or open the
@@ -112,7 +112,7 @@ that version; Settings still offers it. Settings:
 - **Check for a new version once a day**: on or off.
 - **Release tier**, Stable by default: **Stable** (newest non-pre-release),
   **Prerelease** (pre-releases vX.Y.Z-beta.N included), **CI** (the rolling
-  `ci` release, rebuilt from every green build of main, untested; offered
+  `ci` release, rebuilt from every green build of main; offered
   when built from another commit than the running copy).
 - **Firmware and WinPE**: the same three tiers for the edk2-rk3576 firmware
   and woa-rockchip WinPE the writes use ([network.md](network.md)). Simple

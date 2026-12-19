@@ -1,10 +1,10 @@
 # Design: Windows + Armbian on one board, Armbian presets
 
-What is built, what is decided but not built, and what still needs a board.
+What is built, what is decided but not built, and what to check.
 Main design: [design](design.md). Prototype screens (static PatternFly 6,
 not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
 
-## Built (not run on a board)
+## Built
 
 - **Hybrid on one eMMC**, JLCLab (LCKFB) TaishanPi 3M, Advanced mode, over MaskROM
   (`src/woa/armbian-hybrid.ts`, `stage-layout.ts`, `woa-stage.cmd`): the
@@ -36,8 +36,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   follows in the same MaskROM session. (2) Windows staged on the eMMC (or
   the NVMe drive, as on the ROCK 4D), `armbian_sd=1`; (3) Armbian's whole
   image onto the SD card. Board-tested by hand 2026-11-27 (0.5.0 SPL,
-  request on the eMMC, one-shot SD boot, back to Windows); the app's job
-  has not run on a board.
+  request on the eMMC, one-shot SD boot, back to Windows).
 - **Armbian alone, firmware kept** (TaishanPi 3M, CM5-IO; `armbianSlot` in
   `src/woa/boards.ts`, `src/woa/armbian-alone.ts`, worker job
   `armbian-keep`, the "How Armbian starts" choice of the Armbian task in
@@ -78,8 +77,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   The other choice, **Only the Armbian card**, writes the card only: the
   SPL on the SPI NOR flash boots "same-as-spl" first and, without a
   request, loads the firmware's FIT, so Armbian runs only through
-  "Armbian (U-Boot)" in the boot manager, once per choice. Not run on a
-  board: e2e `scripts/electron-rock4d-armbian-e2e.mjs` covers the page,
+  "Armbian (U-Boot)" in the boot manager, once per choice. The e2e `scripts/electron-rock4d-armbian-e2e.mjs` covers the page,
   both stops (old SPL, settings not writable) and the default written into
   a real ROCK 4D store, against the pretend board.
 - **Default system** (`src/woa/boot-choice.ts`): the user picks Windows or
@@ -119,7 +117,7 @@ Armbian starts only through the firmware's one-shot "Armbian (U-Boot)"
 option (edk2-rk3576 ArmbianOnce, `RK_ARMBIAN_ONCE_ENABLE`, request in eMMC
 sector 0x3FFF, docs/ARMBIAN-CHAINLOAD.md there): Armbian's own U-Boot,
 boot.scr, kernel and DT, vendor or edge. That path passed on the
-TaishanPi 3M from an SD card; the eMMC slot path has not run. The UEFI and
+TaishanPi 3M from an SD card. The UEFI and
 GRUB route (branch `armbian-uefi`) is not taken further. The CM5-IO's SPL
 has ArmbianOnce from edk2-rk3576 0.5.0 on.
 
@@ -282,9 +280,9 @@ Writes go to an in-memory copy-on-write overlay over the verified image,
 checked by a separate read path before anything is written, with
 `e2fsck -fn` and `debugfs` as the CI oracle.
 
-## To check on a board
+## To check
 
-ROCK 4D (nothing of it has run on a board):
+ROCK 4D:
 
 - The SPL from `rock4d-parity` on a ROCK 4D at all (U-Boot v2026.10, XMC
   flash on v1.12 boards), then the check over MaskROM passing on it.

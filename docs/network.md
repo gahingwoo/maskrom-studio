@@ -34,7 +34,7 @@ picks (src/shared/channel.ts):
 
 Drafts never count; newest is by version, not date. The page shows the
 tier, the release and, for CI, the commit, with a warning for Prerelease
-and an "untested build" notice for CI. For the app, CI is offered when it
+and a "CI build" notice for CI. For the app, CI is offered when it
 was built from another commit than the running copy.
 
 ## Kept on your device

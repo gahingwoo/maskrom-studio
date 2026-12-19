@@ -25,7 +25,7 @@ import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from 
 import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
-import { maxBuild, targetProblem, targetUntested, UNTESTED_WIN10_NVME, versionLabel, versionNotes } from '../shared/windows-version';
+import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
@@ -153,7 +153,7 @@ export function App() {
   const [drivers, setDrivers] = useState<DriverFolder | null>(null);
   // The release whose driver package is installed, picked by hand (Advanced mode); null: the default (driver-releases.ts).
   const [driverPick, setDriverPick] = useState<string | null>(null);
-  // Advanced mode: optional drivers of the package (untested on the board) to install as well, by folder name.
+  // Advanced mode: optional drivers of the package to install as well, by folder name.
   const [optPick, setOptPick] = useState<string[]>([]);
   // Trimming Windows (trim.ts): Simple mode's one switch, Advanced mode's list; both start at the recommended set.
   const [trimSimple, setTrimSimple] = useState(true);
@@ -289,11 +289,6 @@ export function App() {
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
-  // Choices not tested on a board yet (Windows 10 on an NVMe drive): both modes allow them with a warning.
-  const acceptUntested: string[] = [UNTESTED_WIN10_NVME];
-  // The chosen Windows cannot use the chosen target: a message key.
-  const destProblem = task === 'windows' && edition ? targetProblem(edition.version, dest, acceptUntested) : null;
-  const destUntested = task === 'windows' && edition && !destProblem ? targetUntested(edition.version, dest) : null;
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
   // The release's settings list for the board (FEATURES.json "settings"), for the settings editor and the firmware writes.
   useEffect(() => {
@@ -356,18 +351,16 @@ export function App() {
     if (lang === 'en') return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} or ${w[w.length - 1]}`;
     return spaced(w.length < 2 ? w.join('') : `${w.slice(0, -1).join('、')}或${w[w.length - 1]}`);
   };
-  const boardDesc = (b: WoaBoard): string => (b.otherUefi ? t(b.windowsBooted ? 'board.desc.otherUefi' : 'board.desc.otherUefi.untried', { soc: b.soc, project: b.otherUefi.project, maskrom: t(`board.maskrom.${b.id}`) })
-    : !hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t(b.windowsBooted ? 'board.desc' : 'board.desc.untried', {
+  const boardDesc = (b: WoaBoard): string => (b.otherUefi ? t('board.desc.otherUefi', { soc: b.soc, project: b.otherUefi.project, maskrom: t(`board.maskrom.${b.id}`) })
+    : !hasUefi(b) ? t('board.desc.linux', { soc: b.soc, maskrom: t(`board.maskrom.${b.id}`) }) : t('board.desc', {
     firmware: t(`board.fw.${b.firmwareStorage}`), where: whereText(b.windowsTargets), maskrom: t(`board.maskrom.${b.maskromEntry}`),
   }));
   const checkText = (e: EditionInfo): string | null => (e.check.level === 'ok' ? null : t(`win.check.${e.check.code}`, e.check.vars));
   // "Windows 10 22H2 (19045)": the release the image's build is (shared/windows-version.ts).
   const versionText = (e: EditionInfo): string => (e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
-  // Where this Windows can go on the board: the board's targets without the ones it cannot use yet.
-  const usableWhere = (b: WoaBoard, e: EditionInfo): string => whereText(b.windowsTargets.filter((x) => !targetProblem(e.version, x, acceptUntested)));
   // What this version still lacks on the board (versionNotes), as sentences; the NVMe one only where the board takes NVMe.
   const noteTexts = (b: WoaBoard, e: EditionInfo, targets: WindowsTarget[]): string[] =>
-    versionNotes(e.version, targets).map((k) => t(k, { version: versionText(e), board: b.name, where: usableWhere(b, e) }));
+    versionNotes(e.version, targets).map((k) => t(k, { version: versionText(e), board: b.name, where: whereText(b.windowsTargets) }));
   // The tier a release came from (Settings): nothing for Stable, a word for the others.
   const tierWord = (tr: ReleaseTier) => (tr.used === 'stable' ? '' : ` (${t(`tier.${tr.used}`)})`);
   const tierNotice = (() => {
@@ -412,7 +405,6 @@ export function App() {
       : dest === 'nvme' || (mode === 'simple' && dest === 'board-nvme'));
   const hybridNoFirmware = hybridMode && !!board && !!hybridKind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && !hybridFirmware;
   const hybridOn = hybridPossible && withArmbian;
-  const hybridTested = hybridKind === 'one-emmc';
   const hybridEmmc = hybridOn && hybridKind === 'one-emmc';
   const hybridSd = hybridOn && sdKind;
   // The default system and the boot list's timeout, written into the board's UEFI settings (boot-choice.ts).
@@ -477,7 +469,7 @@ export function App() {
   const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
   const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
   // The install log's first line about the drivers (the board's woa-stage.log gets the package's own stamp).
-  const driversLog = () => [...untestedLog(), ...(packageThere ? [t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile })] : [])];
+  const driversLog = () => [...(packageThere ? [t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile })] : [])];
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
   const boardKinds = kindWords.length > 1 ? `${kindWords.slice(0, -1).join(t('drivers.sep'))}${t('drivers.and')}${kindWords[kindWords.length - 1]}` : kindWords.join('');
   const rkTools = rkToolsOn && toolsThere;
@@ -490,18 +482,10 @@ export function App() {
   // Optional drivers (Advanced mode): what the chosen package offers for this board and build, and what is ticked of it.
   const optOffered = mode === 'advanced' && task === 'windows' && packageThere ? optionalFor(driverRel, boardId, edition?.build) : [];
   const optChosen = optPick.filter((d) => optOffered.some((x) => x.dir === d));
-  // What this job does that has not run on a board yet: recorded in woa-stage.ini (untested=), the review and the run log.
-  const untested: string[] = task === 'factory' ? ['factory-restore'] : task !== 'windows' ? [] : [
-    ...(destUntested ? [destUntested] : []),
-    ...(hybridOn && !hybridTested ? ['hybrid'] : []),
-    ...optChosen.map((d) => `optional-driver:${d}`),
-  ];
-  const untestedWords = untested.map((u) => (u.startsWith('optional-driver:') ? t('untested.item.optional', { dir: u.slice(16) }) : t(`untested.item.${u}`))).join('; ');
-  const untestedLog = (): string[] => (untested.length ? [t('run.log.untested', { list: untestedWords })] : []);
   const setup: SetupOptions = { skipSetup: skipOn ? account : null, ssh, sshKey: ssh ? sshKey : '', ...(layoutChoice ? { layout: layoutChoice } : {}),
     ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}),
     ...(hybridOn && hybridDefault === 'armbian' ? { osSetupPending: true } : {}),
-    ...(untested.length ? { untested } : {}), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
+    ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
   const accountErr = skipOn ? accountProblem(account) : null;
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
@@ -823,7 +807,7 @@ export function App() {
       return;
     }
     if (armbianKeepEmmc) {
-      setRun({ title: t('run.restore', { what: armbianFound?.file ?? '' }), log: untestedLog(), confirm: null, result: null, stages: [
+      setRun({ title: t('run.restore', { what: armbianFound?.file ?? '' }), log: [], confirm: null, result: null, stages: [
         ...freshStage(),
         { id: 'img', label: t('run.restore.armbian'), percent: null },
         { id: 'board', label: t('run.board'), percent: null },
@@ -838,7 +822,7 @@ export function App() {
     if (restoreTask) {
       const isArmbian = task === 'armbian';
       const what = isArmbian && armbian && typeof armbian === 'object' && 'file' in armbian ? armbian.file : factory?.fileName ?? '';
-      setRun({ title: t('run.restore', { what }), log: untestedLog(), confirm: null, result: null, stages: [
+      setRun({ title: t('run.restore', { what }), log: [], confirm: null, result: null, stages: [
         { id: 'img', label: isArmbian ? t('run.restore.armbian') : t('run.restore.factory'), percent: null },
         { id: 'board', label: t('run.board'), percent: null },
         { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
@@ -864,7 +848,7 @@ export function App() {
       return;
     }
     if (task === 'windows') {
-      setRun({ title: t('run.staging'), log: untestedLog(), confirm: null, result: null, stages: windowsStages() });
+      setRun({ title: t('run.staging'), log: [], confirm: null, result: null, stages: windowsStages() });
       await stageWindows(board);
       return;
     }
@@ -1055,21 +1039,11 @@ export function App() {
       <Checkbox id="ehci-on" label={t('ehci.check')} isChecked={ehciWanted} onChange={(_e, v) => setEhciWanted(v)} />
     </Alert>
   );
-  // The release's firmware has no Windows, or Windows has not started on this board yet: in both modes.
-  const windowsReadyAlert = board && (fwNoWindows ? (
+  // The release's firmware has no Windows: in both modes.
+  const windowsReadyAlert = board && fwNoWindows && (
     <Alert isInline variant="danger" id="fw-no-windows" title={t('noWindows.title', { board: board.name, tag: fwTag })}>
       <Content component="p">{t('noWindows.text', { board: board.name, tag: fwTag })}</Content>
       <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
-    </Alert>
-  ) : !board.windowsBooted && <Alert isInline variant="warning" id="untried" title={t('untried.title', { board: board.name })}>
-    {board.otherUefi ? t(otherKey('untried.text.other'), { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>);
-  // Allowed, but not tested on a board yet (Windows 10 starting from an NVMe drive): in both modes; Advanced mode
-  // also offers another target here.
-  const untestedAlert = board && edition && destUntested && (
-    <Alert isInline variant="warning" id="ver-untested" title={t('untested.title')}
-      actionLinks={mode !== 'advanced' ? undefined : board.windowsTargets.filter((x) => !targetUntested(edition.version, x)).slice(0, 1).map((x) => (
-        <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
-      {t('ver.nvme.untested', { version: versionText(edition) })}
     </Alert>
   );
   const taskStep = board && (
@@ -1141,7 +1115,7 @@ export function App() {
                 : t(!armbianTargetList.includes('drive') ? 'task.armbian.short.emmc' : board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
             {board.emmc && board.factoryPage && (
               <Radio id="task-factory" name="task" label={t('task.factory')} isChecked={task === 'factory'} isDisabled={onBoard}
-                onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : `${t('task.factory.short')} ${t('task.factory.untested')}`} />
+                onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : t('task.factory.short')} />
             )}
           </FormGroup>
         )}
@@ -1152,11 +1126,9 @@ export function App() {
             {/* Only the places this board can take Windows (boards.ts windowsTargets). */}
             {board.windowsTargets.map((x) => (x === 'emmc'
               ? <Radio key={x} id="dest-emmc" name="dest" label={t('dest.emmc')} isChecked={dest === 'emmc'} onChange={() => setDest('emmc')} description={t('dest.emmc.desc')} />
-              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard || (!!edition && !!targetProblem(edition.version, x, acceptUntested))}
+              : <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={dest === x} isDisabled={onBoard}
                 onChange={() => { setDest(x); setDisk(null); refreshDisks(); }}
-                description={edition && targetProblem(edition.version, x, acceptUntested) ? t(`${targetProblem(edition.version, x, acceptUntested)!}.here`, { version: versionText(edition) })
-                  : edition && targetUntested(edition.version, x) ? t('ver.nvme.untested.here', { version: versionText(edition) })
-                  : x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t(`dest.${x}.desc`, { board: board.name })} />))}
+                description={x === 'sd' ? t(`dest.sd.desc.${board.sdBoot}`, { board: board.name }) : t(`dest.${x}.desc`, { board: board.name })} />))}
           </FormGroup>
           {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
           {WIN_HOST && !onBoard && hasUefi(board) && dest !== 'board-nvme' ? (
@@ -1255,13 +1227,12 @@ export function App() {
     if ('error' in r) { setFactory(null); setFactoryError(errorText(r.error)); return; }
     setFactory(r);
   };
-  // The factory image: where to get it, the untested note, the chooser and what was read from it (both modes).
+  // The factory image: where to get it, the chooser and what was read from it (both modes).
   const factoryGroup = board && (
     <>
       <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>
       <Content component="p">{t(`restore.factory.${board.id}`)}{' '}
         <Button variant="link" isInline component="a" href={factoryLink} target="_blank">{t('restore.factory.where')}</Button></Content>
-      <Alert isInline variant="custom" title={t('restore.factory.untested')}>{t('restore.factory.untestedText')}</Alert>
       <Flex><FlexItem><Button variant="secondary" onClick={chooseFactory}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
       {factoryError && <Alert isInline variant="danger" title={factoryError} />}
       {factory && (
@@ -1457,17 +1428,8 @@ export function App() {
           {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}
         </Alert>
       )}
-      {/* The chosen target cannot take this Windows: said here, and Next stays off until another image or target. */}
-      {board && edition && destProblem && (
-        <Alert isInline variant="danger" id="ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}
-          actionLinks={board.windowsTargets.filter((x) => !targetProblem(edition.version, x)).slice(0, 1).map((x) => (
-            <AlertActionLink key={x} id="ver-use-other" onClick={() => { setDest(x); setDisk(null); if (x !== 'emmc') refreshDisks(); }}>{t('ver.blocked.use', { target: t(`where.${x}`) })}</AlertActionLink>))}>
-          {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
-        </Alert>
-      )}
-      {untestedAlert}
       {/* What this version still lacks on the board (Windows 10: NVMe and Wi-Fi drivers; 21H2: run less). */}
-      {board && edition && !destProblem && !destUntested && noteTexts(board, edition, board.windowsTargets).length > 0 && (
+      {board && edition && noteTexts(board, edition, board.windowsTargets).length > 0 && (
         <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: versionText(edition) })}>
           {noteTexts(board, edition, board.windowsTargets).map((x) => <Content component="p" key={x}>{x}</Content>)}
         </Alert>
@@ -1534,7 +1496,6 @@ export function App() {
       <Checkbox id="hybrid-on" label={t(sdKind ? 'hybrid.on.sd' : 'hybrid.on')}
         description={hybridKind === 'windows-and-sd' ? spaced(t('hybrid.wsd.on.desc', { where: t(`where.${dest}`) })) : t(sdKind ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')} isChecked={withArmbian}
         onChange={(_e, v) => { setWithArmbian(v); if (v) { setHybridId(null); setSdDrive(null); setHybridDefault(null); if (sdKind) refreshDrives(SD_MIN); } }} />
-      {!hybridTested && <Content component="p" id="hybrid-experimental">{t('hybrid.experimental')}</Content>}
       {/* The ROCK 4D: what the firmware must have, said before anything is chosen; the app checks it over MaskROM. */}
       {hybridKind === 'nvme-and-sd' && (
         <Alert isInline variant="warning" id="hybrid-firmware" title={t('hybrid.sd.fw.title')}>
@@ -1774,7 +1735,6 @@ export function App() {
   let goLabel = t('go.connect');
   if (board && task) {
     reviewRows.push([t('review.board'), onBoard ? t('review.board.here', { board: board.name }) : t('review.board.maskrom', { board: board.name })]);
-    if (untested.length) reviewRows.push([t('untested.title'), untestedWords]);
     if (task === 'windows') {
       reviewRows = reviewRows.concat(([
         [t('review.windows'), edition ? t('review.windows.value', { edition: edition.name, version: versionText(edition), build: `${edition.build}${edition.spBuild ? `.${edition.spBuild}` : ''}`, file: windows!.fileName }) : t('review.notChosen')],
@@ -1817,7 +1777,6 @@ export function App() {
         ] as Array<[string, string]>),
       ] as Array<[string, string]>));
       if (!edition) why = t('why.windows');
-      else if (destProblem) why = t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) });
       else if (hybridOn && !hybridId) why = t('why.hybrid.pick');
       else if (hybridOn && !hybridDefault) why = t('why.hybrid.default');
       else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
@@ -2073,7 +2032,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simpleDrives, boardId, hybridSd]);
   const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
-  const simpleReady = task === 'windows' ? !!edition && !destProblem && simpleHybridReady && !otherFwMissing
+  const simpleReady = task === 'windows' ? !!edition && simpleHybridReady && !otherFwMissing
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
@@ -2184,8 +2143,7 @@ export function App() {
           {/* The firmware: one update on edk2-rk3576 boards; another project's firmware (TaishanPi 1M) has Advanced mode's two writes, with its words. */}
           {board.otherUefi ? firmwareTargets(board).filter((tg) => fwTasks.includes(tg.id as Task)).map((tg) => simpleChoice(tg.id as Task, fwText(board, tg, 'label'), fwText(board, tg, 'note')))
             : hasUefi(board) && simpleChoice(fwTasks[0] ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTasks.length)}
-          {/* The factory restore, not run on a board yet: the same note as in Advanced mode. */}
-          {simpleTaskList.includes('factory') && simpleChoice('factory', t('s.what.factory'), `${t('task.factory.short')} ${t('task.factory.untested')}`)}
+          {simpleTaskList.includes('factory') && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2193,20 +2151,13 @@ export function App() {
             <FormHelperText><HelperText>
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
-                : edition && !destProblem ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
+                : edition ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
                 : edition ? null : <HelperTextItem>{soc === 'RK3588' ? t('s.windows.which.rk3588') : t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
               {/* Only what the version lacks on the place Simple mode writes. */}
-              {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
+              {edition && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
             {/* The edition: Pro is preselected (chooseWindows); the same table as Advanced mode, when the image has others it can install. */}
             {simpleEditions.length > 1 && editionTable(simpleEditions)}
-            {/* This Windows cannot go where Simple mode writes it; or it can, untested (Windows 10 from an NVMe drive), as in Advanced mode. */}
-            {edition && destProblem && (
-              <Alert isInline variant="danger" id="s-ver-blocked" title={t('ver.blocked.title', { version: versionText(edition), target: t(`where.${dest}`) })}>
-                {t(destProblem, { version: versionText(edition), where: usableWhere(board, edition) })}
-              </Alert>
-            )}
-            {untestedAlert}
             {windowsReadyAlert}
             <ExpandableSection toggleText={t('win.get')} className="sources">
               <Content component="p">{t('win.get.text')}</Content>
@@ -2235,7 +2186,7 @@ export function App() {
               description={spaced(t(sdKind ? 's.systems.both.sd' : 's.systems.both.emmc', { board: board.name, where: t(`where.${simpleTarget}`) }))} />
             <FormHelperText><HelperText>
               {hybridNoFirmware ? <HelperTextItem id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</HelperTextItem>
-                : !hybridTested && <HelperTextItem id="s-hybrid-new">{t('s.systems.new')}</HelperTextItem>}
+                : null}
             </HelperText></FormHelperText>
           </FormGroup>
         )}
@@ -2372,10 +2323,8 @@ export function App() {
         ...(hybridOn && hybridChoice ? [[t('s.confirm.armbian'), spaced(t('s.confirm.armbian.value', { what: `${offerWords(hybridChoice)}, ${distroWords(hybridChoice.distro)}`, kernel: hybridChoice.kernel,
           branch: branchWords(hybridChoice.branch), where: t(hybridSd ? 's.where.card' : 's.where.emmc.short') }))] as [string, string],
         [t('review.hybrid.default'), bootReview()] as [string, string]] : []),
-        // What has not run end to end on a board (Windows and Armbian), as the install log records it.
         ...(task === 'armbian' && keepOffered ? [[t('armbian.boot'), t(armbianKeep ? 'armbian.boot.keep' : onCard ? 'armbian.boot.card' : 'armbian.boot.replace')
           + (armbianKeepSd ? `. ${t('armbian.boot.keep.windows')}` : '')] as [string, string]] : []),
-        ...(untested.length ? [[t('untested.title'), untestedWords] as [string, string]] : []),
         [t('s.confirm.erased'), eraseText],
         [t('s.confirm.checked'), t('s.confirm.checked.value')],
         ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
@@ -2601,11 +2550,11 @@ export function App() {
           {mode === 'simple' ? simpleWizard : mode === 'advanced' && <Wizard navAriaLabel={t('steps')} isVisitRequired startIndex={wizardStart}>
             <WizardStep name={t('step.board')} id="board" footer={{ isNextDisabled: !board, isCancelHidden: true, isBackHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{boardStep}</WizardStep>
             <WizardStep name={t('step.task')} id="task" isDisabled={!board} footer={{ isNextDisabled: !task, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{taskStep}</WizardStep>
-            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition || !!destProblem, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
-            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition || !!destProblem} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
             {task === 'upgrade' && (<WizardStep name={t('step.upgrade')} id="upgrade" footer={{ isNextDisabled: !upgradeReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{upgradeStep}</WizardStep>)}
             {restoreTask && (<WizardStep name={t('step.restore')} id="restore" footer={{ isNextDisabled: !restoreReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{restoreStep}</WizardStep>)}
-            <WizardStep name={t('step.review')} id="review" isDisabled={!task || (windowsNeeded && (!edition || !!destProblem || !setupOk)) || (restoreTask && !restoreReady) || (task === 'upgrade' && !upgradeReady)}
+            <WizardStep name={t('step.review')} id="review" isDisabled={!task || (windowsNeeded && (!edition || !setupOk)) || (restoreTask && !restoreReady) || (task === 'upgrade' && !upgradeReady)}
               footer={<ReviewFooter label={goLabel} disabled={!!why || (erases && !understood)} why={why ?? (erases && !understood ? t('review.tick') : null)} onGo={() => { setUnderstood(false); start(); }} />}>
               {reviewStep}
             </WizardStep>

@@ -120,7 +120,7 @@ try {
   expect(/keeps its firmware on the eMMC/.test(fw) && /0\.5\.0 or later/.test(fw) && /reads the SPL from the board's eMMC over MaskROM/.test(fw), 'the setup step says what the firmware must have, before anything is ticked');
   expect(/writes a one-time request to the eMMC and restarts/.test(fw) && /from the SD card/.test(fw) && /starts Windows from the eMMC/.test(fw) && /is Windows again/.test(fw), 'and how Armbian starts');
   expect(/Also write Armbian to an SD card/.test(await text(page, 'label[for="hybrid-on"]')), 'the box says SD card, not eMMC');
-  expect(/\(experimental\)/.test(await text(page, 'label[for="hybrid-on"]')) && /not yet been run from start to finish on a board/.test(await text(page, '#hybrid-experimental')), 'the box says it is experimental');
+  expect(!/experimental/.test(await text(page, 'label[for="hybrid-on"]')) && await page.$('#hybrid-experimental') === null, 'the box carries no experimental warning');
   const a = await startRun(page, 'cm5io-hybrid-emmc');
   console.log(JSON.stringify(a, null, 2));
   expect(a.setup.freshDefault === true, '"Erase the eMMC first" is on by default (turned off here to check the board\'s firmware)');
@@ -143,7 +143,7 @@ try {
   await toSetup(page, 'zh-CN', 'emmc');
   const zh = await text(page, '#hybrid-firmware');
   expect(/需要带 Armbian 单次启动的固件/.test(zh) && /在 eMMC 上写一个一次性的请求/.test(zh) && /平时从 eMMC 启动 Windows/.test(zh), 'the firmware note in Chinese');
-  expect(/实验性/.test(await text(page, 'label[for="hybrid-on"]')) && /实验性功能/.test(await text(page, '#hybrid-experimental')), 'and says it is experimental in Chinese');
+  expect(!/实验性/.test(await text(page, 'label[for="hybrid-on"]')), 'nor in Chinese');
   const b = await startRun(page, 'cm5io-hybrid-emmc-zh');
   console.log(JSON.stringify(b.run, null, 2));
   expect(b.run.progress.some((x) => /能：它的 SPL 带 Armbian 单次启动/.test(x)), 'the check passes on the 0.5.0 SPL');

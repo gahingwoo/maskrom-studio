@@ -10,18 +10,13 @@ the board through an SD card (below), and Armbian on an SD card, beside
 Windows (then Windows goes to an NVMe drive in a USB enclosure) or alone.
 Both modes install the same things on every board. **Advanced** mode adds
 choices: firmware variants, disk layout, other targets, SD cards and USB
-drives, release tiers, optional drivers, the WinPE stick.
+drives, release tiers, optional drivers ("Also install optional drivers"
+on the setup step, recorded as `optional=` in
+`rk3576-drivers-VERSION.txt`), the WinPE stick.
 
-## Not tested on a board yet
+## Refused in every mode
 
-Both modes offer what has not run on a board yet, each with a
-"Not tested on a board yet" warning: Windows 10 onto an NVMe drive,
-Armbian next to Windows, the factory image and Windows on the TaishanPi
-1M. Advanced mode also offers optional drivers ("Also install optional
-drivers" on the setup step). The review page lists
-the untested choices, and the install log records them (`untested=` in
-`woa-stage.log`, `optional=` in `rk3576-drivers-VERSION.txt`). Refused in every mode: images that are not ARM64,
-24H2 and later, unreadable images, a disk that is too small, the wrong
+Images that are not ARM64, 24H2 and later, unreadable images, a disk that is too small, the wrong
 board, a driver package without the drivers Windows starts from.
 
 ## Before you start
@@ -152,8 +147,7 @@ in place, never copied.
 
 Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
 the install takes Microsoft's stornvme off NVMe drives, which faults on
-RK3576 under Windows 10. Windows 10 onto an NVMe drive comes with a "Not
-tested on a board yet" warning. Wi-Fi works on the TaishanPi 3M and CM5-IO with
+RK3576 under Windows 10. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rockchip 0.6.0 or later. Windows 11 21H2 has run on these boards less
 than 22H2 and 23H2.
 
@@ -178,8 +172,7 @@ only.
 eMMC sizes: the CM5 module and the TaishanPi 3M come with 32, 64 or 128 GB
 of eMMC, and every one of them is taken (at least 28 GB). Windows gets the
 rest of the eMMC whatever its size; built on a Windows PC, Windows grows
-over it at its first start. Board-tested: the 32 GB CM5-IO and the 64 GB
-TaishanPi 3M. The other sizes are CI only.
+over it at its first start.
 
 ## Windows and Armbian on one eMMC
 
@@ -205,7 +198,7 @@ Windows gets the rest, at least 32 GB).
 ## ROCK 4D: Windows onto the board's NVMe drive from an SD card
 
 No USB enclosure: the app writes WinPE and the Windows image to an SD card
-(16 GB or more); the SPI NOR flash is not touched. Not run on a board yet.
+(16 GB or more); the SPI NOR flash is not touched.
 
 1. Write the card, put it in the ROCK 4D (NVMe drive fitted, keyboard
    connected) and power on. If another system starts, choose the SD card
@@ -241,7 +234,7 @@ the NVMe drive and the SD card; Armbian takes the whole card.
 
 ## CM5-IO: Windows on the eMMC or NVMe, Armbian on an SD card
 
-Experimental, Advanced mode. Choose the eMMC (over MaskROM) or the NVMe
+Advanced mode. Choose the eMMC (over MaskROM) or the NVMe
 drive for Windows. On the Windows setup step tick **Also write Armbian to
 an SD card** and choose an Armbian image. On the last page choose the SD
 card (and the NVMe drive, if Windows goes there); Armbian takes the whole
@@ -490,8 +483,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
   It can also go onto an SD card or USB drive. The CM5-IO starts such a
   card only when the eMMC has no bootloader; the TaishanPi 3M never starts
   one by itself.
-- **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes; not tested on a board
-  yet): the `tspi-4m_UEFI_Release_<version>.img` image of the newest
+- **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes): the `tspi-4m_UEFI_Release_<version>.img` image of the newest
   [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release
   (pre-releases count; the first is v1.1-tspi4m.1). Without one, these
   choices and Windows on the 4M stay off. "Whole image" writes the file from sector 0 and
@@ -500,7 +492,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
   eMMC without the firmware's `uboot` partition at sector 2048. Neither
   writes the saved UEFI settings, which lie past the image (sectors in the
   table below).
-- **Factory image** (both modes; not tested on a board yet): an `update.img` from the board
+- **Factory image** (both modes): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
 - **TaishanPi 1M** (RK3566, both modes): Armbian's image for
@@ -508,7 +500,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
-- **TaishanPi 4M** (RK3588, both modes; not tested on a board yet): the
+- **TaishanPi 4M** (RK3588, both modes): the
   same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Armbian
   lists no image for it yet; the page says so until it does.
 - **Windows on the TaishanPi 1M** (both modes): write "UEFI firmware,
@@ -516,10 +508,8 @@ Both replace everything on the eMMC, Windows and the firmware included.
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
   port needs worproject's usbehci_nointerlocked, a modified Microsoft
   driver: the app downloads it from worproject during the install if you
-  leave its box ticked. Windows 11 23H2 (22631) runs on the board since
-  2026-12-12, installed with woa-rockchip's own tools; this app's install
-  has not been run on the board yet.
-- **Windows on the TaishanPi 4M** (both modes; not tested on a board yet):
+  leave its box ticked.
+- **Windows on the TaishanPi 4M** (both modes):
   needs an edk2-rk3588 release with the 4M firmware. Write "UEFI
   firmware, whole image" first; Windows is staged behind its `uboot`
   partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and

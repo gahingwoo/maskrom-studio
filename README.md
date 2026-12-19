@@ -8,8 +8,8 @@ A desktop app that installs Windows 11 23H2 or Windows 10 22H2, the
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI firmware,
 Armbian or a factory image on Rockchip RK3576 boards from a PC over USB
 (MaskROM mode), and Windows, the UEFI firmware or Armbian on the
-TaishanPi 1M (RK3566) and TaishanPi 4M (RK3588, not tested on a board
-yet). No USB stick is needed for Windows.
+TaishanPi 1M (RK3566) and TaishanPi 4M (RK3588). No USB stick is
+needed for Windows.
 
 New to these boards? The
 [edk2-rk3576 README](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux)
@@ -34,41 +34,30 @@ has the whole path from a new board to Windows or Linux.
 Generated from `src/woa/boards.ts` by `scripts/gen-docs`. Windows on the
 ROCK 4D needs [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.5.0) or later.
 
-## Status
+## What it does
 
-Rows marked board-tested passed on real boards (the 2026-11-26 ROCK 4D
-NVMe run and the regression runs since). Rows marked CI only have run only
-against a pretend board. Board checks still to do:
-[docs/dev/testing.md](docs/dev/testing.md).
-
-| Feature | Status |
+| Feature | Boards and notes |
 |---|---|
-| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | board-tested |
-| A 64 or 128 GB eMMC (CM5 module, TaishanPi 3M) | CI only |
-| Windows onto an NVMe drive in the PC | board-tested (ROCK 4D) |
-| ROCK 4D: Windows onto the board's NVMe drive from an SD card (no enclosure) | board-tested |
-| Windows 10 onto an NVMe drive | not tested on a board |
-| Optional drivers of the package (Advanced mode) | not tested on a board |
-| Windows onto an SD card in the PC | CI only |
-| Windows built on a Windows PC with DISM | CI only |
-| Windows and Armbian on one eMMC (TaishanPi 3M) | board-tested, off by default |
-| ROCK 4D: Windows on NVMe and Armbian on an SD card | CI only |
-| Windows trimming, recommended set | board-tested |
-| Browser switch cleanup (an older tools bundle's `--disable-direct-composition` taken out) | CI only |
-| Self-test on Windows' first desktop | board-tested |
+| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CM5 module and TaishanPi 3M with 32, 64 or 128 GB; TaishanPi 1M and 4M |
+| Windows onto an NVMe drive in the PC | Windows 11 or Windows 10 |
+| ROCK 4D: Windows onto the board's NVMe drive from an SD card | no enclosure needed |
+| Windows onto an SD card in the PC | |
+| Windows built on a Windows PC with DISM | |
+| Optional drivers of the package | Advanced mode |
+| Windows and Armbian on one eMMC | TaishanPi 3M, off by default |
+| ROCK 4D: Windows on NVMe and Armbian on an SD card | |
+| Windows trimming, recommended set | |
+| Browser switch cleanup | takes out an older tools bundle's `--disable-direct-composition` |
+| Self-test on Windows' first desktop | |
 | Automatic sign-in on every start | off by default |
-| UEFI firmware: whole image, keep the partitions | board-tested |
-| UEFI firmware upgrade keeping Windows and the settings | board-tested |
-| ROCK 4D: UEFI firmware to the SPI NOR, whole or keeping the settings | board-tested |
-| Armbian onto the eMMC, an SD card or a USB drive | board-tested |
-| TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
-| TaishanPi 1M (RK3566): Windows onto the eMMC | CI only |
-| TaishanPi 4M (RK3588): Armbian onto the eMMC | CI only; Armbian lists no image for the board yet |
-| TaishanPi 4M (RK3588): UEFI firmware (edk2-rk3588), whole image or keep the partition table | CI only (edk2-rk3588 pre-release v1.1-tspi4m.1) |
-| TaishanPi 4M (RK3588): Windows onto the eMMC | CI only (with woa-rockchip 0.8.0) |
-| Factory `update.img` | CI only |
-| Writing the board from Linux running on it | CI only |
-| WinPE USB stick | CI only |
+| UEFI firmware: whole image, or keep the partitions | upgrades keep Windows and the settings |
+| ROCK 4D: UEFI firmware to the SPI NOR | whole, or keeping the settings |
+| TaishanPi 4M: UEFI firmware (edk2-rk3588) | needs edk2-rk3588 v1.1-tspi4m.1 or later |
+| TaishanPi 4M: Windows | needs woa-rockchip 0.8.0 or later |
+| Armbian onto the eMMC, an SD card or a USB drive | Armbian lists no image for the TaishanPi 4M yet |
+| Factory `update.img` | |
+| Writing the board from Linux running on it | |
+| WinPE USB stick | |
 
 Windows 11 24H2 and later cannot run on RK3576 (ARMv8.0) and are refused.
 The TaishanPi 4M takes Windows 11 23H2 and later only.
@@ -79,7 +68,7 @@ licence.
 
 Packages for Windows, macOS and Linux are on the
 [releases](https://github.com/gahingwoo/maskrom-studio/releases) page (the
-pre-release tagged `ci` is the latest untested build of main). Per system,
+pre-release tagged `ci` is the latest build of main). Per system,
 including the MaskROM driver: [docs/install.md](docs/install.md).
 
 ## Documentation
