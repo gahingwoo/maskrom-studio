@@ -17,7 +17,8 @@ const common = (token, conflicts) => `  name "Maskrom Studio"
   desc "Install and restore systems and UEFI firmware on Rockchip boards"
   homepage "https://github.com/${REPO}"
 ${token}
-  conflicts_with cask: [${conflicts.map((c) => `"${c}"`).join(', ')}]
+  conflicts_with cask: [
+${conflicts.map((c) => `    "${c}",\n`).join('')}  ]
   depends_on :macos
 
   app "Maskrom Studio.app"

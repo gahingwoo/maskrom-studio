@@ -14,7 +14,10 @@ cask "maskrom-studio@nightly" do
     skip "Rolling build of main, replaced on every successful build"
   end
 
-  conflicts_with cask: ["maskrom-studio", "maskrom-studio@beta"]
+  conflicts_with cask: [
+    "maskrom-studio",
+    "maskrom-studio@beta",
+  ]
   depends_on :macos
 
   app "Maskrom Studio.app"
