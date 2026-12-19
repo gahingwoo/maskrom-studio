@@ -261,7 +261,7 @@ function versionWim(name, build, sp) {
 const win10 = versionWim('Windows 10 Pro', 19045, 6456);
 const win11old = versionWim('Windows 11 Pro', 22000, 2538);
 const chooseFile = (page) => page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file|选择文件/.test(b.textContent))?.click(); });
-// ROCK 4D, Windows 10 onto its NVMe drive, with the note on the RK3576 NVMe driver; then onto an SD card.
+// ROCK 4D, Windows 10 onto its NVMe drive, with the note on the RK3576 NVMe driver; then the task step.
 const rock4dWin10 = async (page, shot) => {
   await page.click('label[for="board-rock4d"]');
   await next(page);
@@ -272,9 +272,6 @@ const rock4dWin10 = async (page, shot) => {
   await chooseFile(page);
   await page.locator('#ver-notes').scrollIntoViewIfNeeded();
   await shot('13-win10-rock4d-nvme');
-  await page.click('label[for="dest-sd"]');
-  await page.locator('#ver-notes').scrollIntoViewIfNeeded();
-  await shot('13-win10-rock4d-sd');
   await page.click('.pf-v6-c-wizard__footer button.pf-m-secondary');
   await page.waitForSelector('#dest-nvme:not(:disabled)');
   await page.locator('#dest-sd').scrollIntoViewIfNeeded();
