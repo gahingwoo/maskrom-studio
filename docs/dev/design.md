@@ -371,7 +371,6 @@ installs the arm64 Notepad app when wanted.
 - Defender real-time protection is not offered: Tamper Protection (on by
   default on 22621 and 22631) ignores DisableRealtimeMonitoring and
   DisableAntiSpyware.
-- No memory saving is shown: it has not been measured.
 
 ## Edge, Chrome and WebView2 on the GPU
 
