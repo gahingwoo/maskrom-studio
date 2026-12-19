@@ -36,6 +36,6 @@ lacks the file for its own platform.
 
 ## Retries
 
-`retry.yml` runs the failed jobs of a failed Release or CI run again, up to
+`retry.yml` runs the failed jobs of a failed Release or CI run of main or a version tag again, up to
 two more attempts, together with the jobs that depend on them. A failure
 that survives three attempts is real and needs a look.
