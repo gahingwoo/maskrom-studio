@@ -6,7 +6,9 @@
 2. Tag `vX.Y.Z` (a release) or `vX.Y.Z-beta.N` (a pre-release) and push the
    tag. The Release workflow builds every package, checks that the tag
    matches package.json, and publishes the GitHub release with the notes
-   from CHANGELOG.md; a tag with a suffix becomes a pre-release.
+   from CHANGELOG.md; a tag with a suffix becomes a pre-release. It is
+   published only when every platform built: both macOS DMGs, both Windows
+   installers and zips, Linux AppImage, .deb and .rpm for both CPUs.
 3. The `homebrew-tap` job then opens a pull request to gahingwoo/homebrew-tap
    with the cask for that tag (`maskrom-studio` for a release,
    `maskrom-studio@beta` for a pre-release), written by
@@ -29,4 +31,11 @@ tagged `ci`: named "CI build <sha> <date>", never marked latest, notes
 saying it is untested, all packages plus version-less copies of the macOS
 DMGs (`maskrom-studio-macos-arm64.dmg`, `maskrom-studio-macos-x86_64.dmg`)
 for the `maskrom-studio@nightly` cask, whose URL never changes. The app's
-CI tier and that cask both use it.
+CI tier and that cask both use it. The app does not offer a ci build that
+lacks the file for its own platform.
+
+## Retries
+
+`retry.yml` runs the failed jobs of a failed Release or CI run again, up to
+two more attempts, together with the jobs that depend on them. A failure
+that survives three attempts is real and needs a look.

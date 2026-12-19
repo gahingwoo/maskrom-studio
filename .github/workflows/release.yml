@@ -187,9 +187,10 @@ jobs:
     name: macOS ${{ matrix.arch }}
     needs: wasm
     runs-on: ${{ matrix.runner }}
-    # Intel runners are scarce and retire around August 2027; never let
-    # that build block the release.
-    continue-on-error: ${{ matrix.arch == 'x86_64' }}
+    # Intel runners are scarce and retire around August 2027. On main their
+    # failure only leaves the Intel DMG out of the ci build; a version tag
+    # needs every file, so there it fails the run (and gets retried).
+    continue-on-error: ${{ matrix.arch == 'x86_64' && !startsWith(github.ref, 'refs/tags/') }}
     strategy:
       fail-fast: false
       matrix:
@@ -382,6 +383,14 @@ jobs:
         run: |
           mkdir out
           find artifacts -path artifacts/rkdeveloptool-wasm -prune -o -type f -exec cp {} out/ \;
+          # A version goes out with every platform's files or not at all.
+          miss=0
+          for g in '*-macos-arm64.dmg' '*-macos-x86_64.dmg' \
+            '*-windows-x64-setup.exe' '*-windows-arm64-setup.exe' '*-windows-x64.zip' '*-windows-arm64.zip' \
+            '*-linux-x86_64.AppImage' '*-linux-arm64.AppImage' '*_amd64.deb' '*_arm64.deb' '*.x86_64.rpm' '*.aarch64.rpm'; do
+            ls out/$g >/dev/null 2>&1 || { echo "::error::no $g"; miss=1; }
+          done
+          [ "$miss" = 0 ]
           (cd out && sha256sum -- * > SHA256SUMS)
           cat out/SHA256SUMS
       # The tag decides: vX.Y.Z is a normal release, which the app and
