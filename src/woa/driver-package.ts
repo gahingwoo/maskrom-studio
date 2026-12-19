@@ -22,6 +22,11 @@ export const DRIVERS_STAGE_DIR = 'rk3576-drivers';
 /** The drivers every Windows on these boards boots with: a package without them is refused. */
 export const REQUIRED_DRIVERS = ['dwcsdhc', 'dwcmshc'] as const;
 
+/** The required drivers of a board: on the TaishanPi 4M (RK3588) the SD card is worproject's RK3588 dwcmshc build. */
+export function requiredDrivers(board: BoardId): readonly string[] {
+  return board === 'tspi4m' ? ['dwcsdhc', 'wp-dwcmshc'] : REQUIRED_DRIVERS;
+}
+
 export interface PackageDriver {
   dir: string;
   what: string;
@@ -172,7 +177,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   const m = parseManifest(new TextDecoder().decode(man.data));
   if (m.boards.length && !m.boards.includes(board)) throw new Error(`The driver package ${m.version} has no drivers for this board (${board}). Update Maskrom Studio.`);
   const picked = boardDrivers(m, board, build);
-  for (const r of REQUIRED_DRIVERS) {
+  for (const r of requiredDrivers(board)) {
     if (!picked.some((d) => d.dir === r)) throw new Error(`The driver package ${m.version} has no ${r} for this board${build ? ` and Windows build ${build}` : ''}. Nothing was written.`);
   }
   if ((opts.target === 'nvme' || opts.target === 'board-nvme') && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
@@ -235,6 +240,9 @@ export const BOARD_BASE_KIND: Record<BoardId, string> = {
   rock4d: 'drivers.kind.all',
   // The RK3566 has no video decoder, NPU, SPI or 40-pin UART driver in the package.
   tspi1m: 'drivers.kind.all.rk3566',
+  // The RK3588 (woa-rockchip ci-36c66c6, 2026-12-19): worproject's SD card and audio builds, rknpu below 24H2
+  // and rknpumcdm from 24H2; no video decoder, SPI or 40-pin UART driver, and Ethernet from Windows 11 only.
+  tspi4m: 'drivers.kind.all.rk3588',
 };
 export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth', 'drivers.kind.wifi'],
@@ -242,6 +250,7 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   rock4d: ['drivers.kind.pwrkey', 'drivers.kind.eeprom', 'drivers.kind.nvme10'],
   tspi1m: ['drivers.kind.touch', 'drivers.kind.backlight', 'drivers.kind.bluetooth', 'drivers.kind.wifi', 'drivers.kind.pwrkey',
     'drivers.kind.speaker', 'drivers.kind.usb2'],
+  tspi4m: ['drivers.kind.touch', 'drivers.kind.wifi', 'drivers.kind.usb11', 'drivers.kind.hdmiin'],
 };
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */

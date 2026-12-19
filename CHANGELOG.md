@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- JLCLab (LCKFB) TaishanPi 4M (RK3588), in both modes, none of it run on
+  the board yet: Armbian (`lckfb-taishanpi-4m`, vendor kernel) over the
+  eMMC; the edk2-rk3588 UEFI firmware, as the whole image or from sector
+  34 so an installed system's partition table stays, never writing the
+  saved settings at sector 15872; and Windows staged on the eMMC behind
+  the firmware's `uboot` partition. MaskROM 2207:350b with the
+  rk3588_spl_loader v1.16.113 that ran on the board, rebuilt from rkbin
+  f02d10e and pinned. The firmware and Windows stay off until
+  gahingwoo/edk2-rk3588 publishes a release with
+  `tspi-4m_UEFI_Release_*.img` (none yet); Armbian lists no 4M image yet
+  either. Windows 11 23H2 and later only (24H2 and 25H2 too), with the
+  woa-rockchip package that names the board (after 0.7.0): rknpu below
+  24H2, rknpumcdm from 24H2, worproject's RK3588 SD card driver.
+
 ## 0.3.1
 
 - TaishanPi 1M: no longer says Windows has not started on the board.

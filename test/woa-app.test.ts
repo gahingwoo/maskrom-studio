@@ -23,19 +23,21 @@ describe('boards (edk2-webflash data)', () => {
     ]);
     expect(firmwareTargets(woaBoard('cm5io')!).find((x) => x.id === 'uefi-keep')!.lba).toBe(64);
     expect(firmwareTargets(woaBoard('rock4d')!).map((x) => x.id)).toEqual(['uefi', 'uefi-keep']);
-    expect(WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id)).toEqual(['tspi3m', 'cm5io', 'tspi1m']);
+    expect(WOA_BOARDS.filter((b) => b.emmc).map((b) => b.id)).toEqual(['tspi3m', 'cm5io', 'tspi1m', 'tspi4m']);
     // The TaishanPi 1M has no edk2-rk3576 firmware: quartz64_uefi's two writes, their sectors taken from the image (rk356x-uefi.ts).
     expect(firmwareTargets(woaBoard('tspi1m')!).map((x) => [x.id, x.lba, x.slice ?? null])).toEqual([['uefi', 0, null], ['uefi-keep', 64, null]]);
+    // The TaishanPi 4M: edk2-rk3588's whole image, or everything after its partition table (rk3588-uefi.ts).
+    expect(firmwareTargets(woaBoard('tspi4m')!).map((x) => [x.id, x.lba, x.slice ?? null])).toEqual([['uefi', 0, null], ['uefi-keep', 34, null]]);
   });
 
   it('offers Windows only where each board can take it', () => {
     // The TaishanPi 3M has no M.2 slot; the ROCK 4D has no eMMC.
     expect(Object.fromEntries(WOA_BOARDS.map((b) => [b.id, b.windowsTargets]))).toEqual({
-      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['board-nvme', 'nvme', 'sd'], tspi1m: ['emmc'],
+      tspi3m: ['emmc', 'sd'], cm5io: ['emmc', 'sd', 'nvme'], rock4d: ['board-nvme', 'nvme', 'sd'], tspi1m: ['emmc'], tspi4m: ['emmc'],
     });
     for (const b of WOA_BOARDS.filter(hasUefi)) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
     expect(WOA_BOARDS.map((b) => [b.id, b.maskromEntry, b.sdBoot])).toEqual([
-      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', null],
+      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', null], ['tspi4m', 'button', null],
     ]);
   });
 
@@ -43,6 +45,7 @@ describe('boards (edk2-webflash data)', () => {
     expect(WOA_BOARDS.map((b) => [b.id, b.soc, b.maskromPid.toString(16), b.loader])).toEqual([
       ['tspi3m', 'RK3576', '350e', 'rk3576_spl_loader.bin'], ['cm5io', 'RK3576', '350e', 'rk3576_spl_loader.bin'],
       ['rock4d', 'RK3576', '350e', 'rk3576_spl_loader.bin'], ['tspi1m', 'RK3566', '350a', 'rk356x_spl_loader.bin'],
+      ['tspi4m', 'RK3588', '350b', 'rk3588_spl_loader.bin'],
     ]);
     for (const b of WOA_BOARDS) expect(LOADERS[b.loader], b.id).toBeDefined();
   });
@@ -58,6 +61,16 @@ describe('boards (edk2-webflash data)', () => {
     expect(maskromSteps(woaBoard('tspi3m')!).steps).toEqual(woaBoard('tspi3m')!.webflash!.maskrom);
     // Never taken for the board the app runs on.
     expect(boardFromIds(['lckfb,tspi-rk3566', 'rockchip,rk3566'], null)).toBeNull();
+  });
+
+  it('has the TaishanPi 4M with edk2-rk3588, every task of it not run on the board yet', () => {
+    const b = woaBoard('tspi4m')!;
+    expect(hasUefi(b)).toBe(false);
+    expect(b.otherUefi).toEqual({ project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588' });
+    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted, b.npu]).toEqual([null, null, null, false, false, false]);
+    expect(maskromSteps(b).steps.join(' ')).toMatch(/OTG.*MSK.*RST/);
+    // Never taken for the board the app runs on.
+    expect(boardFromIds(['lckfb,tspi-4m', 'rockchip,rk3588'], 'TaishanPi 4M')).toBeNull();
   });
 
   it('recognises a board by device tree or SMBIOS', () => {

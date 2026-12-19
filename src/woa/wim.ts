@@ -8,7 +8,7 @@
 // compressed, also in solid ESD files.
 
 import type { ByteSource } from './pieces';
-import { ARMV81_SOCS, NEWEST_BUILD, OLDEST_BUILD, windowsVersion, type Soc } from '../shared/windows-version';
+import { ARMV81_SOCS, minBuild, NEWEST_BUILD, OLDEST_BUILD, windowsVersion, type Soc } from '../shared/windows-version';
 
 /** Build 26100 is 24H2: it needs ARMv8.1 atomics, which RK3576 lacks. Previews below it are refused too. */
 export const MAX_BUILD = NEWEST_BUILD;
@@ -161,7 +161,7 @@ const USE = 'Use Windows 10 2004 to 22H2 (builds 19041 to 19045) or Windows 11 2
  */
 export interface EditionCheck {
   level: 'ok' | 'refuse';
-  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'preview';
+  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'socold' | 'preview';
   vars: Record<string, string>;
   text: string | null;
 }
@@ -180,6 +180,10 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
   }
   if (b < MIN_BUILD || (img.major != null && img.major < 10)) {
     return r('refuse', 'tooold', `Build ${b} is older than Windows 10 2004 (build 19041), the oldest release the board drivers are built for. ${USE}`, { build });
+  }
+  // A SoC whose drivers need a newer Windows (RK3588: Windows 11 23H2 and later).
+  if (b < minBuild(soc)) {
+    return r('refuse', 'socold', `Build ${b} is older than build ${minBuild(soc)}, the oldest Windows the ${soc} drivers are built and tried for. Use Windows 11 23H2 (build 22631) or later.`, { build, soc, min: String(minBuild(soc)) });
   }
   if (windowsVersion(b, soc)) return r('ok', 'ok', null, { build });
   return r('refuse', 'preview', `Build ${b} is a preview (Insider) or server build, not a Windows release this app installs. ${USE}`, { build });

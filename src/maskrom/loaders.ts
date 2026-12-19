@@ -60,6 +60,23 @@ export const LOADERS: Record<string, LoaderPin> = {
     size: 475584,
     sha256: 'aaa3f13c84275bb864e78b5dec29fcce43dec2898ecac6696a06f14a3dec679e',
   },
+  // rk3588_spl_loader_v1.16.113.bin (RK3588): DDR v1.16 (LPDDR4 2112 MHz, LPDDR5 2400 MHz), usbplug v1.11,
+  // SPL v1.13, from rkbin f02d10e ("rk3588: ddr: update ddrbin to v1.16"). Byte for byte the
+  // rk3588_spl_loader_v1.16.113.bin that ran on the TaishanPi 4M (v1.19 did not), with its build time.
+  'rk3588_spl_loader.bin': {
+    name: 'rk3588_spl_loader.bin',
+    commit: 'f02d10e468d8c783c45137d230ff33d42ca670b4',
+    ini: 'RKBOOT/RK3588MINIALL.ini',
+    files: {
+      'RKBOOT/RK3588MINIALL.ini': '0f293b9c25088c94f0547e2ceaa9efcf6bca0e6d4bcc41a25c163e1de1c531ea',
+      'bin/rk35/rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.16.bin': '5aa6271195e422a2c30a8e801baa64e4a10cbc6a5f1963f9a29e6dc85096c7bf',
+      'bin/rk35/rk3588_usbplug_v1.11.bin': 'fa38c130f3dd9160895543f0ef83833612963cc428c11f38ec9ecd66ae64d753',
+      'bin/rk35/rk3588_spl_v1.13.bin': '2134bffc64b9a9434fbeeb6bbbbc8218bd8933ee7765fc7a05be5603d8437480',
+    },
+    when: [2024, 6, 28, 18, 54, 12],
+    size: 487872,
+    sha256: '4cc43c2ff29e08b5491b4d52528346aa7da6948128c17e670ff8a000029c9408',
+  },
 };
 
 export const rkbinUrl = (pin: LoaderPin, path: string) => `https://${RKBIN_HOST}/rockchip-linux/rkbin/${pin.commit}/${path}`;

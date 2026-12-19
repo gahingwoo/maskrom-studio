@@ -15,7 +15,11 @@
 //   ARMv8.1 atomic instructions, which the RK3576's Cortex-A72 and Cortex-A53
 //   lack; the builds between are previews. The RK3566 (TaishanPi 1M) has
 //   Cortex-A55 cores (ARMv8.2), so 24H2 and 25H2 are taken there too
-//   (ARMV81_VERSIONS, through windowsVersion's soc).
+//   (ARMV81_VERSIONS, through windowsVersion's soc). So does the RK3588
+//   (TaishanPi 4M, Cortex-A76 and A55), where Windows 11 23H2 (22631) is
+//   the oldest build taken (MIN_BUILD_BY_SOC): its driver package has no
+//   Windows 10 builds of the drivers it needs (Ethernet, Wi-Fi), and only
+//   22631 and 26300 have run on the board.
 
 import { windowsOnNvme, type WindowsTarget, type WoaBoard } from '../woa/boards';
 
@@ -23,7 +27,15 @@ import { windowsOnNvme, type WindowsTarget, type WoaBoard } from '../woa/boards'
 export type Soc = WoaBoard['soc'];
 
 /** The SoCs whose cores have the ARMv8.1 atomics Windows 11 24H2 and later need. */
-export const ARMV81_SOCS: readonly Soc[] = ['RK3566'];
+export const ARMV81_SOCS: readonly Soc[] = ['RK3566', 'RK3588'];
+
+/** The oldest build taken on a SoC, where it is not OLDEST_BUILD. */
+export const MIN_BUILD_BY_SOC: Partial<Record<Soc, number>> = { RK3588: 22631 };
+
+/** The oldest build this app installs on this SoC. */
+export function minBuild(soc: Soc = 'RK3576'): number {
+  return MIN_BUILD_BY_SOC[soc] ?? OLDEST_BUILD;
+}
 
 export type WindowsFamily = 'win10' | 'win11';
 
@@ -77,6 +89,7 @@ export const NEWEST_BUILD = 22631;
  * SoC (default RK3576). 24H2 and 25H2 only on a SoC with ARMv8.1.
  */
 export function windowsVersion(build: number | null | undefined, soc: Soc = 'RK3576'): WindowsVersion | null {
+  if (typeof build === 'number' && build < minBuild(soc)) return null;
   return WINDOWS_VERSIONS.find((x) => x.build === build)
     ?? (ARMV81_SOCS.includes(soc) ? ARMV81_VERSIONS.find((x) => x.build === build) ?? null : null);
 }

@@ -42,6 +42,9 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   // RK3566; on 2026-12-10 Armbian 26.11.0-trunk.137 for vendor (6.1) and current (6.18): Debian trixie minimal,
   // Ubuntu resolute minimal, GNOME and KDE Plasma.
   tspi1m: { slug: 'lckfb-taishanpi', page: 'https://www.armbian.com/boards/lckfb-taishanpi' },
+  // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-19
+  // the index lists no image for it yet: the task says so until Armbian publishes one.
+  tspi4m: { slug: 'lckfb-taishanpi-4m', page: 'https://www.armbian.com/boards/lckfb-taishanpi-4m' },
 };
 
 export const ARMBIAN_INDEX = 'https://github.armbian.com/armbian-images.json';

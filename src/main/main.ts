@@ -288,8 +288,9 @@ const serve = (path: string, name: string): Served => {
 };
 
 /**
- * Another project's firmware image (WoaBoard.otherUefi): the release's .img.gz, checked, then gunzipped once
- * per release into the cache (16 MiB for the TaishanPi 1M), with its SHA-256 beside it.
+ * Another project's firmware image (WoaBoard.otherUefi): the release's .img.gz (TaishanPi 1M) or .img
+ * (TaishanPi 4M), checked, then gunzipped when it is gzipped, once per release into the cache, with its
+ * SHA-256 beside it.
  */
 async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<{ path: string; name: string }> {
   const rel = otherUefi?.[board];
@@ -302,7 +303,7 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
     if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
   } catch { /* not there yet */ }
   const gz = await fetchImage(rel.asset, cacheDir(), (p) => sendProgress(wc, p), signal);
-  const raw = gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 });
+  const raw = /\.gz$/i.test(rel.asset.file) ? gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 }) : readFileSync(gz);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(keep, raw);
@@ -373,7 +374,7 @@ ipcMain.handle('woa:release', (_e, token: string) => {
 const windowsImages = new Map<string, WindowsImage & { sha256?: string }>();
 
 /** The SoC sent by the page, or RK3576 for anything else. */
-const socOf = (x: unknown): Soc => (x === 'RK3566' ? 'RK3566' : 'RK3576');
+const socOf = (x: unknown): Soc => (x === 'RK3566' || x === 'RK3588' ? x : 'RK3576');
 
 function describeWindows(path: string, soc: Soc): WindowsChoice | { error: string } {
   try {

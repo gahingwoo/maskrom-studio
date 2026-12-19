@@ -48,10 +48,13 @@ MaskROM mode, per board (the Get ready step shows the same):
   With the factory system still on it, holding REC while connecting works
   too; Armbian's U-Boot has no such mode. With the UEFI firmware on it,
   choose "Reset to MaskROM" in its Boot Manager instead of the pads.
+- **JLCLab (LCKFB) TaishanPi 4M:** power it, connect the USB-C port marked
+  OTG to the PC, hold MSK and press RST, then let go of MSK after about two
+  seconds.
 
 The Get ready page shows a live line that turns green when the board's chip
-is seen in MaskROM mode: an RK3576 (2207:350e), or the TaishanPi 1M's RK3566
-(2207:350a). All boards with one chip share the ID, so check it is the board
+is seen in MaskROM mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
+(2207:350a) or the TaishanPi 4M's RK3588 (2207:350b). All boards with one chip share the ID, so check it is the board
 you chose. On Windows it says when the WinUSB driver is
 missing, or when the board has another driver (Rockchip's Rockusb).
 
@@ -396,6 +399,8 @@ What each firmware choice writes (from `src/woa/boards.ts`):
 | Radxa ROCK 4D | UEFI firmware, keep the settings | sectors 0 to 32255 |
 | JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, whole image | the whole image, from sector 0 |
 | JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
 
 <!-- /generated -->
 
@@ -485,6 +490,16 @@ Both replace everything on the eMMC, Windows and the firmware included.
   It can also go onto an SD card or USB drive. The CM5-IO starts such a
   card only when the eMMC has no bootloader; the TaishanPi 3M never starts
   one by itself.
+- **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes; not tested on a board
+  yet): the `tspi-4m_UEFI_Release_<version>.img` image of the newest
+  [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release.
+  There is no such release yet: until there is, these choices and Windows
+  on the 4M stay off. "Whole image" writes the file from sector 0 and
+  replaces the partition table. "Keep the partition table" writes
+  everything after the table, so an installed system stays; it refuses an
+  eMMC without the firmware's `uboot` partition at sector 2048. Neither
+  writes the saved UEFI settings, which lie past the image (sectors in the
+  table below).
 - **Factory image** (both modes; not tested on a board yet): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
@@ -493,6 +508,9 @@ Both replace everything on the eMMC, Windows and the firmware included.
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
+- **TaishanPi 4M** (RK3588, both modes; not tested on a board yet): the
+  same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Armbian
+  lists no image for it yet; the page says so until it does.
 - **Windows on the TaishanPi 1M** (both modes): write "UEFI firmware,
   whole image" first; Windows is staged behind it, keeping the firmware and
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
@@ -501,6 +519,12 @@ Both replace everything on the eMMC, Windows and the firmware included.
   leave its box ticked. Windows 11 23H2 (22631) runs on the board since
   2026-12-12, installed with woa-rockchip's own tools; this app's install
   has not been run on the board yet.
+- **Windows on the TaishanPi 4M** (both modes; not tested on a board yet):
+  offered once an edk2-rk3588 release has the 4M firmware. Write "UEFI
+  firmware, whole image" first; Windows is staged behind its `uboot`
+  partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
+  older Windows 11 are refused. Needs a woa-rockchip release whose driver
+  package names the 4M (after 0.7.0).
 
 ## Running on the board itself
 

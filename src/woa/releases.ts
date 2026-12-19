@@ -84,15 +84,26 @@ export function firmwareRelease(rel: GithubRelease, sums: Map<string, string>): 
 export interface OtherUefiRelease { project: string; tag: string; url: string | null; asset: ReleaseAsset }
 
 /**
+ * Whether a release asset's name is the board's (WoaBoard.otherUefi.asset): the same name, or with a
+ * `*` in it, the same text around anything there but a slash (edk2-rk3588 puts its version there).
+ */
+export function assetMatches(pattern: string, name: string): boolean {
+  if (!pattern.includes('*')) return name === pattern;
+  const re = new RegExp(`^${pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+  return re.test(name);
+}
+
+/**
  * The newest release of the list (GitHub's order, newest first) with the board's asset, not a draft; its
  * SHA-256 from SHA256SUMS.txt when the release has one (`sumsOf`), else GitHub's digest. A sentence when
  * there is none or it cannot be checked.
  */
 export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string },
   sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>): Promise<OtherUefiRelease | string> {
-  const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => a.name === o.asset));
+  const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name)));
   if (!rel) return `${o.project} has no release with ${o.asset}`;
-  const a = releaseAsset(rel, await sumsOf(rel), o.asset);
+  const name = rel.assets.find((a) => assetMatches(o.asset, a.name))!.name;
+  const a = releaseAsset(rel, await sumsOf(rel), name);
   if (typeof a === 'string') return `${o.project}: ${a}`;
   return { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };
 }

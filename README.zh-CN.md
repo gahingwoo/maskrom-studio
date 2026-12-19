@@ -4,7 +4,7 @@
 
 <img src="resources/icons/maskrom-studio.svg" alt="Maskrom Studio 图标：一块存储芯片，一个箭头向它写入" width="96" height="96">
 
-一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像，也能给 TaishanPi 1M（RK3566）安装 Windows、UEFI 固件或 Armbian。装 Windows 不需要 U 盘。
+一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像，也能给 TaishanPi 1M（RK3566）和 TaishanPi 4M（RK3588，尚未上板测试）安装 Windows、UEFI 固件或 Armbian。装 Windows 不需要 U 盘。
 
 第一次接触这些板子？[edk2-rk3576 的说明](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)里有从新板子到 Windows 或 Linux 的完整路径。
 
@@ -20,6 +20,7 @@
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡 |
 | Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡 |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
+| JLCLab (LCKFB) TaishanPi 4M | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 不支持 |
 
 <!-- /generated -->
 
@@ -51,11 +52,14 @@
 | Armbian 写到 eMMC、SD 卡或 U 盘 | 已上板测试 |
 | TaishanPi 1M（RK3566）：Armbian 写到 eMMC | 仅 CI |
 | TaishanPi 1M（RK3566）：Windows 写到 eMMC | 仅 CI |
+| TaishanPi 4M（RK3588）：Armbian 写到 eMMC | 仅 CI；Armbian 还没有为这块板发布映像 |
+| TaishanPi 4M（RK3588）：UEFI 固件（edk2-rk3588），完整映像或保留分区表 | 仅 CI；edk2-rk3588 发布带 4M 映像的版本之前不能选 |
+| TaishanPi 4M（RK3588）：Windows 写到 eMMC | 仅 CI；要等那个固件版本发布才能选 |
 | 出厂 `update.img` | 仅 CI |
 | 在开发板上的 Linux 里直接写入本机 | 仅 CI |
 | WinPE 启动 U 盘 | 仅 CI |
 
-RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
+RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2 及更新版本。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
 
 ## 安装
 

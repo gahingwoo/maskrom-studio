@@ -7,6 +7,27 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Untested
 
+- **TaishanPi 4M (RK3588), MaskROM and Armbian onto the eMMC**, both modes:
+  MSK plus RST on the OTG USB-C port gives 2207:350b and the live line
+  turns green; `db` with the pinned rk3588 loader (v1.16.113, built from
+  rkbin, byte for byte the one that ran); `rfi` reports 121110528 sectors
+  on the 64 GB unit; once Armbian publishes a `lckfb-taishanpi-4m` image,
+  the whole image at sector 0, the last 33 sectors zeroed, Armbian boots.
+- **TaishanPi 4M UEFI firmware** (needs an edk2-rk3588 release with
+  `tspi-4m_UEFI_Release_*.img`): the release is found and the two choices
+  open; "whole image" over the factory eMMC and over Armbian, then UEFI
+  starts from the eMMC; "keep the partition table" over an installed
+  Windows writes from sector 34 only, Windows still boots and a changed
+  UEFI setting survives (sector 15872 untouched); refused on the factory
+  eMMC; the settings copy on the PC holds sectors 15872..16255.
+- **TaishanPi 4M Windows on the eMMC** (needs that release and a
+  woa-rockchip release whose package names tspi4m): Windows stays off with
+  the "no release" line until then; 22621 refused, 22631 and 26100 taken;
+  the staged WinPE boots behind the firmware, dwcsdhc sees the RK3588 eMMC
+  (RKCP0D40 at 0xFE2E0000); wmic lists `uboot` as partition 1; the driver
+  package installs rknpu below 26100 and rknpumcdm from 26100, wp-dwcmshc
+  for the SD card; the firmware and its settings survive; OOBE reached.
+
 - **TaishanPi 1M Windows on the eMMC** (Advanced mode; needs a quartz64_uefi
   release with the 1M ACPI and a woa-rockchip release with RK3566 drivers,
   neither out yet): the staged WinPE boots from the eMMC behind the

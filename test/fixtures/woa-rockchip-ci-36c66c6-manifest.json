@@ -1,0 +1,792 @@
+{
+  "format": 1,
+  "name": "RK3576 Windows driver package",
+  "version": "ci-36c66c6",
+  "boards": [
+    "tspi3m",
+    "cm5io",
+    "rock4d",
+    "tspi1m",
+    "tspi4m"
+  ],
+  "sources": {
+    "package": "gahingwoo/woa-rockchip@36c66c618eccab8e357b9f0cf893a85b15288a27 run 50444896988",
+    "woa-rk3576": "gahingwoo/woa-rockchip@36c66c618eccab8e357b9f0cf893a85b15288a27 built in run 50444896988",
+    "wddm-mali-g52": "gahingwoo/wddm-mali@2685f44115d8c6fdd510d09f714e36b702608e1d CI run 50415746072",
+    "woa-rockchip-npu": "gahingwoo/woa-rockchip-npu@816c731e7bbed8fe6c81757cb493d4cff58baca4 CI run 49984177726, rknpu-windows-arm64.zip 23efd665c550c0e5c6443eae370dfd4df93774278fa18f2479faab04ae8f718c, rknpumcdm-arm64",
+    "worproject": "worproject/Rockchip-Windows-Drivers v0.2, RkDrvPkg_ARM64_Release_v0.2_testsigned.zip d95086a594b430de493727b4a18eb39312f5181e417c7f0e6f119a9baad35fc2"
+  },
+  "drivers": [
+    {
+      "dir": "dwcsdhc",
+      "what": "eMMC (dwcsdhc)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "dwcsdhc.inf"
+      ]
+    },
+    {
+      "dir": "dwcmshc",
+      "what": "SD card and SDIO (dwcmshc)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "dwcmshc.inf"
+      ]
+    },
+    {
+      "dir": "wp-dwcmshc",
+      "what": "SD card of the TaishanPi 4M (worproject dwcmshc, RK3588 build)",
+      "from": "wp",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "dwcmshc.inf"
+      ]
+    },
+    {
+      "dir": "rk3xnvme",
+      "what": "NVMe for Windows 10 (rk3xnvme; Windows 11 keeps stornvme)",
+      "from": "woa",
+      "default": [
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "19041-21999",
+      "builds": [
+        19041,
+        21999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xnvme.inf"
+      ]
+    },
+    {
+      "dir": "rk3xgpio",
+      "what": "GPIO",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xgpio.inf"
+      ]
+    },
+    {
+      "dir": "rk3xi2c",
+      "what": "I2C",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xi2c.inf"
+      ]
+    },
+    {
+      "dir": "pl330dma",
+      "what": "DMA (PL330)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "pl330dma.inf"
+      ]
+    },
+    {
+      "dir": "dwc_eqos",
+      "what": "Ethernet (GMAC)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "win11",
+      "builds": [
+        22000,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "dwc_eqos.inf"
+      ]
+    },
+    {
+      "dir": "dwc_eqos10",
+      "what": "Ethernet (GMAC), NetAdapterCx 2.0 build for Windows 10",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "win10:dwc_eqos",
+      "builds": [
+        0,
+        21999
+      ],
+      "of": "dwc_eqos",
+      "infs": [
+        "dwc_eqos10.inf"
+      ]
+    },
+    {
+      "dir": "rk3xspi",
+      "what": "SPI",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xspi.inf"
+      ]
+    },
+    {
+      "dir": "vdpu383",
+      "what": "Video decoder (VDPU383)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "vdpu383.inf"
+      ]
+    },
+    {
+      "dir": "rk3xsaradc",
+      "what": "ADC keys and headphone detect (SARADC)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xsaradc.inf"
+      ]
+    },
+    {
+      "dir": "rk3xuart",
+      "what": "40-pin UART",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xuart.inf"
+      ]
+    },
+    {
+      "dir": "rk806pwrkey",
+      "what": "Power button (RK806; RK809 on the TaishanPi 1M)",
+      "from": "woa",
+      "default": [
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk806pwrkey.inf"
+      ]
+    },
+    {
+      "dir": "rkled",
+      "what": "Board LEDs",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rkled.inf"
+      ]
+    },
+    {
+      "dir": "rkeeprom",
+      "what": "HAT EEPROM (ROCK 4D)",
+      "from": "woa",
+      "default": [
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rkeeprom.inf"
+      ]
+    },
+    {
+      "dir": "gt9271",
+      "what": "Touch screen (GT9271)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "gt9271.inf"
+      ]
+    },
+    {
+      "dir": "ft5x06",
+      "what": "Touch screen of the TaishanPi 1M 3.1in screen (FT5x06)",
+      "from": "woa",
+      "default": [
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "ft5x06.inf"
+      ]
+    },
+    {
+      "dir": "gp7101",
+      "what": "Backlight of the TaishanPi 1M 3.1in screen (GP7101, brightness.ps1)",
+      "from": "woa",
+      "default": [
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "gp7101.inf"
+      ]
+    },
+    {
+      "dir": "bcm4345bt",
+      "what": "Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2, TaishanPi 1M BCM43430A1)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "bcm4345bt.inf"
+      ]
+    },
+    {
+      "dir": "bcmwlwdi",
+      "what": "Wi-Fi for Windows 10 (BCM43456/BCM43752/BCM43430 SDIO, WDI)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "19041-21999:bcmwlwifi",
+      "builds": [
+        19041,
+        21999
+      ],
+      "of": "bcmwlwifi",
+      "infs": [
+        "bcmwlwdi.inf"
+      ]
+    },
+    {
+      "dir": "bcmwlwifi",
+      "what": "Wi-Fi for Windows 11 (BCM43456/BCM43752/BCM43430 SDIO, WiFiCx)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "22000-",
+      "builds": [
+        22000,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "bcmwlwifi.inf"
+      ]
+    },
+    {
+      "dir": "rk3xi2sbus",
+      "what": "Audio: SAI bus (I2S/TDM on the TaishanPi 1M)",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xi2sbus.inf"
+      ]
+    },
+    {
+      "dir": "wp-rk3xi2sbus",
+      "what": "Audio: I2S/TDM bus of the TaishanPi 4M (worproject rk3xi2sbus, RK3588 build)",
+      "from": "wp",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xi2sbus.inf"
+      ]
+    },
+    {
+      "dir": "wp-csaudiork3x",
+      "what": "Audio: HDMI and codec endpoints of the TaishanPi 4M (worproject csaudiork3x)",
+      "from": "wp",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "csaudiork3x.inf"
+      ]
+    },
+    {
+      "dir": "wp-es8323",
+      "what": "Audio: ES8388 codec of the TaishanPi 4M (worproject es8323)",
+      "from": "wp",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "es8323.inf"
+      ]
+    },
+    {
+      "dir": "csaudiork3x",
+      "what": "Audio: HDMI and codec endpoints",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "csaudiork3x.inf"
+      ]
+    },
+    {
+      "dir": "es8323",
+      "what": "Audio: ES8388 codec",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "es8323.inf"
+      ]
+    },
+    {
+      "dir": "rk809codec",
+      "what": "Audio: RK809 codec, speaker (TaishanPi 1M)",
+      "from": "woa",
+      "default": [
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk809codec.inf"
+      ]
+    },
+    {
+      "dir": "rk3576-null",
+      "what": "No-driver devices (RK806, pin controller, RTC, UART2, PCIe DBI), named",
+      "from": "woa",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3576-null.inf"
+      ]
+    },
+    {
+      "dir": "rkcp0d20-ehci",
+      "what": "USB 2.0 Type-A port of the TaishanPi 1M (EHCI, inbox usbehci, INF only)",
+      "from": "woa",
+      "default": [
+        "tspi1m"
+      ],
+      "optional": [],
+      "os": "26100-",
+      "builds": [
+        26100,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rkcp0d20-ehci.inf"
+      ]
+    },
+    {
+      "dir": "rkohci",
+      "what": "USB 1.1 devices on the TaishanPi 4M USB 2.0 ports (OHCI)",
+      "from": "woa",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rkohci.inf"
+      ]
+    },
+    {
+      "dir": "rtw8852bewifi",
+      "what": "Wi-Fi of the TaishanPi 4M (RTL8852BE PCIe, WiFiCx)",
+      "from": "woa",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "22000-",
+      "builds": [
+        22000,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rtw8852bewifi.inf"
+      ]
+    },
+    {
+      "dir": "rk3xhdmirx",
+      "what": "HDMI IN of the TaishanPi 4M, as a camera (rk3xhdmirx)",
+      "from": "woa",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rk3xhdmirx.inf"
+      ]
+    },
+    {
+      "dir": "maliwddm",
+      "what": "GPU (Mali-G52, maliwddm, with the D3D and OpenGL user-mode drivers; RK3566 Mali-G52 2EE on the TaishanPi 1M, RK3588 Mali-G610 on the TaishanPi 4M)",
+      "from": "gpu",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d",
+        "tspi1m",
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "maliwddm.inf"
+      ]
+    },
+    {
+      "dir": "malivop",
+      "what": "Display controller name (VOP2, null driver)",
+      "from": "gpu",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "malivop.inf"
+      ]
+    },
+    {
+      "dir": "rknpu",
+      "what": "NPU (rknpu)",
+      "from": "npu",
+      "default": [
+        "tspi3m",
+        "cm5io",
+        "rock4d"
+      ],
+      "optional": [],
+      "os": "all",
+      "builds": [
+        0,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rknpu.inf"
+      ]
+    },
+    {
+      "dir": "rknpumcdm",
+      "what": "NPU of the TaishanPi 4M (rknpumcdm, MCDM: Task Manager lists it)",
+      "from": "npumcdm",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "26100-",
+      "builds": [
+        26100,
+        99999
+      ],
+      "of": null,
+      "infs": [
+        "rknpumcdm.inf"
+      ]
+    },
+    {
+      "dir": "rknpu-kmdf",
+      "what": "NPU of the TaishanPi 4M before 24H2 (rknpu, KMDF)",
+      "from": "npu",
+      "default": [
+        "tspi4m"
+      ],
+      "optional": [],
+      "os": "0-26099:rknpumcdm",
+      "builds": [
+        0,
+        26099
+      ],
+      "of": "rknpumcdm",
+      "infs": [
+        "rknpu.inf"
+      ]
+    }
+  ]
+}

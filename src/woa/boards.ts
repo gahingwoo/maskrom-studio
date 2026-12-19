@@ -5,8 +5,8 @@
 
 import { BOARDS, type WebflashBoard, type WebflashTarget } from '../web/webflash/boards';
 
-/** edk2-webflash's boards, and the boards it has no firmware for (Armbian only: the TaishanPi 1M). */
-export type BoardId = WebflashBoard['id'] | 'tspi1m';
+/** edk2-webflash's boards, and the boards it has no firmware for (the TaishanPi 1M and 4M: another project's firmware). */
+export type BoardId = WebflashBoard['id'] | 'tspi1m' | 'tspi4m';
 
 /**
  * Where Windows can be installed: the board's eMMC, an SD card, an NVMe drive (in a USB enclosure on the
@@ -55,7 +55,7 @@ export interface WoaBoard {
   id: BoardId;
   name: string;
   /** The SoC, as the page names it ("RK3576"). */
-  soc: 'RK3576' | 'RK3566';
+  soc: 'RK3576' | 'RK3566' | 'RK3588';
   /**
    * The board's driver package has an NPU driver (woa-rockchip rknpu): what Charsiu Desktop runs on.
    * False on the TaishanPi 1M: the RK3566 has no NPU driver, so Charsiu Desktop is not offered there.
@@ -72,12 +72,18 @@ export interface WoaBoard {
   /** Where the firmware goes: the eMMC, or the SPI NOR flash; null on a board edk2-rk3576 does not support. */
   firmwareStorage: 'emmc' | 'spinor' | null;
   /**
-   * UEFI firmware from another project, for a board edk2-rk3576 does not build (the TaishanPi 1M:
-   * quartz64_uefi): the GitHub repository, the release asset (a raw eMMC image, gzipped, written from
-   * sector 0; rk356x-uefi.ts), the project's name as the page shows it. Only the firmware: no Windows,
-   * settings editor, upgrade or Armbian one-shot comes with it.
+   * UEFI firmware from another project, for a board edk2-rk3576 does not build: the GitHub repository,
+   * the release asset (its name, or a pattern with one `*` for a version in it), the project's name as
+   * the page shows it, and the image's layout (other-uefi.ts):
+   * - rk356x: quartz64_uefi (TaishanPi 1M), a raw eMMC image, gzipped, with the "loader" and "uboot"
+   *   partitions and the UEFI settings inside the image (rk356x-uefi.ts);
+   * - rk3588: edk2-rk3588 (TaishanPi 4M), a raw image with a GPT, the idblock at 64 and the FIT at 2048;
+   *   the UEFI settings at sector 15872, past the end of the image (rk3588-uefi.ts).
+   * Only the firmware: no settings editor, upgrade or Armbian one-shot comes with it. Windows on such a
+   * board is offered only once a release with the image exists (the install checks the firmware on the
+   * eMMC, and the release is the one place the app sends users for it).
    */
-  otherUefi?: { project: string; repo: string; asset: string };
+  otherUefi?: { project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588' };
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -292,7 +298,7 @@ export const WOA_BOARDS: WoaBoard[] = [
       note: 'With the factory system, holding REC while the board powers on also works: it starts the factory U-Boot\'s download mode, which needs no loader. Armbian\'s U-Boot has no such mode: use the pads. With the UEFI firmware, choose "Reset to MaskROM" in its Boot Manager instead of the pads.',
     },
     firmwareAsset: null,
-    otherUefi: { project: 'quartz64_uefi', repo: 'gahingwoo/quartz64_uefi', asset: 'TAISHANPI-1M_EFI.img.gz' },
+    otherUefi: { project: 'quartz64_uefi', repo: 'gahingwoo/quartz64_uefi', asset: 'TAISHANPI-1M_EFI.img.gz', layout: 'rk356x' },
     // 15634268160 bytes (30535680 sectors) on the 16 GB unit tried. Other units may differ: the whole image
     // is planned on the size the board reports (rfi), and this size is only for the page before that.
     emmc: { bytes: 30535680 * 512, sizesGB: [16], minBytes: 4 * GB },
@@ -313,6 +319,47 @@ export const WOA_BOARDS: WoaBoard[] = [
     armbianSlot: false,
     maskromEntry: 'pads',
     // Written over MaskROM only: the app does not offer to write the board it runs on.
+    compatible: [],
+    smbios: [],
+  },
+  {
+    // RK3588 (Cortex-A76 and A55, ARMv8.2): no edk2-rk3576 firmware. Its UEFI firmware is edk2-rk3588
+    // (gahingwoo/edk2-rk3588, platform TaishanPi4M, the build's asset tspi-4m_UEFI_Release_<version>.img;
+    // rk3588-uefi.ts), or its eMMC holds Armbian's own image (board lckfb-taishanpi-4m, vendor kernel, with
+    // its U-Boot). Both start from sector 64, so the eMMC holds one or the other.
+    // Seen on the board (2026-12-15 to 2026-12-19): MaskROM ID 2207:350b; rk3588_spl_loader v1.16.113
+    // (maskrom/loaders.ts) runs, v1.19 does not; a 64 GB eMMC of 121110528 sectors. The firmware written
+    // from sector 34 keeps the partition table of an installed system; the UEFI settings at sector 15872
+    // (0x7C0000) lie past the image's end and are never written.
+    // Not yet run with this app: none of its tasks has been tried on the board. The fork has no release yet,
+    // so the firmware and Windows tasks wait for one (App.tsx otherFw).
+    id: 'tspi4m', name: 'JLCLab (LCKFB) TaishanPi 4M', webflash: null, firmwareStorage: null,
+    // npu false: the package has the NPU driver (rknpu, rknpumcdm), but Charsiu Desktop has not run on the RK3588.
+    soc: 'RK3588', npu: false, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
+    maskrom: {
+      steps: [
+        'Power the board and connect its USB-C port marked OTG to this computer.',
+        'Hold down the MSK button, press the RST button once, then release MSK after about two seconds.',
+      ],
+      note: 'The buttons are on the bottom edge: RST, REC, MSK and PWR. REC with RST starts the factory U-Boot\'s Loader mode, which needs no loader; held too long it gives MaskROM too. The UEFI firmware and Armbian\'s U-Boot have no Loader mode: use MSK.',
+    },
+    firmwareAsset: null,
+    otherUefi: { project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588' },
+    // 62008590336 bytes (121110528 sectors) on the 64 GB unit tried. The 0+0 variant takes the eMMC the
+    // buyer fits, so any size from 32 GB up is taken; the whole-image writes plan on the size the board reports.
+    emmc: { bytes: 121110528 * 512, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
+    // Windows on the eMMC behind the firmware's "uboot" partition (stage-layout.ts), staged over MaskROM,
+    // in Simple and Advanced mode. Needs the woa-rockchip package that names tspi4m (its WinPE has the RK3588
+    // eMMC in dwcsdhc, woa-rockchip 1f569ae). Windows 11 22631 ran on the board from woa-rockchip's own
+    // deploy (2026-12-15 on); this app's install has not.
+    windowsTargets: ['emmc'],
+    sdBoot: null,
+    windowsBooted: false,
+    // Armbian next to Windows: the firmware's slot at 0x10000 lies past the image's "uboot" partition
+    // (2048 to 18431) and inside the space Windows takes from 32768, so not yet.
+    hybrid: null,
+    armbianSlot: false,
+    maskromEntry: 'button',
     compatible: [],
     smbios: [],
   },
@@ -368,6 +415,24 @@ function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
  */
 function otherUefiTargets(b: WoaBoard): WebflashTarget[] {
   if (!b.otherUefi) return [];
+  // edk2-rk3588 (TaishanPi 4M): the whole image from sector 0, or everything but its partition table from
+  // sector 34 (rk3588-uefi.ts, which takes the sectors from the image and checks the board's table).
+  if (b.otherUefi.layout === 'rk3588') {
+    return [
+      {
+        id: 'uefi', label: 'UEFI firmware, whole image', lba: 0,
+        note: 'For the first installation, or an eMMC you want to start again.',
+        erases: 'The partition table and the firmware, up to about the first 7 MiB of the eMMC, are replaced. The system on the eMMC is lost, including the factory system, Armbian or Windows. The saved UEFI settings, past the image, are not written.',
+        done: 'The board restarts into UEFI from the eMMC.',
+      },
+      {
+        id: 'uefi-keep', label: 'UEFI firmware, keep the partition table', lba: 34,
+        note: 'For an eMMC that already has this firmware, with or without a system. Only the firmware is written.',
+        erases: 'The firmware is rewritten from sector 34 to the end of the image. The partition table, the systems on the eMMC and the saved UEFI settings stay. Only on an eMMC set up with the whole image before.',
+        done: 'The board restarts into the new firmware.',
+      },
+    ];
+  }
   return [
     {
       id: 'uefi', label: 'UEFI firmware, whole image', lba: 0,

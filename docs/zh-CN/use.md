@@ -21,8 +21,9 @@
 - **ArmSoM CM5-IO：** 按住 MaskROM 键再上电；USB-C 口就是 MaskROM 口。
 - **Radxa ROCK 4D：** 用 USB-A 对 USB-A 线，把上方的 USB 3.0 口接到电脑；按住 MaskROM 键再插电源。
 - **JLCLab (LCKFB) TaishanPi 1M：** 没有按键。拔掉线，短接 micro HDMI 口下方的 `GND` 和 `MSK` 两个焊盘，再用 USB-C 口连电脑。板上还是出厂系统时，按住 REC 键再连电脑也可以；Armbian 的 U-Boot 没有这个模式。板上是 UEFI 固件时，可以不短接焊盘，在启动管理器中选“Reset to MaskROM”。
+- **JLCLab (LCKFB) TaishanPi 4M：** 给板子通电，用标有 OTG 的 USB-C 口连电脑，按住 MSK 再按一下 RST，大约两秒后松开 MSK。
 
-"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），或 TaishanPi 1M 的 RK3566（2207:350a）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。在 Windows 上，缺 WinUSB 驱动、或开发板用的是别的驱动（瑞芯微的 Rockusb）时，它会提示。
+"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），TaishanPi 1M 的 RK3566（2207:350a），或 TaishanPi 4M 的 RK3588（2207:350b）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。在 Windows 上，缺 WinUSB 驱动、或开发板用的是别的驱动（瑞芯微的 Rockusb）时，它会提示。
 
 ## 把 Windows 装到 eMMC
 
@@ -148,6 +149,7 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 - **升级并保留 Windows**（TaishanPi 3M、CM5-IO）：通过 MaskROM 读出已安装的版本，和新版本一起显示，把 UEFI 设置保存到电脑，写入新固件时把设置放回去，从不写分区表，写入的内容全部读回比较。"重置设置"则按映像原样写入。
 - **Radxa ROCK 4D**（固件在 16 MiB 的 SPI NOR 上，简单模式写“保留设置”）："UEFI 固件"重写整个闪存，设置会重置。"UEFI 固件，保留设置"不动闪存末尾的设置（扇区见下表）；闪存上还没有 edk2-rk3576 固件时会拒绝。两者都明确选中 SPI NOR，引导组件报告的是别的存储（UFS 模块）时就停下，先把整个闪存复制到电脑，写入的内容全部读回比较。硬盘从不写入。
 - **JLCLab (LCKFB) TaishanPi 1M**（RK3566，两种模式都有）：用最新 [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases) 发布中的 `TAISHANPI-1M_EFI.img.gz`，不是 edk2-rk3576，所以没有设置编辑和升级。"完整映像"从扇区 0 写入全部 16 MiB。"保留分区"只写其中的 `loader` 和 `uboot` 两个分区，不动其中已保存的 UEFI 设置；eMMC 的分区表里没有这两个分区（位置和映像一致）时会拒绝。eMMC 上只能有这个固件或 Armbian 自带的 U-Boot 之一：两者都从第 64 扇区开始。已知限制：通过这个固件启动的 Linux 在 3.1 寸 DSI 屏上没有画面，要等这块屏进入主线 Linux。
+- **JLCLab (LCKFB) TaishanPi 4M**（RK3588，两种模式都有，尚未在开发板上测试）：用最新 [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) 发布中的 `tspi-4m_UEFI_Release_<版本>.img`。目前还没有这样的发布，在那之前这两项和 4M 上的 Windows 都不能选。"整个映像"从扇区 0 写入，替换分区表。"保留分区表"只写分区表之后的部分，已装的系统保留；eMMC 第 2048 扇区没有固件的 `uboot` 分区时会拒绝。两者都不写映像之后的已保存 UEFI 设置（扇区见下表）。
 
 每个固件选项写入的范围（来自 `src/woa/boards.ts`）：
 
@@ -163,6 +165,8 @@ Windows 也可以装到电脑读卡器里的 SD 卡，或 USB 硬盘盒里的 NV
 | Radxa ROCK 4D | UEFI 固件，保留设置 | 扇区 0 到 32255 |
 | JLCLab (LCKFB) TaishanPi 1M | UEFI 固件，整个映像 | 整个映像，从扇区 0 开始 |
 | JLCLab (LCKFB) TaishanPi 1M | UEFI 固件，保留分区 | 扇区 64 到 30719，不写已保存的设置（扇区 26368 到 26623） |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI 固件，整个映像 | 整个映像，从扇区 0 开始 |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI 固件，保留分区表 | 扇区 34 到映像末尾；已保存的设置（扇区 15872 到 16255）在映像之后，不写入 |
 
 <!-- /generated -->
 
@@ -213,7 +217,9 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
 - **出厂映像**（两种模式，尚未上板测试）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
 - **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。Windows 11 23H2（22631）从 2026-12-12 起已在板上运行（用 woa-rockchip 自带的工具安装）；本应用的安装流程还没在板上跑过。
+- **TaishanPi 4M 上的 Windows**（两种模式，尚未在开发板上测试）：要等 edk2-rk3588 发布带 4M 固件的版本才能选。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.7.0 之后）。
 - **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
+- **TaishanPi 4M**（RK3588，两种模式，尚未在开发板上测试）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。Armbian 目前还没有为它发布映像，发布之前页面会说明。
 
 ## 在开发板上直接运行
 

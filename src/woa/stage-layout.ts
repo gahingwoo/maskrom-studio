@@ -6,7 +6,10 @@
 //   64..131071        the edk2-rk3576 firmware partition, not written
 //                     (TaishanPi 1M: quartz64_uefi's "loader" 64..20479 and
 //                     "uboot" 20480..30719, with the UEFI settings inside it;
-//                     both entries kept, Windows from sector 32768)
+//                     both entries kept, Windows from sector 32768.
+//                     TaishanPi 4M: edk2-rk3588's idblock at 64 and "uboot"
+//                     from 2048, the UEFI settings at 15872..16255 inside it;
+//                     the entry kept, Windows from sector 32768 or after it)
 //   131072..          free: Windows goes here (ESP, MSR, NTFS)
 //   bootFirst..       WOA-STAGE-BOOT: woa-rk3576's WinPE volume, copied with
 //                     its collect.cmd replaced by the launcher
@@ -28,7 +31,7 @@ import {
   buildGpt, findFirmwarePartition, parsePrimaryGpt, randomGuid, SECTOR, TYPE_BASIC_DATA,
   FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, type GptPartition, type GptTable,
 } from './gpt';
-import { RK356X_FIRST_LBA, RK356X_VARS_LBA, RK356X_VARS_SECTORS } from './rk356x-uefi';
+import { OTHER_UEFI_WINDOWS_FIRST_LBA, otherUefiFirmwareParts, otherUefiWindowsFirst, rk356xParts } from './other-uefi';
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
@@ -52,29 +55,13 @@ export const MIN_WINDOWS_BYTES = 16 * 1024 ** 3;
 /** Where the Windows partitions start: right after the firmware partition. */
 export const WINDOWS_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
 /**
- * Where they start behind quartz64_uefi's two partitions (TaishanPi 1M): 16 MiB, past the end of its
- * 16 MiB image, whose own backup table lies in the last sectors before it.
+ * Where they start behind another project's firmware (TaishanPi 1M and 4M, other-uefi.ts): 16 MiB, past the
+ * end of its image, whose own backup table lies in the last sectors before it.
  */
-export const RK356X_WINDOWS_FIRST_LBA = 32768;
+export const RK356X_WINDOWS_FIRST_LBA = OTHER_UEFI_WINDOWS_FIRST_LBA;
 
-/**
- * The firmware's partitions on an RK356x eMMC (boards.ts otherUefi): "loader" at sector 64 as entry 1,
- * "uboot" right after it as entry 2, ending before sector 32768 and holding the UEFI settings, as the
- * whole image writes them (rk356x-uefi.ts). Or a sentence saying why they are not there.
- */
-export function rk356xFirmwareParts(t: GptTable): GptPartition[] | string {
-  const loader = t.partitions.find((p) => p.name === 'loader');
-  const uboot = t.partitions.find((p) => p.name === 'uboot');
-  if (!loader || !uboot) return 'The partition table has no "loader" and "uboot" partitions, which the UEFI firmware\'s whole image writes.';
-  if (loader.index !== 1 || uboot.index !== 2) return `The firmware's partitions are entries ${loader.index} and ${uboot.index}, not 1 and 2.`;
-  if (loader.firstLba !== RK356X_FIRST_LBA || uboot.firstLba !== loader.lastLba + 1) {
-    return `The "loader" and "uboot" partitions are at sectors ${loader.firstLba} and ${uboot.firstLba}, not at 64 and right after it.`;
-  }
-  if (uboot.lastLba >= RK356X_WINDOWS_FIRST_LBA || uboot.lastLba < RK356X_VARS_LBA + RK356X_VARS_SECTORS - 1) {
-    return `The "uboot" partition ends at sector ${uboot.lastLba}, not between the UEFI settings and sector ${RK356X_WINDOWS_FIRST_LBA}.`;
-  }
-  return [loader, uboot];
-}
+/** The TaishanPi 1M's two firmware partitions (other-uefi.ts rk356xParts). */
+export const rk356xFirmwareParts: (t: GptTable) => GptPartition[] | string = rk356xParts;
 
 /** A text file of the WinPE volume (an INF), as UTF-16 when it starts with a byte order mark, else as Latin-1. */
 function infText(b: Uint8Array): string {
@@ -217,12 +204,12 @@ export function planStage(o: StageInput): StagePlan {
     const size = emmcSizeProblem(o.board, o.diskBytes);
     if (size) throw new StageError(`The eMMC is ${o.diskBytes} bytes, ${size}. Nothing was written.`);
     if (o.board.otherUefi) {
-      // Another project's firmware (TaishanPi 1M): kept as it is, never written with the install.
+      // Another project's firmware (TaishanPi 1M and 4M): kept as it is, never written with the install.
       if (o.firmware) throw new StageError(`The firmware is not written with a Windows install on the ${o.board.name}. Nothing was written.`);
       try { table = parsePrimaryGpt(o.head); } catch (e) {
         throw new StageError(`${(e as Error).message} Write the firmware with "UEFI firmware, whole image" first. Nothing was written.`);
       }
-      const found = rk356xFirmwareParts(table);
+      const found = otherUefiFirmwareParts(o.board, table);
       if (typeof found === 'string') throw new StageError(`${found} Write the firmware with "UEFI firmware, whole image" first. Nothing was written.`);
       fw = found;
       removed = table.partitions.filter((p) => !found.includes(p));
@@ -247,7 +234,7 @@ export function planStage(o: StageInput): StagePlan {
     }
     try { table = parsePrimaryGpt(o.head); removed = table.partitions; } catch { /* no GPT: nothing to list */ }
   }
-  const windowsFirst = target !== 'emmc' ? ALIGN : o.board.otherUefi ? RK356X_WINDOWS_FIRST_LBA : WINDOWS_FIRST_LBA;
+  const windowsFirst = target !== 'emmc' ? ALIGN : o.board.otherUefi ? otherUefiWindowsFirst(fw) : WINDOWS_FIRST_LBA;
   // With viaSd nothing is installed onto the card: the staging partitions alone (the drive's size is checked on the board).
   const minWindows = viaSd ? 0 : target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
 

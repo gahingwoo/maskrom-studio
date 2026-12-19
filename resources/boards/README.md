@@ -11,5 +11,7 @@ Pictures of the supported boards for Simple mode.
   (board-images/lckfb-taishanpi.png).
 - `tspi1m-maskrom.jpg`: a crop of that picture, the GND and MSK pads below
   the micro HDMI port circled.
+- `tspi4m.png`: JLCLab (LCKFB) TaishanPi 4M, from the same Armbian repository
+  (board-images/lckfb-taishanpi-4m.png).
 
 Cropped and scaled down; the boards' makers hold the rights to the photos.

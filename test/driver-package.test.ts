@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, selectPackage } from '../src/woa/driver-package';
+import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, DRIVERS_ASSET, driverStamp, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, requiredDrivers, selectPackage } from '../src/woa/driver-package';
 import { hasUefi, hasWindows, WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { MESSAGES } from '../src/renderer/messages';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
@@ -71,7 +71,8 @@ describe('the RK3576 driver package, per board', () => {
       bcmwlwdi: 'drivers.kind.wifi', bcmwlwifi: 'drivers.kind.wifi', rk806pwrkey: 'drivers.kind.pwrkey', rkeeprom: 'drivers.kind.eeprom',
       rk3xnvme: 'drivers.kind.nvme10', rk809codec: 'drivers.kind.speaker', 'rkcp0d20-ehci': 'drivers.kind.usb2',
     };
-    const windowsBoards = WOA_BOARDS.filter(hasWindows);
+    // The RK3588 (TaishanPi 4M) came into the package later: its own test below.
+    const windowsBoards = WOA_BOARDS.filter((b) => hasWindows(b) && b.soc !== 'RK3588');
     expect(windowsBoards.map((b) => b.id)).toContain('tspi1m');
     const common = (bs: typeof windowsBoards) => all(bs[0].id).filter((d) => bs.every((b) => all(b.id).includes(d)));
     // drivers.kind.all: what every RK3576 board gets; drivers.kind.all.rk3566: what every board gets.
@@ -88,6 +89,28 @@ describe('the RK3576 driver package, per board', () => {
       expect([...new Set(extra.map((d) => kind[d]))].sort(), b.id).toEqual([...BOARD_EXTRA_KINDS[b.id]].sort());
       for (const k of [BOARD_BASE_KIND[b.id], ...BOARD_EXTRA_KINDS[b.id]]) expect(MESSAGES[k], k).toBeDefined();
     }
+  });
+
+  it('words exactly the TaishanPi 4M drivers, and requires its own SD card driver', () => {
+    // woa-rockchip ci-36c66c6 (2026-12-19), the first package that names tspi4m, over 23H2 and 24H2.
+    const now = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-36c66c6-manifest.json'), 'utf8'));
+    expect(now.boards).toContain('tspi4m');
+    const at = (n: number) => boardDrivers(now, 'tspi4m', n).map((d) => d.dir);
+    const all = [...new Set([22631, 26100].flatMap(at))].sort();
+    expect(all).toEqual(['dwc_eqos', 'dwcsdhc', 'gt9271', 'maliwddm', 'pl330dma', 'rk3xgpio', 'rk3xhdmirx', 'rk3xi2c', 'rk3xsaradc',
+      'rkled', 'rknpu-kmdf', 'rknpumcdm', 'rkohci', 'rtw8852bewifi', 'wp-csaudiork3x', 'wp-dwcmshc', 'wp-es8323', 'wp-rk3xi2sbus']);
+    // The NPU: KMDF below 26100, MCDM from 26100, never both.
+    expect(at(22631)).toContain('rknpu-kmdf');
+    expect(at(22631)).not.toContain('rknpumcdm');
+    expect(at(26100)).toContain('rknpumcdm');
+    expect(at(26100)).not.toContain('rknpu-kmdf');
+    for (const r of requiredDrivers('tspi4m')) expect(all, r).toContain(r);
+    expect(requiredDrivers('tspi4m')).toEqual(['dwcsdhc', 'wp-dwcmshc']);
+    expect(requiredDrivers('tspi3m')).toEqual(REQUIRED_DRIVERS);
+    // What the setup page says: the base list, then touch, Wi-Fi, OHCI and HDMI IN.
+    expect(BOARD_BASE_KIND.tspi4m).toBe('drivers.kind.all.rk3588');
+    expect(BOARD_EXTRA_KINDS.tspi4m).toEqual(['drivers.kind.touch', 'drivers.kind.wifi', 'drivers.kind.usb11', 'drivers.kind.hdmiin']);
+    for (const k of [BOARD_BASE_KIND.tspi4m, ...BOARD_EXTRA_KINDS.tspi4m]) expect(MESSAGES[k], k).toBeDefined();
   });
 
   it('gives a board the NPU capability (Charsiu Desktop) exactly when its package installs rknpu', () => {

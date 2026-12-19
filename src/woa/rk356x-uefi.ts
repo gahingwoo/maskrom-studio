@@ -52,12 +52,17 @@ export interface Rk356xLayout {
   store: boolean;
 }
 
-/** The sector holds the header of the UEFI settings' firmware volume ("_FVH", gEfiSystemNvDataFvGuid, 128 KiB). */
-export function isRk356xStore(b: Uint8Array): boolean {
+/** The sector holds the header of a UEFI settings firmware volume ("_FVH", gEfiSystemNvDataFvGuid) of `bytes` (rk3588-uefi.ts too). */
+export function isNvStoreHeader(b: Uint8Array, bytes: number): boolean {
   if (b.length < 0x30) return false;
   if (!NV_FV_GUID.every((x, i) => b[16 + i] === x)) return false;
   const len = b[32] | (b[33] << 8) | (b[34] << 16) | (b[35] << 24);
-  return len === RK356X_VARS_SECTORS * SECTOR && b[0x28] === 0x5f && b[0x29] === 0x46 && b[0x2a] === 0x56 && b[0x2b] === 0x48;
+  return len === bytes && b[0x28] === 0x5f && b[0x29] === 0x46 && b[0x2a] === 0x56 && b[0x2b] === 0x48;
+}
+
+/** The sector holds the header of the UEFI settings' firmware volume ("_FVH", gEfiSystemNvDataFvGuid, 128 KiB). */
+export function isRk356xStore(b: Uint8Array): boolean {
+  return isNvStoreHeader(b, RK356X_VARS_SECTORS * SECTOR);
 }
 
 const part = (ps: GptPartition[], name: string) => ps.find((p) => p.name === name);

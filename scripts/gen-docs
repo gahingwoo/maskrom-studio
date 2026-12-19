@@ -144,6 +144,12 @@ def firmware_writes(b):
     """(label, first sector, last sector or None for the whole file) of the
     UEFI firmware choices, as firmwareTargets() in boards.ts makes them."""
     out = []
+    if b.get("otherUefi") and b["otherUefi"].get("layout") == "rk3588":
+        # edk2-rk3588 (rk3588-uefi.ts): whole, or from sector 34 to the image's end; the saved settings lie past it.
+        k = rk3588_consts()
+        return [("UEFI firmware, whole image", 0, None),
+                ("UEFI firmware, keep the partition table", k["RK3588_KEEP_LBA"], "end",
+                 (k["RK3588_VARS_LBA"], k["RK3588_VARS_LBA"] + k["RK3588_VARS_SECTORS"] - 1))]
     if b.get("otherUefi"):
         # Another project's image (rk356x-uefi.ts): whole, or its two partitions around the saved settings.
         k = rk356x_consts()
@@ -166,6 +172,11 @@ def firmware_writes(b):
     return out
 
 
+def rk3588_consts():
+    text = open(os.path.join(ROOT, "src/woa/rk3588-uefi.ts"), encoding="utf-8").read()
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"^export const (RK3588_\w+) = (\d+);", text, re.M)}
+
+
 def rk356x_consts():
     text = open(os.path.join(ROOT, "src/woa/rk356x-uefi.ts"), encoding="utf-8").read()
     return {m.group(1): int(m.group(2)) for m in re.finditer(r"^export const (RK356X_\w+) = (\d+);", text, re.M)}
@@ -185,9 +196,12 @@ ZH = {
     "other": "eMMC（{project}）",
     "skip": "{what}，不写已保存的设置（扇区 {first} 到 {last}）",
     "maskrom-tspi1m": "短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM",
+    "maskrom-tspi4m": "按住 MSK 键再按 RST（接 OTG USB-C 口）",
     "whole": "整个映像，从扇区 {first} 开始", "range": "扇区 {first} 到 {last}",
+    "toend": "扇区 {first} 到映像末尾", "skip-past": "{what}；已保存的设置（扇区 {first} 到 {last}）在映像之后，不写入",
     "UEFI firmware": "UEFI 固件", "UEFI firmware, whole image": "UEFI 固件，整个映像",
     "UEFI firmware, keep the partitions": "UEFI 固件，保留分区",
+    "UEFI firmware, keep the partition table": "UEFI 固件，保留分区表",
     "UEFI firmware, keep the settings": "UEFI 固件，保留设置",
 }
 EN = {
@@ -196,6 +210,9 @@ EN = {
     "other": "eMMC ({project})",
     "skip": "{what}, without the saved settings (sectors {first} to {last})",
     "maskrom-tspi1m": "short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware",
+    "maskrom-tspi4m": "hold MSK and press RST (OTG USB-C port connected)",
+    "toend": "sectors {first} to the end of the image",
+    "skip-past": "{what}; the saved settings (sectors {first} to {last}) lie past the image and are not written",
     "one-emmc": "both on the eMMC",
     "nvme-and-sd": "Windows on NVMe, Armbian on an SD card",
     "windows-and-sd": "Windows on the eMMC or NVMe, Armbian on an SD card",
@@ -237,9 +254,10 @@ def sec_firmware_writes(lang):
     rows = []
     for b in load():
         for label, first, last, *skip in firmware_writes(b):
-            what = tr(lang, "whole", first=first) if last is None else tr(lang, "range", first=first, last=last)
+            what = (tr(lang, "whole", first=first) if last is None else tr(lang, "toend", first=first) if last == "end"
+                    else tr(lang, "range", first=first, last=last))
             if skip:
-                what = tr(lang, "skip", what=what, first=skip[0][0], last=skip[0][1])
+                what = tr(lang, "skip-past" if last == "end" else "skip", what=what, first=skip[0][0], last=skip[0][1])
             rows.append([name(b, lang), tr(lang, label), what])
     return table(lang, ["Board", "Choice", "Writes"], rows)
 
@@ -251,7 +269,7 @@ def fixed_facts():
     facts = {}
     for b in load():
         for _, first, last, *_skip in firmware_writes(b):
-            if last is not None:
+            if isinstance(last, int):
                 facts[str(last)] = "firmware-writes"
                 facts[str(last + 1)] = "firmware-writes"
     return facts

@@ -312,8 +312,14 @@ export function App() {
   const fwHas = (k: FeatureKey): boolean | null => (board ? hasFeature(releases?.firmware?.features, board.id, k) : null);
   const fwNoWindows = fwHas('windows') === false;
   const fwTag = releases?.firmware?.tier.label ?? '';
-  // A board's UEFI firmware from another project (boards.ts otherUefi: the TaishanPi 1M's quartz64_uefi), its newest release.
+  // A board's UEFI firmware from another project (boards.ts otherUefi: the TaishanPi 1M's quartz64_uefi, the 4M's
+  // edk2-rk3588), its newest release.
   const otherFw = boardId ? releases?.boardUefi?.[boardId] : undefined;
+  // No release of that firmware (none published yet: the TaishanPi 4M's edk2-rk3588 fork): Windows waits for one too,
+  // in both modes, since the install needs the firmware on the eMMC and the release is where the app gets it.
+  const otherFwMissing = !!board?.otherUefi && !!releases && !otherFw;
+  // Texts about the kept firmware partitions, by the firmware's layout (other-uefi.ts): quartz64_uefi's two, edk2-rk3588's "uboot".
+  const otherKey = (k: string): string => (board?.otherUefi?.layout === 'rk3588' ? `${k}.rk3588` : k);
   // "Windows, HDMI output, ...; off until turned on in the firmware setup: ...; not in it: ...", or null.
   const fwFeatureText = (): string | null => {
     const fs = board ? releases?.firmware?.features.boards[board.id]?.features : undefined;
@@ -1037,9 +1043,10 @@ export function App() {
 
   // The Windows task, the same radio for every board that takes Windows (hasWindows).
   const windowsRadio = board && (
-    <Radio id="task-windows" name="task" label={t('task.windows.any')} isChecked={task === 'windows'} isDisabled={onBoard && !board.emmc}
+    <Radio id="task-windows" name="task" label={t('task.windows.any')} isChecked={task === 'windows'} isDisabled={(onBoard && !board.emmc) || otherFwMissing}
       onChange={() => { setTask('windows'); if (!board.windowsTargets.includes(dest)) setDest(board.windowsTargets[0]); }}
-      description={t(board.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: whereText(board.windowsTargets), project: board.otherUefi?.project ?? '' })} />
+      description={otherFwMissing ? t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name })
+        : t(board.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: whereText(board.windowsTargets), project: board.otherUefi?.project ?? '' })} />
   );
   // The third-party USB 2.0 driver downloaded at install time (TaishanPi 1M): said and asked in both modes.
   const ehciGroup = ehciAsked && (
@@ -1055,7 +1062,7 @@ export function App() {
       <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
     </Alert>
   ) : !board.windowsBooted && <Alert isInline variant="warning" id="untried" title={t('untried.title', { board: board.name })}>
-    {board.otherUefi ? t('untried.text.other', { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>);
+    {board.otherUefi ? t(otherKey('untried.text.other'), { project: board.otherUefi.project, soc: board.soc }) : t('untried.text')}</Alert>);
   // Allowed, but not tested on a board yet (Windows 10 starting from an NVMe drive): in both modes; Advanced mode
   // also offers another target here.
   const untestedAlert = board && edition && destUntested && (
@@ -1123,7 +1130,7 @@ export function App() {
               <Radio key={tg.id} id={`task-${tg.id}`} name="task" label={fwText(board, tg, 'label')} isChecked={task === tg.id}
                 onChange={() => setTask(tg.id as Task)} description={fwText(board, tg, 'note')} />
             ))}
-            <FormHelperText><HelperText><HelperTextItem id="fw-other-limit" variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>
+            {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem id="fw-other-limit" variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
         {/* Armbian alone: onto the eMMC or a card; on a board without an eMMC (ROCK 4D) onto a card. The factory restore writes the eMMC. */}
@@ -1418,7 +1425,7 @@ export function App() {
   );
 
   const windowsStep = (
-    <StepPage title={t('step.windows')} lead={t(armv81 ? 'win.lead.armv81' : 'win.lead')}>
+    <StepPage title={t('step.windows')} lead={soc === 'RK3588' ? t('win.lead.rk3588') : t(armv81 ? 'win.lead.armv81' : 'win.lead')}>
       {armv81 ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t('win.24h2.ok.text', { soc })}</Alert>
         : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
       <ExpandableSection toggleText={t('win.get')} isIndented className="sources">
@@ -1793,7 +1800,7 @@ export function App() {
         ...(freshPossible ? [[t('review.fresh'), fresh ? t('review.fresh.on', { tag: fwTag, file: fwRelease?.file ?? '' }) : t('review.fresh.off')] as [string, string]] : []),
         ...(fresh ? [[t('review.fresh.settings'), t(freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset')
           + (hybridOn && bootChoice ? ` ${t('review.fresh.settings.boot')}` : '')] as [string, string]] : []),
-        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : board?.otherUefi ? 'review.erased.windows.other' : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
+        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : board?.otherUefi ? otherKey('review.erased.windows.other') : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
         // From an SD card: the board's NVMe drive is erased too, on the board, after ERASE is typed there (stage-scripts.ts).
         ...(dest === 'board-nvme' ? [[t('review.erased.boardNvme.label'), t('review.erased.boardNvme', { board: board.name })] as [string, string]] : []),
         ...(hybridSd ? [
@@ -1816,6 +1823,7 @@ export function App() {
       else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
       else if (!setupOk) why = t('why.setup');
       if (!releases?.winpe) why = t('why.winpe');
+      if (otherFwMissing) why = t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name });
       if (fwNoWindows) why = t('why.noWindows', { board: board.name, tag: fwTag });
       if (onBoard && here?.emmcRefusal) why = msg(here.emmcRefusal);
       if (fresh && !fwRelease) why = t('why.fresh.noFirmware', { tag: fwTag });
@@ -1900,7 +1908,7 @@ export function App() {
       const tg = firmwareTargets(board).find((x) => x.id === task)!;
       reviewRows = reviewRows.concat([
         [t('review.firmware'), otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : t('review.unavailable')],
-        [t('review.written'), task === 'uefi-keep' ? t('review.fw.parts') : t('review.fw.whole', { lba: 0 })],
+        [t('review.written'), task === 'uefi-keep' ? t(otherKey('review.fw.parts')) : t('review.fw.whole', { lba: 0 })],
         [t('review.erased'), fwText(board, tg, 'erases')],
         [t('review.checked'), t('review.checked.fw.maskrom')],
         [t('review.then'), fwText(board, tg, 'done')],
@@ -2065,7 +2073,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simpleDrives, boardId, hybridSd]);
   const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
-  const simpleReady = task === 'windows' ? !!edition && !destProblem && simpleHybridReady
+  const simpleReady = task === 'windows' ? !!edition && !destProblem && simpleHybridReady && !otherFwMissing
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
@@ -2168,7 +2176,8 @@ export function App() {
           {/* Every board that takes Windows; behind another project's firmware (TaishanPi 1M) that firmware goes first. */}
           {hasWindows(board) && simpleChoice('windows', t('s.what.windows'), t(board.otherUefi ? 's.what.windows.desc.other'
             : simpleWindowsTarget(board) === 'nvme' || simpleWindowsTarget(board) === 'board-nvme' ? `s.what.windows.desc.${simpleWindowsTarget(board)}` : 's.what.windows.desc',
-          { board: board.name, project: board.otherUefi?.project ?? '' }), !simpleTaskList.includes('windows'))}
+          { board: board.name, project: board.otherUefi?.project ?? '' }), !simpleTaskList.includes('windows') || otherFwMissing)}
+          {hasWindows(board) && otherFwMissing && <Content component="p" id="s-windows-nofw">{t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name })}</Content>}
           {/* Armbian alone goes onto the eMMC; on a board without one it is the SD card beside Windows. */}
           {simpleChoice('armbian', t('s.what.armbian'), simpleTaskList.includes('armbian') ? t(!hasUefi(board) ? 's.what.armbian.desc.linux' : board.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd')
             : simpleHybrid(board) ? t('s.what.armbian.desc.hybrid', { board: board.name }) : t('s.what.armbian.desc'), !simpleTaskList.includes('armbian'))}
@@ -2185,7 +2194,7 @@ export function App() {
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
                 : edition && !destProblem ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
-                : edition ? null : <HelperTextItem>{t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
+                : edition ? null : <HelperTextItem>{soc === 'RK3588' ? t('s.windows.which.rk3588') : t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && !destProblem && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
@@ -2279,7 +2288,7 @@ export function App() {
         {board.otherUefi && (task === 'uefi' || task === 'uefi-keep') && (
           <FormGroup fieldId="s-upgrade" label={fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'label')}>
             <Content component="p" id="s-fw-other">{otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : releases ? t('why.firmware.other', { project: board.otherUefi.project }) : t('s.upgrade.loading')}</Content>
-            <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>
+            {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
         {task === 'factory' && <FormGroup fieldId="s-factory" label={t('s.what.factory')}>{factoryGroup}</FormGroup>}
@@ -2408,7 +2417,7 @@ export function App() {
     [t('confirm.fresh.settings'), f.settings === 'kept' ? t('confirm.fresh.settings.kept') : f.why
       ? t('confirm.fresh.settings.default.why', { why: f.why }) : t('confirm.fresh.settings.default')],
   ] : [
-    [t('confirm.kept'), board?.otherUefi ? (f?.mode === 'kept' ? t('confirm.kept.checked.other', { v: f.installed || board.otherUefi.project }) : t('confirm.kept.value.other'))
+    [t('confirm.kept'), board?.otherUefi ? (f?.mode === 'kept' ? t(otherKey('confirm.kept.checked.other'), { v: f.installed || board.otherUefi.project }) : t(otherKey('confirm.kept.value.other')))
       : f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
   ]);
   const confirmText = c && (c.kind === 'upgrade' ? (

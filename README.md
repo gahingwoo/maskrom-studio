@@ -8,8 +8,8 @@ A desktop app that installs Windows 11 23H2 or Windows 10 22H2, the
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI firmware,
 Armbian or a factory image on Rockchip RK3576 boards from a PC over USB
 (MaskROM mode), and Windows, the UEFI firmware or Armbian on the
-TaishanPi 1M (RK3566). No USB stick is
-needed for Windows.
+TaishanPi 1M (RK3566) and TaishanPi 4M (RK3588, not tested on a board
+yet). No USB stick is needed for Windows.
 
 New to these boards? The
 [edk2-rk3576 README](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux)
@@ -27,6 +27,7 @@ has the whole path from a new board to Windows or Linux.
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card |
 | Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
+| JLCLab (LCKFB) TaishanPi 4M | eMMC (edk2-rk3588) | eMMC | hold MSK and press RST (OTG USB-C port connected) | no |
 
 <!-- /generated -->
 
@@ -62,11 +63,15 @@ against a pretend board. Board checks still to do:
 | Armbian onto the eMMC, an SD card or a USB drive | board-tested |
 | TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
 | TaishanPi 1M (RK3566): Windows onto the eMMC | CI only |
+| TaishanPi 4M (RK3588): Armbian onto the eMMC | CI only; Armbian lists no image for the board yet |
+| TaishanPi 4M (RK3588): UEFI firmware (edk2-rk3588), whole image or keep the partition table | CI only; off until edk2-rk3588 has a release with the 4M image |
+| TaishanPi 4M (RK3588): Windows onto the eMMC | CI only; off until that firmware release exists |
 | Factory `update.img` | CI only |
 | Writing the board from Linux running on it | CI only |
 | WinPE USB stick | CI only |
 
 Windows 11 24H2 and later cannot run on RK3576 (ARMv8.0) and are refused.
+The TaishanPi 4M takes Windows 11 23H2 and later only.
 The app does not ship or download Windows: you bring the image and a
 licence.
 

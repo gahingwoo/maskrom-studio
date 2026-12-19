@@ -15,7 +15,7 @@ import { readFirmware, isEmptySlot, isVariableStore, SECTOR } from './edk2-image
 import { TRUSTED_READ_BYTES, type Probe } from './maskrom-regions';
 import { SPI_SETTINGS_BYTES } from './spi-image';
 import { woaBoard, type WoaBoard } from './boards';
-import { readRk356xLayout } from './rk356x-uefi';
+import { readOtherUefiLayout } from './other-uefi';
 
 export interface BackupFile { name: string; data: Uint8Array }
 
@@ -58,9 +58,10 @@ export async function readPreWriteBackup(boardId: string, probe: Probe, log: (li
     table = true;
   } else log('The partition table could not be read for the backup.');
 
-  if (read && woaBoard(boardId)?.otherUefi) {
-    // Another project's firmware (TaishanPi 1M, quartz64_uefi): its settings, where rk356x-uefi.ts finds them.
-    const fw = await readRk356xLayout((lba, n) => (lba === 0 && n === 34 && head ? head : read(lba, n)));
+  const other = woaBoard(boardId);
+  if (read && other?.otherUefi) {
+    // Another project's firmware (TaishanPi 1M quartz64_uefi, 4M edk2-rk3588): its settings, where other-uefi.ts finds them.
+    const fw = await readOtherUefiLayout(other, (lba, n) => (lba === 0 && n === 34 && head ? head : read(lba, n)));
     if (typeof fw === 'string') log(`No UEFI firmware found on the eMMC (${fw}), so there are no UEFI settings to keep.`);
     else if (!fw.store) log(`No UEFI settings store at sector ${fw.vars.lba}: nothing to keep.`);
     else {

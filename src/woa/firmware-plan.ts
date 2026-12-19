@@ -16,7 +16,7 @@ import { findFirmwarePartition, parsePrimaryGpt, type GptPartition } from './gpt
 import { sliceSource, type ByteSource } from './pieces';
 import type { Region } from './stage-layout';
 import { checkSpiImage, readSpiBoard, spiKeepProblem, spiStorageProblem } from './spi-image';
-import { planRk356xFirmware } from './rk356x-uefi';
+import { planOtherUefiFirmware } from './other-uefi';
 
 export interface FirmwareSummary {
   board: string;
@@ -29,7 +29,7 @@ export interface FirmwareSummary {
   erases: string;
   /** SPI NOR: the firmware the image holds, what was on the board, and whether the board's settings stay. */
   spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' };
-  /** Another project's firmware (rk356x-uefi.ts): the saved UEFI settings kept (sectors first..last, not written), or reset. */
+  /** Another project's firmware (other-uefi.ts): the saved UEFI settings kept (sectors first..last, not written), or reset. */
   settings?: { kept: true; first: number; last: number } | { kept: false };
 }
 
@@ -50,15 +50,14 @@ function blobLike(src: ByteSource): { size: number; slice(a: number, b: number):
 
 export async function firmwareRegions(board: WoaBoard, target: WebflashTarget, image: ByteSource,
   probe: { capacity: number | null; head: Uint8Array | null; read?: (lba: number, sectors: number) => Promise<Uint8Array | null> }): Promise<{ regions: Region[]; summary: FirmwareSummary } | { stop: string }> {
-  // UEFI firmware from another project (TaishanPi 1M, quartz64_uefi): its sectors come from the image and the board.
+  // UEFI firmware from another project (TaishanPi 1M quartz64_uefi, 4M edk2-rk3588): its sectors come from the image and the board.
   if (board.otherUefi) {
-    const r = await planRk356xFirmware(board, target.id, image, probe);
+    const r = await planOtherUefiFirmware(board, target.id, image, probe);
     if ('stop' in r) return r;
-    const kept = r.settings === 'kept' ? r.ranges[0][1] + 1 : null;
     return {
       regions: r.regions,
       summary: { board: board.name, target: target.label, lba: r.ranges[0][0], bytes: r.bytes, capacity: probe.capacity, dropped: r.dropped, erases: target.erases,
-        settings: kept === null ? { kept: false } : { kept: true, first: kept, last: r.ranges[1][0] - 1 } },
+        settings: r.settings },
     };
   }
   if (!board.webflash) return { stop: `There is no UEFI firmware for the ${board.name}. Nothing was written.` };
