@@ -496,6 +496,8 @@ call :checkfw || goto :faillog
 
 :apply
 set APPLY_OPTS=/Compact /Verify
+rem compact=0: a board installed without CompactOS (boards.ts uncompressedWindows).
+if "%W_compact%"=="0" set APPLY_OPTS=/Verify
 ${CONFIGURE}if /i "%W_stage_disk%"=="sd" goto :sddone
 rem --- 5. remove the staging partitions, give their space to Windows ---------
 echo Removing the staging partitions and giving their space to Windows (and the data partition).
@@ -868,6 +870,7 @@ if not exist S:\ goto :faillog
 if not exist W:\ goto :faillog
 
 if /i "%W_target%"=="nvme" (set APPLY_OPTS=/Verify) else (set APPLY_OPTS=/Compact /Verify)
+if "%W_compact%"=="0" set APPLY_OPTS=/Verify
 ${CONFIGURE}
 mkdir W:\Windows\Logs 2>nul
 copy /y "%LOG%" W:\Windows\Logs\woa-host-build.log >nul

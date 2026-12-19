@@ -8,7 +8,7 @@ import { firmwareRegions } from '../src/woa/firmware-plan';
 import { firmwareRelease, parseSums, winpeRelease } from '../src/woa/releases';
 import { LOADERS } from '../src/maskrom/loaders';
 import { bytesSource } from '../src/woa/pieces';
-import { INSTALL, LAUNCHER, crlf } from '../src/woa/stage-scripts';
+import { HOST_BUILD, INSTALL, LAUNCHER, crlf } from '../src/woa/stage-scripts';
 import { inspectWindowsImage } from '../src/main/windows-image';
 import { boardHere } from '../src/main/board-here';
 
@@ -215,5 +215,7 @@ describe('the scripts the board runs', () => {
     expect(INSTALL).toMatch(/call :checkfw/);
     expect(INSTALL).toMatch(/delete volume override[\s\S]*extend/);
     expect(INSTALL).toMatch(/\/Compact \/Verify/);
+    // compact=0 (boards.ts uncompressedWindows): no /Compact, on the board and in a PC build.
+    for (const script of [INSTALL, HOST_BUILD]) expect(script).toContain('if "%W_compact%"=="0" set APPLY_OPTS=/Verify');
   });
 });

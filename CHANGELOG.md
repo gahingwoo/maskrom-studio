@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- TaishanPi 4M: Windows is applied without CompactOS (`/Compact`), on
+  the board and in a PC build. Code Integrity re-reads every driver
+  catalog at boot, and decompressing them added seconds to the boot.
+  Staged on the eMMC, Windows now needs 20 GiB while the image sits next
+  to it (16 GiB before), which a 28 GB eMMC still has with a 6 GB image.
+  Other boards are unchanged.
 - JLCLab (LCKFB) TaishanPi 4M (RK3588), in both modes, none of it run on
   the board yet: Armbian (`lckfb-taishanpi-4m`, vendor kernel) over the
   eMMC; the edk2-rk3588 UEFI firmware, as the whole image or from sector

@@ -50,7 +50,7 @@ import { ATTR_LEGACY_BOOTABLE, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, T
 import type { FreshFirmware } from './fresh-firmware';
 
 const ALIGN = 2048; // 1 MiB
-/** Windows 11 23H2 applied with /Compact takes about 10 GB; leave room for updates and a page file. */
+/** Windows 11 23H2 applied with /Compact takes about 10 GB; leave room for updates and a page file (boards.ts uncompressedWindows: more). */
 export const MIN_WINDOWS_BYTES = 16 * 1024 ** 3;
 /** Where the Windows partitions start: right after the firmware partition. */
 export const WINDOWS_FIRST_LBA = FIRMWARE_LAST_LBA + 1;
@@ -236,7 +236,9 @@ export function planStage(o: StageInput): StagePlan {
   }
   const windowsFirst = target !== 'emmc' ? ALIGN : o.board.otherUefi ? otherUefiWindowsFirst(fw) : WINDOWS_FIRST_LBA;
   // With viaSd nothing is installed onto the card: the staging partitions alone (the drive's size is checked on the board).
-  const minWindows = viaSd ? 0 : target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
+  const minWindows = viaSd ? 0
+    : o.board.uncompressedWindows ? Math.max(o.board.uncompressedWindows.minBytes, MIN_WINDOWS_BYTES)
+    : target === 'emmc' && o.board.smallWindows ? o.board.smallWindows.minBytes : MIN_WINDOWS_BYTES;
 
   // The WinPE volume, with the launcher in place of collect.cmd, as the parts of it that hold something.
   const peVol = winpeVolume(o.winpe);
@@ -345,6 +347,8 @@ export function planStage(o: StageInput): StagePlan {
     ...(maxBuild(o.board.soc) === null ? { max_build: 'none' } : {}),
     // A small eMMC: a fixed page file, and no reserved storage.
     ...(target === 'emmc' && o.board.smallWindows ? { pagefile_mb: o.board.smallWindows.pagefileMb } : {}),
+    // Applied without /Compact (boards.ts uncompressedWindows).
+    ...(o.board.uncompressedWindows ? { compact: 0 } : {}),
     windows_offset_kb: (windowsFirst * SECTOR) / 1024,
     boot_offset: bootFirst * SECTOR,
     data_offset: dataFirst * SECTOR,

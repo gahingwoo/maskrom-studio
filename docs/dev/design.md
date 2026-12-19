@@ -171,7 +171,10 @@ contain it): `dism /Add-Driver` of the RK3576 drivers from the WinPE
 release and the user's folder, bcdboot, test signing, boot-start services
 (sdstor, dwcmshc for SD), registry settings, driver certificates, answer
 file, OpenSSH. The only difference: the PC build applies an NVMe target
-without /Compact.
+without /Compact. A board with `uncompressedWindows` (the TaishanPi 4M) gets
+`compact=0` and no /Compact on any target: Code Integrity re-reads every
+catalog in CatRoot at boot, and decompressing them slows the boot. Staged,
+its Windows partition must have 20 GiB, not 16 GiB.
 
 **Built on a Windows PC.** `host-build.cmd` runs the same configure block
 with the PC's DISM: diskpart (the chosen disk, or an expandable VHD the size

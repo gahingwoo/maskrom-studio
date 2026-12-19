@@ -83,6 +83,9 @@ describe('the TaishanPi 4M board', () => {
     expect(LOADERS[board.loader]).toMatchObject({ name: 'rk3588_spl_loader.bin', size: 487872, ini: 'RKBOOT/RK3588MINIALL.ini' });
     expect(armbianTargets(board)).toEqual(['emmc']);
     expect(simpleTasks(board)).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep']);
+    // Applied without /Compact; no other board is.
+    expect(board.uncompressedWindows).toEqual({ minBytes: 20 * 1024 ** 3 });
+    for (const id of ['tspi1m', 'tspi3m', 'cm5io', 'rock4d']) expect(woaBoard(id)!.uncompressedWindows, id).toBeUndefined();
   });
 
   it('takes Windows 11 23H2 and later: 24H2 and 25H2 (ARMv8.2), not Windows 10 or older Windows 11', () => {
@@ -272,7 +275,21 @@ describe('the firmware partition Windows keeps on the TaishanPi 4M', () => {
     expect(plan.ini).not.toContain('fw2_offset');
     expect(plan.ini).toContain('\r\nwindows_offset_kb=16384\r\n');
     expect(plan.ini).toContain('\r\nboard=tspi4m\r\n');
+    expect(plan.ini).toContain('\r\ncompact=0\r\n');
   });
+
+  it.skipIf(!tools)('fits Windows without /Compact on the smallest eMMC taken, and refuses too little room', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stage4m-'));
+    const winpe = fileSource(fakeWinpe(dir));
+    const disk = 28e9 - (28e9 % 512);
+    const lazy = (bytes: number) => ({ ...wim(), source: { size: bytes - (bytes % 512), read: (_p: number, n: number) => new Uint8Array(n) } });
+    const head = rk3588Gpt([{ name: 'uboot', first: 2048, last: 18431 }], disk / SECTOR).primary;
+    // A 6 GB image on a 28 GB eMMC leaves over 20 GiB.
+    const plan = planStage({ board, diskBytes: disk, head, winpe, image: lazy(6e9), rand, appVersion: 'test' });
+    expect(plan.windowsBytes).toBeGreaterThanOrEqual(20 * 1024 ** 3);
+    expect(plan.ini).toContain('\r\ncompact=0\r\n');
+    expect(() => planStage({ board, diskBytes: disk, head, winpe, image: lazy(8e9), rand, appVersion: 'test' })).toThrow(/at least 21\.5 GB are needed/);
+  }, 60000);
 
   it.skipIf(!tools)('refuses an eMMC without the firmware\'s table', () => {
     const dir = mkdtempSync(join(tmpdir(), 'stage4m-'));

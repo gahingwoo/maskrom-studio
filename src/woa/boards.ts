@@ -124,6 +124,13 @@ export interface WoaBoard {
    */
   smallWindows?: { minBytes: number; pagefileMb: number };
   /**
+   * Windows applied without /Compact (CompactOS) on every target: minBytes is the space Windows gets while
+   * the image is staged next to it (stage-layout.ts). The TaishanPi 4M: Code Integrity re-reads every
+   * catalog in CatRoot at boot for the test-signed drivers, and decompressing them adds seconds to the boot.
+   * Unset: /Compact, except on an NVMe drive built on the PC.
+   */
+  uncompressedWindows?: { minBytes: number };
+  /**
    * The _HID the board's firmware gives the eMMC controller when it is not RK3576's (RKCP0D40): the
    * WinPE release's dwcsdhc must bind it, or WinPE cannot see the staging volumes (stage-layout.ts).
    */
@@ -359,6 +366,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     windowsTargets: ['emmc'],
     sdBoot: null,
     windowsBooted: false,
+    // No /Compact (user decision 2026-12-19): 20 GiB while staged. A 28 GB eMMC, less the 16 MiB before
+    // Windows and a 6 GB image with WinPE, leaves about 21.9 GB; after the install Windows takes the rest.
+    uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
     // Armbian next to Windows: the firmware's slot at 0x10000 lies past the image's "uboot" partition
     // (2048 to 18431) and inside the space Windows takes from 32768, so not yet.
     hybrid: null,

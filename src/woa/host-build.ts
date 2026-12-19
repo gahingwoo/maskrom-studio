@@ -36,6 +36,8 @@ export interface HostBuildInput {
   setup: SetupOptions;
   extras: Array<{ path: string; data: Uint8Array }>;
   appVersion: string;
+  /** false: applied without /Compact on any target (boards.ts uncompressedWindows). */
+  compact?: boolean;
 }
 
 export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: Uint8Array }> {
@@ -63,6 +65,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     ...versionIni(o.build),
     ...(o.setup.osSetupPending ? { os_setup_pending: 1 } : {}),
     ...untestedIni(o.setup),
+    ...(o.compact === false ? { compact: 0 } : {}),
   };
   if (o.mode === 'disk') {
     if (o.diskNumber === undefined || !o.diskBytes) throw new StageError('No disk was chosen.');
