@@ -492,8 +492,6 @@ export const MESSAGES: Dict = {
     'NVMe 硬盘：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme），因为 Microsoft 的 NVMe 驱动在 Windows 10 下不能用于这颗芯片。'),
   'ver.note.wifi': d('Wi-Fi: Windows 10 has no WiFiCx, so the Wi-Fi driver of the current driver package does not run there. The Windows 10 Wi-Fi driver comes with a later driver package.',
     'Wi-Fi：Windows 10 没有 WiFiCx，当前驱动包里的 Wi-Fi 驱动不能在上面运行。Windows 10 的 Wi-Fi 驱动会在以后的驱动包中提供。'),
-  'ver.note.less': d('Windows 11 21H2 has run on these boards less than 22H2 and 23H2. Windows 11 23H2 is recommended.',
-    'Windows 11 21H2 在这些开发板上运行得比 22H2 和 23H2 少。推荐使用 Windows 11 23H2。'),
   'ver.note.armv81': d('Windows 11 23H2 is recommended for this board.',
     '这块开发板推荐使用 Windows 11 23H2。'),
   'drv.optional.label': d('Also install optional drivers', '同时安装可选驱动'),

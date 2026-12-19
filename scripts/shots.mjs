@@ -259,7 +259,6 @@ function versionWim(name, build, sp) {
   return p;
 }
 const win10 = versionWim('Windows 10 Pro', 19045, 6456);
-const win11old = versionWim('Windows 11 Pro', 22000, 2538);
 const chooseFile = (page) => page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file|选择文件/.test(b.textContent))?.click(); });
 // ROCK 4D, Windows 10 onto its NVMe drive, with the note on the RK3576 NVMe driver; then the task step.
 const rock4dWin10 = async (page, shot) => {
@@ -316,7 +315,6 @@ const simpleWin10 = async (page, shot) => {
 for (const theme of ['light', 'dark']) {
   for (const [w, h, tag] of [[1100, 780, 'd'], [720, 640, 'm']]) await session(tag, w, h, theme, { ...base, WOA_IMAGER_TEST_PICK: win10 }, rock4dWin10);
   await session('d', 1100, 780, theme, { ...base, WOA_IMAGER_TEST_PICK: win10 }, cm5ioVersion('13-win10-cm5io'));
-  await session('d', 1100, 780, theme, { ...base, WOA_IMAGER_TEST_PICK: win11old }, cm5ioVersion('13-win11-21h2-cm5io'));
   await session('d', 1100, 780, theme, { ...base, WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_TEST_PICK: win10 }, simpleWin10);
 }
 await session('d', 1100, 780, 'light', { ...base, WOA_IMAGER_TEST_PICK: win10 }, rock4dWin10, 'zh-CN');

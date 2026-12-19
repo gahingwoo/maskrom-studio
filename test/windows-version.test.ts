@@ -37,12 +37,12 @@ describe('the Windows releases', () => {
 });
 
 describe('where each release can go', () => {
-  it('notes NVMe only where the board takes NVMe, no Wi-Fi note, and 21H2 as run less', () => {
+  it('notes NVMe only where the board takes NVMe, no Wi-Fi note, and no note for 21H2', () => {
     expect(versionNotes(v(19045), woaBoard('rock4d')!.windowsTargets)).toEqual(['ver.note.nvme']);
     expect(versionNotes(v(19041), woaBoard('cm5io')!.windowsTargets)).toEqual(['ver.note.nvme']);
     expect(versionNotes(v(19045), woaBoard('tspi3m')!.windowsTargets)).toEqual([]);
     expect(versionNotes(v(19045), ['emmc'])).toEqual([]);
-    expect(versionNotes(v(22000), ['emmc', 'nvme'])).toEqual(['ver.note.less']);
+    expect(versionNotes(v(22000), ['emmc', 'nvme'])).toEqual([]);
     expect(versionNotes(v(22621), ['emmc', 'nvme'])).toEqual([]);
     expect(versionNotes(v(22631), ['emmc', 'sd', 'nvme'])).toEqual([]);
     expect(versionNotes(null, ['nvme'])).toEqual([]);
@@ -50,15 +50,14 @@ describe('where each release can go', () => {
     expect(versionNotes(windowsVersion(26100, 'RK3566'), ['emmc'])).toEqual(['ver.note.armv81']);
   });
   it('has every note and refusal in both languages, plain, without dashes', () => {
-    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.less', 'ver.note.armv81', 'ver.notes.title']) {
+    for (const k of ['ver.note.nvme', 'ver.note.wifi', 'ver.note.armv81', 'ver.notes.title']) {
       for (const l of ['en', 'zh-CN'] as const) {
         const m = MESSAGES[k]?.[l];
         expect(m, `${k} ${l}`).toBeTruthy();
         expect(m, `${k} ${l}`).not.toMatch(/[\u2013\u2014]/);
       }
     }
-    // The 21H2 note says it has run less, and nothing about a freeze (that was an old eMMC/SD driver, not 21H2).
-    expect(MESSAGES['ver.note.less'].en).not.toMatch(/froze|freeze|hang/i);
+    expect(MESSAGES['ver.note.less']).toBeUndefined();
   });
 });
 

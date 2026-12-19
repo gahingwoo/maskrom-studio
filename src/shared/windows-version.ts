@@ -119,8 +119,7 @@ export const WIN10_DRIVERS = { wifi: true };
 /**
  * What to say about this version on a board with these targets (message
  * keys, in order): how Windows 10 starts from NVMe, the drivers it still
- * waits for, that 21H2 has run less on these boards than 22H2 and 23H2,
- * and that 23H2 is recommended over 24H2 and 25H2.
+ * waits for, and that 23H2 is recommended over 24H2 and 25H2.
  */
 export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[]): string[] {
   if (!x) return [];
@@ -130,7 +129,7 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
   // 24H2 and 25H2 (only on a SoC with ARMv8.1) have their own note.
-  if (x.tested === 'less') out.push(ARMV81_VERSIONS.includes(x) ? 'ver.note.armv81' : 'ver.note.less');
+  if (ARMV81_VERSIONS.includes(x)) out.push('ver.note.armv81');
   return out;
 }
 

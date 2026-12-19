@@ -148,8 +148,7 @@ in place, never copied.
 Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
 the install takes Microsoft's stornvme off NVMe drives, which faults on
 RK3576 under Windows 10. Wi-Fi works on the TaishanPi 3M and CM5-IO with
-woa-rockchip 0.6.0 or later. Windows 11 21H2 has run on these boards less
-than 22H2 and 23H2.
+woa-rockchip 0.6.0 or later.
 
 Microsoft's ARM64 ISO page offers only the current release, which is too
 new. The Windows step lists sources for 23H2 ARM64 (and, further down,
