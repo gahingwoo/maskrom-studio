@@ -41,7 +41,7 @@ edition; Review, Connect and write.
 | WinPE download (352 MB) and unpack (541 MB) | 1 to 3 minutes, once | progress in the first bar |
 | Hashing the Windows image | under a minute from an SSD | second bar |
 | Loader and reconnect | under 30 seconds | "Erase and write?" names the eMMC size and the partitions it removes (on a fresh firmware write: "data") |
-| Writing | 5 to 15 minutes, not measured yet | bytes per second: please note the total time |
+| Writing | shown as time left while writing | bytes per second: please note the total time |
 | Samples | seconds | the result says how many samples matched and how many came back as 0xCC; please note the numbers |
 | Reset | | the board restarts |
 

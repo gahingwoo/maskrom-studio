@@ -12,6 +12,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
 import { formatBytes } from '../shared/format';
+import { EtaBoard, etaMessage } from '../shared/eta';
 import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
@@ -54,7 +55,8 @@ const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 const diskMin = (d: Dest) => minDiskBytes(d);
 const SD_MIN = 4e9;
 
-interface Stage { id: string; label: string; percent: number | null; note?: string }
+/** eta: "about N min left" (shared/eta.ts), only while bytes are moving and there is enough to go on. */
+interface Stage { id: string; label: string; percent: number | null; note?: string; eta?: string }
 interface Run {
   title: string;
   stages: Stage[];
@@ -95,7 +97,11 @@ function ProgressList({ stages, waiting }: { stages: Stage[]; waiting: string })
       {stages.map((s) => (
         <FlexItem key={s.id}>
           <Progress title={s.label} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.top} aria-label={s.label}
-            {...(s.percent === null ? { label: s.note ?? waiting, valueText: s.note ?? waiting } : s.note ? { label: s.note } : {})} />
+            {...(s.percent === null ? { label: s.note ?? waiting, valueText: s.note ?? waiting } : s.note ? { label: s.note } : {})}
+            {...(s.eta && s.percent !== null && s.percent < 100 ? {
+              'aria-describedby': `eta-${s.id}`,
+              helperText: <HelperText id={`eta-${s.id}`}><HelperTextItem>{s.eta}</HelperTextItem></HelperText>,
+            } : {})} />
         </FlexItem>
       ))}
     </Flex>
@@ -216,6 +222,7 @@ export function App() {
   const [dismissed, setDismissed] = useState<string | null>(() => { try { return localStorage.getItem('updateDismissed'); } catch { return null; } });
   const worker = useRef<Worker | null>(null);
   const servedTokens = useRef<string[]>([]);
+  const etas = useRef(new EtaBoard());
 
   // Simple or Advanced (Settings, masthead); null until the settings are read.
   const [mode, setModeState] = useState<UiMode | null>(null);
@@ -572,15 +579,21 @@ export function App() {
 
   // --- running -----------------------------------------------------------------
   const update = (f: (r: Run) => Run) => setRun((cur) => (cur ? f(cur) : cur));
-  const setStage = (id: string, patch: Partial<Stage>) => update((r) => ({ ...r, stages: r.stages.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+  // A patch without an eta drops the old one: the bar moved on to something else.
+  const setStage = (id: string, patch: Partial<Stage>) => update((r) => ({ ...r, stages: r.stages.map((s) => (s.id === id ? { ...s, eta: undefined, ...patch } : s)) }));
+  const etaFor = (id: string, done: number, total: number): string | undefined => {
+    const m = etaMessage(etas.current.update(id, done, total));
+    return m ? t(m.key, { n: m.n }) : undefined;
+  };
   const addLog = (line: string) => update((r) => ({ ...r, log: [...r.log.slice(-5000), line] }));
-  const finish = (result: Run['result']) => update((r) => ({ ...r, result, confirm: null }));
+  const finish = (result: Run['result']) => { etas.current.clear(); update((r) => ({ ...r, result, confirm: null, stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
     const off = api.onProgress((p: JobProgress) => {
       setStage(id, {
         percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0,
         note: t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }),
+        eta: etaFor(`${id}.${p.stage}`, p.bytes, p.total),
       });
     });
     try { return await fn(); } finally { off(); }
@@ -643,7 +656,7 @@ export function App() {
         const target = m.stage === 'write' ? 'write' : m.stage === 'check' || m.stage === 'reset' ? 'check' : 'board';
         setStage(target, { note: t(m.stage === 'probe' && board && !board.emmc ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
       } else if (m.type === 'progress') {
-        setStage('write', { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }) });
+        setStage('write', { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor('write', m.done, m.total) });
       } else if (m.type === 'backup') {
         api.saveNvdata(m.boardId as BoardId, m.data).then((r) => {
           if ('path' in r) addLog(t('upgrade.backupSaved', { path: r.path }));
