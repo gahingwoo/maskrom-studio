@@ -74,7 +74,8 @@ export interface WoaBoard {
   /**
    * UEFI firmware from another project, for a board edk2-rk3576 does not build: the GitHub repository,
    * the release asset (its name, or a pattern with one `*` for a version in it), the project's name as
-   * the page shows it, and the image's layout (other-uefi.ts):
+   * the page shows it, names the pattern must not take (assetExclude: text a name must not contain), and the
+   * image's layout (other-uefi.ts):
    * - rk356x: quartz64_uefi (TaishanPi 1M), a raw eMMC image, gzipped, with the "loader" and "uboot"
    *   partitions and the UEFI settings inside the image (rk356x-uefi.ts);
    * - rk3588: edk2-rk3588 (TaishanPi 4M), a raw image with a GPT, the idblock at 64 and the FIT at 2048;
@@ -83,7 +84,7 @@ export interface WoaBoard {
    * board is offered only once a release with the image exists (the install checks the firmware on the
    * eMMC, and the release is the one place the app sends users for it).
    */
-  otherUefi?: { project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588' };
+  otherUefi?: { project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588'; assetExclude?: string[] };
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -331,8 +332,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     // (maskrom/loaders.ts) runs, v1.19 does not; a 64 GB eMMC of 121110528 sectors. The firmware written
     // from sector 34 keeps the partition table of an installed system; the UEFI settings at sector 15872
     // (0x7C0000) lie past the image's end and are never written.
-    // Not yet run with this app: none of its tasks has been tried on the board. The fork has no release yet,
-    // so the firmware and Windows tasks wait for one (App.tsx otherFw).
+    // Not yet run with this app: none of its tasks has been tried on the board. The firmware and Windows tasks
+    // need a fork release with the image (App.tsx otherFw); the first, v1.1-tspi4m.1, is a pre-release, which
+    // otherUefiRelease takes as it takes any release that is not a draft.
     id: 'tspi4m', name: 'JLCLab (LCKFB) TaishanPi 4M', webflash: null, firmwareStorage: null,
     // npu false: the package has the NPU driver (rknpu, rknpumcdm), but Charsiu Desktop has not run on the RK3588.
     soc: 'RK3588', npu: false, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
@@ -344,7 +346,9 @@ export const WOA_BOARDS: WoaBoard[] = [
       note: 'The buttons are on the bottom edge: RST, REC, MSK and PWR. REC with RST starts the factory U-Boot\'s Loader mode, which needs no loader; held too long it gives MaskROM too. The UEFI firmware and Armbian\'s U-Boot have no Loader mode: use MSK.',
     },
     firmwareAsset: null,
-    otherUefi: { project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588' },
+    // The release (a pre-release, v1.1-tspi4m.1 the first, 2026-12-19) also carries the image without its first 34
+    // sectors (-from-lba34) for flashing by hand: the app takes the whole one and cuts it itself (rk3588-uefi.ts).
+    otherUefi: { project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'] },
     // 62008590336 bytes (121110528 sectors) on the 64 GB unit tried. The 0+0 variant takes the eMMC the
     // buyer fits, so any size from 32 GB up is taken; the whole-image writes plan on the size the board reports.
     emmc: { bytes: 121110528 * 512, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },

@@ -64,8 +64,8 @@ against a pretend board. Board checks still to do:
 | TaishanPi 1M (RK3566): Armbian onto the eMMC | CI only |
 | TaishanPi 1M (RK3566): Windows onto the eMMC | CI only |
 | TaishanPi 4M (RK3588): Armbian onto the eMMC | CI only; Armbian lists no image for the board yet |
-| TaishanPi 4M (RK3588): UEFI firmware (edk2-rk3588), whole image or keep the partition table | CI only; off until edk2-rk3588 has a release with the 4M image |
-| TaishanPi 4M (RK3588): Windows onto the eMMC | CI only; off until that firmware release exists |
+| TaishanPi 4M (RK3588): UEFI firmware (edk2-rk3588), whole image or keep the partition table | CI only (edk2-rk3588 pre-release v1.1-tspi4m.1) |
+| TaishanPi 4M (RK3588): Windows onto the eMMC | CI only (with woa-rockchip 0.8.0) |
 | Factory `update.img` | CI only |
 | Writing the board from Linux running on it | CI only |
 | WinPE USB stick | CI only |

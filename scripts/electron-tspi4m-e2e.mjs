@@ -1,6 +1,6 @@
-// The TaishanPi 4M (RK3588) in the real app, before edk2-rk3588 has a release
-// with its image (the made-up releases have none for it, as GitHub has none
-// on 2026-12-19). Advanced mode lists the board with its chip and MaskROM
+// The TaishanPi 4M (RK3588) in the real app without an edk2-rk3588 release
+// with its image (the made-up releases have none for it, as GitHub had none
+// before v1.1-tspi4m.1). Advanced mode lists the board with its chip and MaskROM
 // button; offers Windows behind the firmware but keeps it off with the
 // reason, the firmware's two writes (whose review says no release was
 // found), and Armbian onto the eMMC only; no USB stick, upgrade, settings or

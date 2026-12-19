@@ -66,7 +66,7 @@ describe('boards (edk2-webflash data)', () => {
   it('has the TaishanPi 4M with edk2-rk3588, every task of it not run on the board yet', () => {
     const b = woaBoard('tspi4m')!;
     expect(hasUefi(b)).toBe(false);
-    expect(b.otherUefi).toEqual({ project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588' });
+    expect(b.otherUefi).toEqual({ project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'] });
     expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.windowsBooted, b.npu]).toEqual([null, null, null, false, false, false]);
     expect(maskromSteps(b).steps.join(' ')).toMatch(/OTG.*MSK.*RST/);
     // Never taken for the board the app runs on.

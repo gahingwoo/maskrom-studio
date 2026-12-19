@@ -53,8 +53,8 @@
 | TaishanPi 1M（RK3566）：Armbian 写到 eMMC | 仅 CI |
 | TaishanPi 1M（RK3566）：Windows 写到 eMMC | 仅 CI |
 | TaishanPi 4M（RK3588）：Armbian 写到 eMMC | 仅 CI；Armbian 还没有为这块板发布映像 |
-| TaishanPi 4M（RK3588）：UEFI 固件（edk2-rk3588），完整映像或保留分区表 | 仅 CI；edk2-rk3588 发布带 4M 映像的版本之前不能选 |
-| TaishanPi 4M（RK3588）：Windows 写到 eMMC | 仅 CI；要等那个固件版本发布才能选 |
+| TaishanPi 4M（RK3588）：UEFI 固件（edk2-rk3588），完整映像或保留分区表 | 仅 CI（edk2-rk3588 预发布 v1.1-tspi4m.1） |
+| TaishanPi 4M（RK3588）：Windows 写到 eMMC | 仅 CI（配 woa-rockchip 0.8.0） |
 | 出厂 `update.img` | 仅 CI |
 | 在开发板上的 Linux 里直接写入本机 | 仅 CI |
 | WinPE 启动 U 盘 | 仅 CI |

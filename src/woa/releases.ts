@@ -87,7 +87,8 @@ export interface OtherUefiRelease { project: string; tag: string; url: string | 
  * Whether a release asset's name is the board's (WoaBoard.otherUefi.asset): the same name, or with a
  * `*` in it, the same text around anything there but a slash (edk2-rk3588 puts its version there).
  */
-export function assetMatches(pattern: string, name: string): boolean {
+export function assetMatches(pattern: string, name: string, exclude: readonly string[] = []): boolean {
+  if (exclude.some((x) => name.includes(x))) return false;
   if (!pattern.includes('*')) return name === pattern;
   const re = new RegExp(`^${pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
   return re.test(name);
@@ -98,11 +99,11 @@ export function assetMatches(pattern: string, name: string): boolean {
  * SHA-256 from SHA256SUMS.txt when the release has one (`sumsOf`), else GitHub's digest. A sentence when
  * there is none or it cannot be checked.
  */
-export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string },
+export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string; assetExclude?: string[] },
   sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>): Promise<OtherUefiRelease | string> {
-  const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name)));
+  const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name, o.assetExclude)));
   if (!rel) return `${o.project} has no release with ${o.asset}`;
-  const name = rel.assets.find((a) => assetMatches(o.asset, a.name))!.name;
+  const name = rel.assets.find((a) => assetMatches(o.asset, a.name, o.assetExclude))!.name;
   const a = releaseAsset(rel, await sumsOf(rel), name);
   if (typeof a === 'string') return `${o.project}: ${a}`;
   return { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };

@@ -180,7 +180,7 @@ describe('writing the TaishanPi 4M UEFI firmware', () => {
 describe('the edk2-rk3588 release the app takes', () => {
   const asset = (name: string) => ({ name, size: 6999040, browser_download_url: `https://example.invalid/${name}`, digest: `sha256:${'b'.repeat(64)}` });
   const rel = (tag: string, names: string[], o: Partial<GithubRelease> = {}): GithubRelease => ({ tag_name: tag, html_url: `https://example.invalid/${tag}`, assets: names.map(asset), ...o });
-  const o = { project: 'edk2-rk3588', asset: board.otherUefi!.asset };
+  const o = { project: 'edk2-rk3588', asset: board.otherUefi!.asset, assetExclude: board.otherUefi!.assetExclude };
   const noSums = async () => new Map<string, string>();
 
   it('matches the versioned asset name, and nothing else', () => {
@@ -189,12 +189,24 @@ describe('the edk2-rk3588 release the app takes', () => {
     expect(assetMatches(o.asset, 'rock-5b_UEFI_Release_v1.2.img')).toBe(false);
     expect(assetMatches(o.asset, 'tspi-4m_UEFI_Release_v1.2.img.sha256')).toBe(false);
     expect(assetMatches('TAISHANPI-1M_EFI.img.gz', 'TAISHANPI-1M_EFI.img.gz')).toBe(true);
+    // The hand-flashing payload without the first 34 sectors is never taken.
+    expect(assetMatches(o.asset, 'tspi-4m_UEFI_Release_v1.1-tspi4m.1-from-lba34.img', o.assetExclude)).toBe(false);
+    expect(assetMatches(o.asset, 'tspi-4m_UEFI_Release_v1.1-tspi4m.1.img', o.assetExclude)).toBe(true);
   });
 
   it('is the newest release with the image; none yet means the firmware and Windows wait', async () => {
     const r = await otherUefiRelease([rel('v1.2', ['rock-5b_UEFI_Release_v1.2.img']), rel('v1.1-tspi4m.1', ['tspi-4m_UEFI_Release_v1.1-tspi4m.1.img'])], o, noSums);
     expect(r).toMatchObject({ tag: 'v1.1-tspi4m.1', asset: { file: 'tspi-4m_UEFI_Release_v1.1-tspi4m.1.img', sha256: 'b'.repeat(64) } });
     expect(await otherUefiRelease([], o, noSums)).toBe('edk2-rk3588 has no release with tspi-4m_UEFI_Release_*.img');
+    // The first one, as GitHub lists it: a pre-release, its assets in name order (the -from-lba34 payload before the
+    // whole image), the SHA-256 from SHA256SUMS.txt only (no GitHub digest).
+    const first = rel('v1.1-tspi4m.1', ['SHA256SUMS.txt', 'tspi-4m_UEFI_Debug_v1.1-tspi4m.1-from-lba34.img', 'tspi-4m_UEFI_Debug_v1.1-tspi4m.1.img',
+      'tspi-4m_UEFI_Release_v1.1-tspi4m.1-from-lba34.img', 'tspi-4m_UEFI_Release_v1.1-tspi4m.1.img'], { prerelease: true });
+    for (const a of first.assets) a.digest = null;
+    const sums = async () => new Map([['tspi-4m_UEFI_Release_v1.1-tspi4m.1.img', 'fecac7144f45c5a91ffaafda6406846ec8a66387a111fb9ec2e3498ff1bf7f91'],
+      ['tspi-4m_UEFI_Release_v1.1-tspi4m.1-from-lba34.img', '858f3184f5b584d147903d30d85075ee0c0f323da5b3ed005f39fcb383ce01dc']]);
+    expect(await otherUefiRelease([first], o, sums)).toMatchObject({ tag: 'v1.1-tspi4m.1',
+      asset: { file: 'tspi-4m_UEFI_Release_v1.1-tspi4m.1.img', sha256: 'fecac7144f45c5a91ffaafda6406846ec8a66387a111fb9ec2e3498ff1bf7f91' } });
   });
 });
 

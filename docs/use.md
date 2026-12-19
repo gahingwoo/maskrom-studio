@@ -492,9 +492,9 @@ Both replace everything on the eMMC, Windows and the firmware included.
   one by itself.
 - **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes; not tested on a board
   yet): the `tspi-4m_UEFI_Release_<version>.img` image of the newest
-  [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release.
-  There is no such release yet: until there is, these choices and Windows
-  on the 4M stay off. "Whole image" writes the file from sector 0 and
+  [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release
+  (pre-releases count; the first is v1.1-tspi4m.1). Without one, these
+  choices and Windows on the 4M stay off. "Whole image" writes the file from sector 0 and
   replaces the partition table. "Keep the partition table" writes
   everything after the table, so an installed system stays; it refuses an
   eMMC without the firmware's `uboot` partition at sector 2048. Neither
@@ -520,11 +520,11 @@ Both replace everything on the eMMC, Windows and the firmware included.
   2026-12-12, installed with woa-rockchip's own tools; this app's install
   has not been run on the board yet.
 - **Windows on the TaishanPi 4M** (both modes; not tested on a board yet):
-  offered once an edk2-rk3588 release has the 4M firmware. Write "UEFI
+  needs an edk2-rk3588 release with the 4M firmware. Write "UEFI
   firmware, whole image" first; Windows is staged behind its `uboot`
   partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
-  package names the 4M (after 0.7.0).
+  package names the 4M (0.8.0 or later).
 
 ## Running on the board itself
 

@@ -9,12 +9,18 @@
   saved settings at sector 15872; and Windows staged on the eMMC behind
   the firmware's `uboot` partition. MaskROM 2207:350b with the
   rk3588_spl_loader v1.16.113 that ran on the board, rebuilt from rkbin
-  f02d10e and pinned. The firmware and Windows stay off until
-  gahingwoo/edk2-rk3588 publishes a release with
-  `tspi-4m_UEFI_Release_*.img` (none yet); Armbian lists no 4M image yet
-  either. Windows 11 23H2 and later only (24H2 and 25H2 too), with the
-  woa-rockchip package that names the board (after 0.7.0): rknpu below
+  f02d10e and pinned. The firmware and Windows need a
+  gahingwoo/edk2-rk3588 release with `tspi-4m_UEFI_Release_*.img`
+  (stay off, saying why, without one); Armbian lists no 4M image yet.
+  Windows 11 23H2 and later only (24H2 and 25H2 too), with the
+  woa-rockchip package that names the board (0.8.0): rknpu below
   24H2, rknpumcdm from 24H2, worproject's RK3588 SD card driver.
+- TaishanPi 4M: the firmware is taken from edk2-rk3588's releases,
+  pre-releases included (v1.1-tspi4m.1, the first, is one), and never the
+  `-from-lba34` copy of the image those releases also carry: the app cuts
+  the whole image itself. With it and woa-rockchip 0.8.0 (whose package
+  names the 4M), the 4M's firmware and Windows tasks open. Still not run
+  on a board.
 - First start: every firmware script the driver package names for the
   board now runs, not only the Broadcom one. They are found the way the
   package's install.cmd /online finds them (install-online.ps1's
