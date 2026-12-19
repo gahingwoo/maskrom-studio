@@ -86,7 +86,7 @@ including the MaskROM driver: [docs/install.md](docs/install.md).
 - Developers: [building](docs/dev/building.md), [design](docs/dev/design.md),
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
-  [releasing](docs/dev/release.md), [history](docs/history/README.md)
+  [releasing](docs/dev/release.md)
 
 A fork of [Roxora Imager](https://github.com/roxora-os/imager), keeping its
 history; the `upstream` remote points there. The board list and firmware
