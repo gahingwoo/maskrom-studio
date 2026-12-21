@@ -15,8 +15,12 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { BoardId } from './boards';
 
-/** The package's asset name on a woa-rk3576 release. */
-export const DRIVERS_ASSET = /^rk3576-drivers-arm64.*\.zip$/;
+/**
+ * The package's asset name on a woa-rockchip release: rk3576-* up to 0.8.0,
+ * rockchip-* after it (one package for the RK3576, RK3566 and RK3588). A
+ * release may carry the same zip under both names.
+ */
+export const DRIVERS_ASSET = /^(rockchip|rk3576)-drivers-arm64.*\.zip$/;
 /** Where the board's drivers go on the staging volume (and in the PC build's folder). */
 export const DRIVERS_STAGE_DIR = 'rk3576-drivers';
 /** The drivers every Windows on these boards boots with: a package without them is refused. */

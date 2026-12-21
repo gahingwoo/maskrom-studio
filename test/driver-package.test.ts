@@ -245,7 +245,18 @@ describe('the driver package on a woa-rk3576 release', () => {
   it('is found by its name and carries the SHA-256 the release gives', () => {
     expect(DRIVERS_ASSET.test('rk3576-drivers-arm64.zip')).toBe(true);
     expect(DRIVERS_ASSET.test('rk3576-drivers-arm64-0.5.0.zip')).toBe(true);
+    expect(DRIVERS_ASSET.test('rockchip-drivers-arm64-0.9.0.zip')).toBe(true);
     expect(DRIVERS_ASSET.test('woa-rk3576-drivers-0.1.1.zip')).toBe(false);
+    // the names after 0.8.0, alone and next to the old ones
+    const names = ['woa-rockchip-winpe-0.9.0.img.xz', 'rockchip-drivers-arm64-0.9.0.zip', 'rockchip-tools-arm64-0.9.0.zip'];
+    const old = ['rk3576-drivers-arm64-0.9.0.zip', 'rk3576-tools-arm64-0.9.0.zip', 'woa-rk3576-winpe-0.9.0.img.xz'];
+    for (const list of [names, [...old, ...names], old]) {
+      const n = winpeRelease(rel(list), new Map(list.map((f) => [f, sum])));
+      expect(n.problems).toEqual([]);
+      expect(n.image?.file).toMatch(/winpe-0\.9\.0/);
+      expect(n.drivers?.file).toMatch(/drivers-arm64-0\.9\.0/);
+      expect(n.tools?.file).toMatch(/tools-arm64-0\.9\.0/);
+    }
     const sums = new Map([['woa-rk3576-winpe-ci-abc.img.xz', 'a'.repeat(64)], ['rk3576-drivers-arm64.zip', sum]]);
     const w = winpeRelease(rel(['woa-rk3576-winpe-ci-abc.img.xz', 'rk3576-drivers-arm64.zip']), sums);
     expect(w.drivers).toMatchObject({ file: 'rk3576-drivers-arm64.zip', sha256: sum });

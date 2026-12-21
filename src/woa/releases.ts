@@ -141,11 +141,13 @@ export interface WinpeRelease {
 }
 
 /** The RK3576 tools bundle's asset name. */
-export const TOOLS_ASSET = /^rk3576-tools-arm64.*\.zip$/;
+export const TOOLS_ASSET = /^(rockchip|rk3576)-tools-arm64.*\.zip$/;
+/** The WinPE image's asset name, old and new, as DRIVERS_ASSET. */
+export const WINPE_ASSET = /^woa-(rockchip|rk3576)-winpe-.*\.img\.xz$/;
 
 export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): WinpeRelease {
-  const name = rel.assets.map((a) => a.name).find((n) => /^woa-rk3576-winpe-.*\.img\.xz$/.test(n));
-  if (!name) return { tag: rel.tag_name, url: rel.html_url ?? null, image: null, problems: [`${rel.tag_name} has no woa-rk3576-winpe-*.img.xz`] };
+  const name = rel.assets.map((a) => a.name).find((n) => WINPE_ASSET.test(n));
+  if (!name) return { tag: rel.tag_name, url: rel.html_url ?? null, image: null, problems: [`${rel.tag_name} has no woa-rockchip-winpe-*.img.xz`] };
   const a = releaseAsset(rel, sums, name);
   const toolsName = rel.assets.map((x) => x.name).find((n) => TOOLS_ASSET.test(n));
   const t = toolsName ? releaseAsset(rel, sums, toolsName) : null;
