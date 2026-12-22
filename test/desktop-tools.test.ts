@@ -61,7 +61,7 @@ describe('the RK3576 Tools desktop folder', () => {
 
   it('the self-test takes -Now and skips its wait with it', () => {
     const s = selfTestScript({ appVersion: '1' });
-    expect(s).toContain('param([switch]$Now)');
+    expect(s).toContain('param([switch]$Now, [switch]$Console');
     expect(s).toMatch(/if \(\$Now\) \{[^\n]*\} else \{ Start-Sleep -Seconds 90 \}/);
   });
 });

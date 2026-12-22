@@ -172,10 +172,11 @@ jobs:
           7z x $xz -oC:\w | Out-Null
           $img = (Get-ChildItem C:\w\*.img).FullName
           7z x $img -oC:\w\gpt | Out-Null
-          $fat = (Get-ChildItem C:\w\gpt | Sort-Object Length -Descending | Select-Object -First 1).FullName
-          7z e $fat -oC:\w\wim sources\boot.wim -r | Out-Null
+          # 7-Zip goes through the partition table to the files of the one FAT32 partition.
+          New-Item -ItemType Directory -Force C:\w\wim | Out-Null
+          Move-Item C:\w\gpt\sources\boot.wim C:\w\wim\boot.wim
           Move-Item $img C:\w\winpe.img
-          if (-not (Test-Path C:\w\wim\boot.wim)) { Get-ChildItem C:\w -Recurse | Out-String | Write-Host; throw 'no boot.wim' }
+          if (-not (Test-Path C:\w\wim\boot.wim)) { throw 'no boot.wim' }
           npx esbuild --bundle --platform=node --format=cjs scripts/host-build-ci.ts --outfile=C:\w\hb.cjs
       - name: host-build.cmd
         run: |
