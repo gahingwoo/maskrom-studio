@@ -214,7 +214,10 @@ jobs:
         shell: bash
         run: npm ci --ignore-scripts && node node_modules/esbuild/install.js
       - name: Build the helper
-        run: node --input-type=module -e "import { mkdirSync } from 'node:fs'; import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; mkdirSync('build-res/writer', { recursive: true }); buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
+        shell: bash
+        run: |
+          mkdir -p build-res/writer
+          node --input-type=module -e "import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
       - name: Refusals, volume locks, protected regions, read back
         run: node scripts/rawdisk-win-check.mjs
 
