@@ -347,6 +347,22 @@ itself.
 
 ## UEFI firmware
 
+In Simple mode choose **Install or update the boot firmware** (TaishanPi
+3M, CM5-IO, ROCK 4D). The app reads the board first:
+
+- This firmware is there: it is updated. Partitions, systems, files and
+  settings stay.
+- It is not there (a new board, the factory system, Armbian, an empty
+  eMMC): the app shows what it found and offers a fresh install. That
+  erases the eMMC, on the ROCK 4D the SPI flash, so you tick a box first.
+  Cancel leaves the board as it is.
+- Another board's firmware is there: the app names it. Go on only if the
+  right board is connected.
+- The board cannot be read: the app stops and writes nothing.
+
+The TaishanPi 1M and 4M list "whole image" and "keep" as two choices in
+both modes. Advanced mode has these separately:
+
 - **Whole image:** for a new board or a fresh eMMC. Replaces the partition
   table, everything installed and the UEFI settings.
 - **Keep the partitions:** writes only the firmware; partitions and
@@ -356,8 +372,7 @@ itself.
   settings on the PC, writes the new firmware with the settings put back,
   never touches the partition table, and reads back everything written.
   "Reset the settings" writes the image as it is.
-- **Radxa ROCK 4D** (firmware on the 16 MiB SPI NOR; Simple mode writes
-  "keep the settings"):
+- **Radxa ROCK 4D** (firmware on the 16 MiB SPI NOR):
   "UEFI firmware" rewrites the whole flash and resets the settings. "UEFI
   firmware, keep the settings" leaves the settings at the end of the flash
   alone (sectors in the table below); it refuses a flash that does

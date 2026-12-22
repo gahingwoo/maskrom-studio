@@ -7,6 +7,12 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## To check
 
+- **Simple mode, "Install or update the boot firmware"**: on a TaishanPi 3M
+  or CM5-IO with an empty eMMC, with the factory system and with Armbian,
+  and on a ROCK 4D whose SPI flash holds no edk2-rk3576: what was found is
+  right, Cancel leaves the old system starting, the fresh install starts
+  UEFI; with the firmware there, the update keeps Windows and the settings.
+  CI: scripts/electron-simple-firmware-e2e.mjs, a pretend board.
 - **TaishanPi 4M (RK3588), MaskROM and Armbian onto the eMMC**, both modes:
   MSK plus RST on the OTG USB-C port gives 2207:350b and the live line
   turns green; `db` with the pinned rk3588 loader (v1.16.113, built from

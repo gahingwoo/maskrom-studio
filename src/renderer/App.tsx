@@ -20,6 +20,7 @@ import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as board
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
+import type { FreshInstallSummary } from '../woa/install-or-update';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
@@ -85,7 +86,9 @@ interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacit
 interface FirmwareSummary { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
   spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[];
   /** Another project's firmware (rk356x-uefi.ts): the saved UEFI settings kept (sectors first..last) or reset. */
-  settings?: { kept: true; first: number; last: number } | { kept: false } }
+  settings?: { kept: true; first: number; last: number } | { kept: false };
+  /** Simple mode found no firmware to update: what is there, and the version a fresh install writes (install-or-update.ts). */
+  fresh?: FreshInstallSummary['fresh'] }
 
 // The time zone starts as the PC's; the language is preselected once the image is known (defaultLanguage).
 const EMPTY_ACCOUNT: Account = { user: '', password: '', computerName: '', locale: '', keyboard: '', timeZone: windowsZoneFor(api.timeZone) ?? '', autoLogonAlways: false };
@@ -115,6 +118,41 @@ function Review({ rows }: { rows: Array<[string, React.ReactNode]> }) {
         <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
       ))}
     </DescriptionList>
+  );
+}
+
+/** The confirmation of a fresh install where Simple mode found no firmware to update: what is there, what is erased, a box to tick. */
+function FreshConfirm({ c, backup, onAnswer }: { c: FirmwareSummary & { fresh: FreshInstallSummary['fresh'] }; backup?: string; onAnswer: (ok: boolean) => void }) {
+  const { t } = useI18n();
+  const [ticked, setTicked] = useState(false);
+  const f = c.fresh.found;
+  const storage = t(c.spi ? 'storage.spinor' : 'storage.emmc');
+  const n = f.partitions.length;
+  const names = f.partitions.slice(0, 8).map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') + (n > 8 ? ', ...' : '');
+  const found = f.table === 'gpt' || f.table === 'mbr'
+    ? t(n === 0 ? 's.fresh.found.table.empty' : n === 1 ? 's.fresh.found.table.one' : 's.fresh.found.table', { n, names })
+    : t(`s.fresh.found.${f.table === 'damaged' ? 'damaged' : f.loader ? 'loader' : f.data ? 'data' : 'nothing'}`);
+  return (
+    <Stack hasGutter id="fresh-confirm">
+      <Alert isInline variant="danger" title={t('s.fresh.lost', { storage })}>
+        {f.other ? t('s.fresh.other', { storage, other: f.other, board: c.board }) : t(f.badSettings ? 's.fresh.badSettings' : 's.fresh.none', { storage })}
+      </Alert>
+      <Review rows={[
+        [t('s.fresh.found'), found],
+        [t('s.confirm.erased'), t(c.spi ? 's.fresh.erased.spi' : 's.fresh.erased')],
+        [t('confirm.spi.next'), c.fresh.next ?? t('confirm.spi.unknown')],
+        [t('confirm.storage'), c.capacity ? `${storage}, ${c.spi ? formatBytes(c.capacity) : GB(c.capacity)}` : t('confirm.storage.unknown')],
+        ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
+      ]} />
+      {backup && <Content component="p" className="muted">{t(c.spi ? 'backup.where.spinor' : 'backup.where', { path: backup })}</Content>}
+      <Checkbox id="fresh-understand" label={t('s.fresh.understand', { storage })} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
+      <ActionList>
+        <ActionListGroup>
+          <ActionListItem><Button id="fresh-go" variant="danger" isDisabled={!ticked} onClick={() => onAnswer(true)}>{t('s.fresh.go')}</Button></ActionListItem>
+          <ActionListItem><Button id="fresh-cancel" variant="secondary" onClick={() => onAnswer(false)}>{t('cancel')}</Button></ActionListItem>
+        </ActionListGroup>
+      </ActionList>
+    </Stack>
   );
 }
 
@@ -295,6 +333,9 @@ export function App() {
   const flashPossible = !!boardId && !onBoard && !board?.otherUefi && !!settingsList?.options?.length
     && (task === 'uefi' || task === 'uefi-keep' || (task === 'upgrade' && upgradeFrom === 'release'));
   const flashOn = flashPossible && Object.keys(flashEdits).length > 0;
+  // Simple mode's one firmware choice updates, or offers a fresh install when there is nothing to update.
+  const installsOrUpdates = mode === 'simple' && !board?.otherUefi && (task === 'upgrade' || task === 'uefi-keep');
+  const orFresh = installsOrUpdates ? { orFresh: true } : {};
   const flashSettings = flashOn ? { settings: { options: settingsList!.options!, edits: flashEdits } } : {};
   const fwRelease = releases?.firmware && boardId ? releases.firmware.boards[boardId] : undefined;
   // The release's settings list for the board (FEATURES.json "settings"), for the settings editor and the firmware writes.
@@ -677,6 +718,7 @@ export function App() {
       } else if (m.type === 'result') {
         w.terminate();
         worker.current = null;
+        const wroteFresh = m.result.ok && !!(m.result.summary as { fresh?: unknown } | null)?.fresh;
         const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
         if (m.result.ok && onWritten) {
           // The run goes on (the Armbian card): the MaskROM part is done.
@@ -685,11 +727,12 @@ export function App() {
           return;
         }
         const done = resultOf(m.result, job.kind === 'stage' ? t('result.staged') : job.kind === 'vhd' ? t('result.hostEmmc')
-          : job.kind === 'upgrade' ? t('result.upgrade')
+          : wroteFresh ? t('result.firmware') : job.kind === 'upgrade' ? t('result.upgrade')
           : job.kind === 'settings' ? t(wroteSettings ? 'result.settings' : 'result.settings.none')
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
           : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
-          job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')]
+          wroteFresh ? [fwText(board!, firmwareTargets(board!).find((x) => x.id === 'uefi')!, 'done'), t('s.fresh.next')]
+          : job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')]
           : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
         finish(done);
         if (m.result.ok) update((r) => ({ ...r, stages: r.stages.map((s) => ({ ...s, percent: 100 })) }));
@@ -810,13 +853,13 @@ export function App() {
     }
     if (task === 'upgrade') {
       const up = upgrade as UpgradeImage;
-      setRun({ title: t('run.upgrade'), log: [], confirm: null, result: null, stages: [
+      setRun({ title: t(orFresh.orFresh ? 'run.firmware' : 'run.upgrade'), log: [], confirm: null, result: null, stages: [
         { id: 'fw', label: t('run.upgrade.image', { origin: up.origin }), percent: 100, note: `${up.served.name}, ${formatBytes(up.served.size)}` },
         { id: 'board', label: t('run.upgrade.board'), percent: null },
         { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
         { id: 'check', label: t('run.check.full'), percent: null },
       ] });
-      await startMaskrom(() => ({ kind: 'upgrade', boardId: board.id, image: { url: up.served.url, size: up.served.size }, keepSettings, resetAfter: true, ...flashSettings }), [], null);
+      await startMaskrom(() => ({ kind: 'upgrade', boardId: board.id, image: { url: up.served.url, size: up.served.size }, keepSettings, resetAfter: true, ...flashSettings, ...orFresh }), [], null);
       return;
     }
     if (armbianKeepEmmc) {
@@ -872,7 +915,7 @@ export function App() {
       { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
       { id: 'check', label: t('run.check'), percent: null },
     ] });
-    await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true, ...flashSettings }),
+    await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true, ...flashSettings, ...orFresh }),
       [{ id: 'fw', get: () => api.prepareFirmware(board.id) }], null);
   };
 
@@ -2260,7 +2303,6 @@ export function App() {
         {!board.otherUefi && task === 'uefi-keep' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
             <Content component="p">{fwRelease ? t('s.upgrade.info.spi', { version: fwTag }) : releases ? t('why.firmware') : t('s.upgrade.loading')}</Content>
-            <FormHelperText><HelperText><HelperTextItem>{t('s.upgrade.spi.first', { board: board.name })}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
         )}
       </Form>
@@ -2314,7 +2356,7 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      <Alert isInline variant={erases ? 'warning' : 'info'} title={t(erases ? 's.erase.title' : 's.erase.none.title')}>{eraseText}</Alert>
+      <Alert isInline variant={erases || installsOrUpdates ? 'warning' : 'info'} title={t(installsOrUpdates ? 's.erase.depends.title' : erases ? 's.erase.title' : 's.erase.none.title')}>{eraseText}</Alert>
     </StepPage>
   );
   const simpleFrom = task === 'windows' ? windows?.fileName : task === 'factory' ? factory?.fileName
@@ -2372,6 +2414,7 @@ export function App() {
     return () => clearTimeout(id);
   }, [run, wizardStart]);
   const c = run?.confirm;
+  const freshAsk = c?.kind === 'firmware' && c.fresh ? { ...c, fresh: c.fresh } : null;
   // The firmware part of a write that keeps or writes it (the staged install, Armbian with the firmware kept).
   const firmwareRows = (f: StageSummary['firmware']): Array<[string, string]> => (f?.mode === 'fresh' ? [
     [t('confirm.fresh'), t('confirm.fresh.value', { next: f.next ?? '?', size: formatBytes(f.bytes),
@@ -2477,9 +2520,9 @@ export function App() {
             {/* The one thing the run waits for comes first, above the progress. */}
             {run.confirm && (
               <Card>
-                <CardTitle>{t(c?.kind === 'upgrade' ? 'confirm.title.upgrade' : 'confirm.title')}</CardTitle>
+                <CardTitle>{t(c?.kind === 'upgrade' ? 'confirm.title.upgrade' : freshAsk ? 's.fresh.title' : 'confirm.title')}</CardTitle>
                 <CardBody>
-                  <Stack hasGutter>
+                  {freshAsk ? <FreshConfirm c={freshAsk} backup={run.backup} onAnswer={answer} /> : <Stack hasGutter>
                     {confirmText}
                     {run.backup && <Content component="p" className="muted">{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</Content>}
                     <ActionList>
@@ -2488,7 +2531,7 @@ export function App() {
                         <ActionListItem><Button variant="secondary" onClick={() => answer(false)}>{t('confirm.stop')}</Button></ActionListItem>
                       </ActionListGroup>
                     </ActionList>
-                  </Stack>
+                  </Stack>}
                 </CardBody>
               </Card>
             )}

@@ -135,7 +135,7 @@ try {
   ({ app, page } = await toWhat(iso));
   await page.click('label[for="s-task-uefi-keep"]');
   await page.waitForSelector('text=It goes onto the SPI flash');
-  expect(/the saved UEFI settings and your disks stay/.test(await body(page)), 'the update says the settings stay');
+  expect(/your disks are not touched/.test(await body(page)), 'the firmware page says the disks are not touched');
   expect(await disabled(page) === false, 'and can go on');
   await app.close();
 } finally {

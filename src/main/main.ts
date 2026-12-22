@@ -312,6 +312,8 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
 }
 
 async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<string> {
+  // Tests: the made-up releases have no file; a test image stands in.
+  if (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_FIRMWARE) return process.env.WOA_IMAGER_TEST_FIRMWARE;
   const img = firmware?.images[board];
   if (!img) throw new Error('The edk2-rk3576 release has no firmware image for this board (or it could not be read).');
   return fetchImage(img, cacheDir(), (p) => sendProgress(wc, p), signal);
