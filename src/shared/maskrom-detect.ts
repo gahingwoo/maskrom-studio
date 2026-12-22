@@ -26,7 +26,7 @@ export type MaskromStatus =
   | { kind: 'wrong-driver'; service: string }
   /** Another program uses the board. */
   | { kind: 'busy' }
-  /** Listed by Windows, but it does not answer. */
+  /** Listed by Windows, but reading from it failed. */
   | { kind: 'silent' }
   | { kind: 'other-soc'; pid: string }
   | { kind: 'several'; count: number };

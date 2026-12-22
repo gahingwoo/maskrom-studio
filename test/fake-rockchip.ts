@@ -27,6 +27,8 @@ export interface FakeOptions {
   stayAway?: boolean;
   /** Listed, opens, but descriptor requests fail this many times (a board that hangs; Infinity: always). */
   silent?: number;
+  /** open() fails this many times. */
+  openFails?: number;
   /** Another program has the interface. */
   taken?: boolean;
   /**
@@ -98,7 +100,7 @@ function configDescriptor(): DataView {
 }
 
 export class FakeBoard {
-  /** Fail 4096-byte configuration descriptor requests, as Chromium on Windows does. */
+  /** Fail configuration descriptor requests over 255 bytes, as the device in libusb #1493 does. */
   windowsDescriptors = false;
   storages = new Map<number, Storage>();
   current: number;
@@ -151,7 +153,10 @@ class FakeUsbDevice {
     this.productId = board.opts.productId ?? 0x350e;
   }
 
-  async open() { this.opened = true; }
+  async open() {
+    if (this.board.opts.openFails) { this.board.opts.openFails--; throw new DOMException('Access denied.', 'SecurityError'); }
+    this.opened = true;
+  }
   async close() { this.opened = false; }
   async selectConfiguration() {}
   async claimInterface() { if (this.board.opts.taken) throw new DOMException('Unable to claim interface.', 'NetworkError'); }
@@ -163,8 +168,8 @@ class FakeUsbDevice {
     if (setup.requestType === 'standard' && setup.request === 6) {
       if (this.board.opts.silent) { this.board.opts.silent--; throw new DOMException('A transfer error has occurred.', 'NetworkError'); }
       const type = setup.value >> 8;
-      // Chromium on Windows: a long configuration descriptor request to MaskROM fails (libusb #1493).
-      if (this.board.windowsDescriptors && type === 2 && length >= 4096) {
+      // Chromium on Windows: a long configuration descriptor request can fail (libusb #1493).
+      if (this.board.windowsDescriptors && type === 2 && length > 255) {
         throw new DOMException("Failed to execute 'controlTransferIn' on 'USBDevice': A transfer error has occurred.", 'NetworkError');
       }
       const d = type === 1 ? deviceDescriptor(this.showsAsLoader, this.productId) : type === 2 ? configDescriptor() : null;

@@ -52,8 +52,9 @@ starts its loader on the board, Windows sees a new device with the same
 USB ID. Leave the board connected, install WinUSB for it the same way,
 then press **Try again**.
 
-If the app says the board does not answer, unplug its USB cable and power
-for 10 seconds and enter MaskROM mode again.
+If the app says it could not read from the board, unplug its USB cable and
+power for 10 seconds, use another USB port without a hub and enter MaskROM
+mode again.
 
 If a download fails, the app shows the file's address: download it another
 way, put it with its name unchanged in `%APPDATA%\Maskrom Studio\images`

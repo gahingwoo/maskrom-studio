@@ -6,8 +6,8 @@
 //   2. offers Try again, Back to the steps, Report a problem, Save full log;
 //   3. Try again runs the same job again (the same task, nothing chosen anew)
 //      and ends on the same page, never stuck.
-//   4. a board that is listed but does not answer is not called "no board":
-//      the page says to restart it (test/electron/fake-silent-worker.ts), and
+//   4. a board that is listed but cannot be read is not called "no board":
+//      the page says to reconnect it (test/electron/fake-silent-worker.ts), and
 //      with the driver of another program the Zadig steps are shown (the
 //      worker's result posted by a one-line worker).
 //   npm run build && node scripts/electron-retry-e2e.mjs
@@ -74,9 +74,9 @@ try {
   }
   await app.close();
   ({ app, page } = await start('fake-silent-worker.js'));
-  await page.waitForSelector('text=Restart the board', { timeout: 90000 });
+  await page.waitForSelector('text=Reconnect the board', { timeout: 90000 });
   let text = await page.evaluate(() => document.body.innerText);
-  check(/it does not answer\. Nothing was written/.test(text) && !/No board in MaskROM mode was found/.test(text), 'a board that does not answer is named as that');
+  check(/could not read from it\. Nothing was written/.test(text) && !/No board in MaskROM mode was found/.test(text), 'a board that cannot be read is named as that');
   check(/power for 10 seconds/.test(text) && /pads marked MSK/.test(text), 'it says to power-cycle the board and how to enter MaskROM mode');
   await app.close();
   ({ app, page } = await start('fake-driver-worker.js'));

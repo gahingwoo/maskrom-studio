@@ -4,14 +4,13 @@
 
 - Windows: a board in MaskROM mode is found again when a run starts. The
   USB library (libusb 1.0.29) asked the board for 4096 bytes of
-  configuration descriptor, which fails on Windows, and then left the
+  configuration descriptor, which can fail on Windows, and then left the
   board out of its list, so the run said "No board in MaskROM mode was
   found". It now asks for the exact length (libusb e29f590, in 1.0.30).
-- Windows: the green MaskROM line now means the board answers, not only
-  that Windows lists it. "No board in MaskROM mode was found" is tried
+- Windows: the green MaskROM line now means the app read from the board,
+  not only that Windows lists it. "No board in MaskROM mode was found" is tried
   three times first, and split into what is really wrong: another driver,
-  another program using the board, or a board that does not answer
-  (restart it). The failing USB step is in the full log.
+  another program using the board, or a failed read. The failing USB step is in the full log.
 - Windows: when the board comes back from the loader on Rockchip's
   Rockusb driver, or on none, the run says so at once with the Zadig
   steps, and Try again goes on without a new MaskROM entry.

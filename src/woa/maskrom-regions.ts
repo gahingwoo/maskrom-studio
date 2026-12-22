@@ -32,7 +32,7 @@ const wrongDriver = (service: string) => `The board is connected, but Windows us
 const noDriver = `The board is connected, but Windows has no driver for it. ${NOT_WINUSB}`;
 /** The board is listed, but rkdeveloptool cannot read it (shared/usb-probe.ts). */
 export const BUSY = 'The board is connected, but the app cannot open it: another program is using it. Nothing was written.';
-export const SILENT = 'The board is connected, but it does not answer. Nothing was written.';
+export const SILENT = 'The board is connected, but the app could not read from it. Nothing was written.';
 const SEVERAL = 'More than one Rockchip device is connected. Leave only the board you want to write.';
 const FILLER = 0xcc;
 const SAMPLE = 64 * 1024;
@@ -166,7 +166,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
   };
   try {
     hooks.stage('detect');
-    // Why the list is empty: another driver, another program, a board that does not answer; null when not known.
+    // Why the list is empty: another driver, another program, a failed read; null when not known.
     const whyNone = async (): Promise<string | null> => {
       const p = await hooks.probe?.();
       if (p) hooks.log(`Board check: ${p.detail}.`);
@@ -182,7 +182,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
     for (let i = 1; mode === 'none' && i <= 3; i++) {
       if (hooks.cancelled()) throw new Stop('Cancelled.');
       why = await whyNone();
-      // Each look at a board that does not answer takes 5 s and more: once more is enough.
+      // Each look at a board that cannot be read may take 5 s and more: once more is enough.
       if (i === 3 || (i === 2 && why === SILENT)) break;
       hooks.log('rkdeveloptool lists no board; looking again.');
       await hooks.sleep(1000);

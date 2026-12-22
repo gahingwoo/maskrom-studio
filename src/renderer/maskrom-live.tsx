@@ -2,8 +2,8 @@
 // MaskROM mode connected? Asked through WebUSB (main/usb.ts lets the app's
 // pages see Rockchip devices) every 1.5 s while the page is shown and the
 // window is visible, and at once when a device comes or goes. On Windows a
-// new device's descriptors are read once (shared/usb-probe.ts), because Windows
-// also lists a board that no longer answers, and again every 5 s while that
+// new device's descriptors are read once (shared/usb-probe.ts), because opening
+// alone sends nothing to the board, and again every 5 s while that
 // fails; if it cannot be opened, WinUSB is not installed for it yet. When
 // WebUSB sees nothing, Plug and Play is asked (main/pnp-rockchip.ts): a board on
 // another driver, usually Rockchip's Rockusb, is invisible to WebUSB.
@@ -40,7 +40,11 @@ async function look(pid: number): Promise<MaskromStatus> {
   const s = maskromStatus(seen, pid);
   // WebUSB does not see a board bound to another driver (Rockchip's Rockusb): ask
   // Plug and Play which driver the board has, so the line does not just say "no board".
-  if (api.platform === 'win32' && s.kind === 'none') return maskromStatus(seen, pid, await api.maskromPnp().catch(() => []));
+  // A listed one that cannot be opened may be on another driver as well.
+  if (api.platform === 'win32' && (s.kind === 'none' || s.kind === 'no-driver')) {
+    const known = maskromStatus([], pid, await api.maskromPnp().catch(() => []));
+    return known.kind === 'none' ? s : known;
+  }
   return s;
 }
 

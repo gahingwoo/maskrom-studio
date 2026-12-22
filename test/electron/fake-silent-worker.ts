@@ -1,5 +1,5 @@
 // The app's WoA worker with a pretend TaishanPi 3M that is listed on USB but
-// does not answer (an attempt before it was interrupted), for
+// fails every descriptor read, for
 // scripts/electron-retry-e2e.mjs. Never part of the app.
 import { FakeBoard } from '../fake-rockchip';
 

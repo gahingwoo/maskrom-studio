@@ -13,7 +13,7 @@ export type ProbeKind =
   | 'cannot-open'
   /** The interface is taken: another program uses the board. */
   | 'busy'
-  /** The board is listed but a descriptor request fails or times out (5 s with WinUSB). */
+  /** The board is listed but a descriptor request fails or times out (5 s with WinUSB). Why is not known. */
   | 'silent';
 
 export interface UsbProbe { kind: ProbeKind; detail: string }
@@ -37,6 +37,9 @@ const within = <T,>(p: Promise<T>, ms: number): Promise<T> => new Promise((resol
 /** One device, step by step; closed again at the end. */
 export async function probeDevice(d: ProbeDevice, timeoutMs = 8000): Promise<UsbProbe> {
   const id = `${d.vendorId.toString(16)}:${d.productId.toString(16)}${d.serialNumber ? `, serial ${d.serialNumber}` : ''}`;
+  // libusb chains its opens and closes on the device object: after one open() that failed, all later ones
+  // fail with the same error. Nothing of libusb runs now, so start a new chain for the next try.
+  delete (d as unknown as Record<symbol, unknown>)[Symbol.for('libusb.open_close_chain')];
   try { await within(d.open(), timeoutMs); } catch (e) { return { kind: 'cannot-open', detail: `${id}: open failed (${words(e)})` }; }
   let claimed = false;
   try {
@@ -46,7 +49,7 @@ export async function probeDevice(d: ProbeDevice, timeoutMs = 8000): Promise<Usb
       claimed = true;
     } catch (e) { return { kind: 'busy', detail: `${id}: the USB interface could not be claimed (${words(e)})` }; }
     // The requests libusb makes (with packaging/libusb-patches): the configuration header first, then its
-    // exact length. Asking for more, 4096 bytes, fails on Windows with a board that is fine (libusb #1493).
+    // exact length. Asking for more, 4096 bytes, can fail with a board that is fine (libusb #1493).
     let total = 9;
     for (const [what, type] of [['device', 1], ['configuration header', 2], ['configuration', 2]] as const) {
       const from = Date.now();
@@ -66,7 +69,7 @@ export async function probeDevice(d: ProbeDevice, timeoutMs = 8000): Promise<Usb
   }
 }
 
-/** The Rockchip device WebUSB lists; with several, the first that does not answer. */
+/** The Rockchip device WebUSB lists; with several, the first that has a problem. */
 export async function probeBoard(usb: { getDevices(): Promise<ProbeDevice[]> } | undefined, timeoutMs?: number): Promise<UsbProbe> {
   const list = (await usb?.getDevices() ?? []).filter((d) => d.vendorId === VID);
   let last: UsbProbe = { kind: 'absent', detail: 'no Rockchip device on WebUSB' };

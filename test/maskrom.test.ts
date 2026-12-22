@@ -164,7 +164,7 @@ describe.skipIf(!haveWasm)('MaskROM flash through the WASM rkdeveloptool', () =>
 });
 
 describe.skipIf(!haveWasm)('Windows', () => {
-  it('lists a board whose 4096-byte configuration descriptor request fails', async () => {
+  it('lists a board whose long configuration descriptor request fails', async () => {
     const board = new FakeBoard({ storages: { 1: 4 * MiB }, defaultStorage: 1 });
     board.windowsDescriptors = true;
     const { runner } = await setup(board);

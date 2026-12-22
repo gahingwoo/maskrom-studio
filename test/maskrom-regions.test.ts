@@ -143,13 +143,17 @@ describe.skipIf(!haveWasm)('a board Windows lists and rkdeveloptool does not', (
     ...hooks([]), log: (l) => log.push(l), probe: () => probeBoard(board.usb() as never), ...(driver ? { driver } : {}),
   });
 
-  it('names a board that does not answer, with the failing step in the log', async () => {
+  it('names a board that cannot be read, with the failing step in the log', async () => {
     const board = new FakeBoard({ ...opts, silent: Infinity });
     const log: string[] = [];
     const res = await writeRegions(await setup(board), job(), withProbe(board, log));
     expect(res).toMatchObject({ ok: false, reason: SILENT, written: 0 });
     expect(log.join('\n')).toMatch(/reading the device descriptor failed after \d+ ms \(NetworkError/);
     expect(board.loaderBytes).toBe(0);
+  });
+  it('is not stuck on one open() that failed', async () => {
+    const board = new FakeBoard({ ...opts, openFails: 1 });
+    expect(await writeRegions(await setup(board), job(), withProbe(board, []))).toMatchObject({ ok: true, written: MiB });
   });
   it('names another program', async () => {
     const board = new FakeBoard({ ...opts, silent: Infinity, taken: true });

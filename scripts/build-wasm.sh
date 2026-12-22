@@ -6,7 +6,7 @@
 # with its Emscripten patch, Emscripten 3.1.48, edk2-webflash's
 # CMakeLists.wasm.txt (copied here as packaging/CMakeLists.wasm.txt).
 # packaging/libusb-patches: libusb e29f590 (in 1.0.30). 1.0.29 asks for 4096
-# bytes of configuration descriptor, which fails on Windows (libusb #1493):
+# bytes of configuration descriptor, which can fail on Windows (libusb #1493):
 # the board is then left out of the list and "ld" finds no device.
 # Needs emcc/emcmake on PATH (emsdk 3.1.48), cmake, curl, git, patch.
 set -eu
