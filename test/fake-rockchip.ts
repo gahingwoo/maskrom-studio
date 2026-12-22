@@ -35,6 +35,11 @@ export interface FakeOptions {
   loaderAlreadyRunning?: boolean;
   /** The USB product ID: 0x350e (RK3576) unless given; 0x350a for an RK3566. */
   productId?: number;
+  /** The status every write (0x15), or every read (0x14), ends with; 2 is a phase error. */
+  writeStatus?: number;
+  readStatus?: number;
+  /** Fail this many reads that start at this sector. */
+  badRead?: { lba: number; times: number };
 }
 
 class Storage {
@@ -195,7 +200,7 @@ class FakeUsbDevice {
         this.csw(p.tag, 1);
       } else {
         st.write(p.addr * SECTOR, bytes);
-        this.csw(p.tag, 0);
+        this.csw(p.tag, this.board.opts.writeStatus ?? 0);
       }
       this.pending = null;
       return { status: 'ok', bytesWritten: bytes.length };
@@ -240,7 +245,8 @@ class FakeUsbDevice {
         const st = this.board.storages.get(this.board.current)!;
         const off = addr * SECTOR;
         const data = st.read(off, count * SECTOR);
-        const { corruptReadAt, fillerFrom } = this.board.opts;
+        const { corruptReadAt, fillerFrom, badRead } = this.board.opts;
+        if (badRead && badRead.lba === addr && badRead.times > 0) { badRead.times--; this.inQueue.push(data); this.csw(tag, 1); break; }
         if (corruptReadAt !== undefined && corruptReadAt >= off && corruptReadAt < off + data.length) {
           data[corruptReadAt - off] ^= 0xff;
         }
@@ -248,7 +254,7 @@ class FakeUsbDevice {
           for (let i = Math.max(0, fillerFrom - off); i < data.length; i++) data[i] = 0xcc;
         }
         this.inQueue.push(data);
-        this.csw(tag);
+        this.csw(tag, this.board.opts.readStatus ?? 0);
         break;
       }
       case 0xff: // DEVICE_RESET

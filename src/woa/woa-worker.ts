@@ -7,6 +7,7 @@
 // confirm what will be erased before anything is written.
 
 import { createRunner } from '../maskrom/runner';
+import { checkedRunner } from '../maskrom/checked-runner';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
 import { xhrSource } from '../maskrom/worker';
@@ -26,7 +27,8 @@ import { readUpdateImage } from './rkfw';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { planUpgrade } from './upgrade-plan';
 import { checkInstalled, planFreshInstall } from './install-or-update';
-import { readPreWriteBackup, readSpiPreWriteBackup } from './pre-write-backup';
+import { keepEmmc, outcome, type JobOutcome, type Lost } from './before-write';
+import { readSpiPreWriteBackup } from './pre-write-backup';
 import { spiStorageProblem } from './spi-image';
 import { checkArmbianOnce, emmcStorageProblem } from './armbian-once';
 import { STORAGES } from '../maskrom/boards';
@@ -112,7 +114,7 @@ export type WoaWorkerEvent =
   | { type: 'pre-backup'; boardId: string; files: Array<{ name: string; data: Uint8Array }>; notes: string[] }
   /** The settings job read the board: its settings area, where it is and which firmware runs. */
   | { type: 'settings-read'; read: BoardArea & { sameFirmware: boolean } }
-  | { type: 'result'; result: RegionResult };
+  | { type: 'result'; result: JobOutcome };
 
 const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
@@ -187,16 +189,14 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
   if (m.type !== 'woa-start') return;
   try {
-    const imported = await import(/* @vite-ignore */ m.moduleUrl);
-    const factory = imported.default ?? imported.createRKDevelopToolModule;
-    const runner = await createRunner(factory, {
-      log: (line) => post({ type: 'log', line }),
-      locateFile: (p) => (p.endsWith('.wasm') ? m.wasmUrl : p),
-    });
     const loader = new Uint8Array(await (await fetch(m.loaderUrl)).arrayBuffer());
     const job = m.job;
     const board = woaBoard(job.boardId);
     if (!board) throw new Error(`unknown board ${job.boardId}`);
+    const log = (line: string) => post({ type: 'log', line });
+    const imported = await import(/* @vite-ignore */ m.moduleUrl);
+    const factory = imported.default ?? imported.createRKDevelopToolModule;
+    const runner = checkedRunner(await createRunner(factory, { log, locateFile: (p) => (p.endsWith('.wasm') ? m.wasmUrl : p) }), board.maskromPid);
     const confirm = (summary: unknown) => new Promise<boolean>((resolve) => {
       answer = resolve;
       post({ type: 'planned', summary });
@@ -218,25 +218,31 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     // eMMC's partition table or its firmware: keep both on the computer first.
     type Planned = { regions: import('./stage-layout').Region[]; summary: unknown } | { stop: string };
     const keepFirst = (plan: (p: Probe) => Promise<Planned>) => async (p: Probe): Promise<Planned> => {
-      let b;
+      let probe = p;
+      let b: import('./pre-write-backup').PreWriteBackup | null;
+      let lost: Lost | null = null;
       if (board.spi) {
         // Only the SPI NOR flash is read and kept: never a UFS module the loader may have chosen.
         const where = spiStorageProblem(board, p.capacity);
         if (where) return { stop: where };
         b = await readSpiPreWriteBackup(board, p, hooks.log);
         if (!b) return { stop: 'The SPI NOR flash could not be read for the copy kept before writing. Nothing was written.' };
-      } else if (!board.emmc) return plan(p);
-      // The eMMC's partition table, and the UEFI settings where the firmware is there (on the TaishanPi 1M the
-      // factory system's table, which a whole Armbian image replaces).
-      else b = await readPreWriteBackup(job.boardId, p, hooks.log);
-      if (b) {
-        const s = await new Promise<{ path: string | null; error?: string }>((resolve) => {
-          saved = resolve;
-          post({ type: 'pre-backup', boardId: job.boardId, files: b.files, notes: b.notes });
-        });
-        if (!s.path) return { stop: `The copy of the partition table and UEFI settings could not be saved on this computer${s.error ? `: ${s.error}` : ''}. Nothing was written.` };
+      } else {
+        // The eMMC's partition table, and the UEFI settings where the firmware is there (on the TaishanPi 1M the
+        // factory system's table, which a whole Armbian image replaces).
+        const k = await keepEmmc(job.boardId, p, hooks.log);
+        if ('stop' in k) return k;
+        ({ probe, backup: b, lost } = k);
       }
-      return plan(p);
+      const files = b;
+      const s = await new Promise<{ path: string | null; error?: string }>((resolve) => {
+        saved = resolve;
+        post({ type: 'pre-backup', boardId: job.boardId, files: files.files, notes: files.notes });
+      });
+      if (!s.path) return { stop: `The copy of the partition table and UEFI settings could not be saved on this computer${s.error ? `: ${s.error}` : ''}. Nothing was written.` };
+      const planned = await plan(probe);
+      // For the confirmation: the partitions on the eMMC now.
+      return 'stop' in planned || !lost ? planned : { ...planned, summary: { ...(planned.summary as object), lost } };
     };
 
     let result: RegionResult;
@@ -507,7 +513,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         confirm,
       }, hooks);
     }
-    post({ type: 'result', result });
+    post({ type: 'result', result: outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', runner) });
   } catch (e) {
     post({ type: 'result', result: { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: String((e as Error)?.message ?? e) } });
   }

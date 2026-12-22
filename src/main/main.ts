@@ -1,7 +1,7 @@
 // The Electron main process: the window, the app:// protocol, WebUSB access
 // for the Maskrom worker, and everything that touches disks or the network.
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, screen, session, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, powerSaveBlocker, screen, session, shell, type WebContents } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
@@ -22,6 +22,7 @@ import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResu
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
+import { keepAwake } from './keep-awake';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
 import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
@@ -1256,7 +1257,8 @@ ipcMain.on('app:info', (e) => {
 });
 ipcMain.on('theme', (_e, t: 'light' | 'dark') => { nativeTheme.themeSource = t; });
 let busy: { title: string; text: string; stay: string; leave: string } | null = null;
-ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; });
+const awake = keepAwake(powerSaveBlocker);
+ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
 
 app.whenReady().then(() => {
   afterUpdateCleanup();

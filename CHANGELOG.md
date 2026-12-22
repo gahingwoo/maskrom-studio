@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Writes over MaskROM are safer:
+  - Only the chosen board is written. Before, the page warned about a board
+    with another chip, but the write could be started. Right before the
+    first write the board is asked again: it must have the same chip, the
+    same storage and the same partition table as when the write was planned.
+  - A command the board ends with a phase error counts as failed.
+    rkdeveloptool took it for success.
+  - A partition table that could not be read is read again, and if that
+    fails nothing is written. Before, the confirmation could look as if the
+    eMMC were empty, and the write went on without the copy on the computer.
+  - The confirmations of a whole image and a factory image list the
+    partitions that will be lost.
+  - A write that fails after it began says that the board may not start
+    until it is written again.
+- The computer does not go to sleep while a write runs, to a board, a card
+  or a drive.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI
