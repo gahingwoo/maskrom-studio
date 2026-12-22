@@ -5,7 +5,7 @@
 // Made-up images (test/edk2-fixture.ts) and, when it is on this computer, a
 // released one.
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { checkBoardFirmware, isSplHeader, planFreshFirmware } from '../src/woa/fresh-firmware';
@@ -65,8 +65,9 @@ describe('the firmware a board keeps', () => {
     expect(await checkBoardFirmware(rock, reader(spiImage({ dt: 'rk3576-lckfb-tspi-3m', stamp: 'TaishanPi3M' })), FIX)).toMatchObject({ ok: false });
   });
 
-  const real = '/home/parallels/Desktop/tspi3m-backup/release-0.3.0-tspi3m.1/TaishanPi3M-emmc-edk2-0.3.0-tspi3m.1.img';
-  it.skipIf(!existsSync(real))('is found in a released image, which a fresh install takes as it is', async () => {
+  it('is found in a released image, which a fresh install takes as it is', async ({ skip }) => {
+    const real = process.env.TSPI3M_IMAGE;
+    if (!real) return skip('needs TSPI3M_IMAGE=/path/to/TaishanPi3M-emmc-edk2-0.3.0-tspi3m.1.img');
     const img = new Uint8Array(readFileSync(real));
     expect(isSplHeader(img.subarray(64 * SECTOR))).toBe(true);
     expect(await checkBoardFirmware(tspi, reader(img), FIX)).toMatchObject({ ok: true, dt: 'rk3576-lckfb-tspi-3m' });

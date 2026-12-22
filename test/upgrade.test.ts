@@ -1,7 +1,7 @@
 // The firmware upgrade's plan against made-up images and a pretend board:
 // a 32 MiB image with a FIT at sector 16384 (written here as a flattened
 // device tree), and the real eMMC head of a TaishanPi 3M for the partition
-// table. Also the real released images when they are on this computer.
+// table. Also a real released image: TSPI3M_IMAGE=/path/to/TaishanPi3M-emmc-edk2-0.3.0-tspi3m.1.img
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,9 +30,10 @@ describe('an edk2-rk3576 image', () => {
     expect(findStamp(new Uint8Array(100))).toBeNull();
     expect(isVariableStore(store())).toBe(true);
   });
-  const real = ['/home/parallels/Desktop/tspi3m-backup/release-0.3.0-tspi3m.1/TaishanPi3M-emmc-edk2-0.3.0-tspi3m.1.img'];
-  it.skipIf(!existsSync(real[0]))('reads a released image', async () => {
-    const b = new Uint8Array(readFileSync(real[0]));
+  it('reads a released image', async ({ skip }) => {
+    const real = process.env.TSPI3M_IMAGE;
+    if (!real) return skip('needs TSPI3M_IMAGE=/path/to/TaishanPi3M-emmc-edk2-0.3.0-tspi3m.1.img');
+    const b = new Uint8Array(readFileSync(real));
     expect(await readFirmware((o, n) => b.subarray(o, o + n))).toMatchObject({ version: '0.3.0-tspi3m.1-2-g754030b', board: 'tspi3m', nvdata: { lba: 43648, sectors: 384 } });
   });
 });
