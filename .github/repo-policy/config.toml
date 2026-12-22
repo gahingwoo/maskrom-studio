@@ -1,0 +1,62 @@
+# Settings of check.py for this repository.
+# In paths "*" also matches "/".
+
+# What LICENSE holds and the README has to name.
+licence = "GPL-2.0"
+no_dashes = true
+
+# The public author: any other address on a line with one of these names is
+# reported.
+owner_names = ["ga ?hing ?woo", "\\bwoo\\b"]
+emails = ["gahing@gahingwoo.com"]
+names = ["ann"]     # the made-up user in the tests
+
+[[allow]]
+rule = "email"
+path = "package-lock.json"
+reason = "messages of the npm packages' authors"
+
+[[allow]]
+rule = "address"
+path = "test/report.test.ts"
+reason = "made-up address that the report has to remove"
+
+[[allow]]
+rule = "binary"
+path = "resources/icons/maskrom-studio.icns"
+reason = "the macOS icon"
+
+[[allow]]
+rule = "binary"
+path = "resources/xzwasm/xzwasm.wasm"
+reason = "see resources/xzwasm/README.md"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/nvdata-*.bin.gz"
+reason = "test data"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/self-signed.p7b"
+reason = "test data"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/tspi3m-emmc-head.bin"
+reason = "test data"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/two-editions.wim"
+reason = "test data"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/udf-small.iso.xz"
+reason = "test data"
+
+[[allow]]
+rule = "binary"
+path = "test/fixtures/*.cat"
+reason = "test data"
