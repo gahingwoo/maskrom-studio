@@ -240,7 +240,8 @@ static bool LockVolumes(DWORD disk, std::string *step, DWORD *err)
 		std::string path = name;
 		if (!path.empty() && path[path.size() - 1] == '\\') path.resize(path.size() - 1); // with it, it is the root folder
 		HANDLE q = OpenQuery(path);
-		if (q == INVALID_HANDLE_VALUE) continue;
+		// Whether it lies on this disk cannot be told then, and an unlocked volume must not be written over.
+		if (q == INVALID_HANDLE_VALUE) { *step = "look at a volume of this computer"; *err = GetLastError(); ok = false; break; }
 		std::vector<DWORD> disks;
 		const bool here = DisksOf(q, disks) && Has(disks, disk);
 		CloseHandle(q);
