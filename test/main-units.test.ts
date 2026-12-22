@@ -127,12 +127,12 @@ describe('sudo-prompt on Node.js without util.isObject', () => {
 });
 
 import { migrateOldData } from '../src/main/migrate';
+import { tempDir } from './temp-dir';
 describe('data from the old name', () => {
   it('copies the settings, the page\'s choices and the settings backups once, and nothing that is already there', async () => {
-    const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
+    const { mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const { tmpdir } = await import('node:os');
-    const appData = mkdtempSync(join(tmpdir(), 'appdata-'));
+    const appData = tempDir('appdata-');
     const old = join(appData, 'WoA RK3576 Imager');
     mkdirSync(join(old, 'Local Storage'), { recursive: true });
     mkdirSync(join(old, 'images'), { recursive: true });

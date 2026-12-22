@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildExfat, tableChecksum, upcaseTable } from '../src/woa/exfat';
 import { bytesSource, concatSource } from '../src/woa/pieces';
+import { tempDir } from './temp-dir';
 
 const fsck = (() => {
   for (const c of [process.env.FSCK_EXFAT, 'fsck.exfat', '/usr/sbin/fsck.exfat'].filter(Boolean) as string[]) {
@@ -54,7 +54,7 @@ describe('exFAT builder', () => {
   });
 
   it.skipIf(!fsck)('passes fsck.exfat', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'exfat-'));
+    const dir = tempDir('exfat-');
     const p = join(dir, 'v.img');
     writeFileSync(p, image);
     const r = spawnSync(fsck!, ['-n', '-v', p], { encoding: 'utf8' });

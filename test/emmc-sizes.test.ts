@@ -4,8 +4,7 @@
 // Only the 32 GB CM5 and the 64 GB TaishanPi have run on a board; the other sizes are tested here only.
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { emmcSizeProblem, emmcSizesText, woaBoard } from '../src/woa/boards';
 import { planStage } from '../src/woa/stage-layout';
@@ -17,6 +16,7 @@ import { bytesSource, type ByteSource } from '../src/woa/pieces';
 import { setupComplete } from '../src/woa/setup-files';
 import { hostBuildFiles } from '../src/woa/host-build';
 import { fakeArmbian } from './armbian-fixture';
+import { tempDir } from './temp-dir';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']);
@@ -40,7 +40,7 @@ function fakeWinpe(): ByteSource {
   return winpe;
 }
 function makeWinpe(): ByteSource {
-  const dir = mkdtempSync(join(tmpdir(), 'emmc-sizes-'));
+  const dir = tempDir('emmc-sizes-');
   const fat = join(dir, 'fat.img');
   const run = (c: string, a: string[]) => { const r = spawnSync(c, a, { env: { ...process.env, MTOOLS_SKIP_CHECK: '1' } }); if (r.status !== 0) throw new Error(`${c} ${a.join(' ')}: ${r.stderr}`); };
   run('truncate', ['-s', '40M', fat]);

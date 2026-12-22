@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DESKTOP_FOLDER, DESKTOP_SCRIPT_FILES, DESKTOP_TOOLS_FILE, DIAG_FILE, SSH_FIX_FILE, SSH_RULE,
@@ -10,6 +9,7 @@ import {
 import { setupComplete } from '../src/woa/setup-files';
 import { CONFIGURE } from '../src/woa/stage-scripts';
 import { selfTestScript } from '../src/woa/selftest';
+import { tempDir } from './temp-dir';
 
 describe('the RK3576 Tools desktop folder', () => {
   it('lists the same shortcuts in English and Chinese', () => {
@@ -121,7 +121,7 @@ describe('the scripts behind the shortcuts', () => {
   it('parse in PowerShell where pwsh is installed', () => {
     const has = spawnSync('pwsh', ['-v']);
     if (has.error || has.status !== 0) return;
-    const dir = mkdtempSync(join(tmpdir(), 'desktop-tools-'));
+    const dir = tempDir('desktop-tools-');
     for (const f of desktopScripts()) {
       const p = join(dir, f.name);
       writeFileSync(p, f.text);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ISSUES_URL, KNOWN_NO_DRIVER, SELFTEST_FILE, selfTestScript } from '../src/woa/selftest';
 import { WOA_BOARDS } from '../src/woa/boards';
 import { firstBootScript } from '../src/woa/firstboot';
 import { setupComplete } from '../src/woa/setup-files';
+import { tempDir } from './temp-dir';
 
 describe('first-desktop self-test', () => {
   const ps = selfTestScript({ appVersion: '9.9.9' });
@@ -90,7 +90,7 @@ describe('first-desktop self-test', () => {
   it('parses in PowerShell where pwsh is installed', () => {
     const has = spawnSync('pwsh', ['-v']);
     if (has.error || has.status !== 0) return;
-    const f = join(mkdtempSync(join(tmpdir(), 'selftest-')), 's.ps1');
+    const f = join(tempDir('selftest-'), 's.ps1');
     writeFileSync(f, ps);
     const r = spawnSync('pwsh', ['-NoProfile', '-Command', `$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e) | Out-Null; $e.Count`], { encoding: 'utf8' });
     expect(r.stdout.trim()).toBe('0');

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bytesSource, concatSource, patchedSource } from '../src/woa/pieces';
 import { extentSource, UdfVolume } from '../src/woa/udf';
 import { installable, readWimInfo, refuseReason } from '../src/woa/wim';
 import { buildGpt, findFirmwarePartition, parsePrimaryGpt, randomGuid, TYPE_BASIC_DATA } from '../src/woa/gpt';
 import { FatVolume } from '../src/woa/fat32';
+import { tempDir } from './temp-dir';
 
 const fx = (n: string) => join(__dirname, 'fixtures', n);
 const iso = new Uint8Array(execFileSync('xz', ['-dc', fx('udf-small.iso.xz')], { maxBuffer: 64 << 20 }));
@@ -74,7 +74,7 @@ describe('GPT', () => {
     expect(again.partitions[1].name).toBe('WOA-STAGE-BOOT');
     expect(g.backupStart + g.backup.length / 512).toBe(disk);
     if (spawnSync('sfdisk', ['--version']).status === 0) {
-      const dir = mkdtempSync(join(tmpdir(), 'gpt-'));
+      const dir = tempDir('gpt-');
       const p = join(dir, 'd.img');
       // A sparse file of the disk's size with both tables in it.
       writeFileSync(p, g.primary);
@@ -100,7 +100,7 @@ describe('GPT', () => {
 describe('FAT32', () => {
   const hasTools = spawnSync('mkfs.vfat', ['--help']).status !== null && spawnSync('mcopy', ['--version']).status === 0;
   it.skipIf(!hasTools)('replaces one file in place and keeps the rest', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'fat-'));
+    const dir = tempDir('fat-');
     const img = join(dir, 'v.img');
     execFileSync('truncate', ['-s', '300M', img]);
     execFileSync('mkfs.vfat', ['-F', '32', '-n', 'WINPE', img]);
