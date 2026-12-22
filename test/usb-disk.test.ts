@@ -122,7 +122,7 @@ async function run(o: Setup): Promise<{ r: FlowResult; told: string[]; log: stri
     platform: 'linux', sleep: async (ms) => { clock += ms; }, now: () => clock,
     ...o.deps,
   });
-  const open = openOver(port, (l) => log.push(l), (k) => told.push(k));
+  const { open } = openOver(port, (l) => log.push(l), (k) => told.push(k));
   let t = 0;
   const r = await writeOverUsb({
     request: { token: TOKEN, boardId: 'tspi4m', storage: 'emmc', wholeDisk: false, ...o.request },

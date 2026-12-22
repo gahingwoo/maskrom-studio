@@ -22,7 +22,8 @@ export interface FlowDeps {
 }
 
 export type FlowResult =
-  | { ok: true; bytes: number; speed: number }
+  /** `restarts`: the board took the command to restart. */
+  | { ok: true; bytes: number; speed: number; restarts: boolean }
   /**
    * `partly`: the storage holds a part of the system; `boot`: the boot region was touched and not finished, so the
    * board may not start; `ended`: the board took the command to restart into MaskROM, so nobody has to do it.
@@ -53,12 +54,13 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
       }
       // Everything, whatever a try before this one wrote.
       const r = await writeDisk(disk, parts, d.hooks, state);
+      let restarts = true;
       try { await disk.end('restart'); } catch (e) {
         // Everything is on the disk and compared. The board restarts by itself, or when the power is switched.
         d.log(`USB disk: end: ${(e as Error).message}`);
-        d.tell('usb.restart');
+        restarts = false;
       }
-      return { ok: true, ...r };
+      return { ok: true, ...r, restarts };
     } catch (e) {
       detail = (e as Error).message;
       cause = e instanceof UsbFailure ? e.cause_ : opened ? 'bad-write' : 'no-disk';

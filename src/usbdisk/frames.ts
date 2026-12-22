@@ -3,8 +3,11 @@
 // its answer. The helpers are helper/disk-session.ts (Linux), helper/windows/
 // rawdisk.cpp and helper/macos/rawdisk.c --session.
 //
-//   O  open: whole disk (8), disk bytes (64), board ID (32), token (16 bytes),
-//      then the device's name. Answer: the 512 bytes of the info block.
+//   O  open: 0 or 1 (whole disk), or 2 (only look), (8), disk bytes (64),
+//      board ID (32), token (16 bytes), then the device's name. Answer: the
+//      512 bytes of the info block. "Only look" compares nothing but the size
+//      and opens nothing for writing: it is for a session started from the
+//      board's own menu, whose token the app does not know yet.
 //   W  write: offset (64), data
 //   R  read: offset (64), length (32)
 //   F  flush
@@ -25,7 +28,7 @@ export const DISK_BLOCK = 1 << 20;
 export const NOT_THIS_DISK = 'not the disk of this session';
 export const SYSTEM_DISK = 'a disk this computer runs from';
 
-export interface OpenRequest { device: string; bytes: number; board: number; token: Uint8Array; wholeDisk: boolean }
+export interface OpenRequest { device: string; bytes: number; board: number; token: Uint8Array; wholeDisk: boolean; look?: boolean }
 
 const HEAD = 1 + 1 + 8 + 4 + TOKEN_BYTES;
 
@@ -35,7 +38,7 @@ export function encodeOpen(o: OpenRequest): Uint8Array {
   const b = new Uint8Array(HEAD + name.length);
   const v = new DataView(b.buffer);
   b[0] = DISK_OP.open;
-  b[1] = o.wholeDisk ? 1 : 0;
+  b[1] = o.look ? 2 : o.wholeDisk ? 1 : 0;
   v.setBigUint64(2, BigInt(o.bytes), true);
   v.setUint32(10, o.board, true);
   b.set(o.token, 14);
@@ -46,7 +49,7 @@ export function encodeOpen(o: OpenRequest): Uint8Array {
 export function decodeOpen(b: Uint8Array): OpenRequest {
   if (b.length <= HEAD) throw new Error('the open request is too short');
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  return { wholeDisk: b[1] === 1, bytes: Number(v.getBigUint64(2, true)), board: v.getUint32(10, true), token: b.slice(14, HEAD), device: new TextDecoder().decode(b.subarray(HEAD)) };
+  return { wholeDisk: b[1] === 1, ...(b[1] === 2 ? { look: true } : {}), bytes: Number(v.getBigUint64(2, true)), board: v.getUint32(10, true), token: b.slice(14, HEAD), device: new TextDecoder().decode(b.subarray(HEAD)) };
 }
 
 /** Is this the answer of the session asked for? The C helpers compare the same fields. */

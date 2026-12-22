@@ -116,10 +116,13 @@ export function storedInfo(b: Uint8Array | null, board: BoardId): Info | null {
   return i && i.boardId === BOARD_IDS[board] && i.takes >= VERSION ? i : null;
 }
 
-/** Only which disks are looked at: the name and the size prove nothing. The likely ones come first. */
-export function candidates<T extends { description: string; size: number | null; isUSB: boolean | null }>(all: T[], bytes: number): T[] {
+/**
+ * Only which disks are looked at: the name and the size prove nothing. The likely ones come first. Without a
+ * size (a session from the board's menu) only disks with such a name.
+ */
+export function candidates<T extends { description: string; size: number | null; isUSB: boolean | null }>(all: T[], bytes: number | null): T[] {
   const named = (d: T) => (/USB.disk/i.test(d.description) ? 0 : 1);
-  return all.filter((d) => d.isUSB === true && d.size === bytes).sort((a, b) => named(a) - named(b));
+  return all.filter((d) => d.isUSB === true && !!d.size && (bytes === null ? named(d) === 0 : d.size === bytes)).sort((a, b) => named(a) - named(b));
 }
 
 /** What a board may do over USB disk mode; both false hides the choice. */

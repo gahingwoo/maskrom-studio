@@ -169,6 +169,10 @@ static bool SystemDisks(std::vector<DWORD> &out)
 
 static bool OnUsb(HANDLE disk)
 {
+#ifdef RAWDISK_TEST_ANY_BUS // the CI check only: a virtual disk is on no USB bus
+	(void)disk;
+	return true;
+#else
 	STORAGE_PROPERTY_QUERY q;
 	memset(&q, 0, sizeof q);
 	q.PropertyId = StorageDeviceProperty;
@@ -177,6 +181,7 @@ static bool OnUsb(HANDLE disk)
 	DWORD n = 0;
 	if (!DeviceIoControl(disk, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, buf, sizeof buf, &n, NULL)) return false;
 	return ((const STORAGE_DEVICE_DESCRIPTOR *)buf)->BusType == BusTypeUsb;
+#endif
 }
 
 // --- transfers ---------------------------------------------------------------------
@@ -216,6 +221,7 @@ static bool Proven(HANDLE h, const Asked &a)
 		if (!ReadAt(h, 0, 4096, &err, &got) || !ReadAt(h, kPlace, kPlaceBytes, &err, &got)) return false;
 		const BYTE *b = g_buf;
 		if (memcmp(b, "USBDINFO", 8) != 0 || Le(b + 508, 4) != Crc32(b, 508)) continue;
+		if (a.whole == 2) return true; // only a look
 		const U64 flags = Le(b + 20, 4);
 		return Le(b + 8, 4) == 1 && Le(b + 12, 4) == a.board && (flags & 3) == 3 && ((flags >> 2) & 1) == a.whole
 			&& Le(b + 32, 8) == a.size && Le(b + 40, 4) == 512 && Le(b + 44, 4) <= 4 && memcmp(b + 112, a.token, 16) == 0;
@@ -266,7 +272,7 @@ static void OpenDisk(const Bytes &f)
 	a.board = (DWORD)Le(&f[10], 4);
 	memcpy(a.token, &f[14], 16);
 	static const BYTE none[16] = { 0 };
-	if (a.whole > 1 || memcmp(a.token, none, 16) == 0) { Fail("open: no token", ERROR_INVALID_PARAMETER); return; }
+	if (a.whole > 2 || (a.whole < 2 && memcmp(a.token, none, 16) == 0)) { Fail("open: no token", ERROR_INVALID_PARAMETER); return; }
 	const std::string name(f.begin() + 30, f.end());
 	DWORD number, err = 0, n = 0;
 	if (!DriveNumber(name, &number)) { Fail("open: not a whole disk", ERROR_INVALID_PARAMETER); return; }
@@ -282,6 +288,7 @@ static void OpenDisk(const Bytes &f)
 		&& (U64)length.Length.QuadPart == a.size && Proven(look, a);
 	CloseHandle(look);
 	if (!right) { Fail(kNotThis, 0); return; }
+	if (a.whole == 2) { Ok(g_buf, 512); return; }
 
 	std::string step;
 	if (!LockVolumes(number, &step, &err)) { CloseAll(); Fail(step, err); return; }

@@ -5,12 +5,14 @@
 import type { OpenedDisk } from './flow';
 import { UsbFailure, type Cause } from './fallback';
 import { diskOver, openedInfo } from './frames';
-import type { DiskRequest } from './contract';
+import type { DiskRequest, Info } from './contract';
 
 export interface OpenMessage { open: { token: Uint8Array; boardId: string; wholeDisk: boolean; bytes: number; again: boolean } }
-export type ToMain = OpenMessage | { frame: Uint8Array } | { close: true };
+/** A session started from the board's menu: which disk is it, and what does its firmware say? */
+export interface LookMessage { look: { boardId: string } }
+export type ToMain = OpenMessage | LookMessage | { frame: Uint8Array } | { close: true };
 export type FromMain =
-  /** The helper's answer to the open: the info block. */
+  /** The helper's answer to the open or the look: the info block. */
   | { opened: Uint8Array }
   | { failed: { cause: Cause; detail: string } }
   | { answer: Uint8Array }
@@ -37,7 +39,13 @@ export function openOver(port: PortLike, log: (l: string) => void, tell: (key: s
     waiting = { resolve, reject };
     port.postMessage(m);
   });
-  return async (o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk> => {
+  const look = async (boardId: string): Promise<Info> => {
+    dead = null;
+    const m = await ask({ look: { boardId } });
+    if (!('opened' in m)) throw new UsbFailure('no-disk', 'no answer to the look');
+    return openedInfo(m.opened);
+  };
+  const open = async (o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk> => {
     dead = null;
     const { token, boardId, wholeDisk } = o.request;
     const m = await ask({ open: { token, boardId, wholeDisk, bytes: o.bytes, again: o.again } });
@@ -48,4 +56,5 @@ export function openOver(port: PortLike, log: (l: string) => void, tell: (key: s
       close: () => port.postMessage({ close: true } satisfies ToMain),
     };
   };
+  return { open, look };
 }

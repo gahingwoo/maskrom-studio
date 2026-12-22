@@ -14,6 +14,7 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
+import { buildRawdisk } from './lib/rawdisk-win.mjs';
 
 if (process.platform === 'darwin') {
   rmSync('build-res/writer', { recursive: true, force: true });
@@ -61,3 +62,5 @@ execFileSync('npx', ['pkg', 'build/writer/writer.js', '-c', 'packaging/pkg-write
   '--public-packages', '*', '--target', target, '--output', `build-res/writer/maskrom-studio-writer${exe}`],
 { stdio: ['ignore', 'inherit', 'inherit'], shell: process.platform === 'win32' });
 console.log(`writer: build-res/writer/maskrom-studio-writer${exe} (${target})`);
+// Windows: also the small program that writes the board's storage while it is a USB disk (src/helper/windows/rawdisk.cpp).
+if (process.platform === 'win32') buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');

@@ -87,6 +87,15 @@ export async function elevatedDiskHelper(o: ElevatedOptions): Promise<Helper> {
   return { ask: stream!.ask, close: () => { peer?.destroy(); } };
 }
 
+/** Tests: a pretend helper that takes and gives the frames on its standard streams. */
+export async function pipedDiskHelper([exec, ...args]: string[], env: NodeJS.ProcessEnv): Promise<Helper> {
+  const child = spawn(exec, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  const stream = overStream(child.stdin, child.stdout);
+  child.on('error', () => stream.end('the disk helper did not start'));
+  child.on('close', () => stream.end('the disk helper is gone'));
+  return { ask: stream.ask, close: () => { child.stdin.end(); } };
+}
+
 const diskutil = (args: string[]) => new Promise<string | null>((resolve) => {
   execFile('/usr/sbin/diskutil', args, (err, stdout, stderr) => resolve(err ? `${stdout}${stderr}`.trim() || err.message : null));
 });

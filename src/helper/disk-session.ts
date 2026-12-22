@@ -77,7 +77,11 @@ export class DiskSession {
     if (c.bytes !== o.bytes) return fail(NOT_THIS_DISK, 0);
     // Proven before anything is unmounted, on a descriptor that cannot write; and again on the one that can.
     const look = this.deps.open(o.device, false);
-    try { if (!this.answer(look, o)) return fail(NOT_THIS_DISK, 0); } finally { closeSync(look); }
+    try {
+      const seen = this.answer(look, o);
+      if (!seen) return fail(NOT_THIS_DISK, 0);
+      if (o.look) return ok(seen);
+    } finally { closeSync(look); }
     await this.deps.unmount(o.device);
     const fd = this.deps.open(o.device, true);
     let info: Uint8Array | null = null;
@@ -97,7 +101,7 @@ export class DiskSession {
       this.readAt(fd, 0, 4096);
       const b = this.readAt(fd, PLACE, PLACE_BYTES).slice(0, 512);
       const info = parseInfo(b);
-      if (isSession(info, o)) return b;
+      if (info && (o.look || isSession(info, o))) return b;
       if (info) return null; // the firmware answered: another session, or one that cannot be written
     }
     return null;

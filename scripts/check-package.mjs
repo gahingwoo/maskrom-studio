@@ -45,7 +45,7 @@ const icon = files.filter((f) => /resources[\\/]icons[\\/]png[\\/]maskrom-studio
 console.log(`${files.length} files in ${root}`);
 for (const f of files.filter((x) => /icon|\.icns$|\.ico$/i.test(x))) console.log(`  icon file: ${f}`);
 if (arch) {
-  const native = files.filter((f) => !f.includes('app.asar/') && (/\.node$/.test(f) || /maskrom-studio-(writer(\.exe)?|rawdisk)$/.test(f)));
+  const native = files.filter((f) => !f.includes('app.asar/') && (/\.node$/.test(f) || /maskrom-studio-(writer|rawdisk)(\.exe)?$/.test(f)));
   const wrong = [];
   for (const f of native) {
     const m = machines(join(root, f));
@@ -54,6 +54,9 @@ if (arch) {
   console.log(`  ${native.length} native binaries checked for ${arch}`);
   if (process.platform === 'darwin' && !native.some((f) => /maskrom-studio-rawdisk$/.test(f))) {
     console.log('FAIL: writer/maskrom-studio-rawdisk is missing (scripts/build-writer.mjs)'); process.exit(1);
+  }
+  if (process.platform === 'win32' && !native.some((f) => /maskrom-studio-rawdisk\.exe$/.test(f))) {
+    console.log('FAIL: writer/maskrom-studio-rawdisk.exe is missing (scripts/build-writer.mjs)'); process.exit(1);
   }
   if (wrong.length) { console.log(`FAIL: not built for ${arch}:\n  ${wrong.join('\n  ')}`); process.exit(1); }
 }

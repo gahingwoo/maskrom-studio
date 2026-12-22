@@ -448,7 +448,7 @@ static uint32_t crc32_of(const unsigned char *p, size_t n)
 	return ~c;
 }
 
-/* An open request: whole disk (8), size (64), board (32), token (16 bytes), /dev/diskN. */
+/* An open request: 0, 1 (whole disk) or 2 (only look) (8), size (64), board (32), token (16 bytes), /dev/diskN. */
 static int session_open(struct session *s, const unsigned char *f, size_t n, const char *device)
 {
 	static const unsigned char none[16];
@@ -458,7 +458,7 @@ static int session_open(struct session *s, const unsigned char *f, size_t n, con
 
 	s->proven = 0;
 	s->spans = 0;
-	if (n <= 30 || f[1] > 1 || memcmp(f + 14, none, 16) == 0)
+	if (n <= 30 || f[1] > 2 || (f[1] < 2 && memcmp(f + 14, none, 16) == 0))
 		return answer_fail(s, "open: too short, or no token", EINVAL);
 	/* The app names /dev/diskN; this program was given and authorized for /dev/rdiskN. */
 	if (n - 30 != strlen(device) - 1 || memcmp(f + 30, "/dev/disk", 9) != 0 ||
@@ -472,6 +472,10 @@ static int session_open(struct session *s, const unsigned char *f, size_t n, con
 			return answer_fail(s, "open: read the disk", errno);
 		if (memcmp(b, "USBDINFO", 8) == 0 && le32(b + 508) == crc32_of(b, 508))
 			ok = 1;
+	}
+	if (ok && f[1] == 2) {
+		memcpy(s->out + 5, b, 512);
+		return answer_ok(s, 512);
 	}
 	if (!ok || le32(b + 8) != 1 || le32(b + 12) != le32(f + 10) || (le32(b + 20) & 3) != 3 ||
 	    ((le32(b + 20) >> 2) & 1) != f[1] || le64(b + 32) != s->size || le32(b + 40) != 512 ||

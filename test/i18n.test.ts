@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickLang, translateMessage, translator } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
+import { FALLBACK } from '../src/usbdisk/fallback';
 import { firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS } from '../src/woa/boards';
 
 const src = (f: string) => readFileSync(join(__dirname, '..', 'src', 'renderer', f), 'utf8');
@@ -18,7 +19,7 @@ describe('i18n', () => {
 
   it('has every key the page uses, in both languages', () => {
     const used = new Set<string>();
-    for (const f of ['App.tsx', 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx']) {
+    for (const f of ['App.tsx', 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx', 'write-way.tsx']) {
       for (const m of src(f).matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
     }
     const missing = [...used].filter((k) => !MESSAGES[k]);
@@ -28,6 +29,12 @@ describe('i18n', () => {
       if (v.en) expect(v['zh-CN'], k).not.toBe('');
       expect(`${v.en}${v['zh-CN']}`, k).not.toMatch(/[\u2013\u2014]/);
     }
+  });
+
+  it('has a sentence for every way back from USB disk mode', () => {
+    const keys = Object.values(FALLBACK).flatMap((f) => [f.say, ...(f.tries > 1 ? [`${f.say}.again`] : [])]);
+    expect(keys.filter((k) => !MESSAGES[k])).toEqual([]);
+    for (const k of ['usb.wait', 'usb.rights', 'usb.usb2', 'usb.stage.firmware', 'usb.stage.write', 'usb.stage.check']) expect(MESSAGES[k], k).toBeTruthy();
   });
 
   it('has the board keys App.tsx builds from boards.ts', () => {

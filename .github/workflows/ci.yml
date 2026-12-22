@@ -96,6 +96,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
       - name: The Windows way to a board (Rockusb helper simulated), page to helper, inside Electron
         run: xvfb-run -a node scripts/electron-rockusb-e2e.mjs
+      - name: Writing over the firmware's USB disk mode and back to MaskROM (pretend board), inside Electron
+        run: xvfb-run -a node scripts/electron-usb-disk-e2e.mjs
       - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
         run: |
           for e in woa rock4d rock4d-hybrid rock4d-armbian cm5io-hybrid tspi1m-armbian tspi1m-windows; do
@@ -143,6 +145,8 @@ jobs:
       - run: command -v xz || brew install xz
       - name: Write, read back, refuse the system disk, cancel
         run: node test/e2e/sd-ramdisk-mac.mjs
+      - name: The board as a USB disk (rawdisk --session, authopen, a RAM disk)
+        run: node test/e2e/disk-session-mac.mjs
       - name: In-app update, swap the app for the one in a DMG (real hdiutil, ditto, xattr)
         run: node test/e2e/update-dmg-mac.mjs
       # The three casks of gahingwoo/homebrew-tap as scripts/bump-cask.mjs
@@ -188,6 +192,31 @@ jobs:
       - run: npm run build
       - name: Write, read back, refuse the system disk
         run: node test/e2e/sd-loop.mjs
+      - name: The writer as the helper for the board as a USB disk
+        run: node test/e2e/disk-session-linux.mjs
+
+  rawdisk-win:
+    name: Disk helper on Windows ${{ matrix.arch }}, against a virtual disk
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, arch: x64 }
+          - { runner: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dependencies (no native addons needed here)
+        shell: bash
+        run: npm ci --ignore-scripts && node node_modules/esbuild/install.js
+      - name: Build the helper
+        run: node --input-type=module -e "import { mkdirSync } from 'node:fs'; import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; mkdirSync('build-res/writer', { recursive: true }); buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
+      - name: Refusals, volume locks, protected regions, read back
+        run: node scripts/rawdisk-win-check.mjs
 
   browser-gpu:
     name: Browser switch cleanup script (Windows PowerShell 5.1)

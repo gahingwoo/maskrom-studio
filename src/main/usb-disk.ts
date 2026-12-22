@@ -5,11 +5,11 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import { BOARD_IDS, candidates } from '../usbdisk/contract';
+import { BOARD_IDS, candidates, type Info } from '../usbdisk/contract';
 import type { Cause } from '../usbdisk/fallback';
-import { encodeOpen, NOT_THIS_DISK } from '../usbdisk/frames';
+import { DISK_OP, encodeOpen, NOT_THIS_DISK, openedInfo, type OpenRequest } from '../usbdisk/frames';
 import type { FromMain, OpenMessage, ToMain } from '../usbdisk/port';
-import { answerData, UsbError } from '../rockusb/frames';
+import { UsbError } from '../rockusb/frames';
 import type { BoardId } from '../woa/boards';
 
 /** The board restarts, trains its memory and starts the firmware first. Asked again it is most likely the cable. */
@@ -27,7 +27,7 @@ export interface Helper {
 export interface DiskDeps {
   drives(): Promise<DriveInfo[]>;
   /** The privileged helper, for this device (macOS asks per disk). Throws NoRights when it is refused. */
-  helper(device: string, description: string): Promise<Helper>;
+  helper(device: string, description: string, bytes: number): Promise<Helper>;
   platform: string;
   waitMs?: number;
   answerMs?: number;
@@ -39,6 +39,9 @@ export class NoRights extends Error {}
 
 export interface DiskPort { post(m: FromMain): void; onMessage(cb: (m: ToMain) => void): void; onClose(cb: () => void): void }
 
+/** After the end command the board leaves in about 1.5 s; until then the disk stays open, so that nothing mounts it. */
+const LEAVES_MS = 10_000;
+
 export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = d.now ?? Date.now;
@@ -46,17 +49,28 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   let device: string | null = null;
   let over = false;
   let busy = false;
+  let ended = false;
   const log = (line: string) => port.post({ log: line });
   const failed = (cause: Cause, detail: string) => port.post({ failed: { cause, detail } });
   const dropHelper = () => { helper?.h.close(); helper = null; device = null; };
-  const stop = () => { over = true; dropHelper(); };
-
   const present = async (x: string) => (await d.drives()).some((y) => y.device === x);
+  /** The disk is no longer needed. The helper stays for the next open: a new one would ask for the rights again. */
+  const release = () => {
+    const at = device;
+    device = null;
+    if (!ended || !helper || !at) return;
+    const mine = helper;
+    helper = null;
+    ended = false;
+    const until = now() + LEAVES_MS;
+    (async () => { while (now() < until && await present(at)) await sleep(500); })().catch(() => {}).finally(() => mine.h.close());
+  };
+  const stop = () => { over = true; release(); dropHelper(); };
 
-  async function open(o: OpenMessage['open']): Promise<void> {
-    dropHelper();
-    const board = BOARD_IDS[o.boardId as BoardId];
-    if (!board) { failed('no-mode', `unknown board ${o.boardId}`); return; }
+  /** Goes through the disks that could be the board until one answers as it must. `bytes` null: any size. */
+  async function find(o: { board: number; bytes: number | null; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
+    device = null;
+    ended = false;
     const until = now() + (d.waitMs ?? DISK_WAIT_MS);
     port.post({ tell: 'usb.wait' });
     const refused = new Set<string>();
@@ -78,27 +92,41 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
           if (!helper || (d.platform === 'darwin' && helper.device !== c.device)) {
             dropHelper();
             port.post({ tell: 'usb.rights' });
-            helper = { h: await d.helper(c.device, c.description), device: c.device };
+            helper = { h: await d.helper(c.device, c.description, c.size!), device: c.device };
+            if (over) { dropHelper(); return; }
           }
-          const answer = await helper.h.ask(encodeOpen({ device: c.device, bytes: o.bytes, board, token: o.token, wholeDisk: o.wholeDisk }));
-          answerData(answer);
+          const answer = await helper.h.ask(encodeOpen(o.ask(c.device, c.size!)));
+          const no = o.take(openedInfo(answer));
+          if (no) throw new UsbError(NOT_THIS_DISK, 0, 0);
           device = c.device;
-          log(`USB disk: ${c.device} proved to be the board of this session.`);
+          log(`USB disk: ${c.device} answered as the board.`);
           port.post({ opened: answer });
           return;
         } catch (e) {
           if (e instanceof NoRights) { dropHelper(); failed('no-rights', e.message); return; }
-          if (e instanceof UsbError) {
-            if (!refused.has(c.device)) log(`USB disk: ${c.device}: ${e.message}`);
-            if (e.step === NOT_THIS_DISK) refused.add(c.device);
-          } else { log(`USB disk: ${c.device}: ${(e as Error).message}`); dropHelper(); }
+          if (!(e instanceof UsbError)) { log(`USB disk: ${c.device}: ${(e as Error).message}`); dropHelper(); continue; }
+          if (!refused.has(c.device)) log(`USB disk: ${c.device}: ${e.message}`);
+          if (e.step === NOT_THIS_DISK) refused.add(c.device);
+          // macOS: the descriptor belongs to a disk that may have left and come back.
+          else if (d.platform === 'darwin') dropHelper();
         }
       }
       await sleep(LOOK_MS);
     }
     if (over) return;
-    dropHelper();
-    failed(refused.size ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk of ${o.bytes} bytes appeared`);
+    failed(refused.size ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk${o.bytes === null ? '' : ` of ${o.bytes} bytes`} appeared`);
+  }
+
+  async function open(o: OpenMessage['open'] | null, boardId: string): Promise<void> {
+    const board = BOARD_IDS[boardId as BoardId];
+    if (!board) { failed('no-mode', `unknown board ${boardId}`); return; }
+    if (o) {
+      await find({ board, bytes: o.bytes, take: () => null,
+        ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
+    } else {
+      await find({ board, bytes: null, take: (i) => (i.running && !i.byRequest && i.boardId === board ? null : 'another disk'),
+        ask: (at, bytes) => ({ device: at, bytes, board, token: new Uint8Array(16), wholeDisk: false, look: true }) });
+    }
   }
 
   async function forward(frame: Uint8Array): Promise<void> {
@@ -109,8 +137,14 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       const answer = await Promise.race([helper.h.ask(frame), new Promise<never>((_r, no) => {
         timer = setTimeout(() => no(new Error(`no answer in ${Math.round((d.answerMs ?? ANSWER_MS) / 1000)} s`)), d.answerMs ?? ANSWER_MS);
       })]);
+      if (answer[0] === 0 && frame[0] === DISK_OP.end) ended = true;
       // A failed transfer on a disk that has left is the cable or the board, not the storage.
-      if (answer[0] !== 0 && !(await present(at))) { dropHelper(); failed('link-lost', 'the disk went away'); return; }
+      if (answer[0] !== 0 && !(await present(at))) {
+        device = null;
+        if (d.platform === 'darwin') dropHelper();
+        failed('link-lost', 'the disk went away');
+        return;
+      }
       port.post({ answer });
     } catch (e) {
       dropHelper();
@@ -120,10 +154,10 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
 
   port.onMessage((m) => {
     if (over) return;
-    if ('close' in m) { dropHelper(); return; }
+    if ('close' in m) { release(); return; }
     if (busy) { failed('bad-write', 'two disk requests at once'); return; }
     busy = true;
-    ('open' in m ? open(m.open) : forward(m.frame))
+    ('open' in m ? open(m.open, m.open.boardId) : 'look' in m ? open(null, m.look.boardId) : forward(m.frame))
       .catch((e: unknown) => { dropHelper(); failed('bad-write', String((e as Error)?.message ?? e)); })
       .finally(() => { busy = false; });
   });

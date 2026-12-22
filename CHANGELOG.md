@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
+  the firmware over MaskROM, the board restarts and shows its storage as a
+  USB disk, and the rest is written there, read back whole and compared.
+  When that does not work the app goes back to MaskROM by itself and writes
+  everything again. "How to write" has the choice, in both modes. It appears
+  for a board once its firmware has the USB disk mode.
 - Writes over MaskROM are safer:
   - Only the chosen board is written. Before, the page warned about a board
     with another chip, but the write could be started. Right before the
