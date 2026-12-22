@@ -21,20 +21,18 @@ export type Cause =
 export interface Fallback {
   /** Tries over USB in all, before MaskROM. */
   tries: number;
-  /** The board has to be put into MaskROM mode by hand (it is running the firmware by now). */
-  byHand: boolean;
   /** The message key of the one sentence for the user (renderer/messages.ts). */
   say: string;
 }
 
 export const FALLBACK: Record<Cause, Fallback> = {
-  'no-mode': { tries: 1, byHand: false, say: 'usb.back.noMode' },
-  'no-disk': { tries: 2, byHand: true, say: 'usb.back.noDisk' },
-  'wrong-disk': { tries: 1, byHand: true, say: 'usb.back.wrongDisk' },
-  'no-rights': { tries: 2, byHand: true, say: 'usb.back.noRights' },
-  'link-lost': { tries: 2, byHand: true, say: 'usb.back.linkLost' },
-  'bad-write': { tries: 2, byHand: true, say: 'usb.back.badWrite' },
-  'slow-link': { tries: 1, byHand: true, say: 'usb.back.slow' },
+  'no-mode': { tries: 1, say: 'usb.back.noMode' },
+  'no-disk': { tries: 2, say: 'usb.back.noDisk' },
+  'wrong-disk': { tries: 1, say: 'usb.back.wrongDisk' },
+  'no-rights': { tries: 2, say: 'usb.back.noRights' },
+  'link-lost': { tries: 2, say: 'usb.back.linkLost' },
+  'bad-write': { tries: 2, say: 'usb.back.badWrite' },
+  'slow-link': { tries: 1, say: 'usb.back.slow' },
 };
 
 export class UsbFailure extends Error {

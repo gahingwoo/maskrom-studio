@@ -4,7 +4,11 @@
 
 import type { Region } from '../woa/stage-layout';
 import { sliceSource } from '../woa/pieces';
-import { SECTOR, type Range } from './contract';
+import { SECTOR, type Span } from './contract';
+
+/** Sectors, first and last included. */
+export interface Range { first: number; last: number }
+export const rangesOf = (spans: Span[]): Range[] => spans.map((s) => ({ first: s.start / SECTOR, last: s.end / SECTOR - 1 }));
 
 const lastOf = (r: Region) => r.lba + Math.ceil(r.source.size / SECTOR) - 1;
 

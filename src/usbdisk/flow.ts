@@ -1,20 +1,20 @@
-// The way over USB disk mode, from the restart of the board to its eject:
-// wait for the disk, open the right one, write, compare, eject; and, when
-// something goes wrong, once more or back to MaskROM (fallback.ts). What
-// touches the computer comes in as `deps`, so the tests run every path.
+// The way over USB disk mode, from the restart of the board to the end of
+// the session: wait for the disk, open the right one, write, compare, end;
+// and, when something goes wrong, once more or back to MaskROM (fallback.ts).
+// What touches the computer comes in as `deps`, so the tests run every path.
 
 import type { Region } from '../woa/stage-layout';
-import { MASKROM_SPEED, type DiskContract, type DiskRequest } from './contract';
+import { MASKROM_SPEED, type DiskRequest, type Info, type Span } from './contract';
 import { FALLBACK, nextStep, UsbFailure, type Cause } from './fallback';
 import type { Disk } from './frames';
-import { usbOrder } from './split';
+import { rangesOf, splitRegions, usbOrder } from './split';
 import { CompareError, writeDisk, type WriteHooks, type WriteState } from './write';
 
-export interface OpenedDisk { disk: Disk; superSpeed: boolean | null; close(): void }
+export interface OpenedDisk { disk: Disk; info: Info; close(): void }
 
 export interface FlowDeps {
   /** Wait for the disk of this session, get the rights, open it and prove it. Throws UsbFailure. */
-  open(o: { request: DiskRequest; bytes: number; protect: Array<{ start: number; end: number }>; again: boolean }): Promise<OpenedDisk>;
+  open(o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk>;
   log(line: string): void;
   /** For the page: what the user is told or asked while it goes on. */
   tell(key: string): void;
@@ -23,49 +23,59 @@ export interface FlowDeps {
 
 export type FlowResult =
   | { ok: true; bytes: number; speed: number }
-  /** `partly`: the storage holds a part of the system; `boot`: also of the boot region, so the board may not start. */
-  | { ok: false; cause: Cause; detail: string; partly: boolean; boot: boolean };
+  /**
+   * `partly`: the storage holds a part of the system; `boot`: the boot region was touched and not finished, so the
+   * board may not start; `ended`: the board took the command to restart into MaskROM, so nobody has to do it.
+   */
+  | { ok: false; cause: Cause; detail: string; partly: boolean; boot: boolean; ended: boolean };
 
-export async function writeOverUsb(o: { contract: DiskContract; request: DiskRequest; diskBytes: number; regions: Region[] }, d: FlowDeps): Promise<FlowResult> {
-  const ranges = o.contract.protectedRanges(o.request.boardId);
-  const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), ranges);
+/** `boot`: the regions the firmware lives in (of the stored info block), written last when the image brings its own. */
+export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number; regions: Region[]; boot: Span[] }, d: FlowDeps): Promise<FlowResult> {
+  const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), rangesOf(o.boot));
   if (parts.boot.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
-  const protect = o.request.wholeDisk ? [] : ranges.map((r) => ({ start: r.first * 512, end: (r.last + 1) * 512 }));
   let partly = false;
   for (let tried = 1; ; tried++) {
     const state: WriteState = { boot: false, written: 0 };
     let opened: OpenedDisk | null = null;
     let cause: Cause;
     let detail: string;
+    let ended = false;
     try {
-      opened = await d.open({ request: o.request, bytes: o.diskBytes, protect, again: tried > 1 });
-      if (opened.superSpeed !== true) {
-        // Not every system says how fast the link is, so it is measured.
-        const speed = await readSpeed(opened.disk, d.hooks.now);
-        const usb2 = opened.superSpeed === false || speed < USB2_AT_MOST;
-        d.log(`USB disk: ${usb2 ? 'a USB 2 link, ' : ''}reads ${(speed / 1e6).toFixed(1)} MB/s.`);
-        if (usb2) d.tell('usb.usb2');
+      opened = await d.open({ request: o.request, bytes: o.diskBytes, again: tried > 1 });
+      const { info, disk } = opened;
+      d.log(`USB disk: ${info.board}, firmware "${info.firmware}", link ${info.link} Mb/s.`);
+      if (splitRegions(o.regions, rangesOf(info.protect)).inside.length) throw new UsbFailure('no-mode', 'the firmware protects more than its stored block says');
+      if (info.link < 5000) {
+        d.tell('usb.usb2');
+        const speed = await readSpeed(disk, d.hooks.now);
+        d.log(`USB disk: reads ${(speed / 1e6).toFixed(1)} MB/s.`);
         if (speed < MASKROM_SPEED) throw new UsbFailure('slow-link', `${(speed / 1e6).toFixed(1)} MB/s`);
       }
-      // From here on what a try before this one wrote does not count: everything is written again.
-      const r = await writeDisk(opened.disk, parts, d.hooks, state);
-      try { await opened.disk.eject(); } catch (e) { d.log(`USB disk: eject: ${(e as Error).message}. Everything was compared before it.`); }
+      // Everything, whatever a try before this one wrote.
+      const r = await writeDisk(disk, parts, d.hooks, state);
+      try { await disk.end('restart'); } catch (e) {
+        // Everything is on the disk and compared. The board restarts by itself, or when the power is switched.
+        d.log(`USB disk: end: ${(e as Error).message}`);
+        d.tell('usb.restart');
+      }
       return { ok: true, ...r };
     } catch (e) {
       detail = (e as Error).message;
-      cause = e instanceof UsbFailure ? e.cause_ : e instanceof CompareError || state.written > 0 || opened ? 'bad-write' : 'no-disk';
+      cause = e instanceof UsbFailure ? e.cause_ : opened ? 'bad-write' : 'no-disk';
+      if (e instanceof CompareError) d.log('USB disk: the comparison failed.');
+      // A disk that is still there takes the board to MaskROM without a hand on it.
+      if (opened && nextStep(cause, tried, state.boot) === 'maskrom') {
+        try { await opened.disk.end('maskrom'); ended = true; } catch (x) { d.log(`USB disk: end into MaskROM: ${(x as Error).message}`); }
+      }
     } finally {
       opened?.close();
     }
     partly ||= state.written > 0;
     d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.written ? ` (after ${state.written} bytes)` : ''}`);
-    if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: state.boot };
+    if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: state.boot, ended };
     d.tell(`${FALLBACK[cause].say}.again`);
   }
 }
-
-/** No USB 2 link carries more payload than this. */
-const USB2_AT_MOST = 45e6;
 
 /** Reading 32 MiB: the write is not faster, and nothing is changed. */
 async function readSpeed(disk: Disk, now: (() => number) = () => performance.now()): Promise<number> {

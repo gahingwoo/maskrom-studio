@@ -4,13 +4,14 @@
 
 import type { OpenedDisk } from './flow';
 import { UsbFailure, type Cause } from './fallback';
-import { diskOver } from './frames';
+import { diskOver, openedInfo } from './frames';
 import type { DiskRequest } from './contract';
 
-export interface OpenMessage { open: { token: Uint8Array; boardId: string; storage: 'emmc'; wholeDisk: boolean; bytes: number; protect: Array<{ start: number; end: number }>; again: boolean } }
+export interface OpenMessage { open: { token: Uint8Array; boardId: string; wholeDisk: boolean; bytes: number; again: boolean } }
 export type ToMain = OpenMessage | { frame: Uint8Array } | { close: true };
 export type FromMain =
-  | { opened: { superSpeed: boolean | null } }
+  /** The helper's answer to the open: the info block. */
+  | { opened: Uint8Array }
   | { failed: { cause: Cause; detail: string } }
   | { answer: Uint8Array }
   | { tell: string }
@@ -36,14 +37,14 @@ export function openOver(port: PortLike, log: (l: string) => void, tell: (key: s
     waiting = { resolve, reject };
     port.postMessage(m);
   });
-  return async (o: { request: DiskRequest; bytes: number; protect: Array<{ start: number; end: number }>; again: boolean }): Promise<OpenedDisk> => {
+  return async (o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk> => {
     dead = null;
-    const { token, boardId, storage, wholeDisk } = o.request;
-    const m = await ask({ open: { token, boardId, storage, wholeDisk, bytes: o.bytes, protect: o.protect, again: o.again } });
+    const { token, boardId, wholeDisk } = o.request;
+    const m = await ask({ open: { token, boardId, wholeDisk, bytes: o.bytes, again: o.again } });
     if (!('opened' in m)) throw new UsbFailure('no-disk', 'no answer to the open request');
     return {
       disk: diskOver(async (frame) => { const a = await ask({ frame }); if (!('answer' in a)) throw new Error('no answer'); return a.answer; }),
-      superSpeed: m.opened.superSpeed,
+      info: openedInfo(m.opened),
       close: () => port.postMessage({ close: true } satisfies ToMain),
     };
   };

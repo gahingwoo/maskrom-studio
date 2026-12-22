@@ -5,14 +5,14 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import type { DiskContract, DiskRequest } from '../usbdisk/contract';
+import { BOARD_IDS, candidates } from '../usbdisk/contract';
 import type { Cause } from '../usbdisk/fallback';
 import { encodeOpen, NOT_THIS_DISK } from '../usbdisk/frames';
 import type { FromMain, OpenMessage, ToMain } from '../usbdisk/port';
 import { answerData, UsbError } from '../rockusb/frames';
 import type { BoardId } from '../woa/boards';
 
-/** The board restarts, trains its memory and starts the firmware first. */
+/** The board restarts, trains its memory and starts the firmware first. Asked again it is most likely the cable. */
 export const DISK_WAIT_MS = 90_000;
 const LOOK_MS = 1000;
 /** An eMMC may stop for seconds to clean up. */
@@ -25,11 +25,9 @@ export interface Helper {
 }
 
 export interface DiskDeps {
-  contract: DiskContract;
   drives(): Promise<DriveInfo[]>;
   /** The privileged helper, for this device (macOS asks per disk). Throws NoRights when it is refused. */
   helper(device: string, description: string): Promise<Helper>;
-  superSpeed(device: string): Promise<boolean | null>;
   platform: string;
   waitMs?: number;
   answerMs?: number;
@@ -57,8 +55,8 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
 
   async function open(o: OpenMessage['open']): Promise<void> {
     dropHelper();
-    const request: DiskRequest = { token: o.token, boardId: o.boardId as BoardId, storage: o.storage, wholeDisk: o.wholeDisk };
-    const proofs = d.contract.proofs(request, o.bytes);
+    const board = BOARD_IDS[o.boardId as BoardId];
+    if (!board) { failed('no-mode', `unknown board ${o.boardId}`); return; }
     const until = now() + (d.waitMs ?? DISK_WAIT_MS);
     port.post({ tell: 'usb.wait' });
     const refused = new Set<string>();
@@ -68,7 +66,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       const all = await d.drives();
       // Never a system disk, a built-in one or a read-only one, whatever its name says.
       const offered = new Set(classifyDrives(all, { platform: d.platform }).targets.map((x) => x.device));
-      const list = all.filter((x) => offered.has(x.device) && d.contract.isCandidate(x, o.bytes));
+      const list = candidates(all.filter((x) => offered.has(x.device)), o.bytes);
       seen = Math.max(seen, list.length);
       const line = `USB disk: ${list.length} of ${all.length} disks could be the board${list.length ? ` (${list.map((x) => x.device).join(', ')})` : ''}.`;
       if (line !== said) { said = line; log(line); }
@@ -82,10 +80,11 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
             port.post({ tell: 'usb.rights' });
             helper = { h: await d.helper(c.device, c.description), device: c.device };
           }
-          answerData(await helper.h.ask(encodeOpen({ device: c.device, bytes: o.bytes, proofs, protect: o.protect })));
+          const answer = await helper.h.ask(encodeOpen({ device: c.device, bytes: o.bytes, board, token: o.token, wholeDisk: o.wholeDisk }));
+          answerData(answer);
           device = c.device;
           log(`USB disk: ${c.device} proved to be the board of this session.`);
-          port.post({ opened: { superSpeed: await d.superSpeed(c.device).catch(() => null) } });
+          port.post({ opened: answer });
           return;
         } catch (e) {
           if (e instanceof NoRights) { dropHelper(); failed('no-rights', e.message); return; }
