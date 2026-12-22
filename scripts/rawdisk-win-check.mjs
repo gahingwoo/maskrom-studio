@@ -98,7 +98,8 @@ try {
   check(await h.stop() === 0, 'the helper ends');
 } finally {
   try { diskpart([`select vdisk file="${vhd}"`, 'detach vdisk']); } catch (e) { console.log(String(e.message)); }
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  // Windows may hold the file of the virtual disk a little longer; the runner is thrown away.
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(String(e.message)); }
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

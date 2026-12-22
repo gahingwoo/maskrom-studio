@@ -15,7 +15,7 @@ const kit = createRequire(import.meta.url)(resolve('build/e2e/kit.cjs'));
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 const why = async (p) => { try { kit.answerData(await p); return null; } catch (e) { return e.message; } };
-const launch = () => ({ exec: resolve('build-res/writer/maskrom-studio-writer'), env: {} });
+const launch = () => ({ exec: resolve('build-res/writer/maskrom-studio-writer'), env: { WOA_IMAGER_HELPER: '1' } });
 let ended = false;
 const elevate = (cmd, env) => new Promise((r, no) => { exec(cmd, { env: { ...process.env, ...env } }, (e) => { ended = true; if (e) no(e); else r(); }); });
 
