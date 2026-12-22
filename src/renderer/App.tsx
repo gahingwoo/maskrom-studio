@@ -22,6 +22,7 @@ import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker
 import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
 import type { FreshInstallSummary } from '../woa/install-or-update';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
+import type { JobOutcome, Lost } from '../woa/before-write';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
 import { AboutModal, api, DriversNote, MaskromOffNote, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
@@ -75,13 +76,13 @@ interface Run {
   stages: Stage[];
   log: string[];
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
-  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
+  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; partly?: string; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
   settings?: { read: SettingsRead; options: SettingOption[] | null; why: string | null; release: { tag: string | null; firmwareVersion: string | null } } | null;
 }
-interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
+interface StageSummary extends HasLost { kind: 'stage'; capacity: number; windowsBytes: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
   layout?: { windowsBytes: number; data: { fs: string; label: string; bytes: number } | null; unallocatedBytes: number }; chosen?: boolean;
   armbian?: { bytes: number; label: string } | null;
   /** The default system set in the board's UEFI settings (boot-choice.ts), or why it was not. */
@@ -89,13 +90,15 @@ interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; 
   /** The firmware: written first (a fresh install, fresh-firmware.ts), or kept and checked. */
   firmware?: { mode: 'fresh'; next: string | null; installed: string | null; settings: 'kept' | 'default'; why: string | null; bytes: number } | { mode: 'kept'; installed: string | null } }
 /** Armbian alone with the UEFI firmware kept (woa-worker.ts armbian-keep). */
-interface KeepSummary { kind: 'armbian-keep'; capacity: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
+interface KeepSummary extends HasLost { kind: 'armbian-keep'; capacity: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
   armbian: { bytes: number; firstLba: number; label: string; uuid: string }; boot: { variables: string[]; skipped: string | null };
   firmware: NonNullable<StageSummary['firmware']> }
-interface WholeSummary { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
-interface FactorySummary { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
+/** The partitions on the eMMC before the write (before-write.ts). */
+interface HasLost { lost?: Lost }
+interface WholeSummary extends HasLost { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
+interface FactorySummary extends HasLost { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
 interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number; applied?: string[] }
-interface FirmwareSummary { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
+interface FirmwareSummary extends HasLost { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
   spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[];
   /** Another project's firmware (rk356x-uefi.ts): the saved UEFI settings kept (sectors first..last) or reset. */
   settings?: { kept: true; first: number; last: number } | { kept: false };
@@ -602,7 +605,7 @@ export function App() {
     boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, keep: armbianKeep }) : null;
   const needsMaskrom = maskromJob !== null;
   // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
-  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.soc, !!api.rockusb?.test));
+  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.soc, api.rockusb?.test));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -658,7 +661,7 @@ export function App() {
     try { return await fn(); } finally { off(); }
   };
 
-  const resultOf = (r: JobResult | RegionResult, okTitle: string, next?: string[]): Run['result'] => {
+  const resultOf = (r: JobResult | JobOutcome, okTitle: string, next?: string[]): Run['result'] => {
     if (r.ok) {
       let text: string | undefined;
       if ('checks' in r && r.checks) {
@@ -670,7 +673,7 @@ export function App() {
       }
       return { ok: true, title: okTitle, ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
-    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('detail' in r && r.detail ? { detail: r.detail } : {}),
+    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
       ...(/^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
@@ -945,15 +948,15 @@ export function App() {
    * The run's stage `stageId` shows it; the promise ends with the worker's result. With `resetAfter` false
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
-  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<RegionResult> => {
+  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<JobOutcome> => {
     if (maskromOffHere) return { ok: false, written: 0, reason: MASKROM_OFF };
     const loader = await api.getLoader(b.loader);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
     const at = (p: string) => new URL(p, document.baseURI).href;
-    return new Promise<RegionResult>((resolve) => {
-      const done = (r: RegionResult) => { w.terminate(); worker.current = null; resolve(r); };
+    return new Promise<JobOutcome>((resolve) => {
+      const done = (r: JobOutcome) => { w.terminate(); worker.current = null; resolve(r); };
       w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
         const m = e.data;
         if (m.type === 'log') addLog(m.line);
@@ -2455,6 +2458,10 @@ export function App() {
     [t('confirm.kept'), board?.otherUefi ? (f?.mode === 'kept' ? t(otherKey('confirm.kept.checked.other'), { v: f.installed || board.otherUefi.project }) : t(otherKey('confirm.kept.value.other')))
       : f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
   ]);
+  const lostText = (l: Lost): string => (l.table === 'gpt' || l.table === 'mbr'
+    ? (l.partitions.length ? l.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
+    : t(l.table === 'damaged' ? 'confirm.lost.damaged' : 'confirm.lost.none'));
+  const lostRow = (l: Lost | undefined): Array<[string, string]> => (l ? [[t('confirm.lost'), lostText(l)]] : []);
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[
       [t('confirm.upgrade.emmc'), `${c.manufacturer ?? '?'}, ${c.capacity ? `${GB(c.capacity)} (${c.capacity / 512} ${t('confirm.sectors')})` : t('confirm.storage.unknown')}`],
@@ -2466,6 +2473,7 @@ export function App() {
   ) : c.kind === 'whole' ? (
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.whole', { label: armbianFound?.file ?? c.label, size: formatBytes(c.bytes) })],
+      ...lostRow(c.lost),
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t(erasedKey)],
     ]} />
@@ -2474,7 +2482,7 @@ export function App() {
       <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
       <Review rows={[
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.armbian'), t('confirm.keep.armbian', { size: GB(c.armbian.bytes), lba: c.armbian.firstLba, file: c.armbian.label })],
         [t('confirm.boot'), c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')],
         [t('confirm.sent'), formatBytes(c.totalBytes)],
@@ -2484,6 +2492,7 @@ export function App() {
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.factory', { n: c.partitions.length, model: c.model, version: c.version, size: formatBytes(c.bytes) })],
       [t('restore.factory.parts'), c.partitions.map((p) => `${p.name} @ ${p.lba}`).join(', ')],
+      ...lostRow(c.lost),
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t('review.restore.erased')],
     ]} />
@@ -2492,7 +2501,7 @@ export function App() {
       <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
       <Review rows={[
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.windowsGets'), c.chosen && c.layout ? t('confirm.windowsGets.chosen', {
           size: GB(c.windowsBytes), win: GB(c.layout.windowsBytes),
           data: c.layout.data ? t('confirm.layout.data', { size: GB(c.layout.data.bytes), fs: c.layout.data.fs === 'ntfs' ? 'NTFS' : 'exFAT', label: c.layout.data.label }) : '',
@@ -2512,6 +2521,8 @@ export function App() {
         [t('confirm.spi.settings'), t(`confirm.spi.settings.${c.spi.settings}`)] as [string, string],
       ] : []),
       ...(c.settings ? [[t('confirm.spi.settings'), c.settings.kept ? t('confirm.uefi.settings.kept', { a: c.settings.first, b: c.settings.last }) : t('confirm.uefi.settings.reset')] as [string, string]] : []),
+      // A GPT's partitions are the ones dropped; any other table, or none, is named here.
+      ...(c.lost && c.lost.table !== 'gpt' ? lostRow(c.lost) : []),
       ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
       ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
     ]} />
@@ -2569,6 +2580,7 @@ export function App() {
             {run.result && (
               <Alert isInline variant={run.result.ok ? 'success' : 'danger'} title={run.result.title}>
                 {run.result.text && <p>{run.result.text}</p>}
+                {run.result.partly && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
                 {run.result.detail && <p className="detail">{run.result.detail}</p>}
                 {run.backup && <p>{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</p>}
               </Alert>
@@ -2614,7 +2626,7 @@ export function App() {
                   <ActionList>
                     <ActionListItem><Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button></ActionListItem>
                     {/* The test on Windows needs the log of a good run too: the speed is in it. */}
-                    {api.rockusb?.test && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
+                    {!!api.rockusb?.test.length && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
                   </ActionList>
                 )
                 : (

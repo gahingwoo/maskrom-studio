@@ -24,6 +24,8 @@ export interface Transport {
   /** One command block, its data either way, and the 13-byte status; `inLength` bytes at most come back. */
   bulk(cbw: Uint8Array, out: Uint8Array | null, inLength: number, timeoutMs: number): Promise<{ status: Uint8Array; data: Uint8Array }>;
   close(): Promise<void>;
+  /** Something for the log that is no failure. */
+  note?(line: string): void;
 }
 
 /** Sends one request and resolves with its answer; rejects when the helper is gone. */

@@ -18,7 +18,7 @@ export const VENDOR_CHUNK = 4096;
 const LOADER_TIMEOUT = 15000;
 const COMMAND_TIMEOUT = 10000;
 /** Asked again and again until the loader answers. */
-const INFO_TIMEOUT = 3000;
+const INFO_TIMEOUT = 5000;
 /** A block of data and its status: an eMMC may stop for seconds to clean up. */
 export const DATA_TIMEOUT = 30000;
 
@@ -137,7 +137,10 @@ async function command(t: Transport, c: Command, out: Uint8Array | null, inLengt
   const { status, data } = await t.bulk(commandBlock(c, tag), out, inLength, timeoutMs);
   const v = new DataView(status.buffer, status.byteOffset, status.byteLength);
   if (v.getUint32(0, true) !== CSW_SIGN || v.getUint32(4, true) !== tag) throw new Error(`${NAME[c.code]}: the board's status does not belong to this command`);
-  if (status[12] === 1) throw new Error(`${NAME[c.code]}: the board reported a failure`);
+  // 0 is success; 1 is a failed command, 2 a phase error. Nothing else is taken for success either.
+  const residue = v.getUint32(8, true);
+  if (status[12] !== 0) throw new Error(`${NAME[c.code]}: the board reported ${status[12] === 1 ? 'a failure' : status[12] === 2 ? 'a phase error' : `status ${status[12]}`} (residue ${residue})`);
+  if (residue !== 0) t.note?.(`${NAME[c.code]}: the board's status has a residue of ${residue} bytes`);
   return data;
 }
 

@@ -27,6 +27,15 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 
 ## Rules
 
+- Only the chosen board's USB ID is opened, by one program at a time (a
+  named mutex). The board stays open from its first answer to the reset;
+  opened again, it must be the same one (USB port, flash), and before the
+  first write its flash and partition table must be what the plan was made
+  from.
+- Only status 0 is success. After a failed transfer the helper resets the
+  pipes and drops what still arrives.
+- Samples past the first 32 MiB that are wrong or cannot be read fail the
+  job; 0xCC filler counts as not known.
 - Only an answer to `rfi` shows that the loader runs. The serial number does
   not, so `ld` always says Maskrom here. Without that answer nothing is read
   or written.
@@ -46,11 +55,14 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 
 ## Test mode
 
-`MASKROM_STUDIO_ROCKUSB_TEST=1` opens every function the Windows way can do.
+`MASKROM_STUDIO_ROCKUSB_TEST=1`, for developers, opens every function on every
+chip.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
 workflow `rockusb-app.yml` builds an ordinary installer for x64 whose app has
-the test mode on (the file `resources/rockusb/TEST-BUILD`), with the steps for the person with the board, and a list with one
-entry per function (`packaging/rockusb-app-test`). An entry in
+the test mode on for the RK3576 only (a file
+named TEST-BUILD beside the helper), "TEST" in the window title, and a file name
+the updater does not take. With it come the steps for the person with the
+board and a list with one entry per function (`packaging/rockusb-app-test`). An entry in
 `WINDOWS_OPEN` is opened after its own test on that chip.
 
 ## Tests without a board

@@ -67,6 +67,17 @@ if (process.argv[3] === 'parent') {
   big.c.stdin.write(u32(0x7fffffff));
   check(await Promise.race([big.ended, wait(5000)]) === 3, 'ends at a message that is too long');
 
+  // One program at a time: the first that opens a board keeps the others out until it ends.
+  const first = start();
+  check(/^error 2 /.test(said(await first.ask('O', 'x'))), 'the first helper may open');
+  const second = start();
+  check(/^error 170 open: another program is working with a board/.test(said(await second.ask('O', 'x'))), 'a second one may not');
+  first.c.stdin.end();
+  await first.ended;
+  check(/^error 2 /.test(said(await second.ask('O', 'x'))), 'and may when the first has ended');
+  second.c.stdin.end();
+  await second.ended;
+
   // Its parent killed without a chance to say anything.
   const parent = spawn(process.execPath, [process.argv[1], exe, 'parent'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const pid = Number(await new Promise((r) => parent.stdout.once('data', (d) => r(String(d).trim()))));

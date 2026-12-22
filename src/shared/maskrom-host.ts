@@ -7,7 +7,8 @@
 // for a chip in WINDOWS_OPEN once it was run on that board from a Windows
 // PC; until then it is refused, in the page before anything is downloaded
 // and in the main process, which then gives out no loader and starts no
-// helper. The test mode (MASKROM_STUDIO_ROCKUSB_TEST=1) opens all of it.
+// helper. A test build opens the RK3576 only; MASKROM_STUDIO_ROCKUSB_TEST=1,
+// for developers, opens all of it.
 // What does not use MaskROM (cards, drives, downloads, Windows built onto a
 // drive) is not touched.
 
@@ -34,14 +35,19 @@ export const WINDOWS_OPEN: Record<MaskromFunction, readonly Soc[]> = {
 
 type Open = typeof WINDOWS_OPEN;
 
-/** Whether a function is refused on this computer; `test`: the test mode is on. */
-export function maskromOff(platform: string, fn: MaskromFunction, soc: string, test = false, open: Open = WINDOWS_OPEN): boolean {
+/** Every chip, for the developers' test mode. */
+export const ALL_SOCS: readonly Soc[] = ['RK3576', 'RK3566', 'RK3588'];
+/** What a test build opens. */
+export const TEST_BUILD_SOCS: readonly Soc[] = ['RK3576'];
+
+/** Whether a function is refused on this computer; `test`: the chips the test mode opens. */
+export function maskromOff(platform: string, fn: MaskromFunction, soc: string, test: readonly string[] = [], open: Open = WINDOWS_OPEN): boolean {
   if (platform !== 'win32') return false;
-  return !test && !(open[fn] as readonly string[]).includes(soc);
+  return !test.includes(soc) && !(open[fn] as readonly string[]).includes(soc);
 }
 
 /** Whether nothing at all is open for a chip, for the main process, which does not know the function. */
-export const maskromAllOff = (platform: string, soc: string, test = false, open: Open = WINDOWS_OPEN): boolean =>
+export const maskromAllOff = (platform: string, soc: string, test: readonly string[] = [], open: Open = WINDOWS_OPEN): boolean =>
   MASKROM_FUNCTIONS.every((f) => maskromOff(platform, f, soc, test, open));
 
 export interface HostJob {

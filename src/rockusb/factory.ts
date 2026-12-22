@@ -197,3 +197,35 @@ export function sparsePieces(src: ByteSource): SparsePiece[] {
   if (block !== blocks) throw new Error(`the sparse image holds ${block} of ${blocks} blocks`);
   return out;
 }
+
+/**
+ * A sparse image as plain stretches of data at their sectors, neighbours joined: written and read back like
+ * any other data. A comparison with the packed file would be meaningless.
+ */
+export function sparseSources(src: ByteSource): Array<{ sector: number; source: ByteSource }> {
+  const runs: SparsePiece[][] = [];
+  for (const p of sparsePieces(src)) {
+    const last = runs.at(-1)?.at(-1);
+    if (last && last.sector + last.sectors === p.sector) runs.at(-1)!.push(p); else runs.push([p]);
+  }
+  return runs.map((run) => {
+    const start = run[0].sector;
+    const end = run.at(-1)!.sector + run.at(-1)!.sectors;
+    return { sector: start, source: { size: (end - start) * SECTOR, read(position: number, length: number) {
+      const out = new Uint8Array(length);
+      for (const p of run) {
+        const at = (p.sector - start) * SECTOR;
+        const from = Math.max(position, at);
+        const to = Math.min(position + length, at + p.sectors * SECTOR);
+        if (from < to) out.set(p.read(from - at, to - from), from - position);
+      }
+      return out;
+    } } };
+  });
+}
+
+export function isSparse(src: ByteSource): boolean {
+  if (src.size < 4) return false;
+  const d = src.read(0, 4);
+  return new DataView(d.buffer, d.byteOffset, 4).getUint32(0, true) === SPARSE_MAGIC;
+}

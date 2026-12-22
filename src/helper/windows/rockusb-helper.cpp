@@ -34,6 +34,8 @@ static void Answer(const Bytes &payload)
 
 static DWORD WINAPI WorkThread(void *)
 {
+	// A PC that goes to sleep in the middle of a write leaves a board that does not start. Ends with this thread.
+	SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
 	for (;;) {
 		WaitForSingleObject(g_request, INFINITE);
 		Bytes f;

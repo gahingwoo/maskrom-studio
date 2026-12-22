@@ -27,7 +27,7 @@ function start(options: object, o: { limitMs?: number; killMs?: number } = {}) {
   };
   const run = runHelper({ exec: process.execPath, args: [script], env: { ...process.env, FAKE_ROCKUSB: JSON.stringify({ loader: true, ...options }) } }, far, o);
   const log: string[] = [];
-  const runner = createRockusbRunner(new HelperTransport(portExchange(near, (l) => log.push(l))), { log: (l) => log.push(l), sleep: async () => {} });
+  const runner = createRockusbRunner(new HelperTransport(portExchange(near, (l) => log.push(l))), { log: (l) => log.push(l), sleep: async () => {}, pid: 0x350e });
   return { run, runner, log, closePort: () => onClose(), gone: () => gone, send: (m: unknown) => onMessage(m) };
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };

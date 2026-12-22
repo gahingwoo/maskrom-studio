@@ -64,7 +64,7 @@ async function app(fake, pnp, fn, more = {}) {
     await page.evaluate(() => localStorage.setItem('lang', 'en'));
     await page.reload();
     await page.waitForSelector('h2');
-    await fn(page);
+    await fn(page, a);
   } catch (e) { const p = await a.firstWindow(); console.log(await body(p).catch(() => ""), await log(p).catch(() => "")); throw e; } finally { await a.close(); }
 }
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
@@ -108,8 +108,9 @@ const ROCKUSB = [{ productId: 0x350e, service: 'Rockusb' }];
 const board = { image: join(tmp, 'emmc.bin'), awayFor: 2, slowLoader: 1 };
 
 try {
-  await app(board, ROCKUSB, async (page) => {
+  await app(board, ROCKUSB, async (page, a) => {
     await upgrade(page);
+    check(await (await a.browserWindow(page)).evaluate((w) => w.getTitle()) === 'Maskrom Studio TEST', 'the window title says TEST');
     const t = await body(page);
     check(/board in MaskROM mode is connected/.test(t) && /Test: MaskROM through Rockchip's Rockusb driver/.test(t), 'the review: the board is ready on Rockusb, and this is a test');
     await next(page);
@@ -170,6 +171,7 @@ try {
     await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
     await page.waitForSelector('button:has-text("Try again")', { timeout: 60000 });
     const t = await body(page);
+    check(/only partly written/.test(t), 'and that the eMMC is only partly written');
     check(/The USB helper stopped \(exit code 5\)\. It was busy with: write at sector \d+, 65536 bytes/.test(t) && !/No board in MaskROM/.test(t), 'a helper that crashes is named, with what it did');
     check(await allEnded(), 'and no helper is left');
   });

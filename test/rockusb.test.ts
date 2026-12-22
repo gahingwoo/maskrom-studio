@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeRockusb, type FakeRockusbOptions } from './fake-rockusb';
 import { syntheticLoader } from './synthetic-loader';
+import { synthSparse } from './update-fixture';
 import { createRockusbRunner } from '../src/rockusb/runner';
 import { commandBlock, crcCcitt, loaderEntries, vendorPieces } from '../src/rockusb/protocol';
 import { HelperGone, HelperTransport, portExchange, type PortAnswer } from '../src/rockusb/transport';
@@ -11,15 +12,18 @@ import { FrameReader, frame, isRequest, MAX_FRAME } from '../src/rockusb/frames'
 import { parseFlashSize, parseList } from '../src/maskrom/sequence';
 import { writeRegions, type RegionHooks, type RegionJob } from '../src/woa/maskrom-regions';
 import { bytesSource, type ByteSource } from '../src/woa/pieces';
+import { keepEmmc, outcome } from '../src/woa/before-write';
+import { isSparse, sparseSources } from '../src/rockusb/factory';
+import { buildGpt } from '../src/woa/gpt';
 import { rockusbStatus } from '../src/shared/maskrom-detect';
 
 const MiB = 1 << 20;
 const GiB = 1024 * MiB;
 const loader = syntheticLoader();
-const setup = (o: FakeRockusbOptions = {}, blockSectors?: number) => {
+const setup = (o: FakeRockusbOptions & { want?: number } = {}, blockSectors?: number) => {
   const board = new FakeRockusb(o);
   const log: string[] = [];
-  const runner = createRockusbRunner(new HelperTransport(board.exchange), { log: (l) => log.push(l), sleep: async () => {}, ...(blockSectors ? { blockSectors } : {}) });
+  const runner = createRockusbRunner(new HelperTransport(board.exchange), { log: (l) => log.push(l), sleep: async () => {}, pid: o.want ?? o.pid ?? 0x350e, ...(blockSectors ? { blockSectors } : {}) });
   return { board, runner, log };
 };
 const fill = (n: number, v: number) => new Uint8Array(n).fill(v);
@@ -238,8 +242,137 @@ describe('the app\'s write flow over it', () => {
     expect(log.join('\n')).toMatch(/driver WinUSB/);
   });
   it('a helper that is gone is an error of its own, not "no board"', async () => {
-    const runner = createRockusbRunner(new HelperTransport(async () => { throw new HelperGone('The USB helper stopped (exit code 5).'); }), { log: () => {} });
+    const runner = createRockusbRunner(new HelperTransport(async () => { throw new HelperGone('The USB helper stopped (exit code 5).'); }), { log: () => {}, pid: 0x350e });
     expect(await writeRegions(runner, job(), hooks([]))).toMatchObject({ ok: false, reason: 'rkdeveloptool stopped with an error.', detail: 'The USB helper stopped (exit code 5).' });
+  });
+});
+
+describe('only the chosen board, and only the one that was read', () => {
+  const table = (name: string, last = 60000) => buildGpt({ diskSectors: 62008590336 / 512, diskGuid: '11111111-2222-3333-4444-555555555555', keep: null, parts: [
+    { type: '0fc63daf-8483-4772-8e79-3d69d8477de4', guid: '66666666-7777-8888-9999-aaaaaaaaaaaa', firstLba: 16384, lastLba: last, name }] }).primary;
+
+  it('refuses a board with another chip before anything is sent to it', async () => {
+    const { board, runner, log } = setup({ pid: 0x350b, want: 0x350e });
+    const r = await writeRegions(runner, job(), hooks(log));
+    expect(r.ok).toBe(false);
+    expect(outcome(r, 'eMMC', runner.wrote(), runner)).toMatchObject({ reason: 'The connected board has the USB ID 2207:350b, the chosen one 2207:350e. Connect the board you chose. Nothing was written.' });
+    expect([board.received.length, board.writes, board.requests.includes('open')]).toEqual([0, 0, false]);
+  });
+
+  const swapped = async (swap: (b: FakeRockusb) => void) => {
+    const { board, runner, log } = setup();
+    board.store.write(0, table('first'));
+    const r = await writeRegions(runner, job({ confirm: async () => { swap(board); return true; } }), hooks(log));
+    return { r: outcome(r, 'eMMC', runner.wrote(), runner), board, log: log.join('\n') };
+  };
+  it('stops when the board is swapped while the confirmation is open: same serial, same size', async () => {
+    // The other board's loader runs too, so only the broken handles and the partition table tell them apart.
+    const { r, board } = await swapped((b) => { b.replug(); b.store.write(0, table('second')); });
+    expect(r).toMatchObject({ ok: false, reason: 'Writing The image failed (rkdeveloptool exit 1). Nothing was written.' });
+    expect(r.partly).toBeUndefined();
+    expect(board.writes).toBe(0);
+  });
+  it('stops when the partition table changed under open handles', async () => {
+    const { r, board } = await swapped((b) => b.store.write(0, table('second')));
+    expect(r).toMatchObject({ ok: false, reason: expect.stringMatching(/not the one that was read before \(another partition table\)\. Start again\. Nothing was written\.$/) });
+    expect(board.writes).toBe(0);
+  });
+  it('writes to the same board when nothing changed', async () => {
+    const { r, board } = await swapped(() => {});
+    expect(r.ok).toBe(true);
+    expect(board.requests.filter((x) => x === 'open').length).toBe(3); // the try before the loader, the loader, and once for the whole job
+  });
+
+  it('after a failure asks the board again, and goes on only with the same one', async () => {
+    for (const [change, words] of [
+      [(b: FakeRockusb) => { b.port = 5; }, /USB port Port_#0005/], [(b: FakeRockusb) => { b.stores.get(1)!.size = 31 * GiB; }, /65011712 sectors, before 121110528/], [() => {}, null],
+    ] as Array<[(b: FakeRockusb) => void, RegExp | null]>) {
+      const { board, runner } = setup({ loader: true, badRead: { lba: 100, times: 1 } });
+      const read = () => runner.run(['rl', '100', '1', runner.mountSink({ write: () => {} })]);
+      await runner.run(['rfi']);
+      expect((await read()).code).toBe(1);
+      change(board);
+      if (words) await expect(read()).rejects.toThrow(words); else expect((await read()).code).toBe(0);
+    }
+  });
+});
+
+describe('what counts as success', () => {
+  it('is status 0 alone, for writes and for reads', async () => {
+    for (const status of [1, 2, 7]) {
+      const { runner, log } = setup({ loader: true, writeStatus: status });
+      await runner.run(['rfi']);
+      expect((await runner.run(['wl', '0', runner.mountSource(bytesSource(fill(512, 1)))])).code, `write ${status}`).toBe(1);
+      expect(log.join('\n')).toMatch(status === 2 ? /a phase error/ : status === 1 ? /a failure/ : /status 7/);
+      const b = setup({ loader: true, readStatus: status });
+      await b.runner.run(['rfi']);
+      expect((await b.runner.run(['rl', '100', '1', b.runner.mountSink({ write: () => {} })])).code, `read ${status}`).toBe(1);
+    }
+  });
+  it('a residue is named in the log, once per command', async () => {
+    const { runner, log } = setup({ loader: true, residue: 5 });
+    await runner.run(['rfi']);
+    expect((await runner.run(['wl', '0', runner.mountSource(bytesSource(fill(MiB, 1)))])).code).toBe(0);
+    expect(log.filter((l) => /write: the board's status has a residue of 5 bytes/.test(l)).length).toBe(1);
+  });
+  it('an answer that comes too late is not taken for the next one', async () => {
+    const { runner, log } = setup({ loader: true, lateInfo: true });
+    expect((await runner.run(['rfi'])).code).toBe(1);
+    expect((await runner.run(['rfi'])).code).toBe(1); // it received the first one's answer
+    expect(log.join('\n')).toMatch(/status does not belong to this command/);
+    expect(parseFlashSize((await runner.run(['rfi'])).lines)).toBe(62008590336);
+  });
+  it('wrong or unreadable samples past 32 MiB fail the job, 0xCC does not', async () => {
+    const big = { lba: 0, source: bytesSource(fill(40 * MiB, 0x5a)), label: 'The image' };
+    const run = async (o: FakeRockusbOptions) => {
+      const { runner, log } = setup(o, 2048);
+      const r = await writeRegions(runner, job({ plan: async () => ({ summary: null, regions: [big] }) }), hooks(log));
+      return outcome(r, 'eMMC', runner.wrote(), runner);
+    };
+    expect(await run({ wrongFrom: 33 * MiB })).toMatchObject({ ok: false, partly: 'eMMC', reason: expect.stringMatching(/^1 of 3 samples do not read back as written/) });
+    expect(await run({ badRead: { lba: 40 * 2048 - 128, times: 9 } })).toMatchObject({ ok: false, partly: 'eMMC' });
+    expect(await run({ fillerFrom: 33 * MiB })).toMatchObject({ ok: true, checks: { filler: 1, unsure: 0 } });
+  });
+  it('unplugged in the first region: the storage may be only partly written', async () => {
+    const { runner, log } = setup({ unplugAfter: 1 });
+    const r = outcome(await writeRegions(runner, job(), hooks(log)), 'eMMC', runner.wrote(), runner);
+    expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected.', partly: 'eMMC', written: 0 });
+  });
+  it('a sparse partition is compared unpacked', async () => {
+    const image = bytesSource(synthSparse(0xdd));
+    expect(isSparse(image)).toBe(true);
+    const runs = sparseSources(image);
+    expect(runs.map((x) => [x.sector, x.source.size])).toEqual([[0, 16384], [96, 16384]]);
+    expect([...runs[1].source.read(2, 4)]).toEqual([3, 4, 1, 2]);
+    const { runner, log } = setup({}, 2048);
+    const at = 40 * 2048;
+    const r = await writeRegions(runner, job({ plan: async () => ({ summary: null, regions: runs.map((x) => ({ lba: at + x.sector, source: x.source, label: 'userdata' })) }) }), hooks(log));
+    expect(outcome(r, 'eMMC', true, runner)).toMatchObject({ ok: true, checks: { matched: 4, samples: 4 } });
+  });
+});
+
+describe('the partition table before a write', () => {
+  const run = async (times: number) => {
+    const { board, runner, log } = setup({ badRead: { lba: 0, times } });
+    board.store.write(0, fill(512, 0));
+    const lost: unknown[] = [];
+    const r = await writeRegions(runner, job({ plan: async (p) => {
+      const k = await keepEmmc('tspi3m', p, (l) => log.push(l));
+      if ('stop' in k) return k;
+      lost.push(k.lost.table, k.backup.files.map((f) => f.name));
+      return { summary: null, regions: [{ lba: 0, source: bytesSource(fill(MiB, 0x5a)), label: 'The image' }] };
+    } }), hooks(log));
+    return { r, lost, board };
+  };
+  it('is read again when the first read fails', async () => {
+    const { r, lost } = await run(1);
+    expect(r.ok).toBe(true);
+    expect(lost).toEqual(['none', ['gpt-sectors-0-33.bin']]);
+  });
+  it('and nothing is written when it cannot be read: it is not taken for an empty eMMC', async () => {
+    const { r, lost, board } = await run(99);
+    expect(r).toMatchObject({ ok: false, reason: 'Reading the eMMC failed at sector 0, so what is on it is not known. Nothing was written.' });
+    expect([lost, board.writes]).toEqual([[], 0]);
   });
 });
 

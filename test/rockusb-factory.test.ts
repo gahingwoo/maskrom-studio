@@ -34,7 +34,7 @@ async function wasmBoard(): Promise<{ board: FakeBoard; runner: Runner }> {
 }
 async function windowsBoard() {
   const board = new FakeRockusb({ loader: true, storages: { 1: SIZE } });
-  const runner = createRockusbRunner(new HelperTransport(board.exchange), { log: () => {}, sleep: async () => {} });
+  const runner = createRockusbRunner(new HelperTransport(board.exchange), { log: () => {}, sleep: async () => {}, pid: 0x350e });
   await runner.run(['rfi']);
   return { board, runner };
 }

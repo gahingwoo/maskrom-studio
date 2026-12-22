@@ -1,15 +1,19 @@
 // A Runner (maskrom/sequence.ts) over Rockchip's Rockusb driver on Windows,
 // in place of rkdeveloptool in WebAssembly. It takes the commands the app
 // uses and answers with rkdeveloptool's lines, so the write flow is the same
-// one as on Linux and macOS. Every command lists and opens the board anew,
-// as rkdeveloptool does: the board that comes back after `db` is another
-// Windows device. Nothing is tried again here; a failed command ends with
-// exit code 1 and the reason, with the Windows error, in the log.
+// one as on Linux and macOS. Nothing is tried again here; a failed command
+// ends with exit code 1 and the reason, with the Windows error, in the log.
+//
+// The board is opened when it first answers rfi and stays open until the
+// reset: unplugging breaks the handles, so another board cannot slip in
+// between the plan and the write. After any failure the board is opened
+// again only if it is the same one (USB ID, port, flash), and before the
+// first write its flash and its partition table must be what was read.
 
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
 import type { Runner } from '../maskrom/sequence';
 import { factoryGpt, loaderBlock, SPARSE_MAGIC, sparsePieces } from './factory';
-import { changeStorage, flashInfo, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
+import { changeStorage, flashInfo, type FlashInfo, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
 
 /** Sectors per command, as rkflash and rkdeveloptool use with this driver. */
@@ -17,6 +21,8 @@ export const DEFAULT_BLOCK = 128;
 export const MAX_BLOCK_SECTORS = 2048;
 
 export interface RockusbOptions {
+  /** The USB product ID of the chosen board's chip; any other board is refused. */
+  pid: number;
   log(line: string): void;
   sleep?(ms: number): Promise<void>;
   now?(): number;
@@ -27,6 +33,7 @@ export interface RockusbOptions {
 }
 
 const UBI = 0x23494255;
+const TABLE_SECTORS = 34;
 
 /**
  * The serial number in the Windows instance name; null without one (Windows then makes a name with "&").
@@ -37,10 +44,20 @@ export function serialOf(d: UsbDevice): string | null {
   return last && !last.includes('&') ? last : null;
 }
 
+/** Not a failed command but the wrong board: the job ends here, whatever it was doing. */
+export class WrongBoard extends Error {}
+
+export interface RockusbRunner extends Runner {
+  /** Whether a write command was sent to the board. */
+  wrote(): boolean;
+  /** Why no further command can work (wrong or changed board, helper gone), or null. */
+  fault(): string | null;
+}
+
 const usable = (d: UsbDevice) => d.service.toLowerCase() === 'rockusb';
 const hex4 = (n: number) => n.toString(16).padStart(4, '0');
 
-export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
+export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRunner {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = o.now ?? (() => performance.now());
   const block = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(o.blockSectors ?? DEFAULT_BLOCK) || DEFAULT_BLOCK));
@@ -50,9 +67,18 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
   const sinks = new Map<string, ByteSink>();
   let next = 1;
   let shown = '';
-  // Whether the board answered rfi since the last loader or reset: only then is anything read or written.
-  let answered = false;
-  const needsAnswer = () => { if (!answered) throw new Error('the loader on the board has not answered rfi, so nothing is read or written'); };
+  /** The board whose handles are open. */
+  let open: UsbDevice | null = null;
+  /** What the board was when it first answered rfi; null until then, and nothing is read or written before. */
+  let who: { location: string; flash: FlashInfo } | null = null;
+  /** Sectors 0 to 33 as last read: the plan was made from them. */
+  let table: Uint8Array | null = null;
+  let checked = false; // before the first write
+  let wrote = false;
+  let fault: string | null = null;
+  const noted = new Set<string>();
+  t.note = (line) => { if (!noted.has(line)) { noted.add(line); o.log(`USB: ${line}.`); } };
+  const needsAnswer = () => { if (!who) throw new Error('the loader on the board has not answered rfi, so nothing is read or written'); };
 
   const list = async (): Promise<UsbDevice[]> => {
     const all = await t.list();
@@ -63,15 +89,59 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
     return all.filter(usable);
   };
 
-  async function withBoard<T>(fn: () => Promise<T>): Promise<T> {
-    const boards = await list();
+  const theOne = (boards: UsbDevice[]): UsbDevice => {
     if (boards.length === 0) throw new Error('no board on the Rockusb driver');
     if (boards.length > 1) throw new Error('more than one board on the Rockusb driver');
-    await t.open(boards[0].path);
-    try { return await fn(); } finally {
-      // After a crash of the helper there is nothing to close; the first error is the one to show.
-      await t.close().catch(() => {});
+    if (boards[0].pid !== o.pid) {
+      throw new WrongBoard(`The connected board has the USB ID 2207:${hex4(boards[0].pid)}, the chosen one 2207:${hex4(o.pid)}. Connect the board you chose.`);
     }
+    return boards[0];
+  };
+
+  const close = async () => {
+    open = null;
+    // After a crash of the helper there is nothing to close; the first error is the one to show.
+    await t.close().catch(() => {});
+  };
+
+  const changed = (what: string) => new WrongBoard(`The connected board is not the one that was read before (${what}). Start again.`);
+  const sameFlash = (a: FlashInfo, b: FlashInfo) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** Opens the board, and asks it who it is when that is known already. */
+  async function reach(): Promise<void> {
+    if (open) return;
+    const d = theOne(await list());
+    if (who && d.location !== who.location) throw changed(`USB port ${d.location || '?'}, before ${who.location || '?'}`);
+    await t.open(d.path);
+    open = d;
+    if (!who) return;
+    const f = await flashInfo(t);
+    if (!sameFlash(f, who.flash)) throw changed(`${f.sectors} sectors, before ${who.flash.sectors}`);
+  }
+
+  /** Work with the open board. Any failure closes it, and the next command has to open and ask it again. */
+  async function onBoard<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      await reach();
+      return await fn();
+    } catch (e) {
+      await close();
+      throw e;
+    }
+  }
+
+  /** Before the first write: the flash and the partition table are still what the plan was made from. */
+  async function beforeWriting(): Promise<void> {
+    if (!checked) {
+      const f = await flashInfo(t);
+      if (!sameFlash(f, who!.flash)) throw changed(`${f.sectors} sectors, before ${who!.flash.sectors}`);
+      if (table) {
+        const now = await readLba(t, 0, TABLE_SECTORS);
+        if (!now.every((x, i) => x === table![i])) throw changed('another partition table');
+      }
+      checked = true;
+    }
+    wrote = true;
   }
 
   /** Data in blocks, timed: MB/s, and the time per block, in the log. */
@@ -114,21 +184,28 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
     // Always "Maskrom": with "Loader" the write flow would take the loader as running without asking (rfi).
     async ld(_a, say) {
       const boards = await list();
+      if (open && !boards.some((d) => d.path === open!.path)) await close();
       if (boards.length === 0) { say('not found any devices!'); return; }
+      if (boards.length === 1) theOne(boards);
       boards.forEach((d, i) => say(`DevNo=${i + 1}\tVid=0x${d.vid.toString(16)},Pid=0x${d.pid.toString(16)},LocationID=${d.location || '?'}\tMaskrom`));
     },
     async db([path], say) {
       const file = files.get(path);
       if (!file) throw new Error(`no such file: ${path}`);
-      answered = false;
-      await withBoard(() => sendLoader(t, file, sleep));
+      await close();
+      try {
+        const d = theOne(await list());
+        await t.open(d.path);
+        await sendLoader(t, file, sleep);
+      } finally { await close(); } // the board comes back as another Windows device
       say('Downloading bootloader succeeded.');
       await sleep(1000); // rkdeveloptool waits here too
     },
     async rfi(_a, say) {
-      answered = false;
-      const f = await withBoard(() => flashInfo(t));
-      answered = true;
+      const f = await onBoard(() => flashInfo(t));
+      // Over handles that stayed open it is the same board, though `cs` may have selected other storage.
+      if (who && !sameFlash(f, who.flash)) { table = null; checked = false; }
+      who = { location: open!.location, flash: f };
       say('Flash Info:');
       say(`\tManufacturer: ${makerName(f.maker)}, value=${f.maker.toString(16).toUpperCase().padStart(2, '0')}`);
       say(`\tFlash Size: ${Math.floor(f.sectors / 2048)} MB`);
@@ -150,14 +227,15 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
         if (magic === SPARSE_MAGIC) {
           const pieces = sparsePieces(src);
           if (pieces.some((p) => lba + p.sector + p.sectors > 0x100000000)) throw new Error('the data does not fit a 32-bit sector number');
-          await withBoard(async () => {
+          await onBoard(async () => {
+            await beforeWriting();
             for (const p of pieces) await blocks('Write (sparse image)', lba + p.sector, p.sectors, async (at, n, index) => { await writeLba(t, at, p.read(index * SECTOR, n * SECTOR)); });
           });
           say('Write LBA from file (100%)');
           return;
         }
       }
-      await withBoard(() => blocks('Write', lba, sectors, async (at, n, index) => {
+      await onBoard(async () => { await beforeWriting(); await blocks('Write', lba, sectors, async (at, n, index) => {
         const pos = index * SECTOR;
         const want = Math.min(n * SECTOR, src.size - pos);
         const got = src.read(pos, want);
@@ -165,7 +243,7 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
         let data = got;
         if (want < n * SECTOR) { data = new Uint8Array(n * SECTOR); data.set(got); } // the last sector, filled with zeros
         await writeLba(t, at, data);
-      }));
+      }); });
       say('Write LBA from file (100%)');
     },
     // The partition table of a factory image, from its parameter.txt: both copies.
@@ -173,9 +251,10 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
       const file = files.get(path);
       if (!file) throw new Error(`no such file: ${path}`);
       needsAnswer();
-      await withBoard(async () => {
-        const disk = (await flashInfo(t)).sectors;
+      await onBoard(async () => {
+        const disk = who!.flash.sectors;
         const g = factoryGpt(new TextDecoder('latin1').decode(file), disk, random);
+        await beforeWriting();
         await writeLba(t, 0, g.primary);
         await writeLba(t, disk - 33, g.backup);
       });
@@ -187,8 +266,9 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
       if (!file) throw new Error(`no such file: ${path}`);
       const data = loaderBlock(file);
       needsAnswer();
-      await withBoard(async () => {
+      await onBoard(async () => {
         if (!(await takesNewLoader(t))) throw new Error('the board does not take this kind of boot loader');
+        await beforeWriting();
         await blocks('Boot loader', 64, data.length / SECTOR, (at, n, index) => writeLba(t, at, data.subarray(index * SECTOR, (index + n) * SECTOR)));
       });
       say('Upgrading loader succeeded.');
@@ -200,24 +280,34 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
       if (!sink) throw new Error(`no such file: ${path}`);
       if (sectors < 1) throw new Error('nothing to read');
       needsAnswer();
-      await withBoard(() => blocks('Read', lba, sectors, async (at, n) => { sink.write((await readLba(t, at, n)).slice()); }));
+      const first = lba === 0 && sectors >= TABLE_SECTORS && !wrote ? new Uint8Array(TABLE_SECTORS * SECTOR) : null;
+      await onBoard(() => blocks('Read', lba, sectors, async (at, n) => {
+        const d = (await readLba(t, at, n)).slice();
+        if (first && at < TABLE_SECTORS) first.set(d.subarray(0, (TABLE_SECTORS - at) * SECTOR), at * SECTOR);
+        sink.write(d);
+      }));
+      if (first) table = first;
       say('Read LBA to file (100%)');
     },
     async cs([code], say) {
       const n = num(code);
       needsAnswer();
-      if (!(await withBoard(() => changeStorage(t, n)))) throw new Error(`storage ${n} is not available`);
+      table = null;
+      if (!(await onBoard(() => changeStorage(t, n)))) throw new Error(`storage ${n} is not available`);
       say('Change Storage OK.');
     },
     async rd(_a, say) {
-      answered = false;
-      await withBoard(() => resetDevice(t));
+      needsAnswer();
+      try { await onBoard(() => resetDevice(t)); } finally { who = null; table = null; checked = false; await close(); }
       say('Reset Device OK.');
     },
   };
 
   return {
+    wrote: () => wrote,
+    fault: () => fault,
     async run(args) {
+      noted.clear();
       const lines: string[] = [];
       const say = (l: string) => { lines.push(l); };
       const c = Object.hasOwn(commands, args[0]) ? commands[args[0]] : null;
@@ -232,7 +322,8 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
         lines.push(line);
         o.log(line);
         // Not "no board": the list itself failed, or there is no helper to ask any more.
-        if (quiet || e instanceof HelperGone) throw e;
+        if (e instanceof WrongBoard || e instanceof HelperGone) fault = String((e as Error).message);
+        if (quiet || fault !== null) throw e;
         return { code: 1, lines };
       }
     },

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Writes over MaskROM, every system: a partition table that could not be
+  read is read again, and if that fails nothing is written. Before, the
+  confirmation could look as if the eMMC were empty, and the write went on
+  without the copy on the computer. The confirmations of a whole image and
+  a factory image now list the partitions that will be lost. A write that
+  fails after it began says that the board may not start until it is
+  written again.
 - Windows: writing over MaskROM is off for now, in both modes; use Linux or
   macOS. On the Windows PCs tried the board was found, but no data could be
   sent to it, and the cause is not known. SD cards, USB drives, NVMe drives

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromAllOff, maskromFunction, maskromOff, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
+import { ALL_SOCS, MASKROM_FUNCTIONS, MASKROM_OFF, maskromAllOff, maskromFunction, maskromOff, TEST_BUILD_SOCS, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
 import { translateMessage } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
 
@@ -19,11 +19,13 @@ describe('MaskROM by system', () => {
   });
   it('is opened one function and one chip at a time, or all in the test mode', () => {
     const open = { ...WINDOWS_OPEN, armbian: ['RK3576'] as const };
-    expect(maskromOff('win32', 'armbian', 'RK3576', false, open)).toBe(false);
-    expect(maskromOff('win32', 'armbian', 'RK3566', false, open)).toBe(true);
-    expect(maskromOff('win32', 'firmware', 'RK3576', false, open)).toBe(true);
-    expect(maskromAllOff('win32', 'RK3576', false, open)).toBe(false);
-    expect(maskromOff('win32', 'armbian', 'RK3588', true)).toBe(false);
+    expect(maskromOff('win32', 'armbian', 'RK3576', [], open)).toBe(false);
+    expect(maskromOff('win32', 'armbian', 'RK3566', [], open)).toBe(true);
+    expect(maskromOff('win32', 'firmware', 'RK3576', [], open)).toBe(true);
+    expect(maskromAllOff('win32', 'RK3576', [], open)).toBe(false);
+    expect(maskromOff('win32', 'armbian', 'RK3588', ALL_SOCS)).toBe(false);
+    expect(maskromOff('win32', 'armbian', 'RK3576', TEST_BUILD_SOCS)).toBe(false);
+    for (const soc of ['RK3566', 'RK3588']) expect(maskromAllOff('win32', soc, TEST_BUILD_SOCS), soc).toBe(true);
   });
   it('covers every job that uses the board over MaskROM', () => {
     const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory' };

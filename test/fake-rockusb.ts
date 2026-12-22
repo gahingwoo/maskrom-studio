@@ -60,6 +60,16 @@ export interface FakeRockusbOptions {
   onWrite?: (lba: number, data: Uint8Array) => void;
   /** Answer every read with 0xCC from this byte on. */
   fillerFrom?: number;
+  /** Answer reads from this byte on with other data than was written. */
+  wrongFrom?: number;
+  /** Fail this many reads that start at this sector. */
+  badRead?: { lba: number; times: number };
+  /** The status byte of write or read commands, and the residue of all. */
+  writeStatus?: number;
+  readStatus?: number;
+  residue?: number;
+  /** The first rfi times out and its answer comes after all, in front of the next command's (a driver that keeps it). */
+  lateInfo?: boolean;
 }
 
 export class FakeRockusb {
@@ -73,6 +83,10 @@ export class FakeRockusb {
   received: Array<[number, number]> = [];
   requests: string[] = [];
   private open = false;
+  /** The handles belong to a device that has left. */
+  private stale = false;
+  private late: Uint8Array | null = null;
+  port = 4;
   private away = 0;
   private slow = 0;
   private parts: Uint8Array[] = [];
@@ -82,6 +96,9 @@ export class FakeRockusb {
     this.current = opts.current ?? Number(Object.keys(opts.storages ?? { 1: 0 })[0]);
     this.loader = !!opts.loader;
   }
+
+  /** Unplugged and plugged in again, or another board in its place: open handles are dead either way. */
+  replug(): void { this.stale = this.open; }
 
   get store(): FakeStore { return this.stores.get(this.current)!; }
 
@@ -98,9 +115,9 @@ export class FakeRockusb {
         if (!this.present) return ok();
         const pid = (this.opts.pid ?? 0x350e).toString(16);
         const inst = this.loader || this.opts.dead ? 'ROCKCHIP' : '5&1A60D403&0&1';
-        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#0004.Hub_#0002\n`));
+        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\n`));
       }
-      case OP.open: this.requests.push('open'); if (!this.present) return fail('open the device', 2); this.open = true; return ok();
+      case OP.open: this.requests.push('open'); if (!this.present) return fail('open the device', 2); this.open = true; this.stale = false; return ok();
       case OP.close: this.requests.push('close'); this.open = false; return ok();
       case OP.vendor: return this.open ? this.vendor(v.getUint16(5, true), r.slice(7)) : fail('loader request: no board is open', 6);
       case OP.bulk: return this.open ? this.bulk(r.subarray(9, 40), r.subarray(40), v.getUint32(5, true)) : fail('command: no board is open', 6);
@@ -109,7 +126,7 @@ export class FakeRockusb {
   }
 
   private vendor(request: number, d: Uint8Array): Uint8Array {
-    if (!this.present) return fail('loader request', 433);
+    if (!this.present || this.stale) return fail('loader request', 433);
     if (d.length > 4096) return fail('loader request', 87);
     this.parts.push(d);
     if (d.length < 4096) {
@@ -130,7 +147,7 @@ export class FakeRockusb {
   }
 
   private bulk(cbw: Uint8Array, out: Uint8Array, inLength: number): Uint8Array {
-    if (!this.present) return fail('send the command', 433);
+    if (!this.present || this.stale) return fail('send the command', 433);
     const v = new DataView(cbw.buffer, cbw.byteOffset, cbw.byteLength);
     if (!this.loader || this.opts.dead) return fail('send the command', 31);
     const lba = v.getUint32(17, false);
@@ -140,6 +157,7 @@ export class FakeRockusb {
       const s = new DataView(a.buffer);
       s.setUint32(0, 0x53425355, true);
       s.setUint32(4, v.getUint32(4, true), true);
+      s.setUint32(8, this.opts.residue ?? 0, true);
       a[12] = status;
       a.set(data, 13);
       return ok(a);
@@ -152,6 +170,9 @@ export class FakeRockusb {
         w.setUint32(0, this.store.size / SECTOR, true);
         w.setUint16(4, 1024, true);
         f[6] = 4; f[8] = 40; f[10] = 1;
+        if (this.opts.lateInfo) { this.opts.lateInfo = false; this.late = done(f); return fail('receive the data', 1460); }
+        // The answer that came too late is what this command receives.
+        if (this.late) { const l = this.late; this.late = null; return l; }
         return done(f);
       }
       case 0x15: {
@@ -162,12 +183,15 @@ export class FakeRockusb {
         if (this.writes === this.opts.hangWrite) return fail('send the data', 1460, 0);
         if ((lba * SECTOR) + bytes > this.store.size) return done(undefined, 1);
         if (this.opts.onWrite) this.opts.onWrite(lba, out); else this.store.write(lba * SECTOR, out);
-        return done();
+        return done(undefined, this.opts.writeStatus ?? 0);
       }
       case 0x14: {
         if (inLength !== bytes || bytes === 0) return fail('command: not allowed', 87);
         const at = lba * SECTOR;
-        return done(this.opts.fillerFrom !== undefined && at >= this.opts.fillerFrom ? new Uint8Array(bytes).fill(0xcc) : this.store.read(at, bytes));
+        const bad = this.opts.badRead;
+        if (bad && bad.lba === lba && bad.times > 0) { bad.times--; return fail('receive the data', 31); }
+        if (this.opts.wrongFrom !== undefined && at >= this.opts.wrongFrom) return done(new Uint8Array(bytes).fill(0x11));
+        return done(this.opts.fillerFrom !== undefined && at >= this.opts.fillerFrom ? new Uint8Array(bytes).fill(0xcc) : this.store.read(at, bytes), this.opts.readStatus ?? 0);
       }
       case 0x2a: if (this.stores.has(cbw[16])) this.current = cbw[16]; return done();
       case 0x2b: { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, (1 << this.current) >>> 0, true); return done(b); }
