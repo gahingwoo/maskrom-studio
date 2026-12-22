@@ -1,7 +1,7 @@
 # Writing over the firmware's USB disk mode
 
-The contract with the firmware is `docs/USB-DISK-AUTO.md` in
-[gahingwoo/edk2-extras](https://github.com/gahingwoo/edk2-extras). This page
+The contract with the firmware is the document "USB disk mode for an installer"
+in [gahingwoo/edk2-extras](https://github.com/gahingwoo/edk2-extras). This page
 says where the app's side is and what it guarantees.
 
 ## A job
