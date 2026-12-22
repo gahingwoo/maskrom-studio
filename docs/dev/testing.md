@@ -120,10 +120,6 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Tested
 
-- **Windows, a board on Rockchip's Rockusb driver** (2026-12-18, a
-  user's x64 PC with RKDevTool installed): Zadig showed "Rockusb Device",
-  2207 350E, Rockusb 5.14.0.0; after Replace Driver with WinUSB the live
-  line turned green.
 - **Regression runs** (TaishanPi 3M and CM5-IO, from 2026-11-29): Windows
   onto the eMMC over MaskROM, Windows + Armbian on one eMMC, firmware
   upgrade keeping Windows and the settings, UEFI firmware whole image and

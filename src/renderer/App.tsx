@@ -23,7 +23,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
-import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
+import { AboutModal, api, DriversNote, MaskromOffNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
@@ -33,6 +33,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
+import { maskromOff, MASKROM_OFF, usesMaskrom } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -49,6 +50,7 @@ type Via = 'maskrom' | 'here';
 type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
 const WIN_HOST = api.platform === 'win32';
+const MASKROM_OFF_HERE = maskromOff(api.platform);
 
 const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 /** The smallest drive Windows is staged on (stage-layout.ts minDiskBytes: 30 GB, a 16 GB card for board-nvme), and the smallest card listed for Armbian. */
@@ -544,6 +546,9 @@ export function App() {
   const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
   const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
+  // Whether the chosen job reads or writes the board over MaskROM, in part or whole.
+  const needsMaskrom = !!board && !!task && usesMaskrom({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc, boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd) });
+  const maskromOffHere = MASKROM_OFF_HERE && needsMaskrom;
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -620,6 +625,7 @@ export function App() {
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
+    if (MASKROM_OFF_HERE) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
@@ -748,6 +754,8 @@ export function App() {
   });
   const startJob = async () => {
     if (!board || !task) return;
+    // Before any download: this computer cannot do the MaskROM part (shared/maskrom-host.ts).
+    if (maskromOffHere) throw new Error(MASKROM_OFF);
     if (driveTask) {
       const isArmbian = task === 'armbian';
       setRun({ title: isArmbian ? t('run.drive.armbian') : t('run.drive.uefi'), log: [], confirm: null, result: null,
@@ -882,6 +890,7 @@ export function App() {
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
   const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<RegionResult> => {
+    if (MASKROM_OFF_HERE) return { ok: false, written: 0, reason: MASKROM_OFF };
     const loader = await api.getLoader(b.loader);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
@@ -1163,6 +1172,7 @@ export function App() {
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
+      {maskromOffHere && <MaskromOffNote />}
       {onBoard && task === 'windows' && here?.emmcRefusal && (
         <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(here.emmcRefusal)}</Alert>
       )}
@@ -1721,7 +1731,7 @@ export function App() {
   );
 
   // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
-  const maskromCard = board && !onBoard && task !== 'stick' && (!driveTask || armbianKeepSd) && (!onPc || hybridSd) && (
+  const maskromCard = maskromOffHere ? <MaskromOffNote /> : board && needsMaskrom && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
@@ -1968,6 +1978,8 @@ export function App() {
       )}
     </>
   );
+  // Over any other reason: nothing else to choose would make it work here.
+  if (maskromOffHere) why = t('maskrom.off');
   const reviewStep = (
     <StepPage title={t('step.review')}>
       <Review rows={reviewRows} />
@@ -2264,6 +2276,7 @@ export function App() {
           </FormGroup>
         )}
       </Form>
+      {maskromOffHere && <MaskromOffNote />}
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
@@ -2298,8 +2311,9 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {simpleMaskrom && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
-      {simpleMaskrom && (
+      {maskromOffHere && <MaskromOffNote />}
+      {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+      {simpleMaskrom && !maskromOffHere && (
         <Card isPlain>
           <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
           <CardBody>
@@ -2523,12 +2537,9 @@ export function App() {
               <Card>
                 <CardTitle>{t('noboard.title')}</CardTitle>
                 <CardBody>
-                  {/* On Windows this also tells a board on Rockchip's Rockusb driver apart from no board at all. */}
-                  {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
                   <List>
                     <ListItem>{t('noboard.mode')}</ListItem>
                     <ListItem>{t('noboard.cable')}</ListItem>
-                    {api.platform === 'win32' && <ListItem>{t('noboard.windows')}</ListItem>}
                     {api.platform === 'linux' && <ListItem>{t('noboard.linux')}</ListItem>}
                     <ListItem>{t('noboard.one')}</ListItem>
                   </List>

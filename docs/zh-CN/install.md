@@ -19,13 +19,13 @@ curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/insta
 1. 运行 `maskrom-studio-<版本>-windows-x64-setup.exe`（zip 包里是同样的应用，没有安装程序）。
 2. SmartScreen 提示"Windows 已保护你的电脑"：点**更多信息**，再点**仍要运行**。
 
-MaskROM 写入需要 WinUSB 驱动，每台电脑装一次：
+Windows 上暂不支持通过 MaskROM 写入，请用 Linux 或 macOS。写电脑上的 SD 卡、U 盘和 NVMe 硬盘在 Windows 上可以使用。
 
-1. 让开发板进入 MaskROM 模式并连上电脑（简单模式的"准备"一步或高级模式的"检查"一步有说明，也列出了下面这些步骤）。
-2. 从 https://zadig.akeo.ie/ 下载 Zadig 并运行。
-3. 选择 USB ID 以 2207 开头的设备（没显示的话点 Options，勾选 List All Devices），选 **WinUSB**，点 **Install Driver**。如果装过瑞芯微的工具（RKDevTool、驱动助手），设备已经被它们的 Rockusb 驱动占着：先关闭这些工具，再在 Zadig 里选中“Rockusb Device”，选 **WinUSB**，点 **Replace Driver**。开发板接在别的驱动上时，本应用会提示。
+如果为旧版本应用用 Zadig 换过开发板的驱动，想换回瑞芯微的驱动（给 RKDevTool 用）：
 
-应用不会自己安装这个驱动。Zadig 在 Windows on Arm 上也能用。如果用了 Zadig 后 Windows 仍然认不出开发板，请改用 Linux 电脑（见 [Linux](#linux)）。
+1. 让开发板进入 MaskROM 模式并连上电脑。
+2. 在设备管理器里右键点开发板对应的设备，选**卸载设备**，并勾选删除驱动程序的选项。
+3. 运行瑞芯微的 DriverAssistant 安装驱动，再重新连接开发板。
 
 ## macOS
 

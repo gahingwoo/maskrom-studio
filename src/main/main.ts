@@ -28,6 +28,7 @@ import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
+import { MASKROM_OFF, maskromOff } from '../shared/maskrom-host';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
@@ -67,6 +68,8 @@ const appDir = app.getAppPath();
 const resourcesDir = join(appDir, 'resources');
 const cacheDir = () => join(app.getPath('userData'), 'images');
 const loaderDir = () => join(app.getPath('userData'), 'loaders');
+/** This system; for tests and screenshots (unpackaged builds only), another one. */
+const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 
 const WRITER = process.platform === 'win32' ? 'maskrom-studio-writer.exe' : 'maskrom-studio-writer';
 const RAWDISK = 'maskrom-studio-rawdisk';
@@ -74,7 +77,7 @@ function writerPath(name = WRITER): string {
   return app.isPackaged ? join(process.resourcesPath, 'writer', name) : join(appDir, 'build-res', 'writer', name);
 }
 
-const OWN_LINKS = /^https:\/\/(github\.com\/gahingwoo\/|flash\.gahingwoo\.com\/|edk2\.gahingwoo\.com\/|zadig\.akeo\.ie\/|www\.armbian\.com\/boards\/|wiki\.lckfb\.com\/|docs\.armsom\.org\/|gahingwoo\.com$|gahingwoo\.com\/|github\.com\/roxora-os\/imager)/;
+const OWN_LINKS = /^https:\/\/(github\.com\/gahingwoo\/|flash\.gahingwoo\.com\/|edk2\.gahingwoo\.com\/|www\.armbian\.com\/boards\/|wiki\.lckfb\.com\/|docs\.armsom\.org\/|gahingwoo\.com$|gahingwoo\.com\/|github\.com\/roxora-os\/imager)/;
 /** Links the page may open in the browser: ours, and the listed places to get Windows. */
 const LINKS = { test: (url: string) => OWN_LINKS.test(url) || isWindowsSourceUrl(url) };
 
@@ -1173,6 +1176,8 @@ ipcMain.handle('job:cancel', () => { job?.abort(); });
 ipcMain.handle('maskrom:pnp', () => rockchipPnp());
 
 ipcMain.handle('maskrom:loader', async (_e, name: string) => {
+  // No MaskROM job can start without the loader (shared/maskrom-host.ts).
+  if (maskromOff(shownPlatform())) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
@@ -1242,8 +1247,7 @@ ipcMain.handle('open-external', (_e, url: string) => {
 });
 ipcMain.on('app:info', (e) => {
   e.returnValue = {
-    // Screenshots only (unpackaged builds): the page as another system shows it (the Windows driver steps).
-    platform: (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform,
+    platform: shownPlatform(),
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),

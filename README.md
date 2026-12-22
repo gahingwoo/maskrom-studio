@@ -36,6 +36,9 @@ ROCK 4D needs [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/relea
 
 ## What it does
 
+Writing over MaskROM needs a Linux or macOS computer: it is not supported on
+Windows for now. SD cards and drives in the PC can be written on Windows too.
+
 | Feature | Boards and notes |
 |---|---|
 | Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CM5 module and TaishanPi 3M with 32, 64 or 128 GB; TaishanPi 1M and 4M |
@@ -69,7 +72,7 @@ licence.
 Packages for Windows, macOS and Linux are on the
 [releases](https://github.com/gahingwoo/maskrom-studio/releases) page (the
 pre-release tagged `ci` is the latest build of main). Per system,
-including the MaskROM driver: [docs/install.md](docs/install.md).
+including access to the board over USB: [docs/install.md](docs/install.md).
 
 ## Documentation
 

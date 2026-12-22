@@ -92,6 +92,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-tspi4m-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
+      - name: MaskROM writes off on Windows, unchanged on Linux and macOS (platform name only)
+        run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron
         run: xvfb-run -a node scripts/electron-drivers-e2e.mjs
       - name: Scrolling and text selection inside Electron at small window sizes

@@ -131,22 +131,14 @@ export function StepPage({ title, lead, notices, children }: {
   );
 }
 
+/** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
+export function MaskromOffNote() {
+  const { t } = useI18n();
+  return <Alert isInline variant="warning" className="maskrom-off" title={t('maskrom.off')}>{t('maskrom.off.text')}</Alert>;
+}
+
 export function DriversNote() {
   const { t } = useI18n();
-  if (api.platform === 'win32') {
-    return (
-      <>
-        <Content component="p">{t('drivers.windows')}</Content>
-        <List component="ol" type={OrderType.number}>
-          <ListItem>{t('drivers.windows.1')}</ListItem>
-          <ListItem>{t('drivers.windows.2')}{' '}
-            <Button variant="link" isInline component="a" href="https://zadig.akeo.ie/" target="_blank">zadig.akeo.ie</Button></ListItem>
-          <ListItem>{t('drivers.windows.3')}</ListItem>
-          <ListItem>{t('drivers.windows.4')}</ListItem>
-        </List>
-      </>
-    );
-  }
   if (api.platform === 'linux') {
     return (
       <>

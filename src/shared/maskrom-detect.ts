@@ -5,6 +5,8 @@
 // device that cannot be opened has no WinUSB driver yet. All boards with one
 // SoC answer with the same IDs, so the page names the board the user chose
 // and says the chip, not the board, was seen.
+// The driver cases are not asked for while MaskROM writes are off on Windows
+// (maskrom-host.ts).
 // No browser APIs here, so the tests use it directly.
 
 export const ROCKCHIP_VID = 0x2207;

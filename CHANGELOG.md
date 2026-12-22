@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Windows: writing over MaskROM is off for now, in both modes; use Linux or
+  macOS. On the Windows PCs tried the board was found, but no data could be
+  sent to it, and the cause is not known. SD cards, USB drives, NVMe drives
+  and downloads work as before. The steps for installing WinUSB with Zadig
+  are gone; docs/install.md says how to go back to Rockchip's driver.
 - The "Not tested on a board yet" warnings are gone, in both modes:
   Windows 10 onto an NVMe drive, Armbian next to Windows, the factory
   image, optional drivers and Windows on the TaishanPi 4M are ordinary
