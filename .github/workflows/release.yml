@@ -328,6 +328,10 @@ jobs:
           (cd node_modules/electron-winstaller && node ./script/select-7z-arch.js)
       - name: Writer (Node.js packed with pkg, as Etcher's etcher-util)
         run: npm run writer
+      # Rockchip's driver has no arm64 version, so neither has the helper.
+      - name: USB helper for Rockchip's Rockusb driver
+        if: matrix.arch == 'x64'
+        run: npm run rockusb && node scripts/rockusb-helper-check.mjs
       - uses: actions/download-artifact@v4
         with:
           name: rkdeveloptool-wasm

@@ -1,6 +1,9 @@
 @echo off
 rem Read-only test of Rockchip's Rockusb driver: ld, db, ld, rfi.
 rem Nothing is written to the eMMC. The loader runs from memory only.
+rem Use this rkdeveloptool.exe for ld, db and rfi only. Never write an image
+rem with it: above 2 GB it gets the file size wrong and can report success
+rem without writing anything.
 setlocal
 cd /d "%~dp0"
 set R=result.txt

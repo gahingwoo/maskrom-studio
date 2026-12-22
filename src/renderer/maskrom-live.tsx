@@ -1,17 +1,18 @@
 // The live line on the "Get ready" page and the MaskROM card: is a board in
 // MaskROM mode connected? Asked through WebUSB (main/usb.ts lets the app's
 // pages see Rockchip devices) every 1.5 s while the page is shown and the
-// window is visible, and at once when a device comes or goes. Not on Windows,
-// where MaskROM writes are off (shared/maskrom-host.ts): nothing is shown.
+// window is visible, and at once when a device comes or goes. On Windows,
+// Plug and Play is asked instead (main/pnp-rockchip.ts): the board is ready
+// when it is bound to Rockchip's Rockusb driver, the one the app uses there.
 
 import { useEffect, useState } from 'react';
 import { Alert } from '@patternfly/react-core';
-import { maskromStatus, ROCKCHIP_VID, type MaskromStatus } from '../shared/maskrom-detect';
-import { maskromOff } from '../shared/maskrom-host';
+import { maskromStatus, rockusbStatus, ROCKCHIP_VID, type MaskromStatus } from '../shared/maskrom-detect';
 import { api } from './common';
 import { useI18n } from './i18n';
 
 async function look(pid: number): Promise<MaskromStatus> {
+  if (api.platform === 'win32') return rockusbStatus(await api.maskromPnp().catch(() => []), pid);
   const usb = (navigator as unknown as { usb?: { getDevices(): Promise<Array<{ vendorId: number; productId: number }>> } }).usb;
   if (!usb) return { kind: 'none' };
   const list = (await usb.getDevices()).filter((d) => d.vendorId === ROCKCHIP_VID);
@@ -23,7 +24,6 @@ export function MaskromLive({ board, soc, pid, onStatus }: { board: string; soc:
   const { t } = useI18n();
   const [status, setStatus] = useState<MaskromStatus | null>(null);
   useEffect(() => {
-    if (maskromOff(api.platform)) return undefined;
     let alive = true;
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
@@ -48,10 +48,12 @@ export function MaskromLive({ board, soc, pid, onStatus }: { board: string; soc:
   return (
     <Alert isInline id="maskrom-live" variant={s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
       title={s.kind === 'ready' ? t('live.ready', { board, soc })
+        : s.kind === 'no-driver' ? t('live.win.noDriver')
+        : s.kind === 'wrong-driver' ? t('live.win.wrongDriver', { service: s.service })
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t('live.none')}>
-      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'none' ? t('live.none.text') : null}
+      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
     </Alert>
   );
 }

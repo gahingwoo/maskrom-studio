@@ -23,7 +23,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
-import { AboutModal, api, DriversNote, MaskromOffNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
+import { AboutModal, api, DriversNote, MaskromOffNote, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
@@ -33,7 +33,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
-import { maskromOff, MASKROM_OFF, usesMaskrom } from '../shared/maskrom-host';
+import { maskromOff, MASKROM_OFF, maskromFunction } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -50,7 +50,17 @@ type Via = 'maskrom' | 'here';
 type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
 const WIN_HOST = api.platform === 'win32';
-const MASKROM_OFF_HERE = maskromOff(api.platform);
+
+/**
+ * Starts a MaskROM worker's job. On Windows it gets a message port to the USB helper, which the main process
+ * runs for this job (main/rockusb-helper.ts); the helper ends when the port closes, that is with the worker.
+ */
+function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start' }>): void {
+  if (!api.rockusb) { w.postMessage(m); return; }
+  const { port1, port2 } = new MessageChannel();
+  window.postMessage({ type: 'maskrom-rockusb' }, window.location.origin, [port2]);
+  w.postMessage({ ...m, rockusb: { port: port1, blockSectors: api.rockusb.blockSectors } } satisfies WoaWorkerRequest, [port1]);
+}
 
 const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 /** The smallest drive Windows is staged on (stage-layout.ts minDiskBytes: 30 GB, a 16 GB card for board-nvme), and the smallest card listed for Armbian. */
@@ -547,8 +557,11 @@ export function App() {
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
   const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
   // Whether the chosen job reads or writes the board over MaskROM, in part or whole.
-  const needsMaskrom = !!board && !!task && usesMaskrom({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc, boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd) });
-  const maskromOffHere = MASKROM_OFF_HERE && needsMaskrom;
+  const maskromJob = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc,
+    boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, keep: armbianKeep }) : null;
+  const needsMaskrom = maskromJob !== null;
+  // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
+  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.soc, !!api.rockusb?.test));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -625,7 +638,7 @@ export function App() {
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
-    if (MASKROM_OFF_HERE) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
+    if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
@@ -702,7 +715,7 @@ export function App() {
       }
     };
     w.onerror = (e) => { finish({ ok: false, title: t('result.workerStopped'), detail: e.message }); w.terminate(); };
-    w.postMessage({ type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+    startWorker(w, { type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url });
   };
 
   const answer = (ok: boolean) => {
@@ -890,7 +903,7 @@ export function App() {
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
   const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<RegionResult> => {
-    if (MASKROM_OFF_HERE) return { ok: false, written: 0, reason: MASKROM_OFF };
+    if (maskromOffHere) return { ok: false, written: 0, reason: MASKROM_OFF };
     const loader = await api.getLoader(b.loader);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
@@ -911,8 +924,8 @@ export function App() {
         } else if (m.type === 'result') done(m.result);
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
-      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
-        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+      startWorker(w, { type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
+        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url });
     });
   };
 
@@ -996,6 +1009,7 @@ export function App() {
       error: run?.result?.reason ?? run?.result?.title ?? null, detail: run?.result?.detail ?? null, log: run?.log ?? [],
     };
   };
+  const saveLog = () => { api.saveLog(reportFacts()).then((r) => { if (r && 'path' in r) addLog(t('report.saved', { path: r.path })); }).catch(() => {}); };
   const closeRun = (again = false) => {
     for (const tok of servedTokens.current) api.releaseServed(tok);
     servedTokens.current = [];
@@ -1736,6 +1750,7 @@ export function App() {
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
         <Stack hasGutter>
+          <RockusbTestNote />
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
           {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
           <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
@@ -2312,6 +2327,7 @@ export function App() {
         </Card>
       )}
       {maskromOffHere && <MaskromOffNote />}
+      {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
       {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
       {simpleMaskrom && !maskromOffHere && (
         <Card isPlain>
@@ -2537,9 +2553,12 @@ export function App() {
               <Card>
                 <CardTitle>{t('noboard.title')}</CardTitle>
                 <CardBody>
+                  {/* On Windows the line names the driver when that is the reason. */}
+                  {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
                   <List>
                     <ListItem>{t('noboard.mode')}</ListItem>
                     <ListItem>{t('noboard.cable')}</ListItem>
+                    {api.platform === 'win32' && <ListItem>{t('noboard.windows')}</ListItem>}
                     {api.platform === 'linux' && <ListItem>{t('noboard.linux')}</ListItem>}
                     <ListItem>{t('noboard.one')}</ListItem>
                   </List>
@@ -2548,7 +2567,13 @@ export function App() {
             )}
             <StackItem>
               {!run.result ? <Button variant="secondary" onClick={() => setStopAsk(true)}>{t('cancel')}</Button>
-                : run.result.ok ? <Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button>
+                : run.result.ok ? (
+                  <ActionList>
+                    <ActionListItem><Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button></ActionListItem>
+                    {/* The test on Windows needs the log of a good run too: the speed is in it. */}
+                    {api.rockusb?.test && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
+                  </ActionList>
+                )
                 : (
                   <ActionList>
                     <ActionListGroup>
@@ -2557,7 +2582,7 @@ export function App() {
                     </ActionListGroup>
                     <ActionListGroup>
                       <ActionListItem><Button variant="link" id="report-problem" onClick={() => { api.reportProblem(reportFacts()).catch(() => {}); }}>{t('report.open')}</Button></ActionListItem>
-                      <ActionListItem><Button variant="link" id="save-log" onClick={() => { api.saveLog(reportFacts()).then((r) => { if (r && 'path' in r) addLog(t('report.saved', { path: r.path })); }).catch(() => {}); }}>{t('report.save')}</Button></ActionListItem>
+                      <ActionListItem><Button variant="link" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>
                     </ActionListGroup>
                   </ActionList>
                 )}

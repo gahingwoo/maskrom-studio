@@ -28,7 +28,9 @@ import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
-import { MASKROM_OFF, maskromOff } from '../shared/maskrom-host';
+import { MASKROM_OFF, maskromAllOff } from '../shared/maskrom-host';
+import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
+import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
@@ -70,6 +72,13 @@ const cacheDir = () => join(app.getPath('userData'), 'images');
 const loaderDir = () => join(app.getPath('userData'), 'loaders');
 /** This system; for tests and screenshots (unpackaged builds only), another one. */
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
+/** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
+const ROCKUSB_TEST = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1';
+/** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
+const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
+  && (ROCKUSB_TEST || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.soc)));
+/** Sectors per command; the test mode can try others. */
+const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
 const WRITER = process.platform === 'win32' ? 'maskrom-studio-writer.exe' : 'maskrom-studio-writer';
 const RAWDISK = 'maskrom-studio-rawdisk';
@@ -1173,11 +1182,34 @@ ipcMain.handle('job:cancel', () => { job?.abort(); });
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------
 
-ipcMain.handle('maskrom:pnp', () => rockchipPnp());
+ipcMain.handle('maskrom:pnp', () => (!app.isPackaged && process.env.WOA_IMAGER_FAKE_PNP ? JSON.parse(process.env.WOA_IMAGER_FAKE_PNP) : rockchipPnp()));
+
+// Windows: the MaskROM worker's port to the USB helper, one helper per job (rockusb-helper.ts).
+const rockusbCommand = (): HelperCommand => {
+  const fake = !app.isPackaged ? process.env.WOA_IMAGER_ROCKUSB_HELPER : undefined; // tests: a JSON array, program and arguments
+  if (fake) { const [exec, ...args] = JSON.parse(fake) as string[]; return { exec, args, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }; }
+  return { exec: app.isPackaged ? join(process.resourcesPath, 'rockusb', 'rockusb-helper.exe') : join(appDir, 'build-res', 'rockusb', 'rockusb-helper.exe'), args: [] };
+};
+let rockusbRun: HelperRun | null = null;
+ipcMain.on('maskrom:rockusb', (e) => {
+  const port = e.ports[0];
+  if (!port) return;
+  if (!ROCKUSB || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
+  // The worker of a job that was stopped may still be closing its port.
+  rockusbRun?.stop();
+  rockusbRun = runRockusbHelper(rockusbCommand(), {
+    post: (m) => port.postMessage(m),
+    onMessage: (cb) => { port.on('message', (x) => cb(x.data)); port.start(); },
+    onClose: (cb) => { port.on('close', cb); },
+    close: () => port.close(),
+  });
+});
+app.on('will-quit', () => rockusbRun?.stop());
 
 ipcMain.handle('maskrom:loader', async (_e, name: string) => {
   // No MaskROM job can start without the loader (shared/maskrom-host.ts).
-  if (maskromOff(shownPlatform())) return { error: MASKROM_OFF };
+  const soc = WOA_BOARDS.find((b) => b.loader === name)?.soc ?? '';
+  if (shownPlatform() === 'win32' && (!ROCKUSB || maskromAllOff('win32', soc, ROCKUSB_TEST))) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
@@ -1249,6 +1281,7 @@ ipcMain.on('app:info', (e) => {
   e.returnValue = {
     platform: shownPlatform(),
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
+    ...(ROCKUSB ? { rockusb: { test: ROCKUSB_TEST, blockSectors: ROCKUSB_BLOCK } } : {}),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),
     timeZone: (!app.isPackaged && process.env.WOA_IMAGER_TEST_TZ) || Intl.DateTimeFormat().resolvedOptions().timeZone,

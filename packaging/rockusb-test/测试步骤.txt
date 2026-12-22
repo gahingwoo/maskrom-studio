@@ -2,6 +2,10 @@
 
 只读测试，不写 eMMC。引导程序只放进内存运行，断电就没了。
 
+注意：这里的 rkdeveloptool.exe 只能用来运行 ld、db 和 rfi。不要用它写镜像（wl、gpt、ul 等）：
+文件超过 2 GB 时它算错大小，可能一个字节都没写就报告成功。ld 显示的 Loader 或 Maskrom
+只看 USB 序列号，不代表引导程序是否在运行；只有 rfi 有回答才算。
+
 一、换回官方驱动（装过 Zadig / WinUSB 才需要卸载）
 1. 关掉 Maskrom Studio、RKDevTool、Zadig 和打开刷写网页的浏览器。
 2. 板子进 MaskROM，接到电脑。
@@ -25,7 +29,7 @@
 三、怎么看
 - ld 显示 Vid=0x2207,Pid=0x350e 和 Maskrom：官方驱动能看到板子。
 - db 显示 Downloading bootloader succeeded：引导程序送进去了。
-- db 之后 ld 仍显示 Maskrom 是正常的，RK3576 就是这样。
+- db 之后 ld 显示 Loader 还是 Maskrom 都不能说明问题，看 rfi。
 - rfi 显示 Flash Info 和 Flash Size：引导程序在运行，批量传输也通。这才算通过。
 - 没通过时，result.txt 末尾的日志里有 Windows 错误码（err=...）。
 

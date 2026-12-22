@@ -2,7 +2,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ImagerApi, JobProgress } from '../shared/ipc';
 
-const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string };
+const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: boolean; blockSectors: number } };
 
 const on = <T>(channel: string, cb: (v: T) => void) => {
   const h = (_e: unknown, v: T) => cb(v);
@@ -63,5 +63,12 @@ const api: ImagerApi = {
   setTheme: (t) => ipcRenderer.send('theme', t),
   setBusy: (ask) => ipcRenderer.send('app:busy', ask),
 };
+
+// The page hands over one end of the MaskROM worker's channel; a port cannot go through window.imager.
+window.addEventListener('message', (e) => {
+  if (e.source === window && (e.data as { type?: string } | null)?.type === 'maskrom-rockusb' && e.ports.length === 1) {
+    ipcRenderer.postMessage('maskrom:rockusb', null, [...e.ports]);
+  }
+});
 
 contextBridge.exposeInMainWorld('imager', api);

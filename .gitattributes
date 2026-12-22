@@ -1,1 +1,3 @@
 packaging/rockusb-test/test.cmd -text
+packaging/rockusb-app-test/start-test.cmd -text
+packaging/rockusb-app-test/*.txt -text

@@ -1,0 +1,57 @@
+Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x64，TaishanPi 3M）
+
+注意：两个测试都会清除开发板 eMMC 上的全部内容，包括系统、文件和 UEFI 设置。
+请先备份需要的东西。只有这个测试版能这样写，正式版还没有开放。
+
+一、准备
+1. 电脑是 x64 的 Windows 10 或 11，开发板用的是瑞芯微 DriverAssistant 装的驱动
+   （设备管理器里叫“Rockusb Device”）。用 Zadig 换过驱动的，先换回来。
+2. 关掉 RKDevTool、Zadig、刷机网页和已经打开的 Maskrom Studio。
+3. 整个文件夹解压到一个路径里没有中文的地方。
+4. 双击 start-test.cmd。不要直接运行 app 里的 exe，那样不会进入测试模式。
+5. 右上角切换到高级模式。
+6. 开发板进入 MaskROM 模式，USB 线直接插电脑，不要经过集线器。
+   写入过程中电脑不要睡眠。
+
+二、测试 1：写 UEFI 固件（32 MiB，几分钟）
+1. 开发板选 TaishanPi 3M。写入内容选“UEFI 固件，完整映像”。
+2. 确认页应出现“测试：通过瑞芯微 Rockusb 驱动使用 MaskROM”，
+   下面一行应是绿色，说明开发板已连接。
+   不是绿色时，把那一行的文字拍下来发给我们，先不要继续。
+3. 勾选“我明白这些数据会被清除”，点“连接并写入”。应用读出 eMMC 容量后会
+   再问一次，点“清除并写入”。
+4. 应看到“固件已写入”。接上显示器，开发板重启后应出现 UEFI 启动画面。
+5. 点“保存完整日志”，文件名改成 log1.txt。
+
+三、测试 2：写完整的 Armbian（几 GB，时间较长）
+1. 开发板断电，重新进入 MaskROM 模式，接回电脑。
+2. 写入内容选 Armbian，位置选“开发板的 eMMC（通过 MaskROM）”，启动方式选
+   “用 Armbian 自带的 U-Boot 替换固件”（不要选保留 UEFI 固件）。系统选带桌面或不带桌面的都可以。
+3. 开始后先下载和解压，然后写入。中途不要拔线。
+4. 写完后应用会读回检查。前 32 MiB 是逐字节比较，后面的只是抽样，
+   所以光看这一步不能证明整个映像都写对了。
+5. 点“保存完整日志”，文件名改成 log2.txt。
+6. 开发板应自己启动 Armbian。按提示设好用户名和密码，登录后打开终端运行：
+     sudo dmesg | grep -iE "ext4|i/o error"
+     sudo apt install -y debsums ; sudo debsums -s
+   再运行下面这条，让系统在下次启动时检查文件系统，然后重启：
+     sudo tune2fs -c 1 $(findmnt -no SOURCE /) ; sudo reboot
+   重启后运行（最后一条把设置改回来）：
+     cat /run/initramfs/fsck.log
+     sudo tune2fs -l $(findmnt -no SOURCE /) | grep -iE "state|last checked"
+     sudo tune2fs -c -1 $(findmnt -no SOURCE /)
+   把这几条的输出拍照或复制下来，有没有报错都要。
+
+四、出错时
+1. 不要马上重试。先点“保存完整日志”，再拍一张屏幕。
+2. 写到一半失败，eMMC 只写了一部分，开发板可能启动不了，这是正常的：
+   断电，重新进入 MaskROM，再点“重试”就行。
+3. 下载失败是网络问题，和这个测试无关，换个网络再试。
+
+五、请发回来
+- log1.txt 和 log2.txt（成功和失败都要，里面有速度和错误码）
+- 出错时的屏幕照片
+- 开发板能不能启动 UEFI、能不能启动 Armbian，以及第三部分第 6 步的输出
+- Windows 版本、电脑型号
+
+不要改 MASKROM_STUDIO_ROCKUSB_BLOCK，除非我们请你改。

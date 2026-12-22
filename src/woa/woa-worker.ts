@@ -9,6 +9,8 @@
 import { createRunner } from '../maskrom/runner';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
+import { createRockusbRunner } from '../rockusb/runner';
+import { HelperTransport, portExchange } from '../rockusb/transport';
 import { xhrSource } from '../maskrom/worker';
 import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
@@ -91,7 +93,9 @@ export type WoaJob =
       bootRequired?: boolean };
 
 export type WoaWorkerRequest =
-  | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number }
+  | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number;
+      /** Windows: the port to the USB helper, used in place of the WASM rkdeveloptool. */
+      rockusb?: { port: MessagePort; blockSectors: number } }
   | { type: 'woa-confirm'; ok: boolean }
   /** The page saved the settings backup (or could not). */
   | { type: 'woa-backup-saved'; path: string | null; error?: string }
@@ -184,12 +188,15 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
   if (m.type !== 'woa-start') return;
   try {
-    const imported = await import(/* @vite-ignore */ m.moduleUrl);
-    const factory = imported.default ?? imported.createRKDevelopToolModule;
-    const runner = await createRunner(factory, {
-      log: (line) => post({ type: 'log', line }),
-      locateFile: (p) => (p.endsWith('.wasm') ? m.wasmUrl : p),
-    });
+    const log = (line: string) => post({ type: 'log', line });
+    const wasmRunner = async () => {
+      const imported = await import(/* @vite-ignore */ m.moduleUrl);
+      const factory = imported.default ?? imported.createRKDevelopToolModule;
+      return createRunner(factory, { log, locateFile: (p) => (p.endsWith('.wasm') ? m.wasmUrl : p) });
+    };
+    const runner = m.rockusb
+      ? createRockusbRunner(new HelperTransport(portExchange(m.rockusb.port, log)), { log, blockSectors: m.rockusb.blockSectors })
+      : await wasmRunner();
     const loader = new Uint8Array(await (await fetch(m.loaderUrl)).arrayBuffer());
     const job = m.job;
     const board = woaBoard(job.boardId);
@@ -484,7 +491,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       result = await writeRegions(runner, {
         loader, readHead: board.firmwareStorage === 'emmc' || !!board.otherUefi, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
         // The SPI NOR is selected explicitly, and everything written there (16 MiB) is read back and compared.
-        ...(board.spi ? { storage: { code: STORAGES.spinor.code, label: STORAGES.spinor.label }, checkHeadBytes: board.spi.bytes } : {}),
+        ...(board.spi ? { storage: { code: STORAGES.spinor.code, label: STORAGES.spinor.label }, checkHeadBytes: board.spi.bytes }
+          // The way through the Windows driver is new: everything the loader reads back reliably is compared.
+          : m.rockusb ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
           const r = await firmwareRegions(board, target, image, p);

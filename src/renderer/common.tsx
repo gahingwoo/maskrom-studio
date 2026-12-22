@@ -137,6 +137,12 @@ export function MaskromOffNote() {
   return <Alert isInline variant="warning" className="maskrom-off" title={t('maskrom.off')}>{t('maskrom.off.text')}</Alert>;
 }
 
+/** Windows, test mode only: says that this way is a test. */
+export function RockusbTestNote() {
+  const { t } = useI18n();
+  return api.rockusb?.test ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
+}
+
 export function DriversNote() {
   const { t } = useI18n();
   if (api.platform === 'linux') {
@@ -147,6 +153,7 @@ export function DriversNote() {
       </>
     );
   }
+  if (api.platform === 'win32') return <Content component="p">{t('noboard.windows')}</Content>;
   return <Content component="p">{t('drivers.mac')}</Content>;
 }
 
