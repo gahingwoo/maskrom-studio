@@ -7,8 +7,9 @@ Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x6
 1. 电脑是 x64 的 Windows 10 或 11，开发板用的是瑞芯微 DriverAssistant 装的驱动
    （设备管理器里叫“Rockusb Device”）。用 Zadig 换过驱动的，先换回来。
 2. 关掉 RKDevTool、Zadig、刷机网页和已经打开的 Maskrom Studio。
-3. 整个文件夹解压到一个路径里没有中文的地方。
-4. 双击 start-test.cmd。不要直接运行 app 里的 exe，那样不会进入测试模式。
+3. 双击 maskrom-studio-test-setup.exe 安装，会代替电脑上已有的 Maskrom Studio。
+   Windows 弹蓝色提示时，点“更多信息”，再点“仍要运行”。
+4. 从开始菜单打开 Maskrom Studio。
 5. 右上角切换到高级模式。
 6. 开发板进入 MaskROM 模式，USB 线直接插电脑，不要经过集线器。
    写入过程中电脑不要睡眠。
@@ -53,5 +54,3 @@ Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x6
 - 出错时的屏幕照片
 - 开发板能不能启动 UEFI、能不能启动 Armbian，以及第三部分第 6 步的输出
 - Windows 版本、电脑型号
-
-不要改 MASKROM_STUDIO_ROCKUSB_BLOCK，除非我们请你改。

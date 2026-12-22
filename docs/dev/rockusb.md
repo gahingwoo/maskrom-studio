@@ -48,8 +48,8 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 
 `MASKROM_STUDIO_ROCKUSB_TEST=1` opens every function the Windows way can do.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
-workflow `rockusb-app.yml` packs the app with a `start-test.cmd` that sets
-the first, the steps for the person with the board, and a list with one
+workflow `rockusb-app.yml` builds an ordinary installer for x64 whose app has
+the test mode on (the file `resources/rockusb/TEST-BUILD`), with the steps for the person with the board, and a list with one
 entry per function (`packaging/rockusb-app-test`). An entry in
 `WINDOWS_OPEN` is opened after its own test on that chip.
 

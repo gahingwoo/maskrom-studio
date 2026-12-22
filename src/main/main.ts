@@ -3,7 +3,7 @@
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, screen, session, shell, type WebContents } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
-import { createWriteStream, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
 import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
@@ -73,7 +73,9 @@ const loaderDir = () => join(app.getPath('userData'), 'loaders');
 /** This system; for tests and screenshots (unpackaged builds only), another one. */
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 /** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
-const ROCKUSB_TEST = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1';
+// The variable, or a test build: rockusb-app.yml puts this file into its installer, release.yml never does.
+const ROCKUSB_TEST = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1'
+  || (app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')));
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
   && (ROCKUSB_TEST || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.soc)));

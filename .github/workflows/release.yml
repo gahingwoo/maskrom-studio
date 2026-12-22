@@ -349,6 +349,8 @@ jobs:
         run: npx electron-builder --win nsis zip --${{ matrix.arch }} --publish never
       - name: Icon and no firmware blobs in the app
         run: node scripts/check-package.mjs dist/${{ matrix.arch == 'arm64' && 'win-arm64-unpacked' || 'win-unpacked' }}
+      - name: Not a test build (rockusb-app.yml)
+        run: test -z "$(find dist build-res -name TEST-BUILD)"
       - name: Every native binary in the package is for ${{ matrix.arch }}
         run: node scripts/check-native-arch.mjs dist/${{ matrix.arch == 'arm64' && 'win-arm64-unpacked' || 'win-unpacked' }} ${{ matrix.arch }}
       - name: Name the zip

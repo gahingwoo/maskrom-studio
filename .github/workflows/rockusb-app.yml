@@ -2,8 +2,10 @@ name: Rockusb helper and test app (Windows x64)
 
 # Builds the USB helper for Rockchip's Rockusb driver, runs it as far as it
 # goes without a board, and packs the app with it for a test on a real board:
-# start-test.cmd turns the test mode on (docs/dev/rockusb.md). Nothing is
-# published.
+# an ordinary installer whose app has the test mode on (docs/dev/rockusb.md).
+# The installer also goes onto the rolling "ci" pre-release, so the person with
+# the board needs no GitHub account. release.yml replaces that release on every
+# build of main: run this workflow again after it.
 on:
   workflow_dispatch:
   push:
@@ -59,25 +61,28 @@ jobs:
           NODE_ENV: production
       - run: npm run icons
       - run: node scripts/native-for-target.mjs x64
-      - run: npx electron-builder --win dir --x64 --publish never
+      # This file turns the test mode on in the installed app (src/main/main.ts).
+      - run: echo "test build $GITHUB_SHA" > build-res/rockusb/TEST-BUILD
+      - run: npx electron-builder --win nsis --x64 --publish never
       - name: The package has the helper, built for x64, and no firmware blob
         run: |
           test -f dist/win-unpacked/resources/rockusb/rockusb-helper.exe
           test -f dist/win-unpacked/resources/rockusb/NOTICE.txt
+          test -f dist/win-unpacked/resources/rockusb/TEST-BUILD
           node scripts/check-package.mjs dist/win-unpacked
           node scripts/check-native-arch.mjs dist/win-unpacked x64
       - name: The packaged app starts in the test mode
         run: |
           set +e
-          MASKROM_STUDIO_ROCKUSB_TEST=1 timeout 30 dist/win-unpacked/maskrom-studio.exe > app.log 2>&1
+          timeout 30 dist/win-unpacked/maskrom-studio.exe > app.log 2>&1
           rc=$?
           cat app.log
           [ "$rc" = 124 ] || { echo "FAIL: exited with $rc"; exit 1; }
       - name: Pack the test
         run: |
           mkdir out
-          mv dist/win-unpacked out/app
-          cp packaging/rockusb-app-test/* LICENSE out/
+          mv dist/*-setup.exe out/maskrom-studio-test-setup.exe
+          cp packaging/rockusb-app-test/*.txt out/
           { echo "Maskrom Studio $(node -p "require('./package.json').version"), test build"
             echo "https://github.com/gahingwoo/maskrom-studio commit $GITHUB_SHA"; } > out/BUILD.txt
       - uses: actions/upload-artifact@v4
@@ -85,3 +90,31 @@ jobs:
           name: maskrom-studio-rockusb-test-windows-x64
           path: out/
           if-no-files-found: error
+
+  ci-release:
+    name: Put the test installer on the "ci" pre-release
+    needs: app
+    if: github.ref == 'refs/heads/win-rockusb'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: maskrom-studio-rockusb-test-windows-x64
+          path: t
+      - run: |
+          mv t/maskrom-studio-test-setup.exe maskrom-studio-rockusb-test-windows-x64-setup.exe
+          sha=$(sha256sum maskrom-studio-rockusb-test-windows-x64-setup.exe | cut -d' ' -f1)
+          gh release upload ci maskrom-studio-rockusb-test-windows-x64-setup.exe --clobber
+          # One block at the end of the notes, replaced each time.
+          gh release view ci --json body -q .body | sed '/^## Windows test build/,$d' > notes.md
+          { echo "## Windows test build: Rockchip's Rockusb driver (x64)"
+            echo
+            echo "\`maskrom-studio-rockusb-test-windows-x64-setup.exe\`, from \`win-rockusb\` commit ${GITHUB_SHA::7}. Not run on a board yet. **Its tests erase the board's eMMC.** It needs Rockchip's DriverAssistant driver. [Steps in Chinese](https://github.com/$GITHUB_REPOSITORY/blob/win-rockusb/packaging/rockusb-app-test/%E6%B5%8B%E8%AF%95%E6%AD%A5%E9%AA%A4.txt)."
+            echo
+            echo "SHA-256: \`$sha\`"; } >> notes.md
+          gh release edit ci --notes-file notes.md
