@@ -134,7 +134,7 @@ try {
   expect(staged.rock4d && staged.rock4d.includes('rkeeprom') && !staged.rock4d.includes('gt9271'), 'ROCK 4D gets the EEPROM and no touch screen');
   // The stand-in INFs drive nothing, so the audit names every device (WOA_IMAGER_TEST_AUDIT: it is off for them otherwise).
   const audit = await page.evaluate(() => window.imager.prepareExtras({ ssh: false, drivers: null, boardId: 'tspi3m', build: 22631, target: 'emmc' }).then((r) => r.audit ?? r));
-  expect(audit.drivers > 10 && audit.leftOut?.some((x) => x.what === 'audit.what.gpu' && x.why === 'no-driver') && audit.leftOut.some((x) => x.why === 'setting'),
+  expect(audit.drivers > 10 && audit.leftOut?.some((x) => x.what === 'audit.what.gpu' && x.why === 'no-driver') && audit.leftOut.some((x) => x.what === 'audit.what.wifi'),
     `what the install leaves out is named (${JSON.stringify(audit).slice(0, 200)})`);
   expect(downloads <= 1, `the package is downloaded at most once and kept (${downloads} downloads)`);
   await app.close();

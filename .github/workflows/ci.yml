@@ -177,6 +177,14 @@ jobs:
           Move-Item C:\w\gpt\sources\boot.wim C:\w\wim\boot.wim
           Move-Item $img C:\w\winpe.img
           if (-not (Test-Path C:\w\wim\boot.wim)) { throw 'no boot.wim' }
+          # WinPE has no BCD template and may lack boot files, which bcdboot takes from the image: the runner's.
+          New-Item -ItemType Directory -Force C:\m | Out-Null
+          dism /English /Mount-Image /ImageFile:C:\w\wim\boot.wim /Index:1 /MountDir:C:\m | Select-Object -Last 2
+          Write-Host "BCD-Template in WinPE: $(Test-Path C:\m\Windows\System32\config\BCD-Template); Boot\EFI: $(Test-Path C:\m\Windows\Boot\EFI)"
+          Copy-Item C:\Windows\System32\config\BCD-Template C:\m\Windows\System32\config\ -Force
+          robocopy C:\Windows\Boot C:\m\Windows\Boot /e /xc /xn /xo /njh /njs /nfl /ndl | Out-Null
+          dism /English /Unmount-Image /MountDir:C:\m /Commit | Select-Object -Last 2
+          if ($LASTEXITCODE) { throw 'boot.wim' }
           npx esbuild --bundle --platform=node --format=cjs scripts/host-build-ci.ts --outfile=C:\w\hb.cjs
       - name: host-build.cmd
         run: |
