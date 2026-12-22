@@ -7,6 +7,15 @@
   sent to it, and the cause is not known. SD cards, USB drives, NVMe drives
   and downloads work as before. The steps for installing WinUSB with Zadig
   are gone; docs/install.md says how to go back to Rockchip's driver.
+- Simple mode: "Update the boot firmware" is now "Install or update the
+  boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
+  one with the factory system or Armbian on it, could not get the UEFI
+  firmware in Simple mode. Now, when the firmware is not there, the same
+  run shows what was found and offers a fresh install, which erases the
+  eMMC (ROCK 4D: the SPI flash) only after a box is ticked. Another
+  board's firmware is named. A read that fails stops the run and is never
+  taken for a missing firmware. With the firmware there, the update is
+  unchanged.
 - The "Not tested on a board yet" warnings are gone, in both modes:
   Windows 10 onto an NVMe drive, Armbian next to Windows, the factory
   image, optional drivers and Windows on the TaishanPi 4M are ordinary

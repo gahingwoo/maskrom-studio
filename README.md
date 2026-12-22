@@ -15,7 +15,7 @@ New to these boards? The
 [edk2-rk3576 README](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux)
 has the whole path from a new board to Windows or Linux.
 
-![Simple mode from start to finish: choose the TaishanPi 3M, update the boot firmware, get ready, confirm, and the write against a pretend board](https://github.com/gahingwoo/maskrom-studio/raw/readme-media/demo-en.gif)
+![Simple mode from start to finish: choose the TaishanPi 3M, install or update the boot firmware, get ready, confirm, and the write against a pretend board](https://github.com/gahingwoo/maskrom-studio/raw/readme-media/demo-en.gif)
 
 ## Boards
 

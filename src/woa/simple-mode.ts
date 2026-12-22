@@ -14,7 +14,9 @@
 //   ('board-nvme', no USB enclosure); "Windows and Armbian" needs the SD card
 //   for Armbian, so there Windows goes to the drive in an enclosure. The
 //   firmware update is the SPI image
-//   without the saved UEFI settings ("uefi-keep"). Armbian alone goes onto
+//   without the saved UEFI settings ("uefi-keep"). Where this board's
+//   edk2-rk3576 firmware is not there, both updates offer a fresh install
+//   instead (install-or-update.ts). Armbian alone goes onto
 //   an SD card that the firmware starts.
 // - The factory restore: on the boards with a factory image page, as in Advanced mode.
 

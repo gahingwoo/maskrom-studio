@@ -27,6 +27,7 @@ import { planFactoryRegions, planWhole } from './restore-plan';
 import { readUpdateImage } from './rkfw';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { planUpgrade } from './upgrade-plan';
+import { checkInstalled, planFreshInstall } from './install-or-update';
 import { readPreWriteBackup, readSpiPreWriteBackup } from './pre-write-backup';
 import { spiStorageProblem } from './spi-image';
 import { checkArmbianOnce, emmcStorageProblem } from './armbian-once';
@@ -60,7 +61,9 @@ export type WoaJob =
       armbian?: FileRef & { partitionBytes: number; label: string };
       /** The default system and the boot list's timeout, set in the board's UEFI settings (boot-choice.ts). */
       boot?: BootChoice; fresh?: FreshChoice }
-  | { kind: 'firmware'; boardId: string; targetId: string; image: FileRef; spotCheck: boolean; resetAfter: boolean; settings?: FlashSettings }
+  | { kind: 'firmware'; boardId: string; targetId: string; image: FileRef; spotCheck: boolean; resetAfter: boolean; settings?: FlashSettings;
+      /** Simple mode: when this board's firmware is not there, offer the whole image instead of stopping (install-or-update.ts). */
+      orFresh?: boolean }
   /** A finished Windows built on a Windows PC into a VHD (host-build.ts), for the eMMC. */
   | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean; fresh?: FreshChoice }
   /**
@@ -74,7 +77,7 @@ export type WoaJob =
   /** A factory update.img: its partition table, loader and partitions. */
   | { kind: 'factory'; boardId: string; image: FileRef; resetAfter: boolean }
   /** A new edk2-rk3576 eMMC image from sector 64, keeping the partition table, Windows and (if asked) the saved UEFI settings. */
-  | { kind: 'upgrade'; boardId: string; image: FileRef; keepSettings: boolean; resetAfter: boolean; settings?: FlashSettings }
+  | { kind: 'upgrade'; boardId: string; image: FileRef; keepSettings: boolean; resetAfter: boolean; settings?: FlashSettings; orFresh?: boolean }
   /**
    * The board's UEFI settings: read them (posted as settings-read), wait for the
    * page's settings-apply, then write the changed area, read it back and compare.
@@ -376,10 +379,15 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       result = await writeRegions(runner, {
         loader, readHead: true, spotCheck: false, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
-        plan: (p) => planUpgrade({
-          boardId: job.boardId, image, probe: p, keepSettings: keep, log: hooks.log, ...(job.settings ? { settings: job.settings } : {}),
-          saveBackup: (data) => new Promise((resolve) => { saved = resolve; post({ type: 'backup', boardId: job.boardId, data }); }),
-        }),
+        plan: async (raw) => {
+          const c = job.orFresh ? await checkInstalled(board, raw) : null;
+          if (c && 'stop' in c) return c;
+          if (c?.state === 'absent') return keepFirst(() => planFreshInstall(board, image, c, job.settings, hooks.log))(c.probe);
+          return planUpgrade({
+            boardId: job.boardId, image, probe: c?.probe ?? raw, keepSettings: keep, log: hooks.log, ...(job.settings ? { settings: job.settings } : {}),
+            saveBackup: (data) => new Promise((resolve) => { saved = resolve; post({ type: 'backup', boardId: job.boardId, data }); }),
+          });
+        },
         confirm,
       }, hooks);
     } else if (job.kind === 'armbian-once-check') {
@@ -496,6 +504,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           : m.rockusb ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
+          const c = job.orFresh ? await checkInstalled(board, p) : null;
+          if (c && 'stop' in c) return c;
+          if (c?.state === 'absent') return planFreshInstall(board, image, c, job.settings, hooks.log);
           const r = await firmwareRegions(board, target, image, p);
           if ('stop' in r) return r;
           if (!job.settings) return { regions: r.regions, summary: { kind: 'firmware', ...r.summary } };
