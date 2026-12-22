@@ -98,6 +98,8 @@ function configDescriptor(): DataView {
 }
 
 export class FakeBoard {
+  /** Fail 4096-byte configuration descriptor requests, as Chromium on Windows does. */
+  windowsDescriptors = false;
   storages = new Map<number, Storage>();
   current: number;
   loaderBytes = 0;
@@ -161,6 +163,10 @@ class FakeUsbDevice {
     if (setup.requestType === 'standard' && setup.request === 6) {
       if (this.board.opts.silent) { this.board.opts.silent--; throw new DOMException('A transfer error has occurred.', 'NetworkError'); }
       const type = setup.value >> 8;
+      // Chromium on Windows: a long configuration descriptor request to MaskROM fails (libusb #1493).
+      if (this.board.windowsDescriptors && type === 2 && length >= 4096) {
+        throw new DOMException("Failed to execute 'controlTransferIn' on 'USBDevice': A transfer error has occurred.", 'NetworkError');
+      }
       const d = type === 1 ? deviceDescriptor(this.showsAsLoader, this.productId) : type === 2 ? configDescriptor() : null;
       if (!d) return { status: 'stall', data: new DataView(new ArrayBuffer(0)) };
       return { status: 'ok', data: new DataView(d.buffer, 0, Math.min(length, d.byteLength)) };

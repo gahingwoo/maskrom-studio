@@ -45,12 +45,16 @@ export async function probeDevice(d: ProbeDevice, timeoutMs = 8000): Promise<Usb
       await within(d.claimInterface(0), timeoutMs);
       claimed = true;
     } catch (e) { return { kind: 'busy', detail: `${id}: the USB interface could not be claimed (${words(e)})` }; }
-    // The two requests libusb makes, with its lengths.
-    for (const [what, type, length] of [['device', 1, 18], ['configuration', 2, 4096]] as const) {
+    // The requests libusb makes (with packaging/libusb-patches): the configuration header first, then its
+    // exact length. Asking for more, 4096 bytes, fails on Windows with a board that is fine (libusb #1493).
+    let total = 9;
+    for (const [what, type] of [['device', 1], ['configuration header', 2], ['configuration', 2]] as const) {
       const from = Date.now();
+      const length = type === 1 ? 18 : total;
       try {
         const r = await within(d.controlTransferIn({ requestType: 'standard', recipient: 'device', request: 6, value: type << 8, index: 0 }, length), timeoutMs);
-        if (r.status !== 'ok' || !r.data?.byteLength) return { kind: 'silent', detail: `${id}: reading the ${what} descriptor gave ${r.status ?? 'nothing'}` };
+        if (r.status !== 'ok' || (r.data?.byteLength ?? 0) < length) return { kind: 'silent', detail: `${id}: reading the ${what} descriptor gave ${r.status ?? 'nothing'}, ${r.data?.byteLength ?? 0} of ${length} bytes` };
+        if (what === 'configuration header') total = Math.max(9, r.data!.getUint16(2, true));
       } catch (e) {
         return { kind: 'silent', detail: `${id}: reading the ${what} descriptor failed after ${Date.now() - from} ms (${words(e)})` };
       }

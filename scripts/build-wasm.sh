@@ -5,6 +5,9 @@
 # rkdeveloptool source and patches from jjm2473/rktool-webusb, libusb 1.0.29
 # with its Emscripten patch, Emscripten 3.1.48, edk2-webflash's
 # CMakeLists.wasm.txt (copied here as packaging/CMakeLists.wasm.txt).
+# packaging/libusb-patches: libusb e29f590 (in 1.0.30). 1.0.29 asks for 4096
+# bytes of configuration descriptor, which fails on Windows (libusb #1493):
+# the board is then left out of the list and "ld" finds no device.
 # Needs emcc/emcmake on PATH (emsdk 3.1.48), cmake, curl, git, patch.
 set -eu
 
@@ -26,7 +29,7 @@ git clone https://github.com/jjm2473/rktool-webusb.git rktool
 
 mkdir -p rktool/ref
 curl -fsSL "https://github.com/libusb/libusb/releases/download/v$LIBUSB/libusb-$LIBUSB.tar.bz2" | tar -xj -C rktool/ref
-(cd "rktool/ref/libusb-$LIBUSB" && for p in ../../patches/libusb/*.patch; do patch -p1 < "$p"; done)
+(cd "rktool/ref/libusb-$LIBUSB" && for p in ../../patches/libusb/*.patch "$ROOT"/packaging/libusb-patches/*.patch; do patch -p1 < "$p"; done)
 (cd rktool/rkdeveloptool && for p in ../patches/rkdeveloptool/*.patch; do patch -p1 < "$p"; done)
 
 mkdir -p "rktool/ref/libusb-$LIBUSB/build-wasm"

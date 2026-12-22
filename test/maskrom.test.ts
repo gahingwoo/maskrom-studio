@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { FakeBoard } from './fake-rockchip';
 import { syntheticLoader } from './synthetic-loader';
 import { createRunner } from '../src/maskrom/runner';
+import { probeBoard } from '../src/shared/usb-probe';
 import { flash, parseFlashSize, parseList, type FlashPlan, type Hooks } from '../src/maskrom/sequence';
 
 const WASM_DIR = new URL('../vendor/rkdeveloptool-wasm/', import.meta.url);
@@ -159,5 +160,20 @@ describe.skipIf(!haveWasm)('MaskROM flash through the WASM rkdeveloptool', () =>
     const { runner } = await setup(board);
     const res = await flash(runner, plan(image), hooks([]));
     expect((res as { reason: string }).reason).toBe('No board in MaskROM mode was found.');
+  });
+});
+
+describe.skipIf(!haveWasm)('Windows', () => {
+  it('lists a board whose 4096-byte configuration descriptor request fails', async () => {
+    const board = new FakeBoard({ storages: { 1: 4 * MiB }, defaultStorage: 1 });
+    board.windowsDescriptors = true;
+    const { runner } = await setup(board);
+    expect(parseList((await runner.run(['ld'])).lines)).toBe('maskrom');
+  });
+
+  it('the green line reads such a board too', async () => {
+    const board = new FakeBoard({ storages: { 1: 4 * MiB }, defaultStorage: 1 });
+    board.windowsDescriptors = true;
+    expect(await probeBoard(board.usb() as never)).toMatchObject({ kind: 'answers' });
   });
 });
