@@ -89,6 +89,6 @@ copied unchanged.
 
 ## License
 
-GPL-2.0, by Ga Hing Woo. rkdeveloptool is GPL-2.0-or-later, libusb
+GPL-2.0 ([LICENSE](LICENSE)), by Ga Hing Woo. rkdeveloptool is GPL-2.0-or-later, libusb
 LGPL-2.1, etcher-sdk Apache-2.0. Rockchip's loader is not in this
 repository or the packages; it is downloaded from rkbin when first needed.
