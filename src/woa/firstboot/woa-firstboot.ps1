@@ -9,7 +9,8 @@
 # rule, chrome.exe, the RK3576 tools' tasks, ...), never by one "done" flag:
 # a step whose end state is there is recorded as done and not run again, a
 # missing one is run, and a step that fails is tried again at the next start
-# or sign-in, at most 3 times, then left alone and reported. Each step's
+# or sign-in, at most 3 times (the firmware downloads 30, also when a
+# network is connected), then left alone and reported. Each step's
 # state is in HKLM\SOFTWARE\Maskrom Studio\FirstBoot\<step> (the per-user
 # steps: HKCU\Software\Maskrom Studio\FirstBoot\<step>) with the values
 # State (done, failed, gave-up, skipped, waiting), Attempts, Time, Detail.
@@ -55,7 +56,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 4
+$FbVersion = 5
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -71,6 +72,10 @@ $OwnerFile = Join-Path $DataDir 'firstboot-user.txt'
 # records the one restart this script ever asks for.
 $PendingKey = 'HKLM\SOFTWARE\Maskrom Studio\FirmwareRestartPending'
 $MaxAttempts = 3
+# The firmware downloads: a network that resolves names but does not reach the servers (a sign-in page,
+# a filter) used up three attempts within the first starts, and the Wi-Fi, Bluetooth or GPU firmware
+# was then never fetched. They go on at later starts, sign-ins and network changes.
+$MaxNetworkAttempts = 30
 $MainLog = Join-Path $env:WINDIR 'Logs\woa-firstboot.log'
 $UserLog = Join-Path $DataDir 'woa-firstboot-user.log'
 $SshRule = 'OpenSSH Server (sshd)'
@@ -209,12 +214,18 @@ function Get-MachineSections {
     return @(Select-String -LiteralPath $SetupCmd -Pattern '^:step_([a-z0-9-]+)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
 }
 
-# The board's Wi-Fi chip, from the driver package's record of the install.
+# The board's Broadcom module, as install-firmware.ps1 -Chip names it, from the driver package's record
+# of the install: its wifi_chip line (driver-package.ts driverStamp), else its board line. $null when
+# neither names one. Up to version 4 every board but the CM5-IO got the TaishanPi 3M's files: the
+# TaishanPi 1M's module (BCM43430) found none of its own, and the step still counted as done.
+$BoardChips = @{ tspi3m = '43456'; cm5io = '43752'; tspi1m = '43430' }
 function Get-WifiChip {
     $v = Join-Path $DataDir 'rk3576-drivers-VERSION.txt'
+    $c = Select-String -LiteralPath $v -Pattern '^wifi_chip=(\d+)' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Matches[0].Groups[1].Value }
     $b = Select-String -LiteralPath $v -Pattern '^board=(\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($b -and $b.Matches[0].Groups[1].Value -eq 'cm5io') { return '43752' }
-    return '43456'
+    if ($b) { return $BoardChips[$b.Matches[0].Groups[1].Value] }
+    return $null
 }
 
 # What woa-rk3576's install-firmware.ps1 (copied here from the driver package) puts into
@@ -225,12 +236,14 @@ function Get-WifiChip {
 $FwScript = Join-Path $Scripts 'woa-wifi-firmware.ps1'
 function Get-FirmwareFiles {
     $c = Get-WifiChip
+    if (-not $c) { return @() }
     $repo = Join-Path $Sys 'DriverStore\FileRepository'
     $f = @()
     if (Get-ChildItem -LiteralPath $repo -Directory -Filter 'bcmwl*' -ErrorAction SilentlyContinue) {
         $f += @("brcmfmac$c-sdio.bin", "brcmfmac$c-sdio.txt", "brcmfmac$c-sdio.clm_blob")
     }
-    $hcd = if ($c -eq '43752') { 'BCM4362A2.hcd' } else { 'BCM4345C5.hcd' }
+    $hcd = @{ '43456' = 'BCM4345C5.hcd'; '43752' = 'BCM4362A2.hcd'; '43430' = 'BCM43430A1.hcd' }[$c]
+    if (-not $hcd) { return $f }
     if ((Get-ChildItem -LiteralPath $repo -Directory -Filter 'bcm4345bt*' -ErrorAction SilentlyContinue) -and
         (Select-String -LiteralPath $FwScript -Pattern $hcd -SimpleMatch -Quiet -ErrorAction SilentlyContinue)) {
         $f += $hcd
@@ -329,6 +342,7 @@ $MachineSteps = [ordered]@{
     'wifi-firmware' = @{
         Timeout = 300
         Always = $true
+        Max = $MaxNetworkAttempts
         Needs = { (Test-Path -LiteralPath $FwScript) -and (@(Get-FirmwareFiles).Count -gt 0) }
         Ready = { try { [void][Net.Dns]::GetHostAddresses('raw.githubusercontent.com'); $null } catch { 'no network yet' } }
         Check = { Test-FirmwareFiles }
@@ -350,6 +364,7 @@ $MachineSteps = [ordered]@{
     'driver-firmware' = @{
         Timeout = 900
         Always = $true
+        Max = $MaxNetworkAttempts
         Needs = { @(Get-DriverFirmware | Where-Object { Test-Path -LiteralPath $_.Path }).Count -gt 0 }
         Ready = {
             foreach ($h in @('gitlab.com', 'raw.githubusercontent.com')) { try { [void][Net.Dns]::GetHostAddresses($h); return $null } catch { } }
@@ -461,7 +476,8 @@ function Invoke-Steps($Steps, [string]$Root, [string[]]$Only) {
         # never run again, even when its end state went away since (someone uninstalled it).
         if (Test-Final $s.State) { continue }
         if ($st.Needs -and -not (& $st.Needs)) { Set-StepState $Root $name 'skipped' $s.Attempts 'nothing to run'; continue }
-        if ($s.Attempts -ge $MaxAttempts) { Set-StepState $Root $name 'gave-up' $s.Attempts "after $MaxAttempts attempts: $($s.Detail)"; continue }
+        $max = if ($st.Max) { $st.Max } else { $MaxAttempts }
+        if ($s.Attempts -ge $max) { Set-StepState $Root $name 'gave-up' $s.Attempts "after $max attempts: $($s.Detail)"; continue }
         if ($st.Ready) {
             $why = & $st.Ready
             if ($why) { if ($s.State -ne 'waiting') { Set-StepState $Root $name 'waiting' $s.Attempts $why }; $allFinal = $false; continue }
@@ -472,7 +488,7 @@ function Invoke-Steps($Steps, [string]$Root, [string[]]$Only) {
         if ($st.Act) { $detail = [string](& $st.Act | Select-Object -Last 1) } else { $detail = Invoke-CmdStep $name $st.Timeout }
         if ($hasCheck) { $ok = [bool](& $st.Check) } else { $ok = $script:ActOk }
         if ($ok) { Set-StepState $Root $name 'done' $n $detail; continue }
-        if ($n -ge $MaxAttempts) { Set-StepState $Root $name 'gave-up' $n $detail } else { Set-StepState $Root $name 'failed' $n $detail; $allFinal = $false }
+        if ($n -ge $max) { Set-StepState $Root $name 'gave-up' $n $detail } else { Set-StepState $Root $name 'failed' $n $detail; $allFinal = $false }
     }
     return $allFinal
 }
@@ -490,6 +506,7 @@ function Register-FirstBootTask {
   <Triggers>
     <BootTrigger><Enabled>true</Enabled><Delay>PT1M</Delay></BootTrigger>
     <LogonTrigger><Enabled>true</Enabled><Delay>PT30S</Delay></LogonTrigger>
+    <EventTrigger><Enabled>true</Enabled><Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"&gt;&lt;Select Path="Microsoft-Windows-NetworkProfile/Operational"&gt;*[System[(EventID=10000)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription><Delay>PT15S</Delay></EventTrigger>
   </Triggers>
   <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>

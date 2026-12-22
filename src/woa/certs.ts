@@ -107,7 +107,7 @@ export function certsCmd(certs: TrustedCert[]): string {
   for (const c of certs) {
     const hex = bytesToHex(c.blob).toUpperCase();
     for (const store of ['ROOT', 'TrustedPublisher']) {
-      lines.push(`reg add "HKLM\\WOAOFF\\Microsoft\\SystemCertificates\\${store}\\Certificates\\${c.thumbprint}" /v Blob /t REG_BINARY /d ${hex} /f`);
+      lines.push(`reg add "HKLM\\WOAOFF\\Microsoft\\SystemCertificates\\${store}\\Certificates\\${c.thumbprint}" /v Blob /t REG_BINARY /d ${hex} /f || set CERTBAD=1`);
     }
   }
   return `${lines.join('\n')}\n`;

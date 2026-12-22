@@ -114,6 +114,157 @@ jobs:
           name: doc-screenshots
           path: doc-shots/
 
+  install-matrix:
+    name: Every board, Windows build and driver package release
+    # What each board's firmware needs, what the package's install.cmd installs and what this app stages, over
+    # the released woa-rockchip packages (test/install-matrix.test.ts). Fails when something is missing that is
+    # not a known gap (test/fixtures/install-matrix-gaps.json). The table is in the run's summary.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The released driver packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/fetch-driver-packages.mjs "$RUNNER_TEMP/packages"
+      - name: The matrix
+        run: INSTALL_MATRIX_DIR="$RUNNER_TEMP/packages" npx vitest run test/install-matrix.test.ts
+      - name: The device table is woa-rockchip main's
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/board-ids.tsv" https://raw.githubusercontent.com/gahingwoo/woa-rockchip/main/tools/rk3576-drivers/board-ids.tsv
+          node scripts/sync-board-ids.mjs --check "$RUNNER_TEMP/board-ids.tsv" || echo "::warning file=src/woa/board-ids.ts::woa-rockchip main has another device table; run node scripts/sync-board-ids.mjs"
+
+  install-windows:
+    name: The install script with real DISM, ${{ matrix.board }}
+    # host-build.cmd (whose steps are the board's woa-stage.cmd's, stage-scripts.ts CONFIGURE) with a real driver
+    # package, into a virtual disk; the Windows it installs is the WinPE release's own ARM64 boot.wim.
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [tspi3m, cm5io, tspi1m, tspi4m]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The packages and the WinPE image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/fetch-driver-packages.mjs C:\p
+          if ($LASTEXITCODE) { throw 'packages' }
+          gh release download ci -R gahingwoo/woa-rockchip -p 'woa-*-winpe-*.img.xz' -D C:\w
+          if ($LASTEXITCODE) { throw 'WinPE' }
+          $xz = (Get-ChildItem C:\w\*.img.xz | Select-Object -First 1).FullName
+          7z x $xz -oC:\w | Out-Null
+          $img = (Get-ChildItem C:\w\*.img).FullName
+          7z x $img -oC:\w\gpt | Out-Null
+          $fat = (Get-ChildItem C:\w\gpt | Sort-Object Length -Descending | Select-Object -First 1).FullName
+          7z e $fat -oC:\w\wim sources\boot.wim -r | Out-Null
+          Move-Item $img C:\w\winpe.img
+          if (-not (Test-Path C:\w\wim\boot.wim)) { Get-ChildItem C:\w -Recurse | Out-String | Write-Host; throw 'no boot.wim' }
+          npx esbuild --bundle --platform=node --format=cjs scripts/host-build-ci.ts --outfile=C:\w\hb.cjs
+      - name: host-build.cmd
+        run: |
+          node C:\w\hb.cjs ${{ matrix.board }} 22631 C:\p ci C:\w\winpe.img C:\w\wim\boot.wim C:\hb C:\w\emmc.vhd
+          if ($LASTEXITCODE) { throw 'staging' }
+          cmd /c C:\hb\host-build.cmd
+          $rc = $LASTEXITCODE
+          Get-Content C:\hb\host-build.log
+          if ($rc) { throw "host-build.cmd: $rc" }
+          if (Test-Path C:\hb\host-build.log.left.txt) { throw "left out: $(Get-Content C:\hb\host-build.log.left.txt -Raw)" }
+      - name: What is in the image
+        run: |
+          $d = (Mount-DiskImage -ImagePath C:\w\emmc.vhd -PassThru | Get-Disk).Number
+          Start-Sleep 5
+          $p = Get-Partition -DiskNumber $d | Sort-Object Size -Descending | Select-Object -First 1
+          if (-not $p.DriveLetter) { $p | Set-Partition -NewDriveLetter W; $w = 'W:' } else { $w = "$($p.DriveLetter):" }
+          $bad = @()
+          foreach ($i in Get-Content C:\hb\rk3576-drivers\infs.txt) {
+            if (-not (Get-ChildItem "$w\Windows\System32\DriverStore\FileRepository" -Directory -Filter "$i*")) { $bad += "driver store: $i" }
+          }
+          foreach ($f in Get-ChildItem C:\hb\rk3576-drivers\firmware-files -Recurse -File -ErrorAction SilentlyContinue) {
+            $t = "$w\Windows\System32\drivers" + $f.FullName.Substring('C:\hb\rk3576-drivers\firmware-files'.Length)
+            if (-not (Test-Path $t) -or (Get-FileHash $t).Hash -ne (Get-FileHash $f.FullName).Hash) { $bad += "firmware: $t" }
+          }
+          foreach ($f in 'woa-firstboot.ps1', 'SetupComplete.cmd', 'woa-selftest.ps1') { if (-not (Test-Path "$w\Windows\Setup\Scripts\$f")) { $bad += $f } }
+          reg load HKLM\CHK "$w\Windows\System32\config\SYSTEM" | Out-Null
+          if ((Get-ItemProperty 'HKLM:\CHK\ControlSet001\Services\sdstor' -ErrorAction SilentlyContinue).Start -ne 0) { $bad += 'sdstor Start' }
+          foreach ($s in 'dwcsdhc') { if (-not (Test-Path "HKLM:\CHK\ControlSet001\Services\$s")) { Write-Host "::notice::no service $s in the offline image" } }
+          [gc]::Collect(); reg unload HKLM\CHK | Out-Null
+          reg load HKLM\CHS "$w\Windows\System32\config\SOFTWARE" | Out-Null
+          $run = (Get-ItemProperty 'HKLM:\CHS\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'Maskrom Studio first boot'
+          if (-not $run) { $bad += 'the Run value' }
+          $certs = @(Get-ChildItem 'HKLM:\CHS\Microsoft\SystemCertificates\TrustedPublisher\Certificates' -ErrorAction SilentlyContinue).Count
+          if (-not $certs) { $bad += 'the certificates' }
+          Write-Host "Run: $run; $certs certificates; $((Get-Content C:\hb\rk3576-drivers\infs.txt).Count) INFs"
+          [gc]::Collect(); reg unload HKLM\CHS | Out-Null
+          Dismount-DiskImage -ImagePath C:\w\emmc.vhd | Out-Null
+          if ($bad) { throw "missing: $($bad -join '; ')" }
+      # The check must be able to fail: a driver DISM did not add is named, a storage driver stops the install.
+      - name: A driver that does not go in is noticed
+        if: matrix.board == 'tspi3m'
+        run: |
+          Add-Content C:\hb\rk3576-drivers\infs.txt 'nosuch.inf'
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 8
+          if ($LASTEXITCODE) { throw 'an optional driver must not stop the install' }
+          if ((Get-Content C:\hb\host-build.log.left.txt -Raw) -notmatch 'Driver nosuch\.inf') { throw 'nosuch.inf was not named' }
+          Remove-Item C:\hb\rk3576-drivers\dwcmshc\*.inf
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
+          if (-not $LASTEXITCODE) { throw 'an install without dwcmshc went on' }
+          # What DISM itself says when one package of the folder is broken (for the log, not a check).
+          Set-Content C:\hb\rk3576-drivers\dwcmshc\dwcmshc.inf 'broken'
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
+          Write-Host "::notice::one broken INF in the folder: host-build.cmd exit $LASTEXITCODE"
+          Get-Content C:\hb\host-build.log | Select-String -Pattern 'error|dwcmshc' | Select-Object -First 12 | Out-String | Write-Host
+      - name: The first-boot task and the self-test in Windows PowerShell 5.1
+        if: matrix.board == 'tspi3m'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in 'C:\hb\woa-firstboot.ps1', 'C:\hb\woa-selftest.ps1') {
+            $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$e)
+            if ($e) { throw "$f : $e" }
+          }
+          # Dot-sourced: only the functions (its last block runs when it is started as a script).
+          $ErrorActionPreference = 'Continue'
+          . C:\hb\woa-firstboot.ps1 -Phase Status
+          if (-not (Register-FirstBootTask)) { throw 'the task was not registered' }
+          $t = Get-ScheduledTask -TaskName 'Maskrom Studio first boot'
+          if (@($t.Triggers).Count -ne 3) { throw "$(@($t.Triggers).Count) triggers" }
+          Unregister-ScheduledTask -TaskName 'Maskrom Studio first boot' -Confirm:$false
+          # The chip of each board, out of the install's record, new and old.
+          New-Item -ItemType Directory -Force $DataDir | Out-Null
+          foreach ($c in @(@('board=tspi1m', '43430'), @('board=cm5io', '43752'), @('board=tspi3m', '43456'), @('board=rock4d', $null), @("board=x`r`nwifi_chip=43430", '43430'))) {
+            Set-Content (Join-Path $DataDir 'rk3576-drivers-VERSION.txt') $c[0]
+            if ((Get-WifiChip) -ne $c[1]) { throw "$($c[0]): $(Get-WifiChip)" }
+          }
+          # The self-test's console mode: this runner is no board, so it must say FAIL, and name what the install left out.
+          Set-Content (Join-Path $DataDir 'install-left-out.txt') 'Driver nosuch.inf: DISM did not add it.'
+          $out = powershell -NoProfile -ExecutionPolicy Bypass -File C:\hb\woa-selftest.ps1 -Console -Board tspi3m
+          $out
+          if ($LASTEXITCODE -ne 1 -or $out[-1] -notmatch '^FAIL' -or -not ($out -match 'nosuch\.inf')) { throw 'the self-test did not report' }
+          $global:LASTEXITCODE = 0
+      # For a board installed before: copy it there and run it with -Console.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.board == 'tspi3m'
+        with:
+          name: woa-selftest
+          path: C:\hb\woa-selftest.ps1
+
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
     runs-on: macos-15

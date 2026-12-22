@@ -13,6 +13,9 @@
 //   - audio: at least one audio output endpoint that works;
 //   - network: a physical adapter exists (not being connected yet, or no
 //     name resolution, is a note: nothing is wrong with the board);
+//   - what the install left out (install-left-out.txt, stage-scripts.ts), and
+//     the firmware files the installed drivers read (driver-firmware.ts),
+//     with why one is missing (woa-firstboot.ps1's step);
 //   - storage: 64 MiB written with write-through to the user's TEMP folder
 //     (on the system disk), read back, compared by SHA-256, deleted.
 // What the user sees:
@@ -22,11 +25,15 @@
 //     button that opens a prefilled GitHub issue in the browser; the full
 //     report is also saved as RK3576-selftest.txt on the desktop;
 //   - -Now (the desktop folder's "Self-test" shortcut): always a message
-//     box, with the whole report.
+//     box, with the whole report;
+//   - -Console (for SSH): no window and no waiting, the report and a last
+//     line PASS or FAIL as text, exit code 0 or 1. It runs on any of the
+//     boards, also one not installed by this app: -Board tspi3m and so on.
 // Nothing is sent by itself; the issue text has no user name, computer
 // name, serial numbers or addresses. No NPU test (decided 2026-11-25).
 
 import { WOA_BOARDS, type BoardId } from './boards';
+import { BROADCOM_FILES, SCRIPT_FILES, WIFI_CHIP } from './driver-firmware';
 import { forSoc } from './desktop-tools';
 
 /**
@@ -53,21 +60,10 @@ export const KNOWN_NO_DRIVER: KnownNoDriver[] = [
     why: { en: 'EC20 4G modem interface, no Windows driver (expected)', zh: 'EC20 4G 模块接口，没有 Windows 驱动（正常）' },
   },
   {
-    // Broadcom SDIO Wi-Fi (BCM43456 A9BF/4345, BCM43752 AAE8/AAE7): bcmwlwdi binds FN_1 only; FN_2 and FN_3 carry no device of their own.
-    boards: ['tspi3m', 'cm5io'], id: 'SD\\VID_02D0&PID_*&FN_[23]',
+    // Broadcom SDIO Wi-Fi (TaishanPi 3M and 1M, CM5-IO): the drivers bind FN_1 only; FN_2 and FN_3 carry no device
+    // of their own. FN_1 without a driver is a problem on every Windows since woa-rockchip 0.6.1.
+    boards: null, id: 'SD\\VID_02D0&PID_*&FN_[23]',
     why: { en: 'extra SDIO function of the Wi-Fi chip, used through the Wi-Fi driver (expected)', zh: 'Wi-Fi 芯片的附加 SDIO 功能，由 Wi-Fi 驱动使用（正常）' },
-  },
-  {
-    // bcmwlwdi is for Windows 10 only (drivers.tsv 19041-21999).
-    boards: ['tspi3m', 'cm5io'], id: 'SD\\VID_02D0&PID_*&FN_1', minBuild: 22000,
-    why: { en: 'SDIO Wi-Fi, no Windows 11 driver yet (expected)', zh: 'SDIO Wi-Fi，暂无 Windows 11 驱动（正常）' },
-  },
-  {
-    // The CM5-IO's BCM4362A2: bcm4345bt binds it, but driver packages up to woa-rk3576 0.6.0 had it
-    // as optional only (never installed by this app). From 0.6.1 it is a default driver and this
-    // entry no longer matches anything (code 28 only).
-    boards: ['cm5io'], id: 'ACPI\\RKCP4362*',
-    why: { en: 'Bluetooth (BCM4362A2), not in this driver package (expected; woa-rockchip 0.6.1 and later install it)', zh: '蓝牙（BCM4362A2），这个驱动包没有安装它（正常；woa-rockchip 0.6.1 起会安装）' },
   },
   {
     // The ROCK 4D's AIC8800D80 USB Wi-Fi: no driver in the package.
@@ -90,6 +86,16 @@ function knownTable(): string {
   return `@(\n${rows.join(",\n")}\n)`;
 }
 
+/** The firmware files by board, as a PowerShell array: Dir is a filter for the driver's folder in the DriverStore. */
+function firmwareTable(): string {
+  const rows = WOA_BOARDS.flatMap((b) => {
+    const chip = WIFI_CHIP[b.id];
+    const files = [...(chip ? BROADCOM_FILES[chip] : []), ...(b.id === 'tspi4m' ? Object.values(SCRIPT_FILES).flat() : [])].filter((f) => !/LICENCE/.test(f.dest));
+    return files.map((f) => `  @{ Board = ${psString(b.id)}; Dir = ${psString(`${f.dir}*`)}; File = ${psString(f.dest.replace(/\//g, '\\'))}; Size = ${f.size} }`);
+  });
+  return `@(\n${rows.join('\n')}\n)`;
+}
+
 /** The script. Saved with a UTF-8 BOM so Windows PowerShell 5.1 reads the Chinese text right. */
 export function selfTestScript(o: { appVersion: string; soc?: string }): string {
   return forSoc(selfTestText(o), o.soc ?? 'RK3576');
@@ -98,14 +104,15 @@ export function selfTestScript(o: { appVersion: string; soc?: string }): string 
 function selfTestText(o: { appVersion: string }): string {
   return `﻿# Written by Maskrom Studio (src/woa/selftest.ts). Runs once on the first desktop;
 # -Now (the desktop folder's shortcut) runs it again without the wait, and always shows the report.
-param([switch]$Now)
+param([switch]$Now, [switch]$Console, [string]$Board = '')
 $ErrorActionPreference = 'Continue'
+$BoardArg = $Board
 $Board = (Get-CimInstance Win32_ComputerSystem).Model
 $Build = [int](Get-CimInstance Win32_OperatingSystem).BuildNumber
 $AppVersion = ${psString(o.appVersion)}
 $zh = (Get-Culture).Name -like 'zh*'
 function T($en, $cn) { if ($zh) { $cn } else { $en } }
-if ($Now) { Write-Host (T 'RK3576 self-test: running, about a minute...' 'RK3576 自检：正在运行，大约一分钟...') } else { Start-Sleep -Seconds 90 }
+if ($Console) { } elseif ($Now) { Write-Host (T 'RK3576 self-test: running, about a minute...' 'RK3576 自检：正在运行，大约一分钟...') } else { Start-Sleep -Seconds 90 }
 
 $problems = New-Object System.Collections.Generic.List[string]
 $known = New-Object System.Collections.Generic.List[string]
@@ -133,7 +140,8 @@ $gpu = Get-PnpDevice -PresentOnly -Class Display -ErrorAction SilentlyContinue |
 if (-not $gpu) { $problems.Add((T 'GPU: no Mali display adapter is installed.' 'GPU：没有安装 Mali 显示适配器。')) }
 else {
   $dx = Join-Path $env:TEMP 'woa-dxdiag.txt'
-  Start-Process -FilePath dxdiag.exe -ArgumentList "/t \`"$dx\`"" -Wait -WindowStyle Hidden
+  $p = Start-Process -FilePath dxdiag.exe -ArgumentList "/t \`"$dx\`"" -PassThru -WindowStyle Hidden
+  if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   $model = (Select-String -Path $dx -Pattern 'Driver Model:\\s*(.+)$' -ErrorAction SilentlyContinue | Where-Object { $_.Line -match 'WDDM' } | Select-Object -First 1)
   if (-not $model) { $problems.Add((T 'GPU: dxdiag reports no WDDM driver model.' 'GPU：dxdiag 没有报告 WDDM 驱动模型。')) }
   elseif ($model.Matches[0].Groups[1].Value.Trim() -ne 'WDDM 2.0') { $problems.Add((T "GPU: driver model is $($model.Matches[0].Groups[1].Value.Trim()), expected WDDM 2.0." "GPU：驱动模型是 $($model.Matches[0].Groups[1].Value.Trim())，应为 WDDM 2.0。")) }
@@ -173,6 +181,39 @@ try {
 } catch { $problems.Add((T "Storage: the write test failed: $($_.Exception.Message)" "存储：写入测试失败：$($_.Exception.Message)")) }
 finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 
+# 6. What the install left out, and the drivers' firmware files. Windows PowerShell is x86 on Windows 10
+# on Arm: Sysnative and the 64-bit registry view are the real ones.
+$data = Join-Path $env:ProgramData 'Maskrom Studio'
+foreach ($l in @(Get-Content -LiteralPath (Join-Path $data 'install-left-out.txt') -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })) {
+  $problems.Add((T "The install left out: $l" "安装时缺少：$l"))
+}
+$id = $BoardArg
+if (-not $id) {
+  $m = Select-String -LiteralPath (Join-Path $data 'rk3576-drivers-VERSION.txt') -Pattern '^board=(\\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($m) { $id = $m.Matches[0].Groups[1].Value }
+}
+function StepState($name) {
+  try {
+    $k = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64).OpenSubKey("SOFTWARE\\Maskrom Studio\\FirstBoot\\$name")
+    if ($k) { try { return [string]$k.GetValue('State') } finally { $k.Close() } }
+  } catch { }
+  return ''
+}
+$sys = Join-Path $env:WINDIR $(if ([Environment]::Is64BitProcess -or -not (Test-Path (Join-Path $env:WINDIR 'Sysnative'))) { 'System32' } else { 'Sysnative' })
+$firmware = ${firmwareTable()}
+$need = @($firmware | Where-Object { $_.Board -eq $id -and (Get-ChildItem -LiteralPath (Join-Path $sys 'DriverStore\\FileRepository') -Directory -Filter $_.Dir -ErrorAction SilentlyContinue) })
+function MissingFirmware { @($need | Where-Object { $f = Get-Item -LiteralPath (Join-Path $sys "drivers\\$($_.File)") -ErrorAction SilentlyContinue; -not $f -or $f.Length -ne $_.Size }) }
+$gone = @(MissingFirmware)
+# On the first desktop the first-boot steps may still be downloading them.
+if (-not $Now -and -not $Console) {
+  for ($i = 0; $i -lt 60 -and $gone.Count -and -not (@('wifi-firmware', 'driver-firmware') | Where-Object { (StepState $_) -in 'waiting', 'failed', 'gave-up' }); $i++) { Start-Sleep -Seconds 5; $gone = @(MissingFirmware) }
+}
+if ($gone.Count) {
+  $names = ($gone | ForEach-Object { Split-Path $_.File -Leaf }) -join ', '
+  $problems.Add((T "Firmware files are missing, so Wi-Fi, Bluetooth or the GPU do not work: $names. Connect a network cable with internet access; Windows downloads them and restarts once." "缺少固件文件，Wi-Fi、蓝牙或 GPU 无法工作：$names。请插上能上网的网线，Windows 会自动下载并重启一次。"))
+} elseif ($need.Count) { $notes.Add((T "Firmware files: $($need.Count) in place." "固件文件：$($need.Count) 个，均已就位。")) }
+elseif (-not $id) { $notes.Add((T 'Firmware files: not checked, the board is not known (-Board).' '固件文件：未检查，不知道是哪块开发板（-Board）。')) }
+
 # The report.
 $os = Get-CimInstance Win32_OperatingSystem
 $bios = Get-CimInstance Win32_BIOS
@@ -183,6 +224,14 @@ if ($notes.Count) { $lines += @('', 'Notes:') + ($notes | ForEach-Object { "- $_
 $report = $lines -join "\`r\`n"
 $title = T 'RK3576 self-test' 'RK3576 自检'
 $nl = "\`r\`n"
+
+if ($Console) {
+  $report
+  ''
+  if ($problems.Count) { "FAIL: $($problems.Count) problem(s)"; exit 1 }
+  'PASS'
+  exit 0
+}
 
 # Nothing to act on: the report goes to the user's app data folder, and on the first run nothing is shown.
 if ($problems.Count -eq 0) {

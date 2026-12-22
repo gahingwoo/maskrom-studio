@@ -69,6 +69,10 @@ echo Maskrom Studio: could not copy the install script from %STAGE% to X:.
  * W_ settings; jumps to :faillog on an error.
  */
 export const CONFIGURE = String.raw`rem --- 4. apply, drivers, boot (deploy-windows.cmd) ----------------------------
+rem What did not go in although this install goes on, one line each: shown at the end, kept on the board
+rem as install-left-out.txt for the self-test, and shown by the app after a build on the PC.
+set "LEFT=%LOG%.left.txt"
+if exist "%LEFT%" del /f /q "%LEFT%"
 echo.
 rem Only the eMMC install on the board has been timed (20 to 40 minutes).
 if /i "%W_target%"=="emmc" if /i not "%W_mode%"=="vhd" echo Applying the image. This takes a while ^(20 to 40 minutes on eMMC^).
@@ -103,6 +107,28 @@ if exist "%STAGE%\third-party" (
   echo Adding the third-party drivers downloaded for this install.
   if exist "%STAGE%\third-party\SOURCE.txt" type "%STAGE%\third-party\SOURCE.txt" >> "%LOG%"
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\third-party" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+)
+
+rem DISM's exit code is for the whole folder: every INF the app staged (infs.txt, install-extras.ts) must be
+rem in the image. Without the eMMC and SD card drivers Windows would not start: stop.
+if not exist "%STAGE%\rk3576-drivers\infs.txt" goto :infsdone
+dism /English /Image:W:\ /Get-Drivers > "%LOG%.drivers.txt" 2>&1
+if errorlevel 1 (
+  type "%LOG%.drivers.txt" >> "%LOG%"
+  goto :faillog
+)
+type "%LOG%.drivers.txt" >> "%LOG%"
+for /f "usebackq delims=" %%i in ("%STAGE%\rk3576-drivers\infs.txt") do (
+  find /i "Original File Name : %%i" "%LOG%.drivers.txt" >nul || >> "%LEFT%" echo Driver %%i: DISM did not add it.
+)
+if exist "%LEFT%" type "%LEFT%" >> "%LOG%"
+for %%i in (dwcsdhc dwcmshc) do if exist "%LEFT%" find /i "Driver %%i.inf" "%LEFT%" >nul && goto :faillog
+:infsdone
+rem The firmware files this computer downloaded (driver-firmware.ts): Wi-Fi, Bluetooth and GPU work without a
+rem network at the first start.
+if exist "%STAGE%\rk3576-drivers\firmware-files" (
+  echo Putting the Wi-Fi, Bluetooth and GPU firmware files in place.
+  xcopy "%STAGE%\rk3576-drivers\firmware-files" W:\Windows\System32\drivers\ /e /i /q /y >> "%LOG%" 2>&1 || goto :faillog
 )
 
 rem Windows 10 with rk3xnvme staged (CM5-IO, ROCK 4D), or going onto an NVMe drive:
@@ -157,10 +183,10 @@ if /i "%W_target%"=="nvme" echo Keeping sdbus off the SD slot, and turning hiber
 reg load HKLM\WOASYS W:\Windows\System32\config\SYSTEM >> "%LOG%" 2>&1 || goto :faillog
 set CS=1
 for /f "tokens=3" %%v in ('reg query HKLM\WOASYS\Select /v Current ^| find "Current"') do set /a CS=%%v
-reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdstor /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdstor /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: sdstor does not start at boot.
 rem Windows on the SD card: the SD slot's controller driver must start at boot too.
-if /i "%W_target%"=="sd" reg add HKLM\WOASYS\ControlSet00!CS!\Services\dwcmshc /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
-reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdbus /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1
+if /i "%W_target%"=="sd" reg add HKLM\WOASYS\ControlSet00!CS!\Services\dwcmshc /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: dwcmshc does not start at boot.
+reg add HKLM\WOASYS\ControlSet00!CS!\Services\sdbus /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: sdbus is not off.
 rem Windows 10 on an NVMe drive starts from rk3xnvme: DISM installed it as a boot-critical
 rem driver (its INF: StartType 0); without its service the first start stops at
 rem INACCESSIBLE_BOOT_DEVICE, so the install stops here instead.
@@ -172,21 +198,21 @@ if /i "%W_target%"=="nvme" if /i "%W_windows_family%"=="win10" (
   )
   reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
 )
-reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: hibernation is not off.
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
-reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: Fast Startup is not off.
 reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager" /v PowerSimulateHiberBugcheck /t REG_DWORD /d 0x40 /f >> "%LOG%" 2>&1
 rem The boards' RTC keeps UTC (and on the TaishanPi 3M holds no valid time at
 rem all): read it as UTC, and let the Windows Time service start on its own.
-reg add "HKLM\WOASYS\ControlSet00!CS!\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
-reg add HKLM\WOASYS\ControlSet00!CS!\Services\W32Time /v Start /t REG_DWORD /d 2 /f >> "%LOG%" 2>&1
+reg add "HKLM\WOASYS\ControlSet00!CS!\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: the clock is not read as UTC.
+reg add HKLM\WOASYS\ControlSet00!CS!\Services\W32Time /v Start /t REG_DWORD /d 2 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: the Windows Time service does not start by itself.
 rem A small eMMC (pagefile_mb, boards.ts smallWindows): a fixed page file instead of one Windows sizes itself.
 if defined W_pagefile_mb reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Memory Management" /v PagingFiles /t REG_MULTI_SZ /d "C:\pagefile.sys %W_pagefile_mb% %W_pagefile_mb%" /f >> "%LOG%" 2>&1
 reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 
 echo Letting OOBE finish without a network.
 reg load HKLM\WOAOFF W:\Windows\System32\config\SOFTWARE >> "%LOG%" 2>&1 || goto :faillog
-reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
+reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: Windows setup may ask for a network.
 rem The first-boot steps at every sign-in until they are finished (firstboot.ts): Windows 10
 rem with an OEM key never runs SetupComplete.cmd, and a RunOnce value written here never ran
 rem there; the RK3576 tools' Run value, written the same way, did.
@@ -195,7 +221,9 @@ rem The drivers' test certificates in Root and TrustedPublisher, so Plug and
 rem Play installs them without asking (woa-rk3576 docs/INSTALL.md).
 if exist "%STAGE%\woa-certs.cmd" (
   echo Trusting the drivers' test certificates.
+  set CERTBAD=
   call "%STAGE%\woa-certs.cmd" >> "%LOG%" 2>&1
+  if defined CERTBAD >> "%LEFT%" echo Registry: a driver certificate is not trusted; Windows may refuse or ask about its drivers.
 )
 reg unload HKLM\WOAOFF >> "%LOG%" 2>&1
 rem A small eMMC (pagefile_mb, set above): no reserved storage either (about 7 GB kept back for updates). Not a reason to stop.
@@ -214,8 +242,8 @@ rem The firmware fetcher, for woa-firstboot.ps1's wifi-firmware step (firstboot.
 rem Wi-Fi firmware and Bluetooth patchram are not in the driver package, the script downloads and
 rem checks them. The package root's copy, staged for Wi-Fi or Bluetooth (driver-package.ts), wins
 rem over the Wi-Fi driver's copy (the only one a package before woa-rk3576 63d1afc had staged).
-for /d %%d in ("%STAGE%\rk3576-drivers\bcmwl*") do if exist "%%d\install-firmware.ps1" copy /y "%%d\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul
-if exist "%STAGE%\rk3576-drivers\install-firmware.ps1" copy /y "%STAGE%\rk3576-drivers\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul
+for /d %%d in ("%STAGE%\rk3576-drivers\bcmwl*") do if exist "%%d\install-firmware.ps1" copy /y "%%d\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul || >> "%LEFT%" echo First start: the Wi-Fi and Bluetooth firmware script.
+if exist "%STAGE%\rk3576-drivers\install-firmware.ps1" copy /y "%STAGE%\rk3576-drivers\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul || >> "%LEFT%" echo First start: the Wi-Fi and Bluetooth firmware script.
 rem The package's other firmware scripts (driver-package.ts FirmwareScript: the TaishanPi 4M's G610 and
 rem RTL8852B files, found as install.cmd /online finds them), with their list, for woa-firstboot.ps1's
 rem driver-firmware step.
@@ -259,7 +287,10 @@ if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
   echo Installing the RK3576 tools.
   rem Its own cmd: the bundle's script keeps its variables to itself. No /hook:
   rem SetupComplete.cmd above already calls its first-boot step.
-  cmd /c ""%STAGE%\rk3576-tools\offline-install.cmd" W:\" >> "%LOG%" 2>&1 || echo The RK3576 tools could not be installed ^(exit !errorlevel!^); Windows goes on without them. >> "%LOG%"
+  cmd /c ""%STAGE%\rk3576-tools\offline-install.cmd" W:\" >> "%LOG%" 2>&1 || (
+    echo The RK3576 tools could not be installed ^(exit !errorlevel!^); Windows goes on without them. >> "%LOG%"
+    >> "%LEFT%" echo The RK3576 tools: their installer failed.
+  )
 )
 if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (
   echo Charsiu Desktop: its installer, for the first sign-in.
@@ -267,6 +298,15 @@ if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (
   mkdir "W:\ProgramData\Maskrom Studio" 2>nul
   copy /y "%STAGE%\charsiu\charsiu-desktop-setup.exe" "W:\ProgramData\Maskrom Studio\charsiu-desktop-setup.exe" >> "%LOG%" 2>&1
   if exist "%STAGE%\woa-charsiu.ps1" copy /y "%STAGE%\woa-charsiu.ps1" W:\Windows\Setup\Scripts\woa-charsiu.ps1 >nul
+)
+if exist "%LEFT%" (
+  echo.
+  echo LEFT OUT of this install ^(the self-test on the first desktop says so again^):
+  type "%LEFT%"
+  echo left out: >> "%LOG%"
+  type "%LEFT%" >> "%LOG%"
+  mkdir "W:\ProgramData\Maskrom Studio" 2>nul
+  copy /y "%LEFT%" "W:\ProgramData\Maskrom Studio\install-left-out.txt" >> "%LOG%" 2>&1
 )
 
 `;
@@ -838,7 +878,8 @@ if /i "%W_mode%"=="vhd" (
   )
 ) else (
   set SIZE=
-  for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%W_disk_number%" get Size /value ^| find "="') do for %%b in (%%a) do set SIZE=%%b
+  rem Not wmic: Windows 11 24H2 and later no longer have it. The same Win32_DiskDrive size.
+  for /f %%a in ('powershell -NoProfile -Command "(Get-CimInstance Win32_DiskDrive -Filter 'Index=%W_disk_number%').Size"') do set SIZE=%%a
   set SZA=!SIZE!x
   set SZB=%W_disk_bytes%x
   if not "!SIZE:~0,2!!SZA:~11,1!!SZA:~12,1!"=="%W_disk_bytes:~0,2%!SZB:~11,1!!SZB:~12,1!" (

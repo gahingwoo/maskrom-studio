@@ -20,6 +20,7 @@ import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as board
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
+import type { InstallAudit } from '../woa/install-audit';
 import type { FreshInstallSummary } from '../woa/install-or-update';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
@@ -34,6 +35,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
+import { InstallSummary } from './install-summary';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -66,6 +68,10 @@ interface Run {
   result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
+  /** A Windows install: its drivers, and what it leaves out (install-audit.ts), known before anything is written. */
+  audit?: InstallAudit;
+  /** What a build on this PC could not add, in host-build.cmd's words. */
+  missing?: string[];
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
   settings?: { read: SettingsRead; options: SettingOption[] | null; why: string | null; release: { tag: string | null; firmwareVersion: string | null } } | null;
 }
@@ -513,6 +519,8 @@ export function App() {
   const driverRel = driverList.find((r) => r.tag === driverTag) ?? null;
   const driverNotice = win10Notice(driverRel, edition?.build, boardId);
   const packageThere = driverList.length ? !!driverRel : !!releases?.winpe?.drivers;
+  // No release here has a driver package the app can read: the install would stop (main.ts packageDriverFiles).
+  const noPackage = !!releases?.driversNeeded && !packageThere;
   const driverFile = driverRel?.file ?? releases?.winpe?.drivers?.file ?? '';
   const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
   const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
@@ -627,6 +635,8 @@ export function App() {
     return m ? t(m.key, { n: m.n }) : undefined;
   };
   const addLog = (line: string) => update((r) => ({ ...r, log: [...r.log.slice(-5000), line] }));
+  const noteWifiSetting = () => update((r) => (r.audit && !r.audit.leftOut.some((x) => x.why === 'setting')
+    ? { ...r, audit: { ...r.audit, leftOut: [...r.audit.leftOut, { what: 'audit.what.wifi', why: 'setting', detail: 'SDIO Wi-Fi' }] } } : r));
   const finish = (result: Run['result']) => { etas.current.clear(); update((r) => ({ ...r, result, confirm: null, stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
@@ -657,6 +667,10 @@ export function App() {
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 
+  const noteAudit = (r: { ok: boolean; audit?: InstallAudit; missing?: string[] }) => {
+    if (r.ok) update((x) => ({ ...x, ...(r.audit ? { audit: r.audit } : {}), ...(r.missing ? { missing: r.missing } : {}) }));
+  };
+
   const STAGE_NEXT = ['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k));
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
@@ -676,6 +690,7 @@ export function App() {
       const x = await withProgress('extras', () => api.prepareExtras(extras));
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
       extraFiles = x.files;
+      if (x.audit) { const audit = x.audit; update((r) => ({ ...r, audit })); }
       if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile }));
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
@@ -718,6 +733,9 @@ export function App() {
       } else if (m.type === 'result') {
         w.terminate();
         worker.current = null;
+        // The settings write was skipped (a store the app does not write): SDIO Wi-Fi stays as it was.
+        const boot = m.result.ok && job.kind !== 'armbian-keep' ? (m.result.summary as { boot?: { skipped: string | null } } | null)?.boot : undefined;
+        if (wifiValues && boot?.skipped) noteWifiSetting();
         const wroteFresh = m.result.ok && !!(m.result.summary as { fresh?: unknown } | null)?.fresh;
         const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
         if (m.result.ok && onWritten) {
@@ -780,7 +798,7 @@ export function App() {
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
-    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere ? { boardId: b.id, build: ed.build ?? undefined, target: 'emmc' as const, ...(optChosen.length ? { optional: optChosen } : {}), ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}), ...(ehciOn ? { ehci: { boardId: b.id, build: ed.build! } } : {}) }, onWritten);
+    ], { ssh, drivers: drivers?.token ?? null, chrome: trim.chrome, rkTools, charsiu: charsiuDesktop, ...(packageThere || releases?.driversNeeded !== false ? { boardId: b.id, build: ed.build ?? undefined, target: 'emmc' as const, wifiSetting: !!wifiValues, ...(optChosen.length ? { optional: optChosen } : {}), ...(driverRel ? { driverTag: driverRel.tag } : {}) } : {}), ...(ehciOn ? { ehci: { boardId: b.id, build: ed.build! } } : {}) }, onWritten);
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
@@ -825,16 +843,18 @@ export function App() {
           ...(dest === 'emmc' ? [...freshStage(), { id: 'board', label: t('run.board'), percent: null }, { id: 'write', label: t('run.write'), percent: 0 }, { id: 'check', label: t('run.check'), percent: null }] : []),
         ] });
         const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('build', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-        const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
+        const r = await api.hostBuild({ ...req, wifiSetting: dest === 'emmc' && !!wifiValues, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
+        noteAudit(r);
         setStage('build', { percent: 100, note: t('run.written') });
         if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot')] }); return; }
         servedTokens.current.push(r.vhd!.token);
-        await startMaskrom((s) => ({ kind: 'vhd', boardId: board.id, vhd: { url: r.vhd!.url, size: r.vhd!.size }, spotCheck: true, resetAfter: true, ...freshJob(s) }), freshPrep(board), null);
+        await startMaskrom((s) => ({ kind: 'vhd', boardId: board.id, vhd: { url: r.vhd!.url, size: r.vhd!.size }, spotCheck: true, resetAfter: true, ...(wifiValues && bootChoice ? { boot: bootChoice } : {}), ...freshJob(s) }), freshPrep(board), null);
         return;
       }
       setRun({ title: t('run.stagingDisk'), log: driversLog(), confirm: null, result: null, stages: [{ id: 'write', label: t('run.stagingDisk.stage'), percent: 0 }] });
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
+      noteAudit(r);
       finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
         ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name }))
         : [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
@@ -899,6 +919,7 @@ export function App() {
           : board.firmwareStorage === 'spinor' ? { kind: 'spinor', boardId: board.id, device: device!, targetId: task }
             : { kind: 'firmware', boardId: board.id, device: device!, targetId: task },
       ));
+      noteAudit(r);
       finish(resultOf(r, task === 'windows' ? t('result.stagedHere') : t('result.firmwareHere'),
         task === 'windows' ? [t('next.here.1'), ...STAGE_NEXT.slice(1)] : [t('next.fw.restart')]));
       return;
@@ -992,14 +1013,18 @@ export function App() {
     ] });
     const c = await checkArmbianOnce(b, 'board', true, bootChoice);
     if (!c.ok) { finish(resultOf(c, '')); return; }
+    // That step wrote the board's UEFI settings, SDIO Wi-Fi with them.
+    const wifiSetting = !!wifiValues && !(c.summary as { boot?: { skipped: string | null } } | null)?.boot?.skipped;
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
     if (method === 'host') {
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-      const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
+      const r = await api.hostBuild({ ...req, wifiSetting, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
       if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
+      noteAudit(r);
     } else {
-      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
+      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, wifiSetting, target: dest as DriveTarget, device: disk! }));
       if (!r.ok) { finish(resultOf(r, '')); return; }
+      noteAudit(r);
     }
     setStage('write', { percent: 100, note: t('run.written') });
     const a = await writeArmbianSd(b);
@@ -1838,6 +1863,7 @@ export function App() {
       else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
       else if (!setupOk) why = t('why.setup');
       if (!releases?.winpe) why = t('why.winpe');
+      else if (noPackage) why = t('why.drivers');
       if (otherFwMissing) why = t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name });
       if (fwNoWindows) why = t('why.noWindows', { board: board.name, tag: fwTag });
       if (onBoard && here?.emmcRefusal) why = msg(here.emmcRefusal);
@@ -2517,6 +2543,7 @@ export function App() {
                   update((r) => ({ ...r, settings: null }));
                 }} />
             )}
+            {run.confirm && run.audit && <InstallSummary audit={run.audit} done={false} />}
             {/* The one thing the run waits for comes first, above the progress. */}
             {run.confirm && (
               <Card>
@@ -2543,6 +2570,7 @@ export function App() {
                 {run.backup && <p>{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</p>}
               </Alert>
             )}
+            {run.result?.ok && run.audit && <InstallSummary audit={run.audit} missing={run.missing} done />}
             {run.result?.ok && run.result.next && (
               <Card>
                 <CardTitle>{t('next.title')}</CardTitle>

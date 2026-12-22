@@ -32,7 +32,9 @@ import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { rockchipPnp } from './pnp-rockchip';
-import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
+import { driverStamp, DRIVERS_STAMP, selectPackage, type PackageSelection, type SelectOptions } from '../woa/driver-package';
+import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
+import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
@@ -275,6 +277,7 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
     driverReleases: driverRels?.map((x) => x.info) ?? [],
     boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
+    driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
   };
 });
@@ -802,17 +805,42 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
 /**
  * The board's drivers from the package (checked against the release's
  * SHA-256, then each file against the package's SHA256SUMS.txt), as files
- * under rk3576-drivers/. None when the release has no package: the install
- * then adds the WinPE image's drivers, as releases before it did.
+ * under rk3576-drivers/, and the firmware files they need (firmwareFor). A
+ * release without a usable package stops the install: the WinPE image's own
+ * drivers are storage, network and little more, and nothing on the board
+ * would say why the GPU, audio, Wi-Fi and the rest are missing.
  */
 async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string, opts: SelectOptions = {}): Promise<Array<{ path: string; data: Uint8Array }>> {
   const p = await packageAsset(tag);
-  if (!p) return [];
+  if (!p) {
+    if (FAKE_RELEASES) return [];
+    const why = winpe?.problems.find((x) => /drivers-arm64/.test(x));
+    throw new Error(`The woa-rockchip release ${winpeTier?.label ?? winpe?.tag ?? ''} has no driver package this app can use${why ? ` (${why})` : ''}, so Windows would lack most of the board's drivers. If the release was just being updated, try again in a few minutes; or choose another release in Settings. Nothing was written.`);
+  }
   const zip = await fetchImage({ ...p.asset, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const selection = selectPackage(entries, board, build, opts);
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
-  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }];
+  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }, ...await firmwareFor(wc, signal, board, selection)];
+}
+
+/**
+ * The firmware files the board's drivers read (driver-firmware.ts), downloaded here so that a board without
+ * a wired network has Wi-Fi at its first start. One that cannot be downloaded is not an error: the first
+ * start fetches it, and the audit says so.
+ */
+async function firmwareFor(wc: WebContents, signal: AbortSignal, board: BoardId, selection: PackageSelection): Promise<StagedFile[]> {
+  const got: Array<{ file: ReturnType<typeof wantedFirmware>[number]; data: Uint8Array }> = [];
+  for (const file of wantedFirmware(board, selection)) {
+    try {
+      const path = await fetchImage({ file: `firmware-${file.dest.replace(/\//g, '-')}`, url: file.url, size: file.size, sha256: file.sha256, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
+      got.push({ file, data: new Uint8Array(readFileSync(path)) });
+    } catch (e) {
+      if (signal.aborted) throw e;
+      console.log(`${file.dest}: ${(e as Error).message}; left to the first start`);
+    }
+  }
+  return stagedFirmware(selection, got);
 }
 
 /**
@@ -877,9 +905,9 @@ async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array
   return [{ path: CHARSIU_SETUP_PATH, data: new Uint8Array(readFileSync(file)) }];
 }
 
-/** Everything besides the image that goes onto the staging volume (or the PC build's folder). */
-async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) {
-  return [
+/** Everything besides the image that goes onto the staging volume (or the PC build's folder), and what it leaves out. */
+async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted): Promise<{ files: StagedFile[]; audit?: InstallAudit }> {
+  const files = [
     ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build, o.driverTag, { optional: uiMode() === 'advanced' ? o.optional ?? [] : [], target: o.target }) : []),
     ...(o.ssh ? await opensshFiles(wc, signal) : []),
     ...(o.drivers ? driverFiles(o.drivers) : []),
@@ -888,6 +916,9 @@ async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) 
     ...(o.charsiu ? await charsiuFiles(wc, signal) : []),
     ...(o.ehci && ehciNeeded(woaBoard(o.ehci.boardId), o.ehci.build) ? await ehciFiles(wc, signal) : []),
   ];
+  // The stand-in packages of the tests have no real INFs to look into.
+  if (!o.boardId || !o.build || FAKE_RELEASES && !process.env.WOA_IMAGER_TEST_AUDIT) return { files };
+  return finishExtras({ board: o.boardId, build: o.build, target: o.target ?? 'emmc', files, wifiSetting: !!o.wifiSetting });
 }
 
 /**
@@ -909,8 +940,7 @@ ipcMain.handle('woa:pick-drivers', async () => {
 
 ipcMain.handle('woa:prepare-extras', (e, o: ExtrasWanted) => exclusive(async (signal) => {
   try {
-    const files = await extrasFor(e.sender, signal, o);
-    return { files };
+    return await extrasFor(e.sender, signal, o);
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
   }
@@ -941,7 +971,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
     }
     const pe = await winpeFile(wc, signal);
-    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
+    const { files: extras, audit } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const vhdPath = join(dir, 'woa-emmc.vhd');
@@ -993,12 +1023,14 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     if (!/WOA-HOST-BUILD-OK/.test(log)) {
       return { ok: false, reason: 'host.failed', detail: log.split(/\r?\n/).slice(-30).join('\n') };
     }
+    const missing = (() => { try { return readFileSync(join(dir, 'host-build.log.left.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return []; } })();
+    const said = { ...(audit ? { audit } : {}), ...(missing.length ? { missing } : {}) };
     if (req.target === 'emmc') {
       const s = serve(vhdPath, 'woa-emmc.vhd');
-      return { ok: true, vhd: s };
+      return { ok: true, vhd: s, ...said };
     }
     rmSync(dir, { recursive: true, force: true });
-    return { ok: true };
+    return { ok: true, ...said };
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
@@ -1060,6 +1092,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
   const wc = e.sender;
   let bj: BoardJob;
   let total = 0;
+  let audit: InstallAudit | undefined;
+  const withAudit = (r: JobResult): JobResult => (r.ok && audit ? { ...r, audit } : r);
   try {
     if (req.kind === 'stage-disk') {
       const img = windowsImages.get(req.windowsToken);
@@ -1069,7 +1103,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
+      const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
+      audit = left;
       bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1083,7 +1118,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
+      const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
+      audit = left;
       bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1100,12 +1136,12 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return stageDiskMac(wc, signal, bj);
+  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
   const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
   const jobFile = join(dir, 'job.json');
   writeFileSync(jobFile, JSON.stringify(bj), { mode: 0o600 });
   try {
-    return await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+    return withAudit(await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

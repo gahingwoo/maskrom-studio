@@ -63,7 +63,9 @@ export type WoaJob =
       /** Simple mode: when this board's firmware is not there, offer the whole image instead of stopping (install-or-update.ts). */
       orFresh?: boolean }
   /** A finished Windows built on a Windows PC into a VHD (host-build.ts), for the eMMC. */
-  | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean; fresh?: FreshChoice }
+  | { kind: 'vhd'; boardId: string; vhd: FileRef; spotCheck: boolean; resetAfter: boolean; fresh?: FreshChoice;
+      /** SDIO Wi-Fi in the board's UEFI settings (sdio-wifi.ts). */
+      boot?: BootChoice }
   /**
    * Armbian alone on the eMMC with the UEFI firmware kept (armbian-alone.ts): its root partition after the
    * firmware, its U-Boot in the slot, and the default system set to Armbian (`boot`, required: without it
@@ -296,15 +298,18 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           if (p.capacity === null) return { stop: 'The loader did not report the eMMC size, which the install layout needs. Nothing was written.' };
           if (!p.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
           try {
-            const fw = await firmwareStep(board, p, job.fresh, undefined, hooks.log);
+            const fw = await firmwareStep(board, p, job.fresh, job.boot, hooks.log);
             if ('stop' in fw) return fw;
             const plan = planHostImage({ board, capacity: p.capacity, head: p.head, vhd, ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}) });
+            // SDIO Wi-Fi in the UEFI settings, as the staged install sets it.
+            const boot = !job.boot ? undefined
+              : fw.fresh ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } } : await bootRegion(board, p, job.boot);
             return {
-              regions: plan.regions,
+              regions: boot?.region ? [...plan.regions.slice(0, -2), boot.region, ...plan.regions.slice(-2)] : plan.regions,
               summary: {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
-                firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {

@@ -36,15 +36,18 @@ describe('first-desktop self-test', () => {
       expect(match(`SD\\VID_02D0&PID_A9BF&FN_${fn}`, 'tspi3m', 19045)).toBeTruthy();
       expect(match(`SD\\VID_02D0&PID_AAE8&FN_${fn}`, 'cm5io', 19045)).toBeTruthy();
     }
-    // The Wi-Fi function itself has a driver on Windows 10 (bcmwlwdi), none on Windows 11.
-    expect(match('SD\\VID_02D0&PID_A9BF&FN_1', 'tspi3m', 19045)).toBeFalsy();
-    expect(match('SD\\VID_02D0&PID_A9BF&FN_1', 'tspi3m', 22631)).toBeTruthy();
-    // Board-specific entries do not cover other boards; the NPU never is known.
-    expect(match('SD\\VID_02D0&PID_A9BF&FN_2', 'rock4d', 19045)).toBeFalsy();
+    // The Wi-Fi function itself, and Bluetooth, have a driver on every Windows: without one it is a problem.
+    for (const n of [19045, 22631]) {
+      expect(match('SD\\VID_02D0&PID_A9BF&FN_1', 'tspi3m', n)).toBeFalsy();
+      expect(match('SD\\VID_02D0&PID_AAE8&FN_1', 'cm5io', n)).toBeFalsy();
+      expect(match('ACPI\\RKCP4362', 'cm5io', n)).toBeFalsy();
+    }
+    expect(match('SD\\VID_02D0&PID_A9A6&FN_2', 'tspi1m', 22631)).toBeTruthy();
+    // The NPU never is known.
     expect(match('ACPI\\RKCP4362', 'tspi3m', 19045)).toBeFalsy();
     expect(match('ACPI\\RKNN3576', 'tspi3m', 19045)).toBeFalsy();
     // In the script: the table with the SMBIOS names, and the code 28 condition.
-    expect(ps).toContain("@{ Boards = @('TaishanPi 3M', 'CM5-IO'); Id = 'SD\\VID_02D0&PID_*&FN_[23]'; MinBuild = 0;");
+    expect(ps).toContain("@{ Boards = @(); Id = 'SD\\VID_02D0&PID_*&FN_[23]'; MinBuild = 0;");
     expect(ps).toContain("@{ Boards = @(); Id = 'USB\\VID_2C7C&PID_0125*'; MinBuild = 0;");
     expect(ps).toMatch(/if \(\[int\]\$d\.ConfigManagerErrorCode -eq 28\) \{\s*\$k = \$noDriver/);
     expect(ps).toContain("'Known, no action needed:'");
@@ -85,6 +88,15 @@ describe('first-desktop self-test', () => {
     const fb = firstBootScript();
     expect(fb).toContain(`'selftest' = @{`);
     expect(fb).toContain(`Join-Path $Scripts '${SELFTEST_FILE}'`);
+  });
+
+  it('names a missing firmware file and what the install left out, and has a console mode', () => {
+    expect(ps).toContain("'install-left-out.txt'");
+    expect(ps).toContain("@{ Board = 'tspi1m'; Dir = 'bcm4345bt*'; File = 'brcm\\BCM43430A1.hcd'; Size = 33376 }");
+    expect(ps).toContain("@{ Board = 'tspi4m'; Dir = 'maliwddm*'; File = 'mali_csffw.bin'; Size = 282624 }");
+    expect(ps).toContain('[switch]$Console');
+    // The console mode never opens a window.
+    expect(ps.indexOf('if ($Console) {\n  $report')).toBeLessThan(ps.indexOf('MessageBox]::Show'));
   });
 
   it('parses in PowerShell where pwsh is installed', () => {

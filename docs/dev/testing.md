@@ -7,6 +7,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## To check
 
+- **Firmware files without a network**: Windows on a TaishanPi 3M, 1M and 4M
+  with no cable until the desktop: Wi-Fi lists networks and a Bluetooth LE
+  mouse works (4M: the GPU too) at the first sign-in, no extra restart;
+  `woa-selftest.ps1 -Console` says PASS.
 - **Simple mode, "Install or update the boot firmware"**: on a TaishanPi 3M
   or CM5-IO with an empty eMMC, with the factory system and with Armbian,
   and on a ROCK 4D whose SPI flash holds no edk2-rk3576: what was found is

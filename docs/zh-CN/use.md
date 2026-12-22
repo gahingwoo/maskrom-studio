@@ -41,7 +41,7 @@
    - 首次启动："Windows 设置向导（OOBE）"，或"跳过设置向导，直接创建账户"，填用户名和密码（可选计算机名、语言、键盘、时区）。语言、键盘和时区从列表中选，可输入名称或代码搜索；时区默认是本机的，语言默认按本机区域（映像没有这个语言时用映像自己的）。
    - 自动登录（只在"跳过设置向导"时可选，默认关闭）：每次开机都自动登录，不只是第一次。
    - OpenSSH 服务器：默认开启；粘贴公钥可以免密码登录。
-   - 驱动：自动安装。应用下载 woa-rockchip 发布页上的 Windows 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块 RK3576 板子都装存储、以太网、GPU、视频解码、NPU、音频等（TaishanPi 1M 没有视频解码、NPU、SPI 和 40-pin UART 驱动），TaishanPi 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。没有驱动包的发布版装 WinPE 映像自带的驱动（没有 GPU 和 NPU）。
+   - 驱动：自动安装。应用下载 woa-rockchip 发布页上的 Windows 驱动包（`rk3576-drivers-arm64.zip`），校验后按板子安装：每块 RK3576 板子都装存储、以太网、GPU、视频解码、NPU、音频等（TaishanPi 1M 没有视频解码、NPU、SPI 和 40-pin UART 驱动），TaishanPi 3M 另装触摸屏和蓝牙，CM5-IO 另装蓝牙（驱动包 0.6.1 起），CM5-IO 和 ROCK 4D 另装电源键，ROCK 4D 另装 EEPROM。Wi-Fi、蓝牙和 TaishanPi 4M 的 GPU 所需的固件文件会一起下载，开发板不必为此接网线。这次安装会缺少什么，在确认写入之前和结束时都会列出。
    - 驱动包版本（高级模式）：驱动包来自哪个 woa-rockchip 发布版（正式版、预发布版、带提交号和日期的 CI 构建），只列出带这块板驱动的版本。默认用 WinPE 所在的发布版。Windows 10 映像默认用最新的、驱动包含 Windows 10 驱动的发布版（从该发布版的 `drivers.tsv` 读出），因为 0.5.0 的驱动会让 Windows 10 第一次启动时蓝屏；选了不含 Windows 10 驱动的版本会显示警告。简单模式只显示这个选择，不能更改。安装日志和板子上的 `C:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt` 会记下用的发布版和驱动包。
    - 添加驱动文件夹（可选）：只用于驱动包里没有的驱动，选一个含 .inf、.cat、.sys 的文件夹。
    - 精简：推荐组合（见[精简 Windows](#精简-windows)）。
@@ -110,9 +110,9 @@ Windows 旁边再装 Armbian 时（上面三种都是），Windows 设置一步�
 
 ## Windows 第一次进桌面：自检
 
-第一次登录一分半钟后，Windows 检查：设备管理器没有警告、GPU 用 WDDM 2.0 且频率不低于 594 MHz（驱动报告频率时）、有声音输出、有网卡、向系统盘（你的 TEMP 文件夹）写入 64 MiB 再读回核对。按设计没有 Windows 驱动的部件（EC20 模块的接口、Wi-Fi 芯片的附加 SDIO 功能，以及部分板子上的可选 Wi-Fi 或蓝牙）列在报告的 "Known, no action needed" 部分，不算问题。
+第一次登录一分半钟后，Windows 检查：设备管理器没有警告、GPU 用 WDDM 2.0 且频率不低于 594 MHz（驱动报告频率时）、有声音输出、有网卡、驱动所需的固件文件齐全、安装时有没有缺少什么、向系统盘（你的 TEMP 文件夹）写入 64 MiB 再读回核对。按设计没有 Windows 驱动的部件（EC20 模块的接口、Wi-Fi 芯片的附加 SDIO 功能）列在报告的 "Known, no action needed" 部分，不算问题。
 
-全部通过时不弹窗，报告保存在 `%LOCALAPPDATA%\Maskrom Studio\RK3576-selftest.txt`。有需要检查的地方时，弹出一个简短的提示并可以打开预先填好的 GitHub 问题报告（不含用户名、计算机名和序列号；只有你自己提交才会发送），完整报告保存在桌面的 `RK3576-selftest.txt`。RK3576 工具文件夹里的"自检"快捷方式会重新运行并总是显示报告。
+全部通过时不弹窗，报告保存在 `%LOCALAPPDATA%\Maskrom Studio\RK3576-selftest.txt`。有需要检查的地方时，弹出一个简短的提示并可以打开预先填好的 GitHub 问题报告（不含用户名、计算机名和序列号；只有你自己提交才会发送），完整报告保存在桌面的 `RK3576-selftest.txt`。RK3576 工具文件夹里的"自检"快捷方式会重新运行并总是显示报告。通过 SSH 运行：`powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-selftest.ps1 -Console`，打印报告，最后一行是 PASS 或 FAIL。
 
 ## 桌面上的"RK3576 工具"文件夹
 

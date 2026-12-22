@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
+  first start downloaded the TaishanPi 3M's files and counted that as done,
+  so Wi-Fi did not start and Bluetooth ran without its patch. A board
+  installed before: as an administrator run
+  `powershell -ExecutionPolicy Bypass -File
+  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart.
+- Windows installs name what they leave out: a device without a driver in
+  the chosen package, a missing firmware file, the firmware's SDIO Wi-Fi
+  option when the job cannot turn it on. Shown before the write is
+  confirmed and at the end, or that nothing is missing.
+- The Wi-Fi, Bluetooth and TaishanPi 4M GPU firmware files are downloaded on
+  this computer and put into Windows, so a board without a network cable has
+  Wi-Fi. If that fails, Windows fetches them as before, now also as soon as
+  a network is connected, and no longer gives up after three tries.
+- A woa-rockchip release without a usable driver package stops the install.
+  Before, Windows was installed with WinPE's few drivers.
+- WinPE checks that every driver went into the image. A missing eMMC or SD
+  card driver stops the install; anything else is listed on the screen and
+  by the self-test.
+- Self-test: also checks the firmware files and what the install left out.
+  A missing Wi-Fi driver on Windows 11, or Bluetooth driver on the CM5-IO,
+  is a problem again and not "expected". `-Console` prints PASS or FAIL.
+- Windows built on the PC onto the eMMC turns SDIO Wi-Fi on in the board's
+  settings, as the staged install does. Onto an SD card or NVMe drive it
+  also works on PCs with Windows 11 24H2 and later, which have no wmic.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI

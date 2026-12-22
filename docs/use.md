@@ -93,8 +93,10 @@ Advanced mode has two switches on the Windows setup step:
      decoder, NPU, SPI or 40-pin UART on the TaishanPi 1M), plus the touch screen
      and Bluetooth on the TaishanPi 3M, Bluetooth on the CM5-IO (driver
      package 0.6.1 and later), the power button on the CM5-IO and ROCK 4D,
-     and the EEPROM on the ROCK 4D. A release without the package
-     installs the WinPE image's drivers (no GPU or NPU).
+     and the EEPROM on the ROCK 4D. The firmware files for Wi-Fi, Bluetooth
+     and the TaishanPi 4M's GPU are downloaded with it, so the board needs
+     no network cable for them. What this Windows will lack is named before
+     the write is confirmed and again at the end.
    - Driver package release (Advanced mode): which woa-rockchip release the
      package comes from (stable releases, pre-releases, the CI build with
      its commit and date), among those with drivers for the board. Default: the WinPE release's. For a Windows 10
@@ -276,10 +278,10 @@ many seconds the firmware lists the systems at boot (3; 0 = no list).
 
 A minute and a half after the first sign-in Windows checks: Device Manager
 without warnings, the GPU on WDDM 2.0 at 594 MHz or more where the driver
-reports its clock, an audio output, a network adapter, and 64 MiB written to
-the system disk (your TEMP folder) and read back. Parts that have no Windows
-driver on purpose (the EC20 modem's interfaces, the Wi-Fi chip's extra SDIO
-functions, and on some boards optional Wi-Fi or Bluetooth) are listed as
+reports its clock, an audio output, a network adapter, the firmware files of the drivers, what
+the install left out, and 64 MiB written to the system disk (your TEMP
+folder) and read back. Parts that have no Windows driver on purpose (the EC20
+modem's interfaces, the Wi-Fi chip's extra SDIO functions) are listed as
 "Known, no action needed", not as problems.
 
 When everything passes nothing is shown; the report is saved as
@@ -288,7 +290,9 @@ look, a short message lists it and can open a prefilled GitHub issue (no user
 name, computer name or serial numbers; nothing is sent unless you submit it),
 and the full report is saved as `RK3576-selftest.txt` on the desktop. The
 **Self-test** shortcut in the RK3576 Tools folder runs it again and always
-shows the report.
+shows the report. Over SSH:
+`powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-selftest.ps1 -Console`
+prints it and ends with PASS or FAIL.
 
 ## The RK3576 Tools folder on the desktop
 

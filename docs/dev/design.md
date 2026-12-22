@@ -236,9 +236,20 @@ Chosen on the Windows setup page:
   `SHA256SUMS.txt`; a package without `dwcsdhc` and `dwcmshc` for the board
   is refused. The install script adds that folder instead of the WinPE's
   `woa-drivers\`. Optional entries are installed only
-  when chosen. A release without the package (0.1.1) adds `woa-drivers\` and
-  `woa-audio\` as before. For a build not yet released:
+  when chosen. A release without a usable package stops the install. For a
+  build not yet released:
   `WOA_IMAGER_RK3576_DRIVERS_URL`, `_SHA256`, `_SIZE`.
+- **What is left out.** `src/woa/install-audit.ts` compares the finished file
+  list with the devices the board's firmware shows Windows
+  (`src/woa/board-ids.ts`, made from woa-rockchip's `board-ids.tsv` by
+  `scripts/sync-board-ids.mjs`) and with the firmware files its drivers read
+  (`src/woa/driver-firmware.ts`). The run shows it before the write and at
+  the end. In WinPE the script checks after DISM that every staged INF
+  (`infs.txt`) is in the image and that the registry settings went in; what
+  did not is `C:\ProgramData\Maskrom Studio\install-left-out.txt`, which the
+  self-test shows. CI: `test/install-matrix.test.ts` over every board, build
+  and released package (`scripts/fetch-driver-packages.mjs`), and
+  `host-build.cmd` with real DISM.
 - **More drivers.** A user folder is staged under `extra-drivers\` and
   added with `dism /Add-Driver /Recurse /ForceUnsigned`; its certificates
   are trusted as above.
