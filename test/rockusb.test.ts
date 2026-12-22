@@ -115,9 +115,9 @@ describe('commands', () => {
   it('refuses what it cannot do right', async () => {
     const { board, runner } = setup({ loader: true });
     await runner.run(['rfi']);
-    const sparse = new Uint8Array(1024);
-    new DataView(sparse.buffer).setUint32(0, 0xed26ff3a, true);
-    expect((await runner.run(['wl', '0', runner.mountSource(bytesSource(sparse))])).lines[0]).toMatch(/sparse/);
+    const ubi = new Uint8Array(1024);
+    new DataView(ubi.buffer).setUint32(0, 0x23494255, true);
+    expect((await runner.run(['wl', '0', runner.mountSource(bytesSource(ubi))])).lines[0]).toMatch(/UBI/);
     expect((await runner.run(['wl', '0', runner.mountSource(bytesSource(new Uint8Array(0)))])).lines[0]).toMatch(/has 0 bytes/);
     expect((await runner.run(['wl', '-1', runner.mountSource(bytesSource(fill(512, 1)))])).lines[0]).toMatch(/not a number/);
     expect((await runner.run(['wl', '4294967295', runner.mountSource(bytesSource(fill(1024, 1)))])).lines[0]).toMatch(/32-bit sector/);
@@ -190,6 +190,13 @@ describe('the app\'s write flow over it', () => {
     expect(r).toMatchObject({ ok: true, capacity: 62008590336, written: 3 * MiB + 512, checks: { headBytes: 3 * MiB + 512, matched: 3 } });
     expect(stages).toEqual(['detect', 'loader', 'reconnect', 'probe', 'confirm', 'write', 'check', 'check', 'reset']);
     expect(board.resets).toBe(1);
+  });
+  it('does so for the USB IDs of the other chips', async () => {
+    for (const pid of [0x350a, 0x350b]) {
+      const { board, runner, log } = setup({ pid });
+      expect(await writeRegions(runner, job(), hooks(log)), pid.toString(16)).toMatchObject({ ok: true });
+      expect(board.received.length).toBe(3);
+    }
   });
   it('goes on with a loader that answers, without sending it again', async () => {
     const { board, runner, log } = setup({ loader: true });

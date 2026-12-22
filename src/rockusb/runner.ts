@@ -8,7 +8,8 @@
 
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
 import type { Runner } from '../maskrom/sequence';
-import { changeStorage, flashInfo, makerName, readLba, resetDevice, SECTOR, sendLoader, writeLba } from './protocol';
+import { factoryGpt, loaderBlock, SPARSE_MAGIC, sparsePieces } from './factory';
+import { changeStorage, flashInfo, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
 
 /** Sectors per command, as rkflash and rkdeveloptool use with this driver. */
@@ -19,11 +20,12 @@ export interface RockusbOptions {
   log(line: string): void;
   sleep?(ms: number): Promise<void>;
   now?(): number;
+  /** For the GUIDs of a new partition table. */
+  random?(n: number): Uint8Array;
   /** Sectors per read or write command, for tests; 128 unless given. */
   blockSectors?: number;
 }
 
-const SPARSE = 0xed26ff3a;
 const UBI = 0x23494255;
 
 /**
@@ -42,6 +44,7 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = o.now ?? (() => performance.now());
   const block = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(o.blockSectors ?? DEFAULT_BLOCK) || DEFAULT_BLOCK));
+  const random = o.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
   const files = new Map<string, Uint8Array>();
   const sources = new Map<string, ByteSource>();
   const sinks = new Map<string, ByteSink>();
@@ -139,11 +142,20 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
       if (!Number.isSafeInteger(src.size) || sectors < 1) throw new Error(`the data to write has ${src.size} bytes`);
       needsAnswer();
       if (lba + sectors > 0x100000000) throw new Error('the data does not fit a 32-bit sector number');
-      // rkdeveloptool unpacks these two; written as they are they would be wrong.
       if (src.size >= 4) {
         const m = src.read(0, 4);
         const magic = new DataView(m.buffer, m.byteOffset, 4).getUint32(0, true);
-        if (magic === SPARSE || magic === UBI) throw new Error('an Android sparse or UBI image cannot be written through the Rockusb driver');
+        // rkdeveloptool erases before it writes one of these, for raw flash; no board here has that.
+        if (magic === UBI) throw new Error('a UBI image cannot be written through the Rockusb driver');
+        if (magic === SPARSE_MAGIC) {
+          const pieces = sparsePieces(src);
+          if (pieces.some((p) => lba + p.sector + p.sectors > 0x100000000)) throw new Error('the data does not fit a 32-bit sector number');
+          await withBoard(async () => {
+            for (const p of pieces) await blocks('Write (sparse image)', lba + p.sector, p.sectors, async (at, n, index) => { await writeLba(t, at, p.read(index * SECTOR, n * SECTOR)); });
+          });
+          say('Write LBA from file (100%)');
+          return;
+        }
       }
       await withBoard(() => blocks('Write', lba, sectors, async (at, n, index) => {
         const pos = index * SECTOR;
@@ -155,6 +167,31 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): Runner {
         await writeLba(t, at, data);
       }));
       say('Write LBA from file (100%)');
+    },
+    // The partition table of a factory image, from its parameter.txt: both copies.
+    async gpt([path], say) {
+      const file = files.get(path);
+      if (!file) throw new Error(`no such file: ${path}`);
+      needsAnswer();
+      await withBoard(async () => {
+        const disk = (await flashInfo(t)).sectors;
+        const g = factoryGpt(new TextDecoder('latin1').decode(file), disk, random);
+        await writeLba(t, 0, g.primary);
+        await writeLba(t, disk - 33, g.backup);
+      });
+      say('Writing gpt succeeded.');
+    },
+    // The boot loader of a factory image, at sector 64.
+    async ul([path], say) {
+      const file = files.get(path);
+      if (!file) throw new Error(`no such file: ${path}`);
+      const data = loaderBlock(file);
+      needsAnswer();
+      await withBoard(async () => {
+        if (!(await takesNewLoader(t))) throw new Error('the board does not take this kind of boot loader');
+        await blocks('Boot loader', 64, data.length / SECTOR, (at, n, index) => writeLba(t, at, data.subarray(index * SECTOR, (index + n) * SECTOR)));
+      });
+      say('Upgrading loader succeeded.');
     },
     async rl([where, count, path], say) {
       const lba = num(where);

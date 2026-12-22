@@ -14,7 +14,9 @@ what is open, by function and chip.
   `rockusb-helper.cpp` reads requests from stdin and answers on stdout.
 - `src/rockusb/`: the protocol in TypeScript, without Electron, Node.js or
   worker code: messages (`frames.ts`), loader upload and commands
-  (`protocol.ts`), and a Runner in place of rkdeveloptool (`runner.ts`).
+  (`protocol.ts`), what a factory image needs (`factory.ts`: partition
+  table, boot loader, sparse images), and a Runner in place of
+  rkdeveloptool (`runner.ts`).
 - `src/main/rockusb-helper.ts`: one helper process per job, between the
   worker's message port and the helper's pipes.
 
@@ -36,17 +38,26 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   2024-05-20) holds x86 and x64 drivers only, and its `rockusb.inf` names
   `NTx86` and `NTamd64`.
 
+- The helper carries out the loader requests 0x471 and 0x472 and seven
+  commands: flash info, read and write sectors, select and read storage,
+  capability, reset. Nothing else.
+- A sparse image's "don't care" stretches are left as they are, as fastboot
+  does; rkdeveloptool erases the range first.
+
 ## Test mode
 
 `MASKROM_STUDIO_ROCKUSB_TEST=1` opens every function the Windows way can do.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
 workflow `rockusb-app.yml` packs the app with a `start-test.cmd` that sets
-the first, and the steps for the person with the board.
+the first, the steps for the person with the board, and a list with one
+entry per function (`packaging/rockusb-app-test`). An entry in
+`WINDOWS_OPEN` is opened after its own test on that chip.
 
 ## Tests without a board
 
 `test/rockusb.test.ts` (protocol, large sizes, the write flow),
+`test/rockusb-factory.test.ts` (compared byte for byte with rkdeveloptool),
 `test/rockusb-helper.test.ts` (the process ends in every case),
-`scripts/electron-rockusb-e2e.mjs` (page to helper), all against a simulated
-driver, and `scripts/rockusb-helper-check.mjs` with the real helper on
+`scripts/electron-rockusb-e2e.mjs` (page to helper), and the other jobs'
+end-to-end scripts with `VIA_ROCKUSB=1`, all against a simulated driver, and `scripts/rockusb-helper-check.mjs` with the real helper on
 Windows.

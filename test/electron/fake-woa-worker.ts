@@ -2,10 +2,12 @@
 // of 62008590336 bytes holding the edk2-rk3576 partition table. For
 // scripts/electron-woa-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { viaRockusb } from './via-rockusb';
 import { parsePrimaryGpt } from '../../src/woa/gpt';
 
 const board = new FakeBoard({ storages: { 1: 62008590336 }, defaultStorage: 1 });
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+viaRockusb(board);
 
 self.addEventListener('message', (e: MessageEvent) => {
   if (e.data?.type === 'seed') board.storages.get(1)!.write(0, new Uint8Array(e.data.head));

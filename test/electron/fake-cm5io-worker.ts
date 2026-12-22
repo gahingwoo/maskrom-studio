@@ -2,6 +2,7 @@
 // of 31272730624 bytes with an SPL at sector 64, as the edk2-rk3576 image
 // writes it. For scripts/electron-cm5io-hybrid-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { viaRockusb } from './via-rockusb';
 import { edk2Image } from '../edk2-fixture';
 
 const board = new FakeBoard({ storages: { 1: 31272730624 }, defaultStorage: 1 });
@@ -13,6 +14,7 @@ fw.set(new TextEncoder().encode(once ? 'U-Boot SPL 2026.10-edk2-rk3576\0ArmbianO
 const spl = fw.slice(64 * 512, 64 * 512 + 1024 * 1024);
 board.storages.get(1)!.write(0, fw);
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+viaRockusb(board);
 
 self.addEventListener('message', (e: MessageEvent) => {
   if (e.data?.type !== 'dump') return;

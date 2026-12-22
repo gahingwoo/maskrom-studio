@@ -171,6 +171,7 @@ export class FakeRockusb {
       }
       case 0x2a: if (this.stores.has(cbw[16])) this.current = cbw[16]; return done();
       case 0x2b: { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, (1 << this.current) >>> 0, true); return done(b); }
+      case 0xaa: return done(Uint8Array.of(0, 1, 0, 0, 0, 0, 0, 0));
       case 0xff: this.resets++; this.loader = false; return done();
       default: return fail('command: not allowed', 87);
     }

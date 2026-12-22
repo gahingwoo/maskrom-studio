@@ -105,8 +105,8 @@ export async function sendLoader(t: Transport, file: Uint8Array, sleep: (ms: num
 
 const CBW_SIGN = 0x43425355;
 const CSW_SIGN = 0x53425355;
-export const CODE = { readLba: 0x14, writeLba: 0x15, flashInfo: 0x1a, changeStorage: 0x2a, readStorage: 0x2b, reset: 0xff } as const;
-const NAME: Record<number, string> = { 0x14: 'read', 0x15: 'write', 0x1a: 'flash info', 0x2a: 'select storage', 0x2b: 'read storage', 0xff: 'reset' };
+export const CODE = { readLba: 0x14, writeLba: 0x15, flashInfo: 0x1a, changeStorage: 0x2a, readStorage: 0x2b, capability: 0xaa, reset: 0xff } as const;
+const NAME: Record<number, string> = { 0x14: 'read', 0x15: 'write', 0x1a: 'flash info', 0x2a: 'select storage', 0x2b: 'read storage', 0xaa: 'capability', 0xff: 'reset' };
 
 export interface Command { code: number; sub?: number; lba?: number; sectors?: number; length?: number }
 
@@ -117,7 +117,7 @@ export function commandBlock(c: Command, tag: number): Uint8Array {
   const b = new Uint8Array(31);
   const v = new DataView(b.buffer);
   const tenBytes = c.code === CODE.readLba || c.code === CODE.writeLba;
-  const reads = c.code === CODE.readLba || c.code === CODE.flashInfo || c.code === CODE.readStorage;
+  const reads = c.code === CODE.readLba || c.code === CODE.flashInfo || c.code === CODE.readStorage || c.code === CODE.capability;
   v.setUint32(0, CBW_SIGN, true);
   v.setUint32(4, tag, true);
   v.setUint32(8, c.length ?? 0, true);
@@ -172,6 +172,13 @@ export async function changeStorage(t: Transport, code: number): Promise<boolean
   let now = 255;
   for (let i = 0; i < 32; i++) if ((bits >>> i) & 1) { now = i; break; }
   return now === code;
+}
+
+/** Whether the loader on the board takes the newer boot loader block ("ul" asks the same). */
+export async function takesNewLoader(t: Transport): Promise<boolean> {
+  const d = await command(t, { code: CODE.capability, length: 8 }, null, 8, COMMAND_TIMEOUT);
+  if (d.length !== 8) throw new Error(`capability: only ${d.length} of 8 bytes came back`);
+  return (d[1] & 1) !== 0;
 }
 
 export const resetDevice = async (t: Transport): Promise<void> => { await command(t, { code: CODE.reset }, null, 0, COMMAND_TIMEOUT); };

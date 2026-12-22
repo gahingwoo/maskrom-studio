@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-await build({ entryPoints: ['test/electron/fake-tspi1m-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
+await build({ entryPoints: ['test/electron/fake-tspi1m-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-tspi1m-worker.js', logLevel: 'warning' });
 const tmp = mkdtempSync(join(tmpdir(), 'tspi1m-'));
 // The made-up TaishanPi 1M UEFI image (test/rk356x-fixture.ts), served for the firmware runs.

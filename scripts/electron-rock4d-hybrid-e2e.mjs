@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-await build({ entryPoints: ['test/electron/fake-rock4d-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
+await build({ entryPoints: ['test/electron/fake-rock4d-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-rock4d-worker.js', loader: { '.gz': 'binary' }, logLevel: 'warning' });
 const tmp = mkdtempSync(join(tmpdir(), 'rock4d-hybrid-'));
 const iso = join(tmp, 'Win11_23H2_ARM64.iso');

@@ -3,6 +3,7 @@
 // throwaway RSA 2048 key, SHA-512 detached signature); the Armbian .asc is
 // the one published for trunk.137's TaishanPi 3M vendor minimal image.
 import { describe, expect, it } from 'vitest';
+import { synthUpdateImg } from './update-fixture';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -179,58 +180,6 @@ describe('Armbian images', () => {
     expect(asked.slice(0, 3)).toEqual(['sha', 'asc', ''].map((x) => `https://dl.armbian.com/nightly/radxa-rock-4d/Trixie_vendor_minimal${x ? `.${x}` : ''}`));
   });
 });
-
-/** A small update.img as afptool and rkImageMaker lay it out. */
-function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean } = {}): Uint8Array {
-  const parameter = 'FIRMWARE_VER: 14.0\nMACHINE_MODEL: TaishanPi3M\nCMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00000800@0x00006000(misc),0x00020000@0x00006800(boot),-@0x00026800(userdata:grow)\n';
-  const parm = new Uint8Array(8 + parameter.length + 4);
-  parm.set(new TextEncoder().encode('PARM'), 0);
-  new DataView(parm.buffer).setUint32(4, parameter.length, true);
-  parm.set(new TextEncoder().encode(parameter), 8);
-  const uboot = new Uint8Array(4096).fill(0x55);
-  const boot = new Uint8Array(opts.bigBoot ? 0x20001 * 512 : 6000).fill(0xbb);
-  const sparse = new Uint8Array(64);
-  new DataView(sparse.buffer).setUint32(0, 0xed26ff3a, true);
-  const parts: Array<[string, string, Uint8Array]> = [['parameter', 'parameter.txt', parm], ['uboot', 'Image/uboot.img', uboot], ['boot', 'Image/boot.img', boot], ['userdata', 'Image/userdata.img', sparse]];
-  const header = 2048;
-  let pos = header;
-  const placed = parts.map(([n, f, d]) => { const at = pos; pos += Math.ceil(d.length / 2048) * 2048; return { n, f, d, at }; });
-  const rkaf = new Uint8Array(pos);
-  const dv = new DataView(rkaf.buffer);
-  rkaf.set(new TextEncoder().encode('RKAF'), 0);
-  dv.setUint32(4, pos, true);
-  rkaf.set(new TextEncoder().encode('TaishanPi3M'), 8);
-  rkaf.set(new TextEncoder().encode('LCKFB'), 72);
-  dv.setUint32(136, placed.length, true);
-  placed.forEach((p, i) => {
-    const o = 140 + i * 112;
-    rkaf.set(new TextEncoder().encode(p.n), o);
-    rkaf.set(new TextEncoder().encode(p.f), o + 32);
-    dv.setUint32(o + 96, p.at, true);
-    dv.setUint32(o + 108, p.d.length, true);
-    rkaf.set(p.d, p.at);
-  });
-  const loader = new Uint8Array(4096);
-  loader.set(new TextEncoder().encode('LDR '), 0);
-  new DataView(loader.buffer).setUint32(0x15, opts.loaderChip ?? RK3576, true);
-  const head = new Uint8Array(0x66);
-  const hv = new DataView(head.buffer);
-  head.set(new TextEncoder().encode('RKFW'), 0);
-  hv.setUint16(4, 0x66, true);
-  hv.setUint32(6, 0x0e000000, true);
-  hv.setUint16(0x0e, 2026, true); head[0x10] = 11; head[0x11] = 2;
-  hv.setUint32(0x15, opts.chip ?? RK3576, true);
-  hv.setUint32(0x19, 0x66, true);
-  hv.setUint32(0x1d, loader.length, true);
-  hv.setUint32(0x21, 0x66 + loader.length, true);
-  hv.setUint32(0x25, rkaf.length, true);
-  const body = new Uint8Array(0x66 + loader.length + rkaf.length);
-  body.set(head, 0); body.set(loader, 0x66); body.set(rkaf, 0x66 + loader.length);
-  const md5 = new TextEncoder().encode(createHash('md5').update(body).digest('hex'));
-  const out = new Uint8Array(body.length + 32);
-  out.set(body, 0); out.set(md5, body.length);
-  return out;
-}
 
 describe('a factory update.img', () => {
   it('names the chip as the header spells it', () => {

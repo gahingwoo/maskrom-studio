@@ -4,8 +4,9 @@
 // worker, message port, main process and helper pipe are the real ones.
 //   1. a firmware upgrade from MaskROM: written, read back, helper gone;
 //   2. an image of 300 MB through the worker, byte for byte, with the speed;
-//   3. Stop in the middle of a write, and a helper that crashes;
-//   4. the driver line: Rockusb, WinUSB, none.
+//   3. a factory update.img and the UEFI settings, checked on the storage;
+//   4. Stop in the middle of a write, and a helper that crashes;
+//   5. the driver line: Rockusb, WinUSB, none.
 // This is not a test on Windows: no driver and no board take part.
 //   npm run build && node scripts/electron-rockusb-e2e.mjs
 import { _electron as electron } from 'playwright-core';
@@ -13,6 +14,7 @@ import { build } from 'esbuild';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
 const tmp = mkdtempSync(join(tmpdir(), 'rockusb-e2e-'));
@@ -28,6 +30,16 @@ writeFileSync(join(tmp, 'emmc.bin'), start);
 const big = join(tmp, 'big.img');
 const BIG = 300 * 1000 * 1024;
 writeFileSync(big, Buffer.concat(Array(300).fill(randomBytes(BIG / 300))));
+await build({ stdin: { contents: "export * from './test/update-fixture'; export { syntheticLoader } from './test/synthetic-loader'; export { TSPI_ENTRIES, withBootEntries } from './test/boot-fixture'; export { settingOptions } from './src/woa/uefi-settings';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'more.mjs'), logLevel: 'warning' });
+const { synthUpdateImg, synthSparse, syntheticLoader, TSPI_ENTRIES, withBootEntries, settingOptions } = await import(join(tmp, 'more.mjs'));
+const factory = join(tmp, 'update.img');
+writeFileSync(factory, synthUpdateImg({ loader: syntheticLoader(), sparse: synthSparse(0xdd) }));
+// A board with the firmware of test/fixtures/edk2-features.json and real, sanitised settings.
+const settled = Buffer.from(edk2Image({ version: 'eaa3a34', nvdata: withBootEntries(new Uint8Array(gunzipSync(readFileSync('test/fixtures/nvdata-tspi3m.bin.gz'))), TSPI_ENTRIES) }));
+readFileSync('test/fixtures/tspi3m-emmc-head.bin').copy(settled);
+const withStore = join(tmp, 'emmc-settings.bin');
+writeFileSync(withStore, settled);
 const pids = join(tmp, 'pids');
 
 let failures = 0;
@@ -68,6 +80,30 @@ async function upgrade(page) {
   await next(page);
   await page.waitForSelector('#maskrom-live');
 }
+/** One job in the real worker, port, main process and helper, without the pages in front of it. */
+const direct = (page, served, job, settings) => page.evaluate(async ([name, wanted, request]) => {
+  const { url } = await window.imager.getLoader('rk3576_spl_loader.bin');
+  const w = new Worker('woa-worker.js', { type: 'module' });
+  const { port1, port2 } = new MessageChannel();
+  window.postMessage({ type: 'maskrom-rockusb' }, location.origin, [port2]);
+  const lines = [];
+  const file = `app://local/file/${name}`;
+  const size = Number((await fetch(file, { headers: { Range: 'bytes=0-0' } })).headers.get('content-range').split('/')[1]);
+  let read = null;
+  const result = await new Promise((resolve) => {
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'log') lines.push(m.line);
+      else if (m.type === 'pre-backup' || m.type === 'backup') w.postMessage({ type: 'woa-backup-saved', path: '/x' });
+      else if (m.type === 'planned') w.postMessage({ type: 'woa-confirm', ok: true });
+      else if (m.type === 'settings-read') { read = m.read.sameFirmware; w.postMessage({ type: 'settings-apply', request }); }
+      else if (m.type === 'result') resolve(m.result);
+    };
+    w.postMessage({ type: 'woa-start', loaderUrl: url, moduleUrl: 'none', wasmUrl: 'none', rockusb: { port: port1, blockSectors: 128 }, job: { ...wanted, image: { url: file, size } } }, [port1]);
+  });
+  w.terminate();
+  return { result, lines, size, read };
+}, [served, job, settings ?? null]);
 const ROCKUSB = [{ productId: 0x350e, service: 'Rockusb' }];
 const board = { image: join(tmp, 'emmc.bin'), awayFor: 2, slowLoader: 1 };
 
@@ -87,31 +123,33 @@ try {
   });
 
   await app(board, ROCKUSB, async (page) => {
-    const r = await page.evaluate(async () => {
-      const { url } = await window.imager.getLoader('rk3576_spl_loader.bin');
-      const w = new Worker('woa-worker.js', { type: 'module' });
-      const { port1, port2 } = new MessageChannel();
-      window.postMessage({ type: 'maskrom-rockusb' }, location.origin, [port2]);
-      const lines = [];
-      const size = Number((await fetch('app://local/file/test', { headers: { Range: 'bytes=0-0' } })).headers.get('content-range').split('/')[1]);
-      const result = await new Promise((resolve) => {
-        w.onmessage = (e) => {
-          const m = e.data;
-          if (m.type === 'log') lines.push(m.line);
-          else if (m.type === 'pre-backup') w.postMessage({ type: 'woa-backup-saved', path: '/x' });
-          else if (m.type === 'planned') w.postMessage({ type: 'woa-confirm', ok: true });
-          else if (m.type === 'result') resolve(m.result);
-        };
-        w.postMessage({ type: 'woa-start', loaderUrl: url, moduleUrl: 'none', wasmUrl: 'none', rockusb: { port: port1, blockSectors: 128 },
-          job: { kind: 'whole', boardId: 'tspi3m', image: { url: 'app://local/file/test', size }, label: 'The image', resetAfter: true } }, [port1]);
-      });
-      w.terminate();
-      return { result, lines, size };
-    });
+    const r = await direct(page, 'test', { kind: 'whole', boardId: 'tspi3m', label: 'The image', resetAfter: true });
     if (!r.result.ok || process.env.DEBUG_E2E) console.log(r.lines.join('\n'), r.result);
     check(r.result.ok && r.result.written === BIG + 33 * 512 /* and the old backup partition table cleared */ && r.result.checks.headBytes === 32 * 1024 * 1024 && r.result.checks.matched === r.result.checks.samples, '300 MB through worker, port, main process and helper; what is read back is equal');
     console.log(`  ${r.lines.find((l) => l.startsWith('Write: ') && /307\.2 MB/.test(l))}`);
     check(await allEnded(), 'the helper ended with the worker');
+  });
+
+  const saved = join(tmp, 'after.bin');
+  await app({ ...board, saveTo: saved }, ROCKUSB, async (page) => {
+    const r = await direct(page, 'test', { kind: 'factory', boardId: 'tspi3m', resetAfter: true });
+    if (!r.result.ok || process.env.DEBUG_E2E) console.log(r.lines.join('\n'), r.result);
+    check(r.result.ok, 'a factory update.img: partition table, boot loader and partitions');
+    check(await allEnded(), 'the helper ended');
+    const disk = readFileSync(saved);
+    const at = (lba, n) => disk.subarray(lba * 512, lba * 512 + n);
+    check(at(1, 8).toString() === 'EFI PART' && at(64, 4).toString() === 'RKNS' && at(0x4000, 4096).every((x) => x === 0x55) && at(0x6800, 6000).every((x) => x === 0xbb), 'each at its place');
+    check(at(0x26800, 16384).every((x) => x === 0xdd) && at(0x26800 + 96, 4).equals(Buffer.from([1, 2, 3, 4])), 'the sparse partition is unpacked');
+  }, { WOA_IMAGER_TEST_SERVE: factory });
+
+  await app({ ...board, image: withStore, saveTo: saved }, ROCKUSB, async (page) => {
+    const f = JSON.parse(readFileSync('test/fixtures/edk2-features.json', 'utf8')).boards.TaishanPi3M;
+    const r = await direct(page, 'test', { kind: 'settings', boardId: 'tspi3m', options: settingOptions(f.settings), firmwareVersion: f.firmwareVersion, resetAfter: true }, { kind: 'edit', edits: { AcpiFanControl: 3 } });
+    if (!r.result.ok || process.env.DEBUG_E2E) console.log(r.lines.join('\n'), r.result);
+    check(r.result.ok && r.read === true && r.result.summary.written === true && r.result.summary.variables.join() === 'AcpiFanControl', 'the UEFI settings: read, one changed, written back and compared');
+    check(await allEnded(), 'the helper ended');
+    const [before, after] = [readFileSync(withStore), readFileSync(saved)].map((d) => d.subarray(43648 * 512, 44032 * 512));
+    check(!before.equals(after) && readFileSync(withStore).subarray(0, 43648 * 512).equals(readFileSync(saved).subarray(0, 43648 * 512)), 'only the settings area changed');
   });
 
   await app({ ...board, stuckAtWrite: 20 }, ROCKUSB, async (page) => {

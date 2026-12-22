@@ -4,6 +4,7 @@
 // the screenshots of the UEFI settings view (scripts/shots.mjs). Never part
 // of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { viaRockusb } from './via-rockusb';
 import { edk2Image } from '../edk2-fixture';
 import { TSPI_ENTRIES, withBootEntries } from '../boot-fixture';
 import head from '../fixtures/tspi3m-emmc-head.bin';
@@ -14,6 +15,7 @@ const gunzip = async (b: Uint8Array) => new Uint8Array(await new Response(new Bl
 const board = new FakeBoard({ storages: { 1: 62008590336 }, defaultStorage: 1 });
 const emmc = board.storages.get(1)!;
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+viaRockusb(board);
 // The worker listens first, so the page's start message is not lost while the store is unpacked
 // (the board is read only after the loader has been sent, long after this).
 const started = import('../../src/woa/woa-worker');

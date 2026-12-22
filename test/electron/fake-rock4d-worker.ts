@@ -3,6 +3,7 @@
 // settings, and a 128 MiB UFS module (storage 1) that the loader starts on.
 // For scripts/electron-rock4d-e2e.mjs, -hybrid- and -armbian-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { viaRockusb } from './via-rockusb';
 import { spiImage, store } from '../edk2-fixture';
 import nvdataGz from '../fixtures/nvdata-rock4d.bin.gz';
 import bootOptions from '../fixtures/edk2-boot-options.json';
@@ -29,6 +30,7 @@ const before = spiImage({ version: '0.4.1', settings: nv, spl: once ? 'U-Boot SP
 board.storages.get(9)!.write(0, before);
 board.storages.get(1)!.write(0, new Uint8Array(MiB).fill(0x77));
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+viaRockusb(board);
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 

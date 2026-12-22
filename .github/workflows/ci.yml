@@ -94,6 +94,13 @@ jobs:
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
       - name: The Windows way to a board (Rockusb helper simulated), page to helper, inside Electron
         run: xvfb-run -a node scripts/electron-rockusb-e2e.mjs
+      - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
+        run: |
+          for e in woa rock4d rock4d-hybrid rock4d-armbian cm5io-hybrid tspi1m-armbian tspi1m-windows; do
+            echo "::group::$e"
+            VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-$e-e2e.mjs || exit 1
+            echo "::endgroup::"
+          done
       - name: MaskROM writes off on Windows, unchanged on Linux and macOS (platform name only)
         run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron

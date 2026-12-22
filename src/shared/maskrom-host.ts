@@ -32,15 +32,11 @@ export const WINDOWS_OPEN: Record<MaskromFunction, readonly Soc[]> = {
   'windows-emmc': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], 'armbian-keep': [], factory: [],
 };
 
-/** Functions the Windows way cannot do yet, in the test mode either. */
-const WINDOWS_MISSING: readonly MaskromFunction[] = ['factory'];
-
 type Open = typeof WINDOWS_OPEN;
 
 /** Whether a function is refused on this computer; `test`: the test mode is on. */
 export function maskromOff(platform: string, fn: MaskromFunction, soc: string, test = false, open: Open = WINDOWS_OPEN): boolean {
   if (platform !== 'win32') return false;
-  if (WINDOWS_MISSING.includes(fn)) return true;
   return !test && !(open[fn] as readonly string[]).includes(soc);
 }
 

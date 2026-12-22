@@ -322,7 +322,7 @@ await session('d', 1100, 780, 'light', { ...base, WOA_IMAGER_TEST_PICK: win10 },
 await session('d', 1100, 780, 'light', { ...base, WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_TEST_PICK: win10 }, simpleWin10, 'zh-CN');
 // The UEFI settings view against a pretend TaishanPi 3M (test/electron/fake-settings-worker.ts): the
 // release's settings list and the board's boot order, then the order with Windows put first.
-await build({ entryPoints: ['test/electron/fake-settings-worker.ts'], bundle: true, format: 'esm', platform: 'browser', target: 'chrome130',
+await build({ entryPoints: ['test/electron/fake-settings-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser', target: 'chrome130',
   outfile: 'build/renderer/fake-settings-worker.js', loader: { '.bin': 'binary', '.gz': 'binary' }, logLevel: 'warning' });
 const settingsEnv = { ...base, WOA_IMAGER_TEST_WORKER: 'fake-settings-worker.js', WOA_IMAGER_TEST_FEATURES: 'test/fixtures/edk2-features.json' };
 const settingsFlow = async (page, shot) => {
