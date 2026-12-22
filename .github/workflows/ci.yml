@@ -90,6 +90,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-tspi1m-windows-e2e.mjs
       - name: TaishanPi 4M (RK3588) tasks before an edk2-rk3588 release (Windows off with the reason, firmware writes, Armbian), both modes, inside Electron
         run: xvfb-run -a node scripts/electron-tspi4m-e2e.mjs
+      - name: Orange Pi 5 Pro (RK3588S) firmware from a file, both modes, and its writes, inside Electron against a pretend RK3588
+        run: xvfb-run -a node scripts/electron-opi5pro-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron

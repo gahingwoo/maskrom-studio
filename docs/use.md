@@ -46,10 +46,14 @@ MaskROM mode, per board (the Get ready step shows the same):
 - **JLCLab (LCKFB) TaishanPi 4M:** power it, connect the USB-C port marked
   OTG to the PC, hold MSK and press RST, then let go of MSK after about two
   seconds.
+- **Orange Pi 5 Pro:** take the TF card out and unplug the power. Connect the
+  upper (blue) USB 3.0 port next to the Ethernet port to the PC with a USB-A
+  to USB-A cable. Hold the MaskROM button next to the HDMI 2.0 port, plug
+  the power into the USB-C port, then let go.
 
 The Get ready page shows a live line that turns green when the board's chip
 is seen in MaskROM mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
-(2207:350a) or the TaishanPi 4M's RK3588 (2207:350b). All boards with one chip share the ID, so check it is the board
+(2207:350a) or the RK3588 of the TaishanPi 4M and Orange Pi 5 Pro (2207:350b). All boards with one chip share the ID, so check it is the board
 you chose. On Windows it says when the WinUSB driver is
 missing, or when the board has another driver (Rockchip's Rockusb).
 
@@ -393,6 +397,8 @@ What each firmware choice writes (from `src/woa/boards.ts`):
 | JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
 | JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, whole image | the whole image, from sector 0 |
 | JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
+| Orange Pi 5 Pro | UEFI firmware, whole image | the whole image, from sector 0 |
+| Orange Pi 5 Pro | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
 
 <!-- /generated -->
 
@@ -491,6 +497,14 @@ Both replace everything on the eMMC, Windows and the firmware included.
   eMMC without the firmware's `uboot` partition at sector 2048. Neither
   writes the saved UEFI settings, which lie past the image (sectors in the
   table below).
+- **Orange Pi 5 Pro** (RK3588S; both modes): the same two choices on its eMMC
+  module, with edk2-rk3588's `orangepi-5pro` image. When no release has it,
+  choose the file yourself: the .zip of the artifact "orangepi-5pro UEFI
+  Release image" from a
+  [Nightly run](https://github.com/gahingwoo/edk2-rk3588/actions/workflows/nightly.yml)
+  (GitHub sign-in needed), or the .img in it. The app shows its SHA-256 and
+  refuses an image built for another board. Take the TF card out: SPI NOR and
+  NVMe are not written.
 - **Factory image** (both modes): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
@@ -502,6 +516,8 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **TaishanPi 4M** (RK3588, both modes): the
   same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Armbian
   lists no image for it yet; the page says so until it does.
+- **Orange Pi 5 Pro** (RK3588S, both modes): the same, with Armbian's
+  `orangepi5pro` images.
 - **Windows on the TaishanPi 1M** (both modes): write "UEFI firmware,
   whole image" first; Windows is staged behind it, keeping the firmware and
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0
@@ -514,6 +530,11 @@ Both replace everything on the eMMC, Windows and the firmware included.
   partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
   package names the 4M (0.8.0 or later).
+- **Windows on the Orange Pi 5 Pro** (both modes): the same, behind the
+  `orangepi-5pro` firmware, on a module of 32 GB or more. The app installs the
+  drivers for the eMMC, SD card, GPU (work in progress), HDMI audio and USB
+  1.1. The package has none for the Ethernet port, Wi-Fi, Bluetooth, the
+  headphone jack or the NPU: use a USB network adapter.
 
 ## Running on the board itself
 

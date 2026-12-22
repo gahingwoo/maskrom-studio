@@ -5,8 +5,8 @@
 
 import { BOARDS, type WebflashBoard, type WebflashTarget } from '../web/webflash/boards';
 
-/** edk2-webflash's boards, and the boards it has no firmware for (the TaishanPi 1M and 4M: another project's firmware). */
-export type BoardId = WebflashBoard['id'] | 'tspi1m' | 'tspi4m';
+/** edk2-webflash's boards, and the boards it has no firmware for (the TaishanPi 1M and 4M and the Orange Pi 5 Pro: another project's firmware). */
+export type BoardId = WebflashBoard['id'] | 'tspi1m' | 'tspi4m' | 'opi5pro';
 
 /**
  * Where Windows can be installed: the board's eMMC, an SD card, an NVMe drive (in a USB enclosure on the
@@ -78,13 +78,27 @@ export interface WoaBoard {
    * image's layout (other-uefi.ts):
    * - rk356x: quartz64_uefi (TaishanPi 1M), a raw eMMC image, gzipped, with the "loader" and "uboot"
    *   partitions and the UEFI settings inside the image (rk356x-uefi.ts);
-   * - rk3588: edk2-rk3588 (TaishanPi 4M), a raw image with a GPT, the idblock at 64 and the FIT at 2048;
+   * - rk3588: edk2-rk3588 (TaishanPi 4M, Orange Pi 5 Pro), a raw image with a GPT, the idblock at 64 and the FIT at 2048;
    *   the UEFI settings at sector 15872, past the end of the image (rk3588-uefi.ts).
    * Only the firmware: no settings editor, upgrade or Armbian one-shot comes with it. Windows on such a
    * board is offered only once a release with the image exists (the install checks the firmware on the
    * eMMC, and the release is the one place the app sends users for it).
+   * - device: the name the image's FIT gives its board (edk2-rk3588's build name). The project builds one image
+   *   per board and every RK3588 answers with the same MaskROM ID, so an image, or an eMMC, that names another
+   *   board is refused (rk3588-uefi.ts).
+   * - fromFile: the user can also give the image as a file (firmware-file.ts), for a board whose image is in the
+   *   project's CI builds before a release has it (GitHub hands those only to signed-in users). Windows then does
+   *   not wait for a release: the install checks the firmware on the eMMC.
    */
-  otherUefi?: { project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588'; assetExclude?: string[] };
+  otherUefi?: {
+    project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588'; assetExclude?: string[];
+    device?: string; fromFile?: boolean;
+  };
+  /**
+   * The driver package's rows this board takes when the package does not name the board itself: another
+   * board's, limited to these folders (driver-package.ts). Unset: only a package that names the board.
+   */
+  driversFrom?: { board: BoardId; dirs: string[] };
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -347,7 +361,7 @@ export const WOA_BOARDS: WoaBoard[] = [
     firmwareAsset: null,
     // The release (a pre-release, v1.1-tspi4m.1 the first, 2026-12-19) also carries the image without its first 34
     // sectors (-from-lba34) for flashing by hand: the app takes the whole one and cuts it itself (rk3588-uefi.ts).
-    otherUefi: { project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'] },
+    otherUefi: { project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'], device: 'tspi-4m' },
     // 62008590336 bytes (121110528 sectors) on the 64 GB unit tried. The 0+0 variant takes the eMMC the
     // buyer fits, so any size from 32 GB up is taken; the whole-image writes plan on the size the board reports.
     emmc: { bytes: 121110528 * 512, sizesGB: [32, 64, 128], minBytes: MIN_EMMC_BYTES },
@@ -364,6 +378,52 @@ export const WOA_BOARDS: WoaBoard[] = [
     hybrid: null,
     armbianSlot: false,
     maskromEntry: 'button',
+    compatible: [],
+    smbios: [],
+  },
+  {
+    // RK3588S (the RK3588's MaskROM ID, loader and Windows rules): the UEFI firmware is edk2-rk3588's platform
+    // OrangePi5Pro (contributed as gahingwoo/edk2-rk3588 PR 1), with the TaishanPi 4M's image layout, or the eMMC
+    // holds Armbian's own image (board orangepi5pro). Both start from sector 64, so it holds one or the other.
+    // Hardware facts from the "Orange Pi 5 Pro User Manual" (Xunlong):
+    // - LPDDR5, which rk3588_spl_loader v1.16.113's DDR init covers (its lp4 and lp5 build);
+    // - an eMMC socket for modules, a TF card slot, and an M.2 M-key slot (PCIe 2.0 x1);
+    // - no SPI NOR from the factory: an empty footprint on the eMMC's pins, never used together with an eMMC
+    //   module, so the SPI NOR flash is not a target here;
+    // - MaskROM: the button next to the HDMI 2.0 port, and a USB-A to USB-A cable in the upper (blue) USB 3.0
+    //   port next to the Ethernet port; the USB-C port only takes power.
+    // The BootROM does not start an NVMe drive, and the firmware keeps the M.2 slot off by default (it shares a
+    // PHY with a USB 3.0 port), so the NVMe drive is not a target.
+    id: 'opi5pro', name: 'Orange Pi 5 Pro', webflash: null, firmwareStorage: null,
+    soc: 'RK3588', npu: false, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
+    maskrom: {
+      steps: [
+        'Take the TF card out and unplug the board from power. The eMMC module stays in its socket.',
+        'Connect the upper (blue) USB 3.0 port next to the Ethernet port to this computer with a USB-A to USB-A cable. The USB-C port only takes power.',
+        'Hold down the MaskROM button, next to the HDMI 2.0 port, and plug the power into the USB-C port.',
+        'Release the button.',
+      ],
+    },
+    firmwareAsset: null,
+    otherUefi: {
+      project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'orangepi-5pro_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'],
+      device: 'orangepi-5pro', fromFile: true,
+    },
+    // Modules of 32 to 256 GB are sold for the socket (a 16 GB one is too small for Windows). `bytes` is only the
+    // layout preview's size before the board is read; the writes plan on the size the board reports.
+    emmc: { bytes: 64 * GB, sizesGB: [32, 64, 128, 256], minBytes: MIN_EMMC_BYTES },
+    windowsTargets: ['emmc'],
+    // woa-rockchip's package has no row for this board. Its RK3588 rows (the TaishanPi 4M's), limited to the
+    // devices this firmware's DSDT publishes: RKCP0D40 eMMC, RKCPFE2C SD card with its GPIO bank (RKCP3002),
+    // ARMH0330 DMA and RKCP3003 I2S with the HDMI audio codec, RKCP0D21 USB 1.1 and RKCP7410 GPU.
+    // Left out: rk3xi2c (no device sits on the buses, and the firmware itself uses the RTC's bus at runtime).
+    driversFrom: { board: 'tspi4m', dirs: ['dwcsdhc', 'wp-dwcmshc', 'rk3xgpio', 'pl330dma', 'wp-rk3xi2sbus', 'wp-csaudiork3x', 'rkohci', 'maliwddm'] },
+    sdBoot: null,
+    uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
+    hybrid: null,
+    armbianSlot: false,
+    maskromEntry: 'button',
+    // Written over MaskROM only, as the other edk2-rk3588 board.
     compatible: [],
     smbios: [],
   },
@@ -419,7 +479,7 @@ function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
  */
 function otherUefiTargets(b: WoaBoard): WebflashTarget[] {
   if (!b.otherUefi) return [];
-  // edk2-rk3588 (TaishanPi 4M): the whole image from sector 0, or everything but its partition table from
+  // edk2-rk3588 (TaishanPi 4M, Orange Pi 5 Pro): the whole image from sector 0, or everything but its partition table from
   // sector 34 (rk3588-uefi.ts, which takes the sectors from the image and checks the board's table).
   if (b.otherUefi.layout === 'rk3588') {
     return [

@@ -8,8 +8,8 @@ A desktop app that installs Windows 11 23H2 or Windows 10 22H2, the
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI firmware,
 Armbian or a factory image on Rockchip RK3576 boards from a PC over USB
 (MaskROM mode), and Windows, the UEFI firmware or Armbian on the
-TaishanPi 1M (RK3566) and TaishanPi 4M (RK3588). No USB stick is
-needed for Windows.
+TaishanPi 1M (RK3566), TaishanPi 4M (RK3588) and Orange Pi 5 Pro
+(RK3588S). No USB stick is needed for Windows.
 
 New to these boards? The
 [edk2-rk3576 README](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux)
@@ -28,6 +28,7 @@ has the whole path from a new board to Windows or Linux.
 | Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 | JLCLab (LCKFB) TaishanPi 4M | eMMC (edk2-rk3588) | eMMC | hold MSK and press RST (OTG USB-C port connected) | no |
+| Orange Pi 5 Pro | eMMC (edk2-rk3588) | eMMC | hold the button while connecting power (USB-A to USB-A cable in the upper USB 3.0 port) | no |
 
 <!-- /generated -->
 
@@ -38,7 +39,7 @@ ROCK 4D needs [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/relea
 
 | Feature | Boards and notes |
 |---|---|
-| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CM5 module and TaishanPi 3M with 32, 64 or 128 GB; TaishanPi 1M and 4M |
+| Windows onto the eMMC over MaskROM (the board installs it from a staged WinPE) | CM5 module and TaishanPi 3M with 32, 64 or 128 GB; TaishanPi 1M and 4M; Orange Pi 5 Pro with an eMMC module of 32 GB or more |
 | Windows onto an NVMe drive in the PC | Windows 11 or Windows 10 |
 | ROCK 4D: Windows onto the board's NVMe drive from an SD card | no enclosure needed |
 | Windows onto an SD card in the PC | |
@@ -53,14 +54,15 @@ ROCK 4D needs [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/relea
 | UEFI firmware: whole image, or keep the partitions | upgrades keep Windows and the settings |
 | ROCK 4D: UEFI firmware to the SPI NOR | whole, or keeping the settings |
 | TaishanPi 4M: UEFI firmware (edk2-rk3588) | needs edk2-rk3588 v1.1-tspi4m.1 or later |
-| TaishanPi 4M: Windows | needs woa-rockchip 0.8.0 or later |
+| Orange Pi 5 Pro: UEFI firmware (edk2-rk3588) | from a release that has the image, or from a file of a CI build |
+| TaishanPi 4M and Orange Pi 5 Pro: Windows | needs woa-rockchip 0.8.0 or later |
 | Armbian onto the eMMC, an SD card or a USB drive | Armbian lists no image for the TaishanPi 4M yet |
 | Factory `update.img` | |
 | Writing the board from Linux running on it | |
 | WinPE USB stick | |
 
 Windows 11 24H2 and later cannot run on RK3576 (ARMv8.0) and are refused.
-The TaishanPi 4M takes Windows 11 23H2 and later only.
+The TaishanPi 4M and Orange Pi 5 Pro take Windows 11 23H2 and later only.
 The app does not ship or download Windows: you bring the image and a
 licence.
 

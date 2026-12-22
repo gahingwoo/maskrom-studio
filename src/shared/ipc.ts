@@ -86,6 +86,9 @@ export interface EditionInfo {
 }
 
 /** The Windows image the user chose, as read on this computer. */
+/** A UEFI image chosen from a file (firmware-file.ts). */
+export interface FirmwareChoice { file: string; size: number; sha256: string }
+
 export interface WindowsChoice {
   token: string;
   fileName: string;
@@ -207,7 +210,9 @@ export interface ImagerApi {
   testWorker?: string;
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
-  prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
+  prepareFirmware(board: BoardId, fromFile?: boolean): Promise<Served | { error: string }>;
+  /** Choose the board's UEFI image from a file (.img, or the .zip of a CI build), checked for this board and kept for prepareFirmware(board, true). */
+  pickFirmware(board: BoardId): Promise<FirmwareChoice | { error: string } | null>;
   /** Download and decompress the WinPE image from the release, and serve it. */
   prepareWinpe(): Promise<Served | { error: string }>;
   /** Choose the Windows ISO, WIM or ESD (dialog), and read its editions. */

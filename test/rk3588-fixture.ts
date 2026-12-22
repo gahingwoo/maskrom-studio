@@ -1,4 +1,4 @@
-// A made-up TaishanPi 4M UEFI image (edk2-rk3588, tspi-4m_UEFI_Release_<v>.img), for
+// A made-up TaishanPi 4M UEFI image (edk2-rk3588, tspi-4m_UEFI_Release_<v>.img; `device` names another board), for
 // tests and the pretend RK3588, laid out as its build.sh makes it: a GPT made for
 // a 16 MiB flash with one partition "uboot" (sectors 2048 to 18431), the idblock
 // ("RKNS") at sector 64 and at sector 2048 a FIT with "edk2" and its other images
@@ -31,7 +31,7 @@ export function rk3588Gpt(parts: Array<{ name: string; first: number; last: numb
  * `seed` fills the firmware's sectors with a pattern, so two builds differ; `sectors` sets the file's
  * length; `nvPosition` moves the "nvdata" image; `parts` changes the GPT entries.
  */
-export function rk3588Image(o: { seed?: number; sectors?: number; nvPosition?: number; edk2?: boolean; parts?: Array<{ name: string; first: number; last: number }> } = {}): Uint8Array {
+export function rk3588Image(o: { seed?: number; sectors?: number; nvPosition?: number; edk2?: boolean; device?: string; parts?: Array<{ name: string; first: number; last: number }> } = {}): Uint8Array {
   const seed = o.seed ?? 1;
   const sectors = o.sectors ?? RK3588_IMAGE_SECTORS;
   const img = new Uint8Array(sectors * SECTOR);
@@ -46,7 +46,7 @@ export function rk3588Image(o: { seed?: number; sectors?: number; nvPosition?: n
       fdt: { 'data-size': 0x1e95, 'data-offset': 0x5a0000 },
       nvdata: { 'data-size': 0x30000, 'data-position': o.nvPosition ?? 0x6c0000 },
     },
-    configurations: { default: 'conf', conf: { description: 'tspi-4m' } },
+    configurations: { default: 'conf', conf: { description: o.device ?? 'tspi-4m' } },
   });
   img.set(header, 2048 * SECTOR);
   return img;

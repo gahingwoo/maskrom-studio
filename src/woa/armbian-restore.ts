@@ -45,6 +45,7 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-19
   // the index lists no image for it yet: the task says so until Armbian publishes one.
   tspi4m: { slug: 'lckfb-taishanpi-4m', page: 'https://www.armbian.com/boards/lckfb-taishanpi-4m' },
+  opi5pro: { slug: 'orangepi5pro', page: 'https://www.armbian.com/boards/orangepi5pro' },
 };
 
 export const ARMBIAN_INDEX = 'https://github.armbian.com/armbian-images.json';

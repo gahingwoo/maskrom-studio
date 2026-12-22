@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Orange Pi 5 Pro (RK3588S), in both modes: the edk2-rk3588 UEFI firmware on
+  its eMMC module, Windows 11 23H2 and later behind it, and Armbian. When no
+  release has the image, it is chosen as a file (the .zip of a CI build or
+  the .img). Drivers: the TaishanPi 4M's rows of the woa-rockchip package,
+  limited to the devices this board's firmware publishes.
+- RK3588 firmware: an image, or an eMMC, whose firmware names another board
+  is refused. All RK3588 boards share one MaskROM ID.
 - The "Not tested on a board yet" warnings are gone, in both modes:
   Windows 10 onto an NVMe drive, Armbian next to Windows, the factory
   image, optional drivers and Windows on the TaishanPi 4M are ordinary

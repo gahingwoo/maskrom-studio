@@ -13,7 +13,8 @@ const on = <T>(channel: string, cb: (v: T) => void) => {
 const api: ImagerApi = {
   ...info,
   releases: (force) => ipcRenderer.invoke('woa:releases', force === true),
-  prepareFirmware: (board) => ipcRenderer.invoke('woa:prepare-firmware', board),
+  prepareFirmware: (board, fromFile) => ipcRenderer.invoke('woa:prepare-firmware', board, fromFile === true),
+  pickFirmware: (board) => ipcRenderer.invoke('woa:pick-firmware', board),
   prepareWinpe: () => ipcRenderer.invoke('woa:prepare-winpe'),
   pickWindows: (soc) => ipcRenderer.invoke('woa:pick-windows', soc),
   // Only the preload script can tell where a dropped file is.

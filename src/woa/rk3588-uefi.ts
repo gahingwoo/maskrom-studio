@@ -1,7 +1,8 @@
 // The UEFI firmware of an RK3588 board edk2-rk3576 does not build: the
-// TaishanPi 4M image of edk2-rk3588 (gahingwoo/edk2-rk3588, platform
-// TaishanPi4M; its build.yml names the release asset
-// tspi-4m_UEFI_Release_<version>.img). Its build.sh lays the image out as
+// TaishanPi 4M and Orange Pi 5 Pro images of edk2-rk3588
+// (gahingwoo/edk2-rk3588, platforms TaishanPi4M and OrangePi5Pro; its
+// build.yml names the files tspi-4m_UEFI_Release_<version>.img and
+// orangepi-5pro_UEFI_Release_<version>.img). Its build.sh lays the image out as
 // the SPI NOR one, a raw file of about 7 MiB:
 //   sectors 0..33     a GPT made for a 16 MiB flash (misc/rk3588_spi_nor_gpt.img):
 //                     one partition, "uboot", sectors 2048 to 18431;
@@ -59,6 +60,8 @@ export interface Rk3588Layout {
   uboot: GptPartition;
   /** The table's partitions. */
   partitions: GptPartition[];
+  /** The board the FIT's configuration names (edk2-rk3588's build name), '' when it names none. */
+  device: string;
 }
 
 const u8 = (b: Uint8Array, s: string, at: number) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
@@ -99,8 +102,18 @@ export async function readRk3588Layout(read: Read): Promise<Rk3588Layout | strin
   return {
     firstLba: RK3588_IDB_LBA, lastLba: uboot.lastLba, fitLba: RK3588_FIT_LBA, fitEndLba,
     vars: { lba: RK3588_VARS_LBA, sectors: RK3588_VARS_SECTORS },
-    store: !!first && isNvStoreHeader(first, RK3588_VARS_SECTORS * SECTOR), uboot, partitions: parts,
+    store: !!first && isNvStoreHeader(first, RK3588_VARS_SECTORS * SECTOR), uboot, partitions: parts, device: fit.config,
   };
+}
+
+/**
+ * Why this firmware is not the board's (WoaBoard.otherUefi.device), or null. The images of all RK3588 boards
+ * have one layout and the boards one MaskROM ID, so the FIT's name is what tells them apart.
+ */
+export function rk3588DeviceProblem(board: WoaBoard, l: Pick<Rk3588Layout, 'device'>): string | null {
+  const want = board.otherUefi?.device;
+  if (!want || l.device === want) return null;
+  return l.device ? `the firmware is built for "${l.device}", not for "${want}"` : `the firmware does not say it is built for "${want}"`;
 }
 
 export interface Rk3588Plan {
@@ -132,6 +145,8 @@ export async function planRk3588Firmware(board: WoaBoard, targetId: string, imag
   if (image.size % SECTOR) return { stop: 'The image is not a whole number of sectors. Nothing was written.' };
   const img = await readRk3588Layout((lba, n) => ((lba + n) * SECTOR <= image.size ? image.read(lba * SECTOR, n * SECTOR) : null));
   if (typeof img === 'string') return { stop: `This is not the ${board.name} UEFI image: ${img} Nothing was written.` };
+  const other = rk3588DeviceProblem(board, img);
+  if (other) return { stop: `This is not the ${board.name} UEFI image: ${other}. Nothing was written.` };
   const lastLba = image.size / SECTOR - 1;
   if (img.fitEndLba - 1 > lastLba) return { stop: 'The image is shorter than its own FIT says. Nothing was written.' };
   if (probe.capacity !== null && image.size > probe.capacity) return { stop: `The image does not fit the eMMC (${probe.capacity} bytes). Nothing was written.` };
@@ -157,6 +172,8 @@ export async function planRk3588Firmware(board: WoaBoard, targetId: string, imag
   if (typeof now === 'string') {
     return { stop: `This eMMC does not have this firmware's partition table (${now}), so writing only the firmware could leave the board unable to start. Choose "UEFI firmware, whole image". Nothing was written.` };
   }
+  const wrong = rk3588DeviceProblem(board, now);
+  if (wrong) return { stop: `This eMMC holds another board's firmware (${wrong}). Check which board is connected. If it is the ${board.name}, choose "UEFI firmware, whole image". Nothing was written.` };
   if (now.uboot.lastLba < lastLba) return { stop: `The eMMC's "uboot" partition ends at sector ${now.uboot.lastLba}, before the end of the image (sector ${lastLba}). Choose "UEFI firmware, whole image". Nothing was written.` };
   const inWay = now.partitions.filter((p) => p !== now.uboot && p.firstLba <= lastLba && p.lastLba >= RK3588_KEEP_LBA);
   if (inWay.length) return { stop: `The eMMC's partition ${inWay[0].name || inWay[0].index} (sectors ${inWay[0].firstLba} to ${inWay[0].lastLba}) lies where the firmware goes. Nothing was written.` };

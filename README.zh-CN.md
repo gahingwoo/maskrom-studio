@@ -4,7 +4,7 @@
 
 <img src="resources/icons/maskrom-studio.svg" alt="Maskrom Studio 图标：一块存储芯片，一个箭头向它写入" width="96" height="96">
 
-一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像，也能给 TaishanPi 1M（RK3566）和 TaishanPi 4M（RK3588）安装 Windows、UEFI 固件或 Armbian。装 Windows 不需要 U 盘。
+一个桌面应用：在电脑上通过 USB（MaskROM 模式）给 Rockchip RK3576 开发板安装 Windows 11 23H2 或 Windows 10 22H2、[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) UEFI 固件、Armbian 或出厂映像，也能给 TaishanPi 1M（RK3566）、TaishanPi 4M（RK3588）和 Orange Pi 5 Pro（RK3588S）安装 Windows、UEFI 固件或 Armbian。装 Windows 不需要 U 盘。
 
 第一次接触这些板子？[edk2-rk3576 的说明](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)里有从新板子到 Windows 或 Linux 的完整路径。
 
@@ -21,6 +21,7 @@
 | Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡 |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
 | JLCLab (LCKFB) TaishanPi 4M | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 不支持 |
+| Orange Pi 5 Pro | eMMC（edk2-rk3588） | eMMC | 按住 MaskROM 按键再上电（用 USB-A 对 USB-A 线接上方的 USB 3.0 口） | 不支持 |
 
 <!-- /generated -->
 
@@ -30,7 +31,7 @@
 
 | 功能 | 开发板和说明 |
 |---|---|
-| 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | CM5 模组和 TaishanPi 3M（32、64 或 128 GB）；TaishanPi 1M 和 4M |
+| 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | CM5 模组和 TaishanPi 3M（32、64 或 128 GB）；TaishanPi 1M 和 4M；装有 32 GB 以上 eMMC 模块的 Orange Pi 5 Pro |
 | 把 Windows 写到电脑上的 NVMe 硬盘 | Windows 11 或 Windows 10 |
 | ROCK 4D：用 SD 卡把 Windows 装到板上的 NVMe 硬盘 | 不需要硬盘盒 |
 | 把 Windows 写到电脑上的 SD 卡 | |
@@ -45,13 +46,14 @@
 | UEFI 固件：完整映像或保留分区 | 升级时保留 Windows 和设置 |
 | ROCK 4D：把 UEFI 固件写到 SPI NOR | 整个写入或保留设置 |
 | TaishanPi 4M：UEFI 固件（edk2-rk3588） | 需要 edk2-rk3588 v1.1-tspi4m.1 或更新 |
-| TaishanPi 4M：Windows | 需要 woa-rockchip 0.8.0 或更新 |
+| Orange Pi 5 Pro：UEFI 固件（edk2-rk3588） | 用带这个映像的发布版本，或 CI 构建的文件 |
+| TaishanPi 4M 和 Orange Pi 5 Pro：Windows | 需要 woa-rockchip 0.8.0 或更新 |
 | Armbian 写到 eMMC、SD 卡或 U 盘 | Armbian 还没有为 TaishanPi 4M 发布映像 |
 | 出厂 `update.img` | |
 | 在开发板上的 Linux 里直接写入本机 | |
 | WinPE 启动 U 盘 | |
 
-RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2 及更新版本。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
+RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 和 Orange Pi 5 Pro 只接受 Windows 11 23H2 及更新版本。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
 
 ## 安装
 

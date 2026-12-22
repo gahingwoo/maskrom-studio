@@ -13,7 +13,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import type { BoardId } from './boards';
+import { woaBoard, type BoardId } from './boards';
 
 /**
  * The package's asset name on a woa-rockchip release: rk3576-* up to 0.8.0,
@@ -26,9 +26,9 @@ export const DRIVERS_STAGE_DIR = 'rk3576-drivers';
 /** The drivers every Windows on these boards boots with: a package without them is refused. */
 export const REQUIRED_DRIVERS = ['dwcsdhc', 'dwcmshc'] as const;
 
-/** The required drivers of a board: on the TaishanPi 4M (RK3588) the SD card is worproject's RK3588 dwcmshc build. */
+/** The required drivers of a board: on the RK3588 (TaishanPi 4M, Orange Pi 5 Pro) the SD card is worproject's RK3588 dwcmshc build. */
 export function requiredDrivers(board: BoardId): readonly string[] {
-  return board === 'tspi4m' ? ['dwcsdhc', 'wp-dwcmshc'] : REQUIRED_DRIVERS;
+  return woaBoard(board)?.soc === 'RK3588' ? ['dwcsdhc', 'wp-dwcmshc'] : REQUIRED_DRIVERS;
 }
 
 export interface PackageDriver {
@@ -90,7 +90,17 @@ export function parseManifest(text: string): DriverManifest {
  */
 export function boardDrivers(m: DriverManifest, board: BoardId, build?: number): PackageDriver[] {
   const b = build ?? WIN11_REFERENCE;
-  return m.drivers.filter((d) => d.default.includes(board) && d.builds[0] <= b && b <= d.builds[1]);
+  const { row, dirs } = packageRow(m, board);
+  return m.drivers.filter((d) => d.default.includes(row) && (!dirs || dirs.includes(d.dir)) && d.builds[0] <= b && b <= d.builds[1]);
+}
+
+/**
+ * The board whose rows of the package this board takes: its own, or, when the package does not name it
+ * but names the board of WoaBoard.driversFrom, that one's rows for the folders listed there.
+ */
+export function packageRow(m: Pick<DriverManifest, 'boards'>, board: BoardId): { row: BoardId; dirs: string[] | null } {
+  const from = woaBoard(board)?.driversFrom;
+  return from && !m.boards.includes(board) && m.boards.includes(from.board) ? { row: from.board, dirs: from.dirs } : { row: board, dirs: null };
 }
 
 /** No build known: pick as for Windows 11 23H2, the newest build installed. */
@@ -229,7 +239,8 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   if (!man) throw new Error('The driver package has no rk3576-drivers/manifest.json.');
   const root = man.path.slice(0, man.path.length - 'manifest.json'.length);
   const m = parseManifest(new TextDecoder().decode(man.data));
-  if (m.boards.length && !m.boards.includes(board)) throw new Error(`The driver package ${m.version} has no drivers for this board (${board}). Update Maskrom Studio.`);
+  const { row } = packageRow(m, board);
+  if (m.boards.length && !m.boards.includes(row)) throw new Error(`The driver package ${m.version} has no drivers for this board (${board}). Update Maskrom Studio.`);
   const picked = boardDrivers(m, board, build);
   for (const r of requiredDrivers(board)) {
     if (!picked.some((d) => d.dir === r)) throw new Error(`The driver package ${m.version} has no ${r} for this board${build ? ` and Windows build ${build}` : ''}. Nothing was written.`);
@@ -283,7 +294,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   const dirs = picked.map((d) => d.dir);
   const online = entries.find((e) => e.path === `${root}install-online.ps1`);
   const wanted: Array<{ dir: string; script: string; what: string }> = online
-    ? boardFirmwareTable(new TextDecoder().decode(online.data), board).filter((x) => dirs.includes(x.dir)).map((x) => ({ ...x, script: x.script.replace(/\\/g, '/') }))
+    ? boardFirmwareTable(new TextDecoder().decode(online.data), row).filter((x) => dirs.includes(x.dir)).map((x) => ({ ...x, script: x.script.replace(/\\/g, '/') }))
     : [];
   for (const d of dirs) {
     const script = `drivers/${d}/${FIRMWARE_SCRIPT}`;
@@ -327,6 +338,8 @@ export const BOARD_BASE_KIND: Record<BoardId, string> = {
   // The RK3588 (woa-rockchip ci-36c66c6, 2026-12-19): worproject's SD card and audio builds, rknpu below 24H2
   // and rknpumcdm from 24H2; no video decoder, SPI or 40-pin UART driver, and Ethernet from Windows 11 only.
   tspi4m: 'drivers.kind.all.rk3588',
+  // The TaishanPi 4M's rows for the devices its firmware publishes (boards.ts driversFrom).
+  opi5pro: 'drivers.kind.all.opi5pro',
 };
 export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi3m: ['drivers.kind.touch', 'drivers.kind.bluetooth', 'drivers.kind.wifi'],
@@ -335,6 +348,7 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi1m: ['drivers.kind.touch', 'drivers.kind.backlight', 'drivers.kind.bluetooth', 'drivers.kind.wifi', 'drivers.kind.pwrkey',
     'drivers.kind.speaker', 'drivers.kind.usb2'],
   tspi4m: ['drivers.kind.touch', 'drivers.kind.wifi', 'drivers.kind.usb11', 'drivers.kind.hdmiin'],
+  opi5pro: ['drivers.kind.usb11'],
 };
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */

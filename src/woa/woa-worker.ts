@@ -152,6 +152,7 @@ async function firmwareStep(board: WoaBoard, p: Probe, fresh: FreshChoice | unde
     const read = p.read;
     const l = await readOtherUefiLayout(board, (lba, n) => (lba === 0 && n === 34 && p.head ? p.head : read(lba, n)));
     if (typeof l === 'string') return { stop: `The ${board.otherUefi.project} firmware is not on this eMMC: ${l} Write it with "UEFI firmware, whole image" first. Nothing was written.` };
+    if (l.wrongBoard) return { stop: `The eMMC holds another board's firmware: ${l.wrongBoard}. Check which board is connected. If it is the ${board.name}, write "UEFI firmware, whole image" first. Nothing was written.` };
     log(`Firmware kept on the eMMC: ${board.otherUefi.project}, sectors ${l.firstLba} to ${l.lastLba}, UEFI settings ${l.store ? 'present' : 'not written yet'}; not written.`);
     return { fresh: null, kept: board.otherUefi.project };
   }

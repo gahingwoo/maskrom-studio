@@ -13,7 +13,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
 import { formatBytes } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
-import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { HostBuildRequest, ArmbianChoice, FactoryChoice, FirmwareChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
 import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, minDiskBytes, WOA_BOARDS, woaBoard, type BoardId, type DriveTarget, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -202,6 +202,8 @@ export function App() {
   const [hybridFound, setHybridFound] = useState<ArmbianChoice | { error: string } | 'looking' | null>(null);
   const [armbianGb, setArmbianGb] = useState('24');
   const [factory, setFactory] = useState<FactoryChoice | null>(null);
+  const [fwFile, setFwFile] = useState<(FirmwareChoice & { board: BoardId }) | null>(null);
+  const [fwFileError, setFwFileError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState<UpgradeImage | 'loading' | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
@@ -317,11 +319,19 @@ export function App() {
   // A board's UEFI firmware from another project (boards.ts otherUefi: the TaishanPi 1M's quartz64_uefi, the 4M's
   // edk2-rk3588), its newest release.
   const otherFw = boardId ? releases?.boardUefi?.[boardId] : undefined;
+  // The image given as a file instead (firmware-file.ts), on a board that takes one while no release has it.
+  const fwFromFile = !!board?.otherUefi?.fromFile && !!releases && !otherFw;
+  const fwFileHere = fwFromFile && fwFile?.board === boardId ? fwFile : null;
+  // What a firmware write uses and how the page names it, or null when there is nothing to write yet.
+  const otherFwWords = otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : fwFileHere ? `${fwFileHere.file}, SHA-256 ${fwFileHere.sha256}` : null;
   // No release of that firmware (none published yet: the TaishanPi 4M's edk2-rk3588 fork): Windows waits for one too,
   // in both modes, since the install needs the firmware on the eMMC and the release is where the app gets it.
-  const otherFwMissing = !!board?.otherUefi && !!releases && !otherFw;
+  // Not on a board that takes the image as a file: the install itself checks the firmware on the eMMC.
+  const otherFwMissing = !!board?.otherUefi && !!releases && !otherFw && !board.otherUefi.fromFile;
   // Texts about the kept firmware partitions, by the firmware's layout (other-uefi.ts): quartz64_uefi's two, edk2-rk3588's "uboot".
   const otherKey = (k: string): string => (board?.otherUefi?.layout === 'rk3588' ? `${k}.rk3588` : k);
+  // A text of the board's own (key.<board id>), where there is one.
+  const ownKey = (k: string): string => (board && t(`${k}.${board.id}`) !== `${k}.${board.id}` ? `${k}.${board.id}` : k);
   // "Windows, HDMI output, ...; off until turned on in the firmware setup: ...; not in it: ...", or null.
   const fwFeatureText = (): string | null => {
     const fs = board ? releases?.firmware?.features.boards[board.id]?.features : undefined;
@@ -466,7 +476,7 @@ export function App() {
   // The RK3576 driver package, installed for the board without asking (driver-package.ts): the WinPE release's,
   // or for Windows 10 the newest release's that has Windows 10 drivers, or the one picked in Advanced mode (driver-releases.ts).
   // Only the releases whose package has drivers for this board (older ones have none for the TaishanPi 1M).
-  const driverList = releasesForBoard(releases?.driverReleases ?? [], boardId);
+  const driverList = releasesForBoard(releases?.driverReleases ?? [], boardId, board?.driversFrom?.board);
   const driverAuto = defaultDriverRelease(driverList, releases?.winpe?.tag ?? null, edition?.build, boardId);
   const driverTag = mode === 'advanced' && driverPick && driverList.some((r) => r.tag === driverPick) ? driverPick : driverAuto.tag;
   const driverRel = driverList.find((r) => r.tag === driverTag) ?? null;
@@ -866,14 +876,14 @@ export function App() {
       return;
     }
     setRun({ title: t('run.firmware'), log: [], confirm: null, result: null, stages: [
-      { id: 'fw', label: board.otherUefi ? t('run.fw.other', { project: board.otherUefi.project, tag: otherFw?.tag ?? '' })
+      { id: 'fw', label: board.otherUefi ? t('run.fw.other', { project: board.otherUefi.project, tag: otherFw?.tag ?? fwFileHere?.file ?? '' })
         : t('run.fw', { tag: releases?.firmware?.tier.label ?? '' }), percent: null },
       { id: 'board', label: t('run.board'), percent: null },
       { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
       { id: 'check', label: t('run.check'), percent: null },
     ] });
     await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true, ...flashSettings }),
-      [{ id: 'fw', get: () => api.prepareFirmware(board.id) }], null);
+      [{ id: 'fw', get: () => api.prepareFirmware(board.id, !!fwFileHere) }], null);
   };
 
   /**
@@ -1059,6 +1069,22 @@ export function App() {
       <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
     </Alert>
   );
+  // The UEFI image from a file: the chooser and what was read from it (both modes).
+  const fwFileGroup = board && fwFromFile && (task === 'uefi' || task === 'uefi-keep') && (
+    <FormGroup fieldId="fw-file" label={t('fwFile.label')}>
+      <Content component="p">{t('fwFile.text', { project: board.otherUefi!.project, board: board.name, artifact: board.otherUefi!.device ?? '' })}{' '}
+        <Button variant="link" isInline component="a" href={`https://github.com/${board.otherUefi!.repo}/actions/workflows/nightly.yml?query=is%3Asuccess`} target="_blank">{t('fwFile.where')}</Button></Content>
+      <Button id="fw-file" variant="secondary" onClick={async () => {
+        const id = board.id;
+        const r = await api.pickFirmware(id);
+        if (!r) return;
+        if ('error' in r) { setFwFile(null); setFwFileError(errorText(r.error)); return; }
+        setFwFileError(null); setFwFile({ ...r, board: id });
+      }}>{t('fwFile.choose')}</Button>
+      {fwFileError && <Alert isInline variant="danger" id="fw-file-error" title={fwFileError} />}
+      {fwFileHere && <Content component="p" id="fw-file-chosen" className="muted">{t('fwFile.chosen', { file: fwFileHere.file, size: formatBytes(fwFileHere.size), sha: fwFileHere.sha256 })}</Content>}
+    </FormGroup>
+  );
   const taskStep = board && (
     <StepPage title={t('step.task')} lead={t('task.lead', { board: board.name })}>
       {releases && releases.problems.length > 0 && (
@@ -1120,6 +1146,7 @@ export function App() {
             {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem id="fw-other-limit" variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
+        {fwFileGroup}
         {/* Armbian alone: onto the eMMC or a card; on a board without an eMMC (ROCK 4D) onto a card. The factory restore writes the eMMC. */}
         {armbianTargetList.length > 0 && (
           <FormGroup role="radiogroup" fieldId="task-other" label={t('task.group.other')} isStack>
@@ -1409,7 +1436,7 @@ export function App() {
   );
 
   const windowsStep = (
-    <StepPage title={t('step.windows')} lead={soc === 'RK3588' ? t('win.lead.rk3588') : t(armv81 ? 'win.lead.armv81' : 'win.lead')}>
+    <StepPage title={t('step.windows')} lead={soc === 'RK3588' ? t(ownKey('win.lead.rk3588')) : t(armv81 ? 'win.lead.armv81' : 'win.lead')}>
       {armv81 ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t('win.24h2.ok.text', { soc })}</Alert>
         : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
       <ExpandableSection toggleText={t('win.get')} isIndented className="sources">
@@ -1879,13 +1906,13 @@ export function App() {
       // Another project's firmware (TaishanPi 1M): no features list, settings editor or on-board write.
       const tg = firmwareTargets(board).find((x) => x.id === task)!;
       reviewRows = reviewRows.concat([
-        [t('review.firmware'), otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : t('review.unavailable')],
+        [t('review.firmware'), otherFwWords ?? t('review.unavailable')],
         [t('review.written'), task === 'uefi-keep' ? t(otherKey('review.fw.parts')) : t('review.fw.whole', { lba: 0 })],
         [t('review.erased'), fwText(board, tg, 'erases')],
         [t('review.checked'), t('review.checked.fw.maskrom')],
         [t('review.then'), fwText(board, tg, 'done')],
       ] as Array<[string, string]>);
-      if (!otherFw) why = t('why.firmware.other', { project: board.otherUefi.project });
+      if (!otherFwWords) why = t(fwFromFile ? 'why.firmware.file' : 'why.firmware.other', { project: board.otherUefi.project });
       goLabel = t('go.connect');
     } else {
       const tg = firmwareTargets(board).find((x) => x.id === task)!;
@@ -2049,7 +2076,7 @@ export function App() {
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
-    : task === 'uefi' || task === 'uefi-keep' ? (board?.otherUefi ? !!otherFw : !!fwRelease) : false;
+    : task === 'uefi' || task === 'uefi-keep' ? (board?.otherUefi ? !!otherFwWords : !!fwRelease) : false;
   const [understood2, setUnderstood2] = useState(false);
   useEffect(() => { setUnderstood2(false); setUnderstood(false); }, [task, boardId, dest, disk, stick, method, restoreTo, sdDrive, withArmbian]);
   const term = (word: string, help: string) => (
@@ -2165,7 +2192,7 @@ export function App() {
               {windowsError ? <HelperTextItem variant="error">{t('s.windows.bad')} {windowsError}</HelperTextItem>
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
                 : edition ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
-                : edition ? null : <HelperTextItem>{soc === 'RK3588' ? t('s.windows.which.rk3588') : t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
+                : edition ? null : <HelperTextItem>{soc === 'RK3588' ? t(ownKey('s.windows.which.rk3588')) : t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
@@ -2226,7 +2253,7 @@ export function App() {
             <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
             {ehciGroup}
-            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')}</Content>
+            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(ownKey(`drivers.short.${board?.soc ?? 'RK3576'}`)) }) : t('setup.drivers.winpe')}</Content>
             {driverAlert}
           </FormGroup>
         )}
@@ -2251,10 +2278,11 @@ export function App() {
         {/* Another project's firmware (TaishanPi 1M): the release, and the known limit Advanced mode shows. */}
         {board.otherUefi && (task === 'uefi' || task === 'uefi-keep') && (
           <FormGroup fieldId="s-upgrade" label={fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'label')}>
-            <Content component="p" id="s-fw-other">{otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : releases ? t('why.firmware.other', { project: board.otherUefi.project }) : t('s.upgrade.loading')}</Content>
+            <Content component="p" id="s-fw-other">{otherFwWords ?? (releases ? t(fwFromFile ? 'why.firmware.file' : 'why.firmware.other', { project: board.otherUefi.project }) : t('s.upgrade.loading'))}</Content>
             {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
+        {fwFileGroup}
         {task === 'factory' && <FormGroup fieldId="s-factory" label={t('s.what.factory')}>{factoryGroup}</FormGroup>}
         {/* SPI NOR boards (ROCK 4D): the release's image without the saved UEFI settings, as "UEFI firmware, keep the settings". */}
         {!board.otherUefi && task === 'uefi-keep' && (
@@ -2319,7 +2347,7 @@ export function App() {
   );
   const simpleFrom = task === 'windows' ? windows?.fileName : task === 'factory' ? factory?.fileName
     : task === 'armbian' ? armbianFound?.file : task === 'upgrade' && upgradeReady ? `edk2-rk3576 ${upgrade.version ?? upgrade.origin}`
-    : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? (otherFw ? `${otherFw.project} ${otherFw.tag} (${otherFw.file})` : '')
+    : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? (otherFw ? `${otherFw.project} ${otherFw.tag} (${otherFw.file})` : fwFileHere?.file ?? '')
     : task === 'uefi-keep' && fwRelease ? `edk2-rk3576 ${fwTag} (${fwRelease.file})` : '';
   // The firmware update has one name in Simple mode, on the eMMC or the SPI NOR flash; another project's
   // firmware (TaishanPi 1M) keeps Advanced mode's names and words for its two writes.
