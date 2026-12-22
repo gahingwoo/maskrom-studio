@@ -6,6 +6,18 @@ name: Rockusb helper and test app (Windows x64)
 # published.
 on:
   workflow_dispatch:
+  push:
+    branches: [win-rockusb]
+    paths:
+      - .github/workflows/rockusb-app.yml
+      - packaging/rockusb-app-test/**
+      - src/**
+      - scripts/build-rockusb.mjs
+      - scripts/rockusb-helper-check.mjs
+
+concurrency:
+  group: rockusb-app-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
