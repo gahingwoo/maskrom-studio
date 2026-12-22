@@ -7,6 +7,7 @@
 // confirm what will be erased before anything is written.
 
 import { createRunner } from '../maskrom/runner';
+import { checkedRunner } from '../maskrom/checked-runner';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
 import { isSparse, sparseSources } from '../rockusb/factory';
@@ -206,17 +207,14 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     const rockusb = m.rockusb
       ? createRockusbRunner(new HelperTransport(portExchange(m.rockusb.port, log)), { log, blockSectors: m.rockusb.blockSectors, pid: board.maskromPid })
       : null;
-    const runner = rockusb ?? await wasmRunner();
-    // Whether something may have been written: known exactly over Rockusb, else from the first write on.
-    let confirmed = false;
-    let writing = false;
-    const started = () => (rockusb ? rockusb.wrote() : writing || (confirmed && job.kind === 'factory'));
+    // One is checked inside src/rockusb/runner.ts, the other by checkedRunner around it.
+    const runner = rockusb ?? checkedRunner(await wasmRunner(), board.maskromPid);
     const confirm = (summary: unknown) => new Promise<boolean>((resolve) => {
-      answer = (ok) => { confirmed = ok; resolve(ok); };
+      answer = resolve;
       post({ type: 'planned', summary });
     });
     const hooks = {
-      stage: (stage: RegionStage, detail?: string) => { if (stage === 'write') writing = true; post({ type: 'stage', stage, ...(detail ? { detail } : {}) }); },
+      stage: (stage: RegionStage, detail?: string) => post({ type: 'stage', stage, ...(detail ? { detail } : {}) }),
       progress: (() => {
         let last = -1;
         return (done: number, total: number) => {
@@ -532,7 +530,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         confirm,
       }, hooks);
     }
-    post({ type: 'result', result: outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', started(), rockusb) });
+    post({ type: 'result', result: outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb) });
   } catch (e) {
     post({ type: 'result', result: { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: String((e as Error)?.message ?? e) } });
   }

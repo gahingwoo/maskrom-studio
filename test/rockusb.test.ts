@@ -255,7 +255,7 @@ describe('only the chosen board, and only the one that was read', () => {
     const { board, runner, log } = setup({ pid: 0x350b, want: 0x350e });
     const r = await writeRegions(runner, job(), hooks(log));
     expect(r.ok).toBe(false);
-    expect(outcome(r, 'eMMC', runner.wrote(), runner)).toMatchObject({ reason: 'The connected board has the USB ID 2207:350b, the chosen one 2207:350e. Connect the board you chose. Nothing was written.' });
+    expect(outcome(r, 'eMMC', runner, true)).toMatchObject({ reason: 'The connected board has the USB ID 2207:350b, the chosen one 2207:350e. Connect the board you chose. Nothing was written.' });
     expect([board.received.length, board.writes, board.requests.includes('open')]).toEqual([0, 0, false]);
   });
 
@@ -263,7 +263,7 @@ describe('only the chosen board, and only the one that was read', () => {
     const { board, runner, log } = setup();
     board.store.write(0, table('first'));
     const r = await writeRegions(runner, job({ confirm: async () => { swap(board); return true; } }), hooks(log));
-    return { r: outcome(r, 'eMMC', runner.wrote(), runner), board, log: log.join('\n') };
+    return { r: outcome(r, 'eMMC', runner, true), board, log: log.join('\n') };
   };
   it('stops when the board is swapped while the confirmation is open: same serial, same size', async () => {
     // The other board's loader runs too, so only the broken handles and the partition table tell them apart.
@@ -327,7 +327,7 @@ describe('what counts as success', () => {
     const run = async (o: FakeRockusbOptions) => {
       const { runner, log } = setup(o, 2048);
       const r = await writeRegions(runner, job({ plan: async () => ({ summary: null, regions: [big] }) }), hooks(log));
-      return outcome(r, 'eMMC', runner.wrote(), runner);
+      return outcome(r, 'eMMC', runner, true);
     };
     expect(await run({ wrongFrom: 33 * MiB })).toMatchObject({ ok: false, partly: 'eMMC', reason: expect.stringMatching(/^1 of 3 samples do not read back as written/) });
     expect(await run({ badRead: { lba: 40 * 2048 - 128, times: 9 } })).toMatchObject({ ok: false, partly: 'eMMC' });
@@ -335,7 +335,7 @@ describe('what counts as success', () => {
   });
   it('unplugged in the first region: the storage may be only partly written', async () => {
     const { runner, log } = setup({ unplugAfter: 1 });
-    const r = outcome(await writeRegions(runner, job(), hooks(log)), 'eMMC', runner.wrote(), runner);
+    const r = outcome(await writeRegions(runner, job(), hooks(log)), 'eMMC', runner, true);
     expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected.', partly: 'eMMC', written: 0 });
   });
   it('a sparse partition is compared unpacked', async () => {
@@ -347,7 +347,7 @@ describe('what counts as success', () => {
     const { runner, log } = setup({}, 2048);
     const at = 40 * 2048;
     const r = await writeRegions(runner, job({ plan: async () => ({ summary: null, regions: runs.map((x) => ({ lba: at + x.sector, source: x.source, label: 'userdata' })) }) }), hooks(log));
-    expect(outcome(r, 'eMMC', true, runner)).toMatchObject({ ok: true, checks: { matched: 4, samples: 4 } });
+    expect(outcome(r, 'eMMC', runner, true)).toMatchObject({ ok: true, checks: { matched: 4, samples: 4 } });
   });
 });
 

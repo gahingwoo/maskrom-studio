@@ -1577,6 +1577,8 @@ export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
   [/^The connected board is not the one that was read before/, d('', '现在连接的开发板和之前读取的不是同一块，或内容已改变。请重新开始。')],
   [/^(\d+) of (\d+) samples do not read back as written\./, d('', '$2 个抽样中有 $1 个读回后与写入的不一致，具体扇区见完整日志。')],
   [/^The USB helper (stopped|did not answer|could not be started)/, d('', 'USB 辅助程序意外停止或无法启动，详情见完整日志。')],
+  [/^The board did not report the size of its storage\./, d('', '开发板没有报告存储容量，因此没有写入任何内容。')],
+  [/^The partition table could not be read again before the first write\./, d('', '写入前无法再次读取分区表，因此没有写入任何内容。')],
   [/^The board was disconnected\. It did not come back after the loader was sent\./, d('', '开发板已断开：发送引导组件后没有重新连接。')],
   [/^The board was disconnected\. The eMMC is only partly written/, d('', '开发板已断开。eMMC 只写入了一部分：请重新执行同样的写入。')],
   [/^The board was disconnected\./, d('', '开发板已断开。')],
