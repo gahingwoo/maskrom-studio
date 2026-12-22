@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Windows: the green MaskROM line now means the board answers, not only
+  that Windows lists it. "No board in MaskROM mode was found" is tried
+  three times first, and split into what is really wrong: another driver,
+  another program using the board, or a board that does not answer
+  (restart it). The failing USB step is in the full log.
+- Windows: when the board comes back from the loader on Rockchip's
+  Rockusb driver, or on none, the run says so at once with the Zadig
+  steps, and Try again goes on without a new MaskROM entry.
+- A failed download says it is the network, names the server, and shows
+  how to bring the file yourself.
 - The "Not tested on a board yet" warnings are gone, in both modes:
   Windows 10 onto an NVMe drive, Armbian next to Windows, the factory
   image, optional drivers and Windows on the TaishanPi 4M are ordinary

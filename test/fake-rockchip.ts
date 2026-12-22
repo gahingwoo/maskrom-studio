@@ -25,6 +25,10 @@ export interface FakeOptions {
   fillerFrom?: number;
   /** Do not come back after the loader. */
   stayAway?: boolean;
+  /** Listed, opens, but descriptor requests fail this many times (a board that hangs; Infinity: always). */
+  silent?: number;
+  /** Another program has the interface. */
+  taken?: boolean;
   /**
    * After the loader the device descriptor still says Maskrom (even
    * bcdUSB), as a real RK3576 does once usbplug runs: `ld` keeps printing
@@ -121,6 +125,9 @@ export class FakeBoard {
     setTimeout(() => { this.devices = [new FakeUsbDevice(this, true, !this.opts.loaderLooksLikeMaskrom)]; }, 300);
   }
 
+  /** The board comes back after all (its Windows driver was changed): the loader still runs. */
+  comeBack() { this.devices = [new FakeUsbDevice(this, true, false)]; }
+
   contents(code: number, length: number): Uint8Array {
     return this.storages.get(code)!.read(0, length);
   }
@@ -145,13 +152,14 @@ class FakeUsbDevice {
   async open() { this.opened = true; }
   async close() { this.opened = false; }
   async selectConfiguration() {}
-  async claimInterface() {}
+  async claimInterface() { if (this.board.opts.taken) throw new DOMException('Unable to claim interface.', 'NetworkError'); }
   async releaseInterface() {}
   async reset() {}
   async clearHalt() {}
 
   async controlTransferIn(setup: any, length: number) {
     if (setup.requestType === 'standard' && setup.request === 6) {
+      if (this.board.opts.silent) { this.board.opts.silent--; throw new DOMException('A transfer error has occurred.', 'NetworkError'); }
       const type = setup.value >> 8;
       const d = type === 1 ? deviceDescriptor(this.showsAsLoader, this.productId) : type === 2 ? configDescriptor() : null;
       if (!d) return { status: 'stall', data: new DataView(new ArrayBuffer(0)) };

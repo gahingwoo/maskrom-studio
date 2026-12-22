@@ -6,6 +6,7 @@
 // partition table are needed for the layout), and the page is asked to
 // confirm what will be erased before anything is written.
 
+import { probeBoard, type ProbeDevice } from '../shared/usb-probe';
 import { createRunner } from '../maskrom/runner';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
@@ -91,10 +92,14 @@ export type WoaJob =
       bootRequired?: boolean };
 
 export type WoaWorkerRequest =
-  | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number }
+  | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number;
+      /** Windows: the page answers `driver` events (Plug and Play is only reachable from there). */
+      askDriver?: boolean }
   | { type: 'woa-confirm'; ok: boolean }
   /** The page saved the settings backup (or could not). */
   | { type: 'woa-backup-saved'; path: string | null; error?: string }
+  /** The answer to `driver`: the service name, "" for none installed, null for no board on the bus. */
+  | { type: 'driver-is'; service: string | null }
   /** What to do with the settings read (settings job); close: write nothing. */
   | { type: 'settings-apply'; request: SettingsRequest | { kind: 'close' } };
 
@@ -103,6 +108,8 @@ export type WoaWorkerEvent =
   | { type: 'stage'; stage: RegionStage; detail?: string }
   | { type: 'progress'; done: number; total: number }
   | { type: 'planned'; summary: unknown }
+  /** Windows: which driver does the board have (answered with driver-is)? */
+  | { type: 'driver' }
   /** Save this copy of the board's UEFI settings on the computer before anything is written. */
   | { type: 'backup'; boardId: string; data: Uint8Array }
   /** Before a write that replaces the eMMC's start: the partition table and UEFI settings, to keep on the computer (answered with woa-backup-saved). */
@@ -115,6 +122,7 @@ const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalSco
 
 let answer: ((ok: boolean) => void) | null = null;
 let saved: ((r: { path: string | null; error?: string }) => void) | null = null;
+let driverAnswer: ((service: string | null) => void) | null = null;
 let settingsAnswer: ((r: SettingsRequest | { kind: 'close' }) => void) | null = null;
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -181,6 +189,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
   if (m.type === 'woa-confirm') { answer?.(m.ok); answer = null; return; }
   if (m.type === 'woa-backup-saved') { saved?.({ path: m.path, ...(m.error ? { error: m.error } : {}) }); saved = null; return; }
+  if (m.type === 'driver-is') { driverAnswer?.(m.service); driverAnswer = null; return; }
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
   if (m.type !== 'woa-start') return;
   try {
@@ -210,6 +219,11 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       log: (line: string) => post({ type: 'log', line }),
       sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       cancelled: () => false, // cancelling terminates the worker
+      probe: () => probeBoard((navigator as unknown as { usb?: { getDevices(): Promise<ProbeDevice[]> } }).usb),
+      ...(m.askDriver ? { driver: () => new Promise<string | null>((resolve) => {
+        driverAnswer = resolve;
+        post({ type: 'driver' });
+      }) } : {}),
     };
     // Every write here but the upgrade (which keeps its own copy) replaces the
     // eMMC's partition table or its firmware: keep both on the computer first.

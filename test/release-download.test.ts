@@ -7,6 +7,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseDownloadError } from '../src/shared/download-error';
 import { downloadReleaseFile, type FetchFn, type ReleaseFile } from '../src/main/release-download';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -223,5 +224,29 @@ describe('going on after a failure', () => {
     const path = await downloadReleaseFile(whole(), dir, () => {}, undefined, f);
     expect(readFileSync(path).equals(image)).toBe(true);
     expect(requests).toEqual(['/ok/image.img.xz bytes=5000-', '/ok/image.img.xz']);
+  });
+});
+
+describe('a download that fails', () => {
+  const failure = async (img: ReleaseFile, fetchFn: FetchFn, signal?: AbortSignal) =>
+    downloadReleaseFile(img, join(work, `fail-${randomBytes(4).toString('hex')}`), () => {}, signal, fetchFn, { retries: 0 }).then(() => '', (e: Error) => e.message);
+  it('names the address, and the file to bring by hand when it is one file', async () => {
+    const down = (async () => { throw new Error('net::ERR_CONNECTION_TIMED_OUT'); }) as unknown as FetchFn;
+    expect(parseDownloadError(await failure({ ...whole(), url: 'https://github.com/a/b/image.img.xz' }, down)))
+      .toEqual({ why: 'net::ERR_CONNECTION_TIMED_OUT', url: 'https://github.com/a/b/image.img.xz', host: 'github.com', file: 'image.img.xz' });
+    expect(parseDownloadError(await failure({ ...whole(), url: `${base}/none` }, f))).toMatchObject({ why: 'Download failed: HTTP 404', file: 'image.img.xz' });
+    expect(parseDownloadError(await failure(inParts(), down))).toMatchObject({ file: null, url: expect.stringContaining('.part1') });
+  });
+  it('leaves a full disk and a wrong file as they are', async () => {
+    const full = (async () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); }) as unknown as FetchFn;
+    expect(parseDownloadError(await failure(whole(), full))).toBeNull();
+    expect(parseDownloadError(await failure({ ...whole(), sha256: '0'.repeat(64) }, f))).toBeNull();
+  });
+  it('uses a file put into the cache folder by hand without a download', async () => {
+    const dir = join(work, 'by-hand');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'image.img.xz'), image);
+    const never = (async () => { throw new Error('asked the network'); }) as unknown as FetchFn;
+    expect(await downloadReleaseFile(whole(), dir, () => {}, undefined, never)).toBe(join(dir, 'image.img.xz'));
   });
 });

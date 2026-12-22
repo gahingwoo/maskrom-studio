@@ -47,6 +47,18 @@ MaskROM writing needs the WinUSB driver, once per computer:
    and click **Replace Driver**. The app says
    when a board is connected with another driver.
 
+The first write may stop once more and ask for Zadig: after the app
+starts its loader on the board, Windows sees a new device with the same
+USB ID. Leave the board connected, install WinUSB for it the same way,
+then press **Try again**.
+
+If the app says the board does not answer, unplug its USB cable and power
+for 10 seconds and enter MaskROM mode again.
+
+If a download fails, the app shows the file's address: download it another
+way, put it with its name unchanged in `%APPDATA%\Maskrom Studio\images`
+and press **Try again**.
+
 The app does not install this driver itself. Zadig also works on Windows
 on Arm. If Windows still does not recognise the board after Zadig, use a
 Linux computer instead (see [Linux](#linux)).

@@ -15,6 +15,8 @@ export interface SeenDevice {
   productId: number;
   /** Windows: could the device be opened (false: no WinUSB driver)? null when not tried. */
   opens: boolean | null;
+  /** Windows: what reading the board's descriptors gave (shared/usb-probe.ts); not set when not tried. */
+  probe?: 'busy' | 'silent' | 'answers';
 }
 
 export type MaskromStatus =
@@ -22,6 +24,10 @@ export type MaskromStatus =
   | { kind: 'ready' }
   | { kind: 'no-driver' }
   | { kind: 'wrong-driver'; service: string }
+  /** Another program uses the board. */
+  | { kind: 'busy' }
+  /** Listed by Windows, but it does not answer. */
+  | { kind: 'silent' }
   | { kind: 'other-soc'; pid: string }
   | { kind: 'several'; count: number };
 
@@ -38,7 +44,16 @@ export interface PnpDevice {
   service: string;
 }
 
-const isWinusb = (service: string) => service.toLowerCase() === 'winusb';
+export const isWinusb = (service: string) => service.toLowerCase() === 'winusb';
+
+/**
+ * The driver of the board with this product ID, as Plug and Play has it: a service name, "" while no driver
+ * is installed, null when the board is not on the USB bus. Another driver than WinUSB is named first.
+ */
+export function boardDriver(pnp: PnpDevice[], pid: number): string | null {
+  const mine = pnp.filter((d) => d.productId === pid).map((d) => d.service);
+  return mine.find((s) => s && !isWinusb(s)) ?? mine.find((s) => s) ?? mine[0] ?? null;
+}
 
 export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID, pnp: PnpDevice[] = []): MaskromStatus {
   const rk = devices.filter((d) => d.vendorId === ROCKCHIP_VID);
@@ -55,5 +70,6 @@ export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID, p
   const d = rk[0];
   if (d.productId !== pid) return { kind: 'other-soc', pid: `${hex(ROCKCHIP_VID)}:${hex(d.productId)}` };
   if (d.opens === false) return { kind: 'no-driver' };
+  if (d.probe === 'busy' || d.probe === 'silent') return { kind: d.probe };
   return { kind: 'ready' };
 }

@@ -6,6 +6,10 @@
 //   2. offers Try again, Back to the steps, Report a problem, Save full log;
 //   3. Try again runs the same job again (the same task, nothing chosen anew)
 //      and ends on the same page, never stuck.
+//   4. a board that is listed but does not answer is not called "no board":
+//      the page says to restart it (test/electron/fake-silent-worker.ts), and
+//      with the driver of another program the Zadig steps are shown (the
+//      worker's result posted by a one-line worker).
 //   npm run build && node scripts/electron-retry-e2e.mjs
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
@@ -14,9 +18,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const tmp = mkdtempSync(join(tmpdir(), 'retry-e2e-'));
-await build({ entryPoints: ['test/electron/fake-gone-worker.ts'], bundle: true, format: 'esm', platform: 'browser', target: 'chrome130',
-  outfile: 'build/renderer/fake-gone-worker.js', loader: { '.bin': 'binary' }, logLevel: 'warning' });
+for (const w of ['fake-gone-worker', 'fake-silent-worker']) await build({ entryPoints: [`test/electron/${w}.ts`], bundle: true, format: 'esm', platform: 'browser', target: 'chrome130',
+  outfile: `build/renderer/${w}.js`, loader: { '.bin': 'binary' }, logLevel: 'warning' });
 await build({ entryPoints: ['test/edk2-fixture.ts'], bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'fixture.mjs'), logLevel: 'warning' });
+writeFileSync('build/renderer/fake-driver-worker.js', `postMessage({ type: 'result', result: { ok: false, written: 0,
+  reason: 'The board is connected, but Windows uses the rockusb driver for it. The app needs WinUSB. Nothing was written.' } });`);
 const { edk2Image } = await import(join(tmp, 'fixture.mjs'));
 const firmware = join(tmp, 'TaishanPi3M-emmc-edk2-0.4.2.img');
 writeFileSync(firmware, edk2Image({ version: '0.4.2' }));
@@ -29,8 +35,9 @@ delete env.ELECTRON_RUN_AS_NODE;
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 
-const app = await electron.launch({ args: ['.'], env });
-try {
+/** Starts the firmware upgrade with the given pretend worker. */
+async function start(worker) {
+  const app = await electron.launch({ args: ['.'], env: { ...env, WOA_IMAGER_TEST_WORKER: worker } });
   const page = await app.firstWindow();
   await page.evaluate(() => localStorage.setItem('lang', 'en'));
   await page.reload();
@@ -43,6 +50,13 @@ try {
   await page.waitForSelector('text=rk3576-lckfb-tspi-3m');
   await next();
   await page.click('.pf-v6-c-wizard__footer button:has-text("Connect and write")');
+  return { app, page };
+}
+
+let app;
+try {
+  let page;
+  ({ app, page } = await start('fake-gone-worker.js'));
   for (const round of [1, 2]) {
     await page.waitForSelector('text=The board was disconnected', { timeout: 90000 });
     const text = await page.evaluate(() => document.body.innerText);
@@ -58,12 +72,24 @@ try {
       check(await page.locator('text=The board was disconnected').count() === 0, 'Try again starts the same job again at once');
     }
   }
+  await app.close();
+  ({ app, page } = await start('fake-silent-worker.js'));
+  await page.waitForSelector('text=Restart the board', { timeout: 90000 });
+  let text = await page.evaluate(() => document.body.innerText);
+  check(/it does not answer\. Nothing was written/.test(text) && !/No board in MaskROM mode was found/.test(text), 'a board that does not answer is named as that');
+  check(/power for 10 seconds/.test(text) && /pads marked MSK/.test(text), 'it says to power-cycle the board and how to enter MaskROM mode');
+  await app.close();
+  ({ app, page } = await start('fake-driver-worker.js'));
+  await page.waitForSelector('text=Switch the driver, then try again', { timeout: 90000 });
+  text = await page.evaluate(() => document.body.innerText);
+  check(/uses the rockusb driver/.test(text) && /2207 350E/.test(text) && /Replace Driver/.test(text), 'another driver: the Zadig steps with the USB ID');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
 } catch (e) {
   console.log(`FAIL: ${e.message}`);
   failures++;
 } finally {
-  await app.close();
-  rmSync('build/renderer/fake-gone-worker.js', { force: true });
+  await app?.close().catch(() => {});
+  for (const w of ['gone', 'silent', 'driver']) rmSync(`build/renderer/fake-${w}-worker.js`, { force: true });
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');

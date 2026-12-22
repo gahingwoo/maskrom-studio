@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { CatalogImage } from '../shared/catalog';
+import { downloadError } from '../shared/download-error';
 
 export type Progress = (p: { stage: 'download' | 'check' | 'decompress'; bytes: number; total: number }) => void;
 
@@ -56,6 +57,18 @@ async function hashInto(h: ReturnType<typeof createHash>, path: string, start: n
 class Mismatch extends Error {}
 /** An answer that trying again will not change (404, 403 ...). */
 class Refused extends Error {}
+
+/** Errors of this computer's disk, not of the download. */
+const DISK = /^(ENOSPC|EDQUOT|EACCES|EPERM|EROFS|EIO|EBUSY|EMFILE|ENOENT)$/;
+
+/**
+ * A failed download names its address, and the file name it is kept under when it is one file, for the page
+ * (shared/download-error.ts). A cancel, a mismatch and disk errors stay as they are.
+ */
+function named(e: unknown, img: ReleaseFile, url: string, signal?: AbortSignal): unknown {
+  if (signal?.aborted || e instanceof Mismatch || DISK.test(String((e as { code?: unknown })?.code ?? ''))) return e;
+  return new Error(downloadError(String((e as Error)?.message ?? e), url, img.parts?.length ? null : img.file));
+}
 
 const sizeOf = (path: string) => (existsSync(path) ? statSync(path).size : 0);
 
@@ -140,7 +153,7 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
             if (sizeOf(part) !== end) throw new Error(`The download${src.name ? ` of ${src.name}` : ''} ended early.`);
             break;
           } catch (e) {
-            if (signal?.aborted || e instanceof Mismatch || e instanceof Refused || attempt >= retries) throw e;
+            if (signal?.aborted || e instanceof Mismatch || e instanceof Refused || attempt >= retries) throw named(e, img, src.url, signal);
             await wait(backoff * 2 ** attempt, signal);
           }
         }

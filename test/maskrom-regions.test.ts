@@ -7,6 +7,8 @@ import { FakeBoard } from './fake-rockchip';
 import { syntheticLoader } from './synthetic-loader';
 import { createRunner } from '../src/maskrom/runner';
 import { writeRegions, type RegionHooks, type RegionJob } from '../src/woa/maskrom-regions';
+import { BUSY, NOT_WINUSB, SILENT } from '../src/woa/maskrom-regions';
+import { probeBoard } from '../src/shared/usb-probe';
 import { bytesSource } from '../src/woa/pieces';
 import { firmwareTargets, woaBoard } from '../src/woa/boards';
 import { firmwareRegions } from '../src/woa/firmware-plan';
@@ -127,5 +129,70 @@ describe.skipIf(!haveWasm)('regions over MaskROM', () => {
     const res = await writeRegions(runner, spiJob('uefi', spiImage()), hooks([]));
     expect(res).toMatchObject({ ok: false, written: 0, reason: expect.stringMatching(/not the Radxa ROCK 4D's 16\.0 MiB SPI NOR/) });
     expect(board.storages.get(1)!.read(0, MiB).every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe.skipIf(!haveWasm)('a board Windows lists and rkdeveloptool does not', () => {
+  const job = (more: Partial<RegionJob> = {}): RegionJob => ({
+    loader, readHead: false, spotCheck: false, resetAfter: false, reconnectTimeout: 1500,
+    plan: async () => ({ summary: null, regions: [{ lba: 64, source: bytesSource(fill(MiB, 0x22)), label: 'data' }] }),
+    confirm: async () => true, ...more,
+  });
+  const opts = { storages: { 1: 64 * MiB }, defaultStorage: 1 };
+  const withProbe = (board: FakeBoard, log: string[], driver?: () => Promise<string | null>): RegionHooks => ({
+    ...hooks([]), log: (l) => log.push(l), probe: () => probeBoard(board.usb() as never), ...(driver ? { driver } : {}),
+  });
+
+  it('names a board that does not answer, with the failing step in the log', async () => {
+    const board = new FakeBoard({ ...opts, silent: Infinity });
+    const log: string[] = [];
+    const res = await writeRegions(await setup(board), job(), withProbe(board, log));
+    expect(res).toMatchObject({ ok: false, reason: SILENT, written: 0 });
+    expect(log.join('\n')).toMatch(/reading the device descriptor failed after \d+ ms \(NetworkError/);
+    expect(board.loaderBytes).toBe(0);
+  });
+  it('names another program', async () => {
+    const board = new FakeBoard({ ...opts, silent: Infinity, taken: true });
+    expect(await writeRegions(await setup(board), job(), withProbe(board, []))).toMatchObject({ ok: false, reason: BUSY });
+  });
+  it('looks again when the first read fails, and goes on', async () => {
+    const board = new FakeBoard({ ...opts, silent: 1 });
+    expect(await writeRegions(await setup(board), job(), withProbe(board, []))).toMatchObject({ ok: true, written: MiB });
+  });
+  it('names the driver when the board is not on WebUSB at all, and nothing when Windows has no board', async () => {
+    const board = new FakeBoard(opts);
+    board.devices = [];
+    const run = async (d: string | null) => (await writeRegions(await setup(board), job(), withProbe(board, [], async () => d)) as { reason: string }).reason;
+    expect(await run('rockusb')).toBe(`The board is connected, but Windows uses the rockusb driver for it. ${NOT_WINUSB}`);
+    expect(await run('')).toBe(`The board is connected, but Windows has no driver for it. ${NOT_WINUSB}`);
+    expect(await run(null)).toBe('No board in MaskROM mode was found.');
+  });
+
+  it('stops at once when the board comes back on another driver; the next run goes on without the loader', async () => {
+    const board = new FakeBoard({ ...opts, stayAway: true });
+    const runner = await setup(board);
+    const answers: Array<string | null> = [null, ''];
+    let asked = 0;
+    const res = await writeRegions(runner, job({ reconnectTimeout: 20000 }), withProbe(board, [], async () => (asked < answers.length ? answers[asked++] : (asked++, 'rockusb'))));
+    expect(res).toMatchObject({ ok: false, reason: expect.stringContaining('uses the rockusb driver') });
+    expect(asked).toBe(3);
+    const sent = board.loaderBytes;
+    board.comeBack();
+    const stages: string[] = [];
+    expect(await writeRegions(runner, job(), { ...withProbe(board, []), stage: (s) => stages.push(s) })).toMatchObject({ ok: true, written: MiB });
+    expect(stages).not.toContain('loader');
+    expect(board.loaderBytes).toBe(sent);
+  });
+  it('waits longer while Windows installs the driver, then says there is none', async () => {
+    const board = new FakeBoard({ ...opts, stayAway: true });
+    let asked = 0;
+    const res = await writeRegions(await setup(board), job({ driverTimeout: 3000 }), withProbe(board, [], async () => { asked++; return ''; }));
+    expect(res).toMatchObject({ ok: false, reason: expect.stringContaining('Windows has no driver for it') });
+    expect(asked).toBe(6);
+  });
+  it('still says the board did not come back when nothing else is known', async () => {
+    const board = new FakeBoard({ ...opts, stayAway: true });
+    expect(await writeRegions(await setup(board), job(), withProbe(board, [], async () => null)))
+      .toMatchObject({ ok: false, reason: expect.stringContaining('did not come back after the loader') });
   });
 });

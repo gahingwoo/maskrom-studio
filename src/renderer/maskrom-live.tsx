@@ -2,37 +2,40 @@
 // MaskROM mode connected? Asked through WebUSB (main/usb.ts lets the app's
 // pages see Rockchip devices) every 1.5 s while the page is shown and the
 // window is visible, and at once when a device comes or goes. On Windows a
-// device seen for the first time is opened once and closed again: if that
-// fails, WinUSB is not installed for it yet (the Zadig steps are below). When
+// new device's descriptors are read once (shared/usb-probe.ts), because Windows
+// also lists a board that no longer answers, and again every 5 s while that
+// fails; if it cannot be opened, WinUSB is not installed for it yet. When
 // WebUSB sees nothing, Plug and Play is asked (main/pnp-rockchip.ts): a board on
 // another driver, usually Rockchip's Rockusb, is invisible to WebUSB.
 
 import { useEffect, useState } from 'react';
 import { Alert } from '@patternfly/react-core';
-import { maskromStatus, ROCKCHIP_VID, type MaskromStatus } from '../shared/maskrom-detect';
+import { maskromStatus, ROCKCHIP_VID, type MaskromStatus, type SeenDevice } from '../shared/maskrom-detect';
+import { probeDevice, type ProbeDevice, type UsbProbe } from '../shared/usb-probe';
 import { api } from './common';
 import { useI18n } from './i18n';
 
-const opened = new WeakMap<object, boolean>();
+const probes = new WeakMap<object, { at: number; result: Promise<UsbProbe>; done?: UsbProbe }>();
 
-type UsbLike = { vendorId: number; productId: number; opened?: boolean; open(): Promise<void>; close(): Promise<void> };
+/** One look at a time per device; a board that answered is not asked again. */
+function probed(d: ProbeDevice): Promise<UsbProbe> {
+  const had = probes.get(d);
+  if (had && (!had.done || had.done.kind === 'answers' || Date.now() - had.at < 5000)) return had.result;
+  const entry: { at: number; result: Promise<UsbProbe>; done?: UsbProbe } = { at: 0, result: probeDevice(d) };
+  entry.result.then((r) => { entry.done = r; entry.at = Date.now(); });
+  probes.set(d, entry);
+  return entry.result;
+}
 
 async function look(pid: number): Promise<MaskromStatus> {
-  const usb = (navigator as unknown as { usb?: { getDevices(): Promise<UsbLike[]> } }).usb;
+  const usb = (navigator as unknown as { usb?: { getDevices(): Promise<ProbeDevice[]> } }).usb;
   if (!usb) return { kind: 'none' };
   const list = (await usb.getDevices()).filter((d) => d.vendorId === ROCKCHIP_VID);
-  const seen = [];
+  const seen: SeenDevice[] = [];
   for (const d of list) {
-    let opens: boolean | null = null;
-    if (api.platform === 'win32') {
-      if (!opened.has(d)) {
-        let ok = true;
-        try { if (!d.opened) { await d.open(); await d.close(); } } catch { ok = false; }
-        opened.set(d, ok);
-      }
-      opens = opened.get(d) ?? null;
-    }
-    seen.push({ vendorId: d.vendorId, productId: d.productId, opens });
+    const p = api.platform === 'win32' ? (await probed(d)).kind : null;
+    seen.push({ vendorId: d.vendorId, productId: d.productId, opens: p && p !== 'cannot-open',
+      ...(p === 'busy' || p === 'silent' || p === 'answers' ? { probe: p } : {}) });
   }
   const s = maskromStatus(seen, pid);
   // WebUSB does not see a board bound to another driver (Rockchip's Rockusb): ask
@@ -72,10 +75,12 @@ export function MaskromLive({ board, soc, pid, onStatus }: { board: string; soc:
       title={s.kind === 'ready' ? t('live.ready', { board, soc })
         : s.kind === 'no-driver' ? t('live.noDriver')
         : s.kind === 'wrong-driver' ? t('live.wrongDriver', { service: s.service })
+        : s.kind === 'busy' ? t('live.busy')
+        : s.kind === 'silent' ? t('live.silent')
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t('live.none')}>
-      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'wrong-driver' ? t('live.wrongDriver.text') : s.kind === 'none' ? t('live.none.text') : null}
+      {s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.noDriver.text') : s.kind === 'wrong-driver' ? t('live.wrongDriver.text') : s.kind === 'busy' ? t('live.busy.text') : s.kind === 'silent' ? t('live.silent.text') : s.kind === 'none' ? t('live.none.text') : null}
     </Alert>
   );
 }

@@ -18,12 +18,22 @@ import { parseFlashSize, parseList, SECTOR, type Runner } from '../maskrom/seque
 import type { ByteSink } from '../maskrom/rkcore';
 import type { ByteSource } from './pieces';
 import type { Region } from './stage-layout';
+import { isWinusb } from '../shared/maskrom-detect';
+import type { UsbProbe } from '../shared/usb-probe';
 
 /** Reads this far from the start of the storage come back as written; past it, maybe not. */
 export const TRUSTED_READ_BYTES = 32 * 1024 * 1024;
 
 /** The start of the reason when the board left the USB bus during a job (the page shows how to get it back). */
 export const BOARD_GONE = 'The board was disconnected.';
+/** The end of the reason when Windows has the board on another driver, or on none (the page shows the Zadig steps). */
+export const NOT_WINUSB = 'The app needs WinUSB. Nothing was written.';
+const wrongDriver = (service: string) => `The board is connected, but Windows uses the ${service} driver for it. ${NOT_WINUSB}`;
+const noDriver = `The board is connected, but Windows has no driver for it. ${NOT_WINUSB}`;
+/** The board is listed, but rkdeveloptool cannot read it (shared/usb-probe.ts). */
+export const BUSY = 'The board is connected, but the app cannot open it: another program is using it. Nothing was written.';
+export const SILENT = 'The board is connected, but it does not answer. Nothing was written.';
+const SEVERAL = 'More than one Rockchip device is connected. Leave only the board you want to write.';
 const FILLER = 0xcc;
 const SAMPLE = 64 * 1024;
 
@@ -36,6 +46,14 @@ export interface RegionHooks {
   log(line: string): void;
   sleep(ms: number): Promise<void>;
   cancelled(): boolean;
+  /**
+   * Windows only: the driver Plug and Play has for the board (boardDriver in shared/maskrom-detect.ts).
+   * After db the board comes back with a serial number it did not have before, so Windows takes it for a
+   * new device and chooses a driver again: Rockchip's Rockusb where that is installed. WebUSB cannot use it.
+   */
+  driver?(): Promise<string | null>;
+  /** Look at the board without rkdeveloptool, whose list leaves out a board it cannot read. */
+  probe?(): Promise<UsbProbe>;
 }
 
 export interface Probe {
@@ -68,6 +86,8 @@ export interface RegionJob {
   spotCheck: boolean;
   resetAfter: boolean;
   reconnectTimeout?: number;
+  /** The same while Windows is still installing the board's driver. */
+  driverTimeout?: number;
   /** Wait after db before the next command, as on real RK3576 boards. */
   afterLoaderMs?: number;
   /**
@@ -146,9 +166,30 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
   };
   try {
     hooks.stage('detect');
-    const mode = parseList((await r.run(['ld'])).lines);
-    if (mode === 'none') return { ok: false, reason: 'No board in MaskROM mode was found.', written };
-    if (mode === 'several') return { ok: false, reason: 'More than one Rockchip device is connected. Leave only the board you want to write.', written };
+    // Why the list is empty: another driver, another program, a board that does not answer; null when not known.
+    const whyNone = async (): Promise<string | null> => {
+      const p = await hooks.probe?.();
+      if (p) hooks.log(`Board check: ${p.detail}.`);
+      if (p?.kind === 'busy') return BUSY;
+      if (p?.kind === 'silent') return SILENT;
+      if (p?.kind === 'answers') return null;
+      const service = (await hooks.driver?.()) ?? null;
+      if (service !== null) hooks.log(`Windows lists the board, driver: ${service || 'none'}.`);
+      return service === null || isWinusb(service) ? null : service ? wrongDriver(service) : noDriver;
+    };
+    let mode = parseList((await r.run(['ld'])).lines);
+    let why: string | null = null;
+    for (let i = 1; mode === 'none' && i <= 3; i++) {
+      if (hooks.cancelled()) throw new Stop('Cancelled.');
+      why = await whyNone();
+      // Each look at a board that does not answer takes 5 s and more: once more is enough.
+      if (i === 3 || (i === 2 && why === SILENT)) break;
+      hooks.log('rkdeveloptool lists no board; looking again.');
+      await hooks.sleep(1000);
+      mode = parseList((await r.run(['ld'])).lines);
+    }
+    if (mode === 'none') return { ok: false, reason: why ?? 'No board in MaskROM mode was found.', written };
+    if (mode === 'several') return { ok: false, reason: SEVERAL, written };
 
     let manufacturer: string | null = null;
     const rfi = async () => {
@@ -169,21 +210,36 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       await step(['db', loader], 'Sending the loader');
       hooks.stage('reconnect');
       await hooks.sleep(job.afterLoaderMs ?? 3000);
-      const deadline = job.reconnectTimeout ?? 20000;
+      let deadline = job.reconnectTimeout ?? 20000;
       let waited = 0;
       let seen = false;
+      let last: string = 'none';
+      let service: string | null = null;
       while (waited < deadline) {
         if (hooks.cancelled()) throw new Stop('Cancelled.');
         const m = parseList((await r.run(['ld'])).lines);
+        last = m;
         if (m === 'loader' || m === 'maskrom') {
           seen = true;
           capacity = await rfi();
           if (capacity !== null) break;
         }
+        if (hooks.driver) {
+          const now = await hooks.driver();
+          if (now !== service) hooks.log(now === null ? 'Windows: the board is not on the USB bus.' : `Windows: the board is back, driver: ${now || 'none yet'}.`);
+          service = now;
+          if (service && !isWinusb(service)) return { ok: false, reason: wrongDriver(service), written };
+          // Windows is still installing the driver: that can take longer than the board does.
+          if (service === '') deadline = Math.max(deadline, job.driverTimeout ?? 60000);
+        }
         await hooks.sleep(500);
         waited += 500;
       }
+      if (capacity === null && service === '') return { ok: false, reason: noDriver, written };
+      if (!seen && last === 'several') return { ok: false, reason: SEVERAL, written };
       if (!seen) {
+        const known = await whyNone();
+        if (known) return { ok: false, reason: known, written };
         return { ok: false, written, reason: `${BOARD_GONE} It did not come back after the loader was sent.`,
           detail: 'Unplug the USB cable, put the board in MaskROM mode again and retry.' };
       }

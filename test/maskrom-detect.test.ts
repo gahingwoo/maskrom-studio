@@ -1,6 +1,6 @@
 // What the "Get ready" page says about the USB devices it sees (UX audit D2).
 import { describe, expect, it } from 'vitest';
-import { maskromStatus } from '../src/shared/maskrom-detect';
+import { boardDriver, maskromStatus } from '../src/shared/maskrom-detect';
 
 const rk3576 = { vendorId: 0x2207, productId: 0x350e, opens: null };
 
@@ -33,5 +33,20 @@ describe('the live MaskROM line', () => {
     expect(maskromStatus([], 0x350e, [{ productId: 0x350a, service: 'rockusb' }])).toEqual({ kind: 'none' });
     // WebUSB's own answer wins when it sees the board
     expect(maskromStatus([rk3576], 0x350e, [{ productId: 0x350e, service: 'rockusb' }])).toEqual({ kind: 'ready' });
+  });
+});
+
+describe('a listed board that cannot be used', () => {
+  const d = { vendorId: 0x2207, productId: 0x350e, opens: true };
+  it('is not shown as ready', () => {
+    expect(maskromStatus([{ ...d, probe: 'silent' }])).toEqual({ kind: 'silent' });
+    expect(maskromStatus([{ ...d, probe: 'busy' }])).toEqual({ kind: 'busy' });
+    expect(maskromStatus([{ ...d, probe: 'answers' }])).toEqual({ kind: 'ready' });
+  });
+  it('finds the driver Plug and Play has for it', () => {
+    expect(boardDriver([], 0x350e)).toBeNull();
+    expect(boardDriver([{ productId: 0x350a, service: 'rockusb' }], 0x350e)).toBeNull();
+    expect(boardDriver([{ productId: 0x350e, service: '' }], 0x350e)).toBe('');
+    expect(boardDriver([{ productId: 0x350e, service: 'WinUSB' }, { productId: 0x350e, service: 'rockusb' }], 0x350e)).toBe('rockusb');
   });
 });

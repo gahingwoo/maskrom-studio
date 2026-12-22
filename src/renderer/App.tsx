@@ -20,7 +20,9 @@ import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as board
 import type { WebflashTarget } from '../web/webflash/boards';
 import type { WoaJob, WoaWorkerEvent, WoaWorkerRequest } from '../woa/woa-worker';
 import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
-import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
+import { BUSY, NOT_WINUSB, SILENT, type RegionResult, type RegionStage } from '../woa/maskrom-regions';
+import { boardDriver } from '../shared/maskrom-detect';
+import { parseDownloadError } from '../shared/download-error';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
 import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
@@ -62,7 +64,7 @@ interface Run {
   stages: Stage[];
   log: string[];
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
-  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
+  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'driver' | 'busy' | 'silent'; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
@@ -385,7 +387,17 @@ export function App() {
   })();
   // A failed download says what to do, with the system's own words kept for a search.
   const NETWORK = /^net::ERR_[A-Z_]+|fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|socket hang up/i;
-  const errorText = (e: string) => (/^[a-z]+\.[a-z.]+$/.test(e) ? t(e)
+  const errorText = (e: string): string => {
+    const dl = parseDownloadError(e);
+    return dl ? t('error.download', { host: dl.host, why: msg(dl.why) }) : plainError(e);
+  };
+  /** The result of a run that a failed step ends; a failed download also says how to bring the file yourself. */
+  const failed = (e: string, detail?: string): NonNullable<Run['result']> => {
+    const dl = parseDownloadError(e);
+    const byHand = dl?.file ? t('error.download.byHand', { url: dl.url, file: dl.file, dir: `${api.dataDir}${api.platform === 'win32' ? '\\' : '/'}images` }) : undefined;
+    return { ok: false, title: errorText(e), ...(byHand ? { text: byHand } : {}), ...(detail ? { detail } : {}) };
+  };
+  const plainError = (e: string) => (/^[a-z]+\.[a-z.]+$/.test(e) ? t(e)
     : NETWORK.test(e) ? t('error.network', { code: NETWORK.exec(e)![0] }) : msg(e));
 
   // The disk after the install (windows-layout.ts). Sizes are typed in GB (GiB); the preview uses the
@@ -611,12 +623,18 @@ export function App() {
       }
       return { ok: true, title: okTitle, ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
-    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('detail' in r && r.detail ? { detail: r.detail } : {}),
-      ...(/^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
+    return { ...failed(r.reason, 'detail' in r ? r.detail : undefined), reason: r.reason,
+      ...(r.reason.endsWith(NOT_WINUSB) ? { help: 'driver' as const } : r.reason === BUSY ? { help: 'busy' as const } : r.reason === SILENT ? { help: 'silent' as const } : /^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 
   const STAGE_NEXT = ['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k));
+
+  /** The worker cannot ask Plug and Play itself; an answer that fails counts as "not known". */
+  const answerDriver = (w: Worker, pid: number) => {
+    const say = (service: string | null) => w.postMessage({ type: 'driver-is', service } satisfies WoaWorkerRequest);
+    api.maskromPnp().then((list) => say(boardDriver(list, pid)), () => say(null));
+  };
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
@@ -624,7 +642,7 @@ export function App() {
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
       const s = await withProgress(p.id, p.get);
-      if ('error' in s) { finish({ ok: false, title: errorText(s.error) }); return; }
+      if ('error' in s) { finish(failed(s.error)); return; }
       served[p.id] = s;
       servedTokens.current.push(s.token);
       setStage(p.id, { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
@@ -633,7 +651,7 @@ export function App() {
     if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId || extras.ehci)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
-      if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
+      if ('error' in x) { finish(failed(x.error)); return; }
       extraFiles = x.files;
       if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile }));
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
@@ -650,6 +668,7 @@ export function App() {
     w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
+      else if (m.type === 'driver') answerDriver(w, board!.maskromPid);
       else if (m.type === 'stage') {
         if (m.stage === 'write' || m.stage === 'check' || m.stage === 'reset') setStage('board', { percent: 100, note: t('run.connected') });
         if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
@@ -681,7 +700,7 @@ export function App() {
         if (m.result.ok && onWritten) {
           // The run goes on (the Armbian card): the MaskROM part is done.
           update((r) => ({ ...r, stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: 100 } : s)) }));
-          onWritten().catch((e: unknown) => finish({ ok: false, title: errorText(String((e as Error)?.message ?? e)) }));
+          onWritten().catch((e: unknown) => finish(failed(String((e as Error)?.message ?? e))));
           return;
         }
         const done = resultOf(m.result, job.kind === 'stage' ? t('result.staged') : job.kind === 'vhd' ? t('result.hostEmmc')
@@ -696,7 +715,7 @@ export function App() {
       }
     };
     w.onerror = (e) => { finish({ ok: false, title: t('result.workerStopped'), detail: e.message }); w.terminate(); };
-    w.postMessage({ type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+    w.postMessage({ type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, ...(api.platform === 'win32' ? { askDriver: true } : {}) } satisfies WoaWorkerRequest);
   };
 
   const answer = (ok: boolean) => {
@@ -783,7 +802,7 @@ export function App() {
         ] });
         const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('build', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
         const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
-        if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
+        if (!r.ok) { finish(resultOf(r, '')); return; }
         setStage('build', { percent: 100, note: t('run.written') });
         if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot')] }); return; }
         servedTokens.current.push(r.vhd!.token);
@@ -892,6 +911,7 @@ export function App() {
       w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
         const m = e.data;
         if (m.type === 'log') addLog(m.line);
+        else if (m.type === 'driver') answerDriver(w, b.maskromPid);
         else if (m.type === 'stage' && m.stage !== 'write' && m.stage !== 'confirm') setStage(stageId, { note: t(m.stage === 'probe' && b.spi ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
         else if (m.type === 'pre-backup') {
           // With the default system set too: the copy of the board's settings, kept before that write.
@@ -903,7 +923,7 @@ export function App() {
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
       w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
-        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, ...(api.platform === 'win32' ? { askDriver: true } : {}) } satisfies WoaWorkerRequest);
     });
   };
 
@@ -953,7 +973,7 @@ export function App() {
     if (method === 'host') {
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
       const r = await api.hostBuild({ ...req, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
-      if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
+      if (!r.ok) { finish(resultOf(r, '')); return; }
     } else {
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
       if (!r.ok) { finish(resultOf(r, '')); return; }
@@ -2506,15 +2526,44 @@ export function App() {
                 <CardBody><List component="ol" type={OrderType.number}>{run.result.next.map((n) => <ListItem key={n}>{n}</ListItem>)}</List></CardBody>
               </Card>
             )}
-            {run.result?.help === 'gone' && board && (
+            {(run.result?.help === 'gone' || run.result?.help === 'silent') && board && (
               <Card>
-                <CardTitle>{t('gone.title')}</CardTitle>
+                <CardTitle>{t(run.result.help === 'silent' ? 'silent.title' : 'gone.title')}</CardTitle>
                 <CardBody>
                   <Stack hasGutter>
-                    <Content component="p">{t('gone.text')}</Content>
+                    <Content component="p">{t(run.result.help === 'silent' ? 'silent.text' : 'gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
                     <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
                     <Content component="p">{t('gone.retry')}</Content>
+                  </Stack>
+                </CardBody>
+              </Card>
+            )}
+            {run.result?.help === 'driver' && board && (
+              <Card>
+                <CardTitle>{t('driver.title')}</CardTitle>
+                <CardBody>
+                  <Stack hasGutter>
+                    <Content component="p">{t('driver.text')}</Content>
+                    <List component="ol" type={OrderType.number}>
+                      <ListItem>{t('driver.1')}</ListItem>
+                      <ListItem>{t('driver.2')}</ListItem>
+                      <ListItem>{t('driver.3', { pid: board.maskromPid.toString(16).toUpperCase().padStart(4, '0') })}</ListItem>
+                      <ListItem>{t('driver.4')}</ListItem>
+                    </List>
+                    <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
+                    <Content component="p">{t('driver.retry')}</Content>
+                  </Stack>
+                </CardBody>
+              </Card>
+            )}
+            {run.result?.help === 'busy' && board && (
+              <Card>
+                <CardTitle>{t('busy.title')}</CardTitle>
+                <CardBody>
+                  <Stack hasGutter>
+                    <Content component="p">{t('live.busy.text')}</Content>
+                    <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
                   </Stack>
                 </CardBody>
               </Card>
