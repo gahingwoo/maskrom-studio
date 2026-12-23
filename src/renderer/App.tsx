@@ -817,13 +817,13 @@ export function App() {
     const chip = board!;
     const at = (p: string) => new URL(p, document.baseURI).href;
     /** After USB disk mode failed: wait until the board is in MaskROM, then write everything again that way. */
-    const goBack = (usb: { cause: Cause; boot: boolean; ended: boolean; capacity: number }) => {
+    const goBack = (usb: { cause: Cause; boot: boolean; ended: boolean; capacity: number; heads: string[] }) => {
       let live = true;
       const id = setInterval(() => {
         look(chip.maskromPid).then((s) => {
           if (!live || s.kind !== 'ready') return;
           backWait.current?.();
-          run_(null, usb.capacity || undefined);
+          run_(null, usb.heads.length ? { capacity: usb.capacity, heads: usb.heads } : undefined);
         }).catch(() => {});
       }, 1500);
       backWait.current = () => { live = false; clearInterval(id); backWait.current = null; };
@@ -831,7 +831,7 @@ export function App() {
       update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended } },
         stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: null, note: undefined, eta: undefined } : s)) }));
     };
-    const run_ = (usbWay: { shown: boolean } | null, confirmed?: number) => {
+    const run_ = (usbWay: { shown: boolean } | null, confirmed?: { capacity: number; heads: string[] }) => {
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
     if (!usbWay) update((r) => (r.usb ? { ...r, usb: { ...r.usb, back: null } } : r));

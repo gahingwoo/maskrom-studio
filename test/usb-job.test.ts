@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { FakeRockusb } from './fake-rockusb';
-import { card, FakeDisk, S, TOKEN } from './fake-usb-disk';
+import { card, FakeDisk, infoBlock, S, TOKEN } from './fake-usb-disk';
 import { syntheticLoader } from './synthetic-loader';
 import { createRockusbRunner } from '../src/rockusb/runner';
 import { HelperTransport } from '../src/rockusb/transport';
@@ -15,9 +15,9 @@ import { diskOver, encodeOpen, openedInfo } from '../src/usbdisk/frames';
 import { BOARD_IDS } from '../src/usbdisk/contract';
 import { woaBoard } from '../src/woa/boards';
 import { bytesSource } from '../src/woa/pieces';
-import type { RegionHooks, RegionJob } from '../src/woa/maskrom-regions';
+import { writeRegions, type RegionHooks, type RegionJob } from '../src/woa/maskrom-regions';
 import type { Region } from '../src/woa/stage-layout';
-import { writeThroughUsb, writeToShownDisk, type UsbHooks } from '../src/woa/usb-job';
+import { sameBoardOnly, withoutRequest, writeThroughUsb, writeToShownDisk, type UsbHooks } from '../src/woa/usb-job';
 
 const BYTES = 40 << 20;
 const board = woaBoard('tspi4m')!;
@@ -25,7 +25,7 @@ const region = (lba: number, sectors: number, fill: number): Region => ({ lba, s
 const table = () => { const t = new Uint8Array(34 * S).fill(1); return { lba: 0, source: bytesSource(t), label: 'table' }; };
 const PLAN = () => [region(64, 1000, 6), region(2048, 3000, 7), region(20000, 5000, 8), table()];
 
-function setup(o: { stored: boolean; image?: Uint8Array | null; wholeDisk?: boolean; noDisk?: boolean; code?: string; sameCode?: boolean; plan?: Region[] }) {
+function setup(o: { stored: boolean; image?: Uint8Array | null; wholeDisk?: boolean; noDisk?: boolean; code?: string; sameCode?: boolean; plan?: Region[]; shows?: { storage?: number; protect?: [] } }) {
   const mask = new FakeRockusb({ pid: 0x350b, storages: { 1: BYTES } });
   const store = mask.stores.get(1)!;
   const CARD = card('tspi4m', 2048 * S, new Uint8Array(4096));
@@ -35,6 +35,7 @@ function setup(o: { stored: boolean; image?: Uint8Array | null; wholeDisk?: bool
   const stages: string[] = [];
   const runner = createRockusbRunner(new HelperTransport(mask.exchange), { log: (l) => log.push(l), sleep: async () => {}, pid: 0x350b });
   const usb = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: o.wholeDisk ?? false });
+  if (o.shows) usb.info = infoBlock({ board: 'tspi4m', bytes: BYTES, token: TOKEN, link: 5000, flags: 3, ...o.shows });
   let request: Uint8Array | null = null;
   const u: UsbHooks = {
     open: async (r) => {
@@ -119,6 +120,42 @@ describe('a job through USB disk mode', () => {
   });
 });
 
+describe('the second write, over MaskROM', () => {
+  const failed = async (t: ReturnType<typeof setup>) => {
+    const r = await writeThroughUsb(t.runner, t.job, t.hooks, t.usbJob);
+    if (r.ok || !r.usb || !('heads' in r.usb)) throw new Error('it worked');
+    return r.usb;
+  };
+  const again = async (t: ReturnType<typeof setup>, c: { capacity: number; heads: string[] }) => {
+    let asked = 0;
+    const job = sameBoardOnly(withoutRequest({ ...t.job, confirm: async () => { asked++; return false; } }, t.hooks.log), c, t.hooks.log);
+    return { r: await writeRegions(t.runner, job, t.hooks), asked: () => asked };
+  };
+  it('takes the confirmation for the same board, and clears the request nobody took', async () => {
+    const t = setup({ stored: true, noDisk: true });
+    t.store.write(0, new Uint8Array(34 * S).fill(9));
+    const c = await failed(t);
+    expect(new TextDecoder().decode(t.store.read(PLACE, 8))).toBe('USBDAUTO');
+    const { r, asked } = await again(t, c);
+    expect([r.ok, asked()]).toEqual([true, 0]);
+    expect(t.store.read(PLACE, 2048).every((x) => x === 0)).toBe(true);
+    expect(new TextDecoder().decode(t.store.read(PLACE + 2048, 8))).toBe('USBDINFO');
+  });
+  it('asks again when another board with the same chip and eMMC is there', async () => {
+    const t = setup({ stored: true, noDisk: true });
+    t.store.write(0, new Uint8Array(34 * S).fill(9));
+    const c = await failed(t);
+    const other = setup({ stored: true });
+    other.store.write(0, new Uint8Array(34 * S).fill(4));
+    const { r, asked } = await again(other, c);
+    expect([r.ok, asked(), other.mask.writes]).toEqual([false, 1, 0]);
+  });
+  it('an empty eMMC is no sign of the same board', async () => {
+    const c = await failed(setup({ stored: true, noDisk: true }));
+    expect(c.heads).toEqual([]);
+  });
+});
+
 describe('a disk the board shows already', () => {
   const plan = () => [region(20000, 5000, 8), table()];
   it('writes without MaskROM after the number was compared', async () => {
@@ -132,6 +169,8 @@ describe('a disk the board shows already', () => {
     ['another number', { sameCode: false }, /number on the board/],
     ['no number', { code: '' }, /number on the board/],
     ['a plan with firmware in it', { plan: PLAN() }, /needs MaskROM/],
+    ['it also when the firmware protects nothing, as in every session from its menu', { plan: PLAN(), shows: { protect: [] as [] } }, /needs MaskROM/],
+    ['the NVMe drive of the board', { shows: { storage: 3 } }, /another storage/],
   ])('refuses %s', async (_n, o, why) => {
     const t = setup({ stored: true, plan: plan(), ...o });
     const r = await writeToShownDisk(t.job, t.hooks, t.usbJob);

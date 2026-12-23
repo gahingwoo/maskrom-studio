@@ -5,7 +5,7 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import { BOARD_IDS, candidates, type Info } from '../usbdisk/contract';
+import { BOARD_IDS, candidates, namedLikeBoard, type Info } from '../usbdisk/contract';
 import type { Cause } from '../usbdisk/fallback';
 import { DISK_OP, encodeOpen, NOT_THIS_DISK, openedInfo, type OpenRequest } from '../usbdisk/frames';
 import type { FromMain, OpenMessage, ToMain } from '../usbdisk/port';
@@ -72,15 +72,20 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     device = null;
     ended = false;
     const until = now() + (d.waitMs ?? DISK_WAIT_MS);
+    // A disk of the user's own with the size of the board's: on macOS a look unmounts it and asks for the password. So
+    // one without the board's name is looked at only when the board has had time to come and nothing has the name.
+    const others = now() + (d.waitMs ?? DISK_WAIT_MS) / 2;
     port.post({ tell: 'usb.wait' });
     const refused = new Set<string>();
     let seen = 0;
+    let wrong = false;
     let said = '';
     while (!over && now() < until) {
       const all = await d.drives();
       // Never a system disk, a built-in one or a read-only one, whatever its name says.
       const offered = new Set(classifyDrives(all, { platform: d.platform }).targets.map((x) => x.device));
-      const list = candidates(all.filter((x) => offered.has(x.device)), o.bytes);
+      const could = candidates(all.filter((x) => offered.has(x.device)), o.bytes);
+      const list = could.some(namedLikeBoard) || now() < others ? could.filter(namedLikeBoard) : could;
       seen = Math.max(seen, list.length);
       const line = `USB disk: ${list.length} of ${all.length} disks could be the board${list.length ? ` (${list.map((x) => x.device).join(', ')})` : ''}.`;
       if (line !== said) { said = line; log(line); }
@@ -106,7 +111,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
           if (e instanceof NoRights) { dropHelper(); failed('no-rights', e.message); return; }
           if (!(e instanceof UsbError)) { log(`USB disk: ${c.device}: ${(e as Error).message}`); dropHelper(); continue; }
           if (!refused.has(c.device)) log(`USB disk: ${c.device}: ${e.message}`);
-          if (e.step === NOT_THIS_DISK) refused.add(c.device);
+          if (e.step === NOT_THIS_DISK) { refused.add(c.device); if (namedLikeBoard(c)) wrong = true; }
           // macOS: the descriptor belongs to a disk that may have left and come back.
           else if (d.platform === 'darwin') dropHelper();
         }
@@ -114,7 +119,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       await sleep(LOOK_MS);
     }
     if (over) return;
-    failed(refused.size ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk${o.bytes === null ? '' : ` of ${o.bytes} bytes`} appeared`);
+    failed(wrong ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk${o.bytes === null ? '' : ` of ${o.bytes} bytes`} appeared`);
   }
 
   async function open(o: OpenMessage['open'] | null, boardId: string): Promise<void> {

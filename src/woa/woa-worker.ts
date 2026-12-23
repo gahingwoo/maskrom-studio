@@ -42,7 +42,7 @@ import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-s
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
 import { openOver } from '../usbdisk/port';
-import { writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
+import { sameBoardOnly, withoutRequest, writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
 export interface FileRef { url: string; size: number }
@@ -111,8 +111,8 @@ export type WoaWorkerRequest =
        * board shows the disk already, started from its own menu, and nothing goes over MaskROM.
        */
       usb?: { port: MessagePort; shown: boolean };
-      /** The user has confirmed this very job for an eMMC of this size; it is written again after USB disk mode failed. */
-      confirmed?: number }
+      /** The user has confirmed this very job for this board; it is written again after USB disk mode failed. */
+      confirmed?: { capacity: number; heads: string[] } }
   | { type: 'woa-confirm'; ok: boolean }
   /** Does the board's screen show the number of usb-code? */
   | { type: 'usb-code-answer'; same: boolean }
@@ -230,7 +230,6 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     // One is checked inside src/rockusb/runner.ts, the other by checkedRunner around it.
     const runner = rockusb ?? checkedRunner(await wasmRunner(), board.maskromPid);
     const confirm = (summary: unknown) => new Promise<boolean>((resolve) => {
-      if (m.confirmed !== undefined && (summary as { capacity?: unknown } | null)?.capacity === m.confirmed) { log('The same job as confirmed before, written again completely.'); resolve(true); return; }
       answer = resolve;
       post({ type: 'planned', summary });
     });
@@ -280,7 +279,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
 
     // The jobs that may go through USB disk mode; `firmware`: the image written with it, null when the board's is kept.
     const write = (region: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
-      if (!usb) return writeRegions(runner, region, hooks);
+      if (!usb) {
+        const job = board.spi ? region : withoutRequest(region, log);
+        return writeRegions(runner, m.confirmed ? sameBoardOnly(job, m.confirmed, log) : job, hooks);
+      }
       const disk = openOver(usb.port, log, (key) => post({ type: 'usb-tell', key }));
       const last = { write: -1, check: -1 };
       const u: UsbHooks = {

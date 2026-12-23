@@ -3,7 +3,8 @@
 // plan is in exactly one of them.
 
 import type { Region } from '../woa/stage-layout';
-import { sliceSource } from '../woa/pieces';
+import { buildGpt, parsePrimaryGpt } from '../woa/gpt';
+import { bytesSource, sliceSource } from '../woa/pieces';
 import { LOADER, SECTOR, type Span } from './contract';
 
 /** Sectors, first and last included. */
@@ -43,16 +44,42 @@ export function splitRegions(regions: Region[], ranges: Range[]): { inside: Regi
 
 export const PRIMARY: Range = { first: 0, last: 33 };
 
-export interface Parts { body: Region[]; tables: Region[]; boot: Region[]; loader: Region[] }
+export interface Parts {
+  /** What stands in the place of `tables` until everything else is written and compared. */
+  interim: Region[];
+  body: Region[]; tables: Region[]; boot: Region[]; loader: Region[];
+}
 
 /**
- * The order on the disk: data, then the partition tables; and only for an image that brings its own boot loader,
- * the boot region, and at the very end the start of the loader (write.ts). A write that breaks off before the boot
- * region leaves firmware that still starts.
+ * The parts of a plan, for the order of write.ts: an interim table, data, the partition tables; and only for an image
+ * that brings its own boot loader (`whole`) the boot region, and at the very end the start of the loader.
  */
-export function usbOrder(regions: Region[], diskSectors: number, boot: Range[]): Parts {
+export function usbOrder(regions: Region[], diskSectors: number, boot: Range[], whole = false): Parts {
   const b = splitRegions(regions, boot);
   const t = splitRegions(b.outside, [PRIMARY, { first: diskSectors - 33, last: diskSectors - 1 }]);
   const l = splitRegions(b.inside, [LOADER]);
-  return { body: t.outside, tables: t.inside, boot: l.outside, loader: l.inside };
+  return { interim: interimTables(t.inside, diskSectors, whole ? [] : boot), body: t.outside, tables: t.inside, boot: l.outside, loader: l.inside };
+}
+
+/**
+ * The table of the system that is replaced would lead the firmware into a half-written one when the power goes in
+ * between. So the first write is this: the new table with only the firmware's partitions in it, which a later install
+ * that keeps the firmware needs, or zeros when there are none.
+ */
+function interimTables(tables: Region[], diskSectors: number, firmware: Range[]): Region[] {
+  const primary = tables.find((r) => r.lba === PRIMARY.first && r.source.size === (PRIMARY.last + 1) * SECTOR);
+  const end = Math.max(-1, ...firmware.map((f) => f.last));
+  let made: ReturnType<typeof buildGpt> | null = null;
+  if (primary && end >= 0) {
+    try {
+      const t = parsePrimaryGpt(primary.source.read(0, primary.source.size));
+      const keep = t.partitions.filter((p) => p.firstLba <= end);
+      if (keep.length) made = buildGpt({ diskSectors, diskGuid: t.diskGuid, keep, parts: [], mbr: t.mbr });
+    } catch { /* not a GPT: zeros */ }
+  }
+  return tables.map((r) => {
+    const size = Math.ceil(r.source.size / SECTOR) * SECTOR;
+    const b = made && r === primary ? made.primary : made && r.lba === made.backupStart && size === made.backup.length ? made.backup : new Uint8Array(size);
+    return { lba: r.lba, source: bytesSource(b), label: 'interim partition table' };
+  });
 }

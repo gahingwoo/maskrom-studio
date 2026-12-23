@@ -14,6 +14,7 @@ import { openOver, type FromMain, type ToMain } from '../src/usbdisk/port';
 import { rangesOf, splitRegions, usbOrder } from '../src/usbdisk/split';
 import { DiskSession } from '../src/helper/disk-session';
 import { NoRights, serveUsbDisk, type DiskDeps } from '../src/main/usb-disk';
+import { buildGpt, parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
 import { WOA_BOARDS } from '../src/woa/boards';
 import type { Region } from '../src/woa/stage-layout';
@@ -71,6 +72,7 @@ describe('the contract', () => {
   });
 });
 
+const BYTES = 40 * MIB;
 const region = (lba: number, sectors: number, fill: number, label = `r${lba}`): Region => ({ lba, source: bytesSource(new Uint8Array(sectors * S).fill(fill)), label });
 
 describe('the split', () => {
@@ -95,6 +97,43 @@ describe('the split', () => {
   });
 });
 
+describe('the interim table', () => {
+  const sectors = BYTES / S;
+  const part = (name: string, firstLba: number, lastLba: number, n: number) => ({ type: 'EBD0A0A2-B9E5-4433-87C0-68B6B72699C7', guid: `00000000-0000-4000-8000-00000000000${n}`, firstLba, lastLba, name });
+  const gpt = buildGpt({ diskSectors: sectors, diskGuid: '11111111-2222-4333-8444-555555555555', keep: null, parts: [part('firmware', 64, 18431, 1), part('ESP', 20480, 30719, 2), part('Windows', 30720, 60000, 3)] });
+  const tables = (): Region[] => [{ lba: gpt.backupStart, source: bytesSource(gpt.backup), label: 'backup' }, { lba: 0, source: bytesSource(gpt.primary), label: 'primary' }];
+
+  it('has the firmware and nothing that starts', () => {
+    const o = usbOrder(tables(), sectors, rangesOf(REGIONS.tspi4m!));
+    expect(o.interim.map((r) => [r.lba, r.source.size])).toEqual(o.tables.map((r) => [r.lba, r.source.size]));
+    const t = parsePrimaryGpt(o.interim.find((r) => r.lba === 0)!.source.read(0, 34 * S));
+    expect(t.partitions.map((p) => [p.index, p.name, p.firstLba, p.lastLba])).toEqual([[1, 'firmware', 64, 18431]]);
+    expect(t.mbr[510]).toBe(0x55);
+  });
+  it('is empty where the firmware goes too', () => {
+    const o = usbOrder(tables(), sectors, rangesOf(REGIONS.tspi4m!), true);
+    expect(o.interim.every((r) => r.source.read(0, r.source.size).every((x) => x === 0))).toBe(true);
+  });
+  // The power goes at every single write: the old table and the new one are never there with a system that is not complete.
+  it('stands on the disk whenever the write breaks off', async () => {
+    const plan = () => [region(20480, 3000, 7, 'ESP'), region(30720, 5000, 8, 'Windows'), ...tables()];
+    const whole = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    expect((await run({ disks: () => [whole], regions: plan() })).r.ok).toBe(true);
+    for (let at = 1; at <= whole.writes; at++) {
+      const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+      d.data.set(gpt.primary, 0); // the old system
+      d.onWrite = (n) => { if (n === at) d.present = false; };
+      const { r } = await run({ disks: () => [d], regions: plan() });
+      expect(r).toMatchObject({ ok: false, partly: true });
+      const names = parsePrimaryGpt(d.data.subarray(0, 34 * S)).partitions.map((p) => p.name);
+      const untouched = d.data.subarray(20480 * S, 40000 * S).every((x) => x === 0);
+      const complete = d.data[20480 * S] === 7 && d.data[35719 * S] === 8;
+      if (names.length > 1) expect(untouched || complete).toBe(true);
+      else expect(names).toEqual(['firmware']);
+    }
+  });
+});
+
 describe('the fallback table', () => {
   it('never goes back to USB once the boot region was touched', () => {
     for (const c of Object.keys(FALLBACK) as Cause[]) {
@@ -106,7 +145,6 @@ describe('the fallback table', () => {
 
 // --- the whole way: worker side, port, main process side, pretend helper and board -----------------
 
-const BYTES = 40 * MIB;
 const plan = () => [region(20000, 5000, 7, 'Windows'), region(40000, 9, 8, 'more'), region(0, 34, 1, 'table'), region(BYTES / S - 33, 33, 2, 'backup table')];
 
 /** One helper serves whichever disk it is asked to open, as on Linux and Windows. */
@@ -148,8 +186,10 @@ describe('writing over USB', () => {
     expect(r.ok).toBe(true);
     expect(d.ended).toBe('restart');
     expect([d.data[20000 * S], d.data[25000 * S - 1], d.data[25000 * S], d.data[0], d.data[BYTES - 1]]).toEqual([7, 7, 0, 1, 2]);
-    // The tables go last.
-    expect(d.order.slice(-2)).toEqual([0, BYTES - 33 * S]);
+    // The tables go first as the interim ones, and last as the real ones: flushed before and after the rest.
+    expect([d.order.slice(0, 2), d.order.slice(-2)]).toEqual([[0, BYTES - 33 * S], [0, BYTES - 33 * S]]);
+    expect(d.order.filter((x) => x === 0).length).toBe(2);
+    expect(d.flushes).toEqual([2, d.order.length - 2, d.order.length]);
     expect(told).toEqual(['usb.wait', 'usb.rights']);
   });
   it('writes to the board of the session only, with another one next to it', async () => {
@@ -169,7 +209,9 @@ describe('writing over USB', () => {
     expect(loader[1]).toBe(d.order.length - 1);
     const inBoot = (at: number) => at >= 34 * S && at < 18432 * S && at !== 2047 * S;
     expect(d.order.slice(0, loader[0]).some(inBoot)).toBe(false);
-    expect(d.order.slice(loader[0]).every(inBoot)).toBe(true);
+    // After it only the boot region, the real table and the loader.
+    expect(d.order.slice(loader[0]).filter((at) => !inBoot(at))).toEqual([0]);
+    expect(d.order.at(-2)).toBe(0);
     expect(d.flushes).toEqual(expect.arrayContaining([loader[0], loader[0] + 1, loader[1], loader[1] + 1]));
     expect(d.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
   });
@@ -200,6 +242,25 @@ describe('back to MaskROM', () => {
     expect(failed(r)).toMatchObject({ cause: 'wrong-disk', partly: false, ended: false });
     expect(d.writes).toBe(0);
   });
+  it('a disk of the user with the size of the board\'s is not even looked at while the board may still come', async () => {
+    const mine = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    const asked: string[] = [];
+    let polls = 0;
+    const { r } = await run({ disks: () => [mine], deps: {
+      platform: 'darwin',
+      drives: async () => [{ ...mine.drive('/dev/disk4'), description: 'Backup SSD' }, ...(++polls > 20 && !mine.ended ? [mine.drive('/dev/disk5')] : [])] as never,
+      helper: async (device) => { asked.push(device); return mine.helper(); },
+    } });
+    expect(r.ok).toBe(true);
+    expect(asked).toEqual(['/dev/disk5']);
+  });
+  it('only such a disk, and no board: the board did not appear, look at the cable', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, token: new Uint8Array(16).fill(9) });
+    const { r, told } = await run({ disks: () => [d], deps: { drives: async () => [{ ...d.drive('/dev/sdx'), description: 'Backup SSD' }] as never } });
+    expect(failed(r).cause).toBe('no-disk');
+    expect(told).toContain('usb.back.noDisk.again');
+    expect(d.writes).toBe(0);
+  });
   it('another board with the right token is refused too', async () => {
     const d = new FakeDisk({ board: 'tspi3m', bytes: BYTES });
     expect(failed((await run({ disks: () => [d] })).r).cause).toBe('wrong-disk');
@@ -227,7 +288,7 @@ describe('back to MaskROM', () => {
   it('the cable is pulled and put back: everything is written again', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
     let lost = false;
-    d.onWrite = (n) => { if (n === 2 && !lost) { lost = true; d.present = false; } };
+    d.onWrite = (n) => { if (n === 4 && !lost) { lost = true; d.present = false; } };
     const { r, told } = await run({ disks: () => [d], deps: { sleep: async () => { d.present = true; }, waitMs: 1e9 } });
     expect(r.ok).toBe(true);
     expect(told).toContain('usb.back.linkLost.again');

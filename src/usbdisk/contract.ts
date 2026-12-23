@@ -30,6 +30,19 @@ export const BOARD_IDS: Record<BoardId, number> = {
   tspi3m: 0x35760001, cm5io: 0x35760002, rock4d: 0x35760003, tspi4m: 0x35880001, tspi1m: 0x35660001,
 };
 
+/** Bytes, the end not included. */
+export interface Span { start: number; end: number }
+
+const span = (first: number, end: number): Span => ({ start: first * SECTOR, end: end * SECTOR });
+const RK3576 = [span(34, 16383), span(16384, 65536)];
+/**
+ * The firmware and its settings on the eMMC, by the document's table. For a session started from the board's menu:
+ * there the firmware protects nothing, and its info block says so. Otherwise the card and the info block count.
+ */
+export const FIRMWARE_PLACES: Record<BoardId, Span[]> = {
+  tspi3m: RK3576, cm5io: RK3576, rock4d: [], tspi4m: [span(34, 2047), span(2048, 18432)], tspi1m: [span(34, 8192), span(20480, 30719)],
+};
+
 export interface DiskRequest {
   /** Made for this session, never used again. */
   token: Uint8Array;
@@ -38,9 +51,6 @@ export interface DiskRequest {
   /** Also open the protected regions for this one session (an image that brings its own boot loader). */
   wholeDisk: boolean;
 }
-
-/** Bytes, the end not included. */
-export interface Span { start: number; end: number }
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -140,12 +150,15 @@ export async function readCard(read: ReadSectors, board: BoardId): Promise<{ inf
   return head && head.length === FIT_HEAD && crc32(head) === info.fit.crc ? { info, sectors } : null;
 }
 
+/** The name the firmware gives its disk. It proves nothing. */
+export const namedLikeBoard = (d: { description: string }): boolean => /USB.disk/i.test(d.description);
+
 /**
  * Only which disks are looked at: the name and the size prove nothing. The likely ones come first. Without a
  * size (a session from the board's menu) only disks with such a name.
  */
 export function candidates<T extends { description: string; size: number | null; isUSB: boolean | null }>(all: T[], bytes: number | null): T[] {
-  const named = (d: T) => (/USB.disk/i.test(d.description) ? 0 : 1);
+  const named = (d: T) => (namedLikeBoard(d) ? 0 : 1);
   return all.filter((d) => d.isUSB === true && !!d.size && (bytes === null ? named(d) === 0 : d.size === bytes)).sort((a, b) => named(a) - named(b));
 }
 

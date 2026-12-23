@@ -32,11 +32,11 @@ export type FlowResult =
 
 /** `boot`: the regions the firmware lives in (of its card), written last when the image brings its own. */
 export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number; regions: Region[]; boot: Span[] }, d: FlowDeps): Promise<FlowResult> {
-  const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), rangesOf(o.boot));
+  const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), rangesOf(o.boot), o.request.wholeDisk);
   if (parts.boot.length + parts.loader.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
   let partly = false;
   for (let tried = 1; ; tried++) {
-    const state: WriteState = { boot: false, written: 0 };
+    const state: WriteState = { boot: false, touched: false, written: 0 };
     let opened: OpenedDisk | null = null;
     let cause: Cause;
     let detail: string;
@@ -72,8 +72,8 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
     } finally {
       opened?.close();
     }
-    partly ||= state.written > 0;
-    d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.written ? ` (after ${state.written} bytes)` : ''}`);
+    partly ||= state.touched;
+    d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.touched ? ` (after ${state.written} bytes)` : ''}`);
     if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: state.boot, ended };
     d.tell(`${FALLBACK[cause].say}.again`);
   }

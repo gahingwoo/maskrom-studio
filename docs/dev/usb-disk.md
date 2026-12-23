@@ -14,9 +14,10 @@ says where the app's side is and what it guarantees.
    compared. The request is written last. The board restarts.
 4. `src/main/usb-disk.ts` looks for the disk and starts the privileged helper,
    which proves the disk and opens it.
-5. `src/usbdisk/write.ts` writes the data, then the partition tables, then (only
-   for an image with its own boot loader) the boot region, and reads everything
-   back. The start of that loader is zeroed before the boot region is touched and
+5. `src/usbdisk/write.ts` first puts an interim partition table in place, with
+   nothing but the firmware's partitions, so that no half-written system can
+   start. It writes the data and (only for an image with its own boot loader) the
+   boot region, reads everything back, and writes the real tables after that. The start of that loader is zeroed before the boot region is touched and
    written at the very end: until then the boot ROM ends in MaskROM by itself.
 
 ## The helpers
@@ -41,7 +42,11 @@ the board has left.
 user is told. A disk that still answers is sent to MaskROM with the end command;
 otherwise the request's flag takes the board there after the timeout, or the
 user does it. The page waits until the board is in MaskROM and starts the whole
-job again. It asks again only when the storage has another size. After the
+job again. It asks again unless the board has the same size and one of the
+partition tables this job knows: the old one, the interim one or the new one. A
+session started from the board's menu is always asked about again, since the way
+back also writes the firmware. A request that no firmware has taken is cleared
+by the next write over MaskROM. After the
 boot region was touched there is no second try over USB.
 
 ## Switching a board on
