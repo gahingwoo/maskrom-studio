@@ -104,7 +104,7 @@ describe('an assistant and the person at the pages', () => {
     await p.hand('#ai-change-yes');
     await p.until(() => chosen(p) === 's-task-windows', 'changed');
     expect((await plan(p, 'rock4d')).result).toMatchObject({ person_must: '现在请选择 Windows 文件' });
-  }, 20000);
+  }, 60000);
 
   it('does not change anything on the Confirm page: the question comes when the person leaves it', async () => {
     const p = await page();

@@ -231,7 +231,12 @@ export function useAssistant(host: Host) {
     if (other && !agreed && (own.current || atConfirm())) return askChange(client, c, other);
     const same = !h().run && h().shows(c);
     if (!same) {
-      if (h().run) { h().leaveRun(); await pause(50); }
+      if (h().run) {
+        h().leaveRun();
+        await pause(50);
+        // A run that failed leads back to the Confirm page, for the person to try again; a new plan does not begin there.
+        if (atConfirm()) { h().goTo(h().ready ? 3 : 2); await pause(50); }
+      }
       if (!h().shows({ board: c.board, task: c.task })) {
         h().pickBoard(b.id);
         await pause(50);
@@ -704,7 +709,7 @@ export function useAssistant(host: Host) {
   }, [watch]);
   const need = on && (helping || host.toolsOpen) ? needNow() : null;
   const name = quoted();
-  const guide: Guide = { need, say: t(host.run ? (host.run.result ? 'af.done' : ask ? 'af.prepare' : 'af.run') : loading.current ? 'af.download' : !helping ? 'af.idle' : planning.current ? 'af.working' : 'af.ready', { name }) };
+  const guide: Guide = { need, say: t(host.run ? (host.run.result ? 'af.done' : ask ? 'af.prepare' : 'af.run') : loading.current ? 'af.download' : host.page === 4 && host.mode === 'simple' ? 'af.confirm.text' : !helping ? 'af.idle' : planning.current ? 'af.working' : 'af.ready', { name }) };
   const step = need && need.id in STEPS ? need.id as StepId : null;
   useMark(step, `${step}:${host.page}`);
   const asksChange = need?.id === 'change' && !!change;

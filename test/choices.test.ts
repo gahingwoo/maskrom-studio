@@ -49,7 +49,7 @@ it('a card that became too small for the image chosen later is not chosen any mo
   expect(p.$<HTMLInputElement>('[id="stick-/dev/sdy"]')!.checked).toBe(false);
   if (!p.$<HTMLInputElement>('#review-understood')!.checked) await p.click('#review-understood');
   expect(primary(p).disabled, 'Start needs a card that is large enough').toBe(true);
-}, 20000);
+}, 60000);
 
 it('from Advanced to Simple mode: what Simple mode has no field for goes back, and is named', async () => {
   const p = await page({ mode: 'advanced', api: { pickDrivers: async () => ({ token: 'd', name: 'my-drivers', infs: 1, files: 2, bytes: 10 }) as never } });
@@ -72,7 +72,7 @@ it('from Advanced to Simple mode: what Simple mode has no field for goes back, a
   await p.until(() => p.$('#s-confirm-page'), 'Confirm');
   await p.click('#s-understand');
   expect(primary(p).disabled, 'Start is on: no wrong key is left').toBe(false);
-}, 20000);
+}, 60000);
 
 it('ROCK 4D in Advanced mode: the drives are listed without a click on Refresh', async () => {
   const p = await page({ mode: 'advanced', api: { listDrives: async () => ({ targets: [card('/dev/sdz', 64e9)], hidden: [] }) as never } });

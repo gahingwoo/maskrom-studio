@@ -361,12 +361,13 @@ try {
     await page.click('label[for="s-task-armbian"]');
     for (let i = 0; i < 2; i++) { await page.waitForFunction((x) => !document.querySelector(x)?.disabled, NEXT); await page.click(NEXT); await page.waitForTimeout(300); }
     await page.click('label[for="s-understand"]');
-    const before = await person.text();
+    const steps = () => page.evaluate(() => document.querySelector('.pf-v6-c-wizard').innerText);
+    const before = await steps();
     const other = await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
     check(other.state === 'waiting_for_person' && !other.plan_id && !await page.$('#ai-change'), `another plan is a question, and it waits while the person is at Confirm (${JSON.stringify(other)})`);
     check((await a('withdraw_request')).withdrawn === true, 'the question can be taken back');
     const p = await a('plan_task', { board: 'tspi3m', task: 'armbian' });
-    check(!!p.plan_id && await person.text() === before, `what is on the page can be planned, and the page stays (${p.plan_id ? 'plan' : JSON.stringify(p)})`);
+    check(!!p.plan_id && await steps() === before, `what is on the page can be planned, and the page stays (${p.plan_id ? 'plan' : JSON.stringify(p)})`);
     const q = await a('request_start', { plan_id: p.plan_id });
     check(q.state === 'waiting_for_choice' && q.page === 'Confirm' && !await page.$('#confirm-window'), `no window over the person at Confirm: they start there (${JSON.stringify(q)})`);
     check(await page.evaluate(() => document.getElementById('s-understand').checked), 'the tick is as the person left it');
@@ -375,7 +376,7 @@ try {
     await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
     await page.waitForSelector('#ai-change');
     await person.shot('change');
-    check(await page.evaluate(() => !/^ai-change-/.test(document.activeElement?.id ?? '') && document.getElementById('ai-change-yes').disabled), 'the question has the focus on neither button and is off at first');
+    check(await page.evaluate(() => !/^ai-change-(yes|no)$/.test(document.activeElement?.id ?? '') && document.getElementById('ai-change-yes').disabled), 'the question has the focus on neither button and is off at first');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     check(!!await page.$('#ai-change'), 'nor does a key meant for something else answer it');

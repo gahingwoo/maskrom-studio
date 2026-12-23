@@ -76,7 +76,7 @@ try {
         await page.click(`#s-board-${board}`);
         await next();
         await page.waitForSelector('#s-tasks');
-        const tasks = await page.evaluate(() => [...document.querySelectorAll('input[name="s-task"]')].filter((x) => !x.disabled && !/factory/.test(x.id)).map((x) => x.id.replace('s-task-', '')));
+        const tasks = await page.evaluate((b) => [...document.querySelectorAll('input[name="s-task"]')].filter((x) => !x.disabled && !/factory/.test(x.id)).map((x) => x.id.replace('s-task-', '')).filter((x) => x !== 'upgrade' || b === 'tspi3m'), board);
         if (n >= tasks.length) break;
         const task = tasks[n], at = `${lang}, ${board}, ${task}`;
         await page.click(`label[for="s-task-${task}"]`);

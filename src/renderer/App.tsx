@@ -2867,13 +2867,14 @@ export function App() {
     const cards = [...(onPc ? [driveName(disk) ?? t(`s.erase.drive.${dest}`)] : []), ...(hybridSd ? [driveName(sdDrive) ?? t('s.erase.card.later')] : []),
       ...(driveTask || task === 'stick' ? [driveName(stick) ?? t('s.erase.card.later')] : [])];
     const size = c?.capacity ? (c.kind === 'firmware' && c.spi ? formatBytes(c.capacity) : GB(c.capacity)) : null;
-    const own = !onPc && !driveTask && task !== 'stick' ? [size ? `${storage}, ${size}` : storage] : [];
-    const said = (label: string): string => { const v = reviewRows.find(([k]) => k === label)?.[1]; return typeof v === 'string' ? v : eraseText; };
+    const own = !onPc && !driveTask && task !== 'stick' ? [size ? `${storage}, ${size}` : storage] : dest === 'board-nvme' && onPc ? [t('cf.board.nvme')] : [];
     const parts = !c ? null : c.kind === 'upgrade' ? null : c.kind === 'stage' || c.kind === 'armbian-keep' ? c.removed : c.lost ? c.lost.partitions : c.kind === 'firmware' ? c.fresh?.found.partitions ?? c.dropped : null;
     // A firmware write that finds its firmware leaves everything else alone; a fresh install (Simple mode) does not.
     const replaces = c ? c.kind === 'upgrade' || (c.kind === 'firmware' && fwKeeps && !c.fresh && !c.dropped.length) : fwKeeps;
     const names = parts ? whatIsThere(parts) : [];
-    const lost = !c ? (mode === 'simple' ? eraseText : said(t('review.erased')))
+    // Short: the exact words, with what stays, are under "Details".
+    const lost = !c ? (installsOrUpdates ? eraseText : replaces ? t('cf.now.fw') : dest === 'board-nvme' && onPc ? t('cf.lost.board')
+      : cards.length || task === 'windows' || armbianKeep ? t('cf.lost') : t('cf.lost.all'))
       : replaces ? t('cf.now.fw') : c.kind === 'firmware' && c.spi ? t('s.fresh.erased.spi')
       : [names.length ? t('cf.now', { names: names.join(', ') }) : parts?.length ? t('cf.now.any') : t('cf.now.empty'), ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? '' })] : [])].join(' ');
     const minutes = (bytes: number) => t('cf.time.write', { n: Math.max(1, Math.round(bytes / 12e6 / 60)) });
@@ -2894,7 +2895,7 @@ export function App() {
     const open = (drives ?? []).filter((x) => [onPc ? disk : null, hybridSd ? sdDrive : null, driveTask || task === 'stick' ? stick : null].includes(x.device)).flatMap((x) => x.mountpoints);
     const missing = audit?.leftOut.filter((x) => x.why === 'no-driver' || x.why === 'firmware-none') ?? [];
     const found = c?.kind === 'firmware' ? c.fresh?.found : undefined;
-    const storageName = own.length ? storage : '';
+    const the = [...(!onPc && !driveTask && task !== 'stick' ? [lang === 'en' ? `the ${storage}` : storage] : []), ...(onPc ? [t(dest === 'nvme' ? 'cf.drive' : 'cf.card')] : []), ...(dest === 'board-nvme' && onPc ? [t('cf.board.nvme')] : []), ...(hybridSd ? [t('cf.card')] : []), ...(driveTask || task === 'stick' ? [t(task === 'stick' ? 'cf.drive' : 'cf.card')] : [])];
     const warnings = [
       ...(found ? [found.other ? t('s.fresh.other', { storage, other: found.other, board: board.name }) : t(found.badSettings ? 's.fresh.badSettings' : 's.fresh.none', { storage })] : []),
       ...(task === 'windows' && edition ? noteTexts(board, edition, [dest]) : []),
@@ -2904,13 +2905,13 @@ export function App() {
       ...(c?.kind === 'stage' && c.acpi?.state === 'by-hand' ? [t('confirm.acpi.title')] : []),
       ...(open.length ? [t('cf.mounted', { list: open.join(', ') })] : []),
     ];
-    const skip = [t('cf.board'), t('cf.install'), t('cf.time'), ...(mode === 'simple' ? [t('s.confirm.board'), t('s.confirm.file'), t('s.confirm.version'), t('s.confirm.erased'), t('s.confirm.time')] : [t('review.board')])];
+    const skip = [t('cf.board'), t('cf.install'), t('cf.time'), ...(mode === 'simple' ? [t('s.confirm.board'), t('s.confirm.file'), t('s.confirm.version'), t('s.confirm.time')] : [t('review.board')])];
     const page: Row[] = (mode === 'simple' ? simpleRows : reviewRows as Row[]).filter(([k]) => !skip.includes(k));
     const byHand = c?.kind === 'stage' && c.acpi?.state === 'by-hand';
     return {
-      board: board.name, where: [...own, ...cards].join(', '), lost, erases: !replaces, installs, time, warnings, backup: c ? run?.backup ?? null : null,
+      board: board.name, where: (dest === 'board-nvme' && onPc ? [...cards, ...own] : [...own, ...cards]).join(', '), lost, erases: !replaces, installs, time, warnings, backup: c ? run?.backup ?? null : null,
       ...(!c && installsOrUpdates ? { title: t('s.erase.depends.title') } : {}),
-      tick: t(replaces ? 'cf.tick.fw' : 'cf.tick', { what: [...(storageName ? [storageName] : []), ...cards].join(', ') }),
+      tick: t(replaces ? 'cf.tick.fw' : 'cf.tick', { what: [...new Set(the)].join(lang === 'en' ? ' and ' : '和') }),
       more: c ? [...confirmRows, [t('cf.checked'), checkedText(), 'readBack'] as Row] : page.map((x) => (x[0] === t('review.checked') || x[0] === t('s.confirm.checked') ? [x[0], x[1], 'readBack'] as Row : x)),
       ...(audit || byHand ? { extra: <>{audit && <InstallSummary audit={audit} done={false} />}{byHand && <Alert isInline variant="warning" id="acpi-by-hand" title={t('confirm.acpi.title')}><p>{t('next.acpi')}</p></Alert>}</> } : {}),
     };
@@ -3019,7 +3020,7 @@ export function App() {
       )}
       {tools && board && !run ? (
         <PageSection isFilled aria-label={t('parts.title')}>
-          <PartitionsView board={board} steps={maskromSteps(board)} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); wizardAt(lastStep); }} />
+          <PartitionsView board={board} steps={[...maskromSteps(board), ...(maskromNote(board) ? [maskromNote(board)!] : [])]} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); wizardAt(lastStep); }} />
         </PageSection>
       ) : run ? (
         <PageSection isFilled aria-label={run.title}>
@@ -3066,6 +3067,7 @@ export function App() {
                   <Stack hasGutter>
                     <Content component="p">{t(run.result.help === 'stuck' ? 'stuck.text' : 'gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
+                    {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
                     <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />
                     <Content component="p">{t('gone.retry')}</Content>
                   </Stack>

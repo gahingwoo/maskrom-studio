@@ -81,7 +81,7 @@ try {
   expect(await page.evaluate(() => [...document.querySelectorAll('input[name="disk"]')].every((x) => !x.checked)), 'no drive is preselected');
   await page.click('label[for="disk-/dev/sdy"]');
   await next(page);
-  await page.waitForSelector('#s-confirm-page');
+  await page.waitForSelector('#s-confirm-page', { state: 'attached' });
   expect(/Everything on SD card reader \([\d.]+ GiB, \/dev\/sdy\): it becomes the installer card/.test(await body(page)), 'Confirm names the chosen card as erased');
   expect(/everything on the NVMe drive is erased too/.test(await body(page)) && /type ERASE/.test(await body(page)), 'Confirm says the board\'s NVMe drive is erased, after ERASE on the board');
   expect(await disabled(page) === true, 'Start is still off until the box is ticked');
@@ -125,7 +125,7 @@ try {
   expect(await disabled(page) === true, 'Next is off until the SD card is chosen');
   await page.click('label[for="sd-/dev/sdy"]');
   await next(page);
-  await page.waitForSelector('#s-confirm-page');
+  await page.waitForSelector('#s-confirm-page', { state: 'attached' });
   await page.click('label[for="s-understand"]');
   expect(/Everything on SD card reader \([\d.]+ GiB, \/dev\/sdy\): it gets Armbian/.test(await body(page)), 'Confirm names the card as erased');
   expect(await disabled(page) === false, 'then Start is on');
