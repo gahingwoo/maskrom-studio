@@ -9,7 +9,16 @@ echo SystemRoot %SystemRoot% >> "%O%\ver.txt"
 for %%s in (dwcsdhc dwcmshc Rk3xGPIO rk3xnvme rk3xnvme11 stornvme) do reg query HKLM\SYSTEM\CurrentControlSet\Services\%%s >> "%O%\services.txt" 2>&1
 pnputil /enum-drivers > "%O%\drivers.txt" 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v SystemStartOptions > "%O%\options.txt" 2>&1
+rem As the scripts ask, and more: which part of WMI does not answer, if one does not.
 wmic diskdrive get Index,Model,PNPDeviceID,Size /value > "%O%\wmic.txt" 2>&1
+echo errorlevel %errorlevel% > "%O%\wmic-more.txt"
+for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do echo for: %%a >> "%O%\wmic-more.txt"
+wmic diskdrive get Index 2>&1 | more >> "%O%\wmic-more.txt"
+wmic os get Version /value 2>&1 | more >> "%O%\wmic-more.txt"
+wmic path Win32_DiskDrive get Index /format:csv 2>&1 | more >> "%O%\wmic-more.txt"
+net start >> "%O%\wmic-more.txt" 2>&1
+> X:\q.vbs echo For Each d In GetObject("winmgmts:").ExecQuery("select * from Win32_DiskDrive"): WScript.Echo d.Index ^& " " ^& d.PNPDeviceID: Next
+cscript //nologo X:\q.vbs >> "%O%\wmic-more.txt" 2>&1
 echo list disk> X:\dp.txt
 diskpart /s X:\dp.txt > "%O%\diskpart.txt" 2>&1
 bcdboot /? > "%O%\bcdboot.txt" 2>&1

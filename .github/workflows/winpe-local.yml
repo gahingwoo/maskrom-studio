@@ -97,7 +97,7 @@ jobs:
           node wl.cjs w.iso k ${{ matrix.soc }} test.img
           rm w.iso pe.img
       - name: Start it
-        run: python3 scripts/winpe-qemu.py test.img ${{ matrix.cpu }} 90 shots
+        run: python3 scripts/winpe-qemu.py test.img ${{ matrix.cpu }} 40 shots
       - name: What it answered
         if: always()
         run: |
@@ -105,14 +105,14 @@ jobs:
           mkdir -p shots/out
           mcopy -s -n -i test.img@@1M ::/woa-debug/out/* shots/out/ || true
           cd shots/out
-          for f in *.txt; do echo "== $f"; tr -d '\r' < "$f" | head -60; done
+          for f in *.txt; do echo "== $f"; tr -d '\r\0' < "$f" | head -60; done
           no() { echo "::error::$*"; exit 1; }
           test -f done.txt || no 'WinPE did not come to the end of the script'
           for s in Rk3xGPIO dwcsdhc dwcmshc; do grep -qi "Services.$s\b" services.txt || no "no service $s"; done
           grep -qi dwcsdhc.inf drivers.txt || no 'pnputil does not list dwcsdhc.inf'
           grep -q TESTSIGNING options.txt || no 'test signing is off'
-          grep -qi 'successfully' drvload.txt || no 'drvload did not load a driver'
-          grep -q 'DISK' wmic.txt || no 'wmic'
+          grep -q 'errorlevel 0' drvload.txt || no 'drvload did not load a driver'
+          tr -d '\0' < wmic.txt | grep -qi 'PNPDeviceID=.*DISK' || no 'wmic'
           grep -q 'Disk 0' diskpart.txt || no 'diskpart'
           grep -q 'Index : 1' dism.txt || no 'DISM'
           grep -q 'Expected exactly one SD/eMMC disk' deploy.txt || no 'the deploy script did not get to the disks'
@@ -127,6 +127,24 @@ jobs:
             shots
             made.json
           retention-days: 7
+
+  adk:
+    name: The ADK image of 0.8.1, the same questions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 mtools >/dev/null
+          curl -sSfL https://github.com/gahingwoo/woa-rockchip/releases/download/0.8.1/woa-rk3576-winpe-0.8.1.img.xz | xz -d > test.img
+          sed 's/\r*$/\r/' test/winpe/collect.cmd > collect.cmd
+          export MTOOLS_SKIP_CHECK=1
+          mcopy -o -i test.img@@1M collect.cmd ::/woa-debug/collect.cmd
+          python3 scripts/winpe-qemu.py test.img cortex-a72 50 shots || true
+          mkdir -p shots/out; mcopy -s -n -i test.img@@1M ::/woa-debug/out/* shots/out/
+          for f in shots/out/*.txt; do echo "== $f"; tr -d '\r\0' < "$f" | head -60; done
 
   dism:
     name: The registry of build ${{ matrix.build }} against DISM's
@@ -171,8 +189,8 @@ jobs:
         run: |
           function Ok($w) { if ($LASTEXITCODE) { throw $w } }
           $kits = 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64'
-          $dism = "$kits\DISM\dism.exe"; $osc = "$kits\Oscdimg\oscdimg.exe"
-          foreach ($t in $dism, $osc) { if (-not (Test-Path $t)) { throw "no $t" } }
+          $dism = "$kits\DISM\dism.exe"
+          if (-not (Test-Path $dism)) { throw "no $dism" }
           "DISM=$dism" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force C:\w\iso | Out-Null
           python woa\tools\winpe-kit\fetch-pe.py ${{ matrix.build }} C:\w\w.esd; Ok 'fetch'
@@ -181,7 +199,7 @@ jobs:
           New-Item -ItemType Directory C:\w\iso\sources | Out-Null
           foreach ($i in 2, 3) { & $dism /English /Export-Image /SourceImageFile:C:\w\w.esd /SourceIndex:$i /DestinationImageFile:C:\w\iso\sources\boot.wim /Compress:max | Select-Object -Last 1; Ok 'export' }
           Remove-Item C:\w\w.esd
-          & $osc -m -o -u2 -udfver102 C:\w\iso C:\w\w.iso; Ok 'oscdimg'
+          scripts\winpe-iso.ps1 C:\w\iso C:\w\w.iso
       - name: Our image
         run: |
           $env:KEEP_WIM = 'C:\w\ours.wim'
