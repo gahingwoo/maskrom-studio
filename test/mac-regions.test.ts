@@ -2,6 +2,7 @@
 // stand-in for maskrom-studio-rawdisk --regions that speaks the same
 // protocol: 16-byte headers (offset, length), the data, a zero-length end,
 // then every region read back in order. Its "disk" is a file.
+import type { DriveId } from '../src/shared/drive-id';
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,6 +59,8 @@ const regions: MacRegion[] = [
   { lba: 0, source: bytesSource(new Uint8Array(randomBytes(512 * 34))), label: 'partition table' },
 ];
 const END = (60000 + 33) * 512;
+const ID: DriveId = { size: 64e9, model: null, serial: null, instance: '0x1000', table: null };
+const ids = (...seen: Array<Partial<DriveId>>) => { let n = 0; return async () => ({ '/dev/disk4': { ...ID, ...seen[Math.min(n++, seen.length - 1)] } }); };
 const drive = (over: Partial<DriveInfo> = {}): DriveInfo => ({
   device: '/dev/disk4', description: 'Apple SDXC Reader', size: 64e9, mountpoints: [], isReadOnly: false,
   isSystem: false, isVirtual: false, isRemovable: true, isCard: true, isUSB: false, ...over,
@@ -74,6 +77,7 @@ async function write(mode: string, over: Partial<MacRegionsOptions> = {}) {
     device: '/dev/disk4', regions, minSize: 30e9, helperPath: fake,
     onProgress: (p) => { if (!progress.includes(p.stage)) progress.push(p.stage); },
     drives: async () => [drive()],
+    expect: ID, ids: ids({}),
     unmount: async (d) => { unmounted.push(d); },
     eject: async (d) => { ejected.push(d); },
     ...over,
@@ -118,6 +122,18 @@ describe('writing the staged layout on macOS', () => {
     const r = await write('corrupt');
     expect(r.out).toMatchObject({ ok: false, reason: 'partition table does not read back as written (sector 0). Write it again.' });
     expect(r.ejected).toEqual([]);
+  });
+  it('refuses another drive under the same path, also one that came while the password dialog was open', async () => {
+    for (const over of [{ ids: ids({ instance: '0x2000' }) }, { ids: ids({ size: 16e9 }) }, { expect: null }]) {
+      const r = await write('', over);
+      expect(r.out).toMatchObject({ ok: false, reason: expect.stringMatching(/Nothing was written/) });
+      expect(r.started).toBeNull();
+      expect(r.unmounted).toEqual([]);
+    }
+    const r = await write('', { ids: ids({}, { instance: '0x2000' }) });
+    expect(r.out).toMatchObject({ ok: false, reason: expect.stringMatching(/not the drive you confirmed any more/) });
+    expect(r.started).not.toBeNull();
+    expect(r.progress).toEqual([]);
   });
   it('never starts the helper for a system disk or one too small for Windows', async () => {
     for (const drives of [[drive({ isSystem: true })], [drive({ size: 16e9 })], [drive({ device: '/dev/disk9' })]]) {

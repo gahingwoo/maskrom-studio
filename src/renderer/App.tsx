@@ -1,6 +1,7 @@
 // The Maskrom Studio page: one wizard (board, what to write, the Windows
 // image, how Windows comes out, review), then the write itself in place of
 // the wizard. Every text goes through useI18n() (messages.ts).
+import { driveDifference } from '../shared/drive-id';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, AlertActionCloseButton, AlertActionLink, Button, Card, CardBody,
@@ -240,6 +241,7 @@ export function App() {
   const [ehciWanted, setEhciWanted] = useState(true);
   const [driversError, setDriversError] = useState<string | null>(null);
   const [drives, setDrives] = useState<Target[] | null>(null);
+  const listedDrives = useRef<Target[]>([]);
   const [stick, setStick] = useState<string | null>(null);
   const [dest, setDest] = useState<Dest>('emmc');
   const [methodChosen, setMethod] = useState<Method>('stage');
@@ -617,7 +619,22 @@ export function App() {
   }, [hybridOn, boardId, hybridId]);
 
   const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : diskMin(dest));
-  const refreshDrives = (min = 600e6) => { setDrives(null); api.listDrives(min).then((dl) => setDrives(dl.targets.filter((x) => !x.disabled))); };
+  const refreshDrives = (min = 600e6) => {
+    setDrives(null);
+    api.listDrives(min).then((dl) => {
+      const before = listedDrives.current;
+      const now = listedDrives.current = dl.targets.filter((x) => !x.disabled);
+      // Another drive under the path of the chosen one: it was not chosen.
+      const same = (dev: string | null) => {
+        const was = before.find((x) => x.device === dev)?.id, is = now.find((x) => x.device === dev)?.id;
+        return was && is && driveDifference(was, is) ? null : dev;
+      };
+      setStick(same); setDisk(same); setSdDrive(same);
+      setDrives(now);
+    });
+  };
+  /** Which drive the page shows under this path: a write goes to that one or to none. */
+  const shownDrive = (dev: string | null) => drives?.find((x) => x.device === dev)?.id ?? null;
   const onPc = task === 'windows' && dest !== 'emmc';
   const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
@@ -869,14 +886,14 @@ export function App() {
         setStage('board', { percent: 100, note: t('run.keepSd.checked') });
       }
       const r = await withProgress('write', () => api.writeDrive(isArmbian
-        ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick! } : { kind: 'uefi-sd', board: board.id, device: stick! }));
+        ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick!, drive: shownDrive(stick) } : { kind: 'uefi-sd', board: board.id, device: stick!, drive: shownDrive(stick) }));
       finish(resultOf(r, armbianKeepSd ? t('result.keepSd') : isArmbian ? t('result.drive.armbian') : t('result.drive.uefi'),
         armbianKeepSd ? [t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')] : [t(`next.drive.${board.sdBoot}`, { board: board.name })]));
       return;
     }
     if (task === 'stick') {
       setRun({ title: t('run.stick'), log: [], confirm: null, result: null, stages: [{ id: 'write', label: t('run.stick.stage'), percent: 0 }] });
-      const r = await withProgress('write', () => api.writeWinpeStick(stick!));
+      const r = await withProgress('write', () => api.writeWinpeStick(stick!, shownDrive(stick)));
       finish(resultOf(r, t('result.stick'), [t('next.stick.1'), t('next.stick.2')]));
       return;
     }
@@ -889,7 +906,7 @@ export function App() {
           ...(dest === 'emmc' ? [...freshStage(), { id: 'board', label: t('run.board'), percent: null }, { id: 'write', label: t('run.write'), percent: 0 }, { id: 'check', label: t('run.check'), percent: null }] : []),
         ] });
         const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('build', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-        const r = await api.hostBuild({ ...req, wifiSetting: dest === 'emmc' && !!wifiValues, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk! } : {}) }).finally(off);
+        const r = await api.hostBuild({ ...req, wifiSetting: dest === 'emmc' && !!wifiValues, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk!, drive: shownDrive(disk) } : {}) }).finally(off);
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
         noteAudit(r);
         setStage('build', { percent: 100, note: t('run.written') });
@@ -899,7 +916,7 @@ export function App() {
         return;
       }
       setRun({ title: t('run.stagingDisk'), log: driversLog(), confirm: null, result: null, stages: [{ id: 'write', label: t('run.stagingDisk.stage'), percent: 0 }] });
-      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk! }));
+      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       noteAudit(r);
       finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
         ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name }))
@@ -961,9 +978,9 @@ export function App() {
         stages: [{ id: 'write', label: task === 'windows' ? t('run.here.windows') : t('run.here.firmware', { storage: storageWord(board, task) }), percent: 0 }] });
       const device = board.firmwareStorage === 'spinor' && task !== 'windows' ? here!.mtd[0]?.device : here!.emmc?.device;
       const r = await withProgress('write', () => api.writeBoard(
-        task === 'windows' ? { kind: 'stage', boardId: board.id, device: device!, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) }
+        task === 'windows' ? { kind: 'stage', boardId: board.id, device: device!, drive: here!.emmc?.id ?? null, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) }
           : board.firmwareStorage === 'spinor' ? { kind: 'spinor', boardId: board.id, device: device!, targetId: task }
-            : { kind: 'firmware', boardId: board.id, device: device!, targetId: task },
+            : { kind: 'firmware', boardId: board.id, device: device!, drive: here!.emmc?.id ?? null, targetId: task },
       ));
       noteAudit(r);
       finish(resultOf(r, task === 'windows' ? t('result.stagedHere') : t('result.firmwareHere'),
@@ -1019,7 +1036,7 @@ export function App() {
   };
 
   /** Armbian's own image onto the SD card (downloaded and checked as for "Armbian onto an SD card"). */
-  const writeArmbianSd = (b: WoaBoard) => withProgress('sd', () => api.writeDrive({ kind: 'armbian', board: b.id, id: hybridId!, device: sdDrive! }));
+  const writeArmbianSd = (b: WoaBoard) => withProgress('sd', () => api.writeDrive({ kind: 'armbian', board: b.id, id: hybridId!, device: sdDrive!, drive: shownDrive(sdDrive) }));
   const keepNext = (b: WoaBoard) => t(b.spi ? 'next.hybridSd.keep' : 'next.hybridSd.keep.emmc');
 
   /**
@@ -1065,11 +1082,11 @@ export function App() {
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
     if (method === 'host') {
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
-      const r = await api.hostBuild({ ...req, wifiSetting, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
+      const r = await api.hostBuild({ ...req, wifiSetting, target: dest as HostBuildRequest['target'], device: disk!, drive: shownDrive(disk) }).finally(off);
       if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
       noteAudit(r);
     } else {
-      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, wifiSetting, target: dest as DriveTarget, device: disk! }));
+      const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, wifiSetting, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       if (!r.ok) { finish(resultOf(r, '')); return; }
       noteAudit(r);
     }

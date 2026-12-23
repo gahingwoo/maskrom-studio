@@ -16,6 +16,7 @@ import { FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, parsePrimaryGpt, SECTOR } from '
 import { bytesSource, type ByteSource } from '../src/woa/pieces';
 import { setupComplete } from '../src/woa/setup-files';
 import { hostBuildFiles } from '../src/woa/host-build';
+import { HOST_BUILD } from '../src/woa/stage-scripts';
 import { fakeArmbian } from './armbian-fixture';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
@@ -164,11 +165,21 @@ describe('eMMC sizes', () => {
     const sc = (files: Array<{ path: string; data: Uint8Array }>) => new TextDecoder().decode(files.find((f) => f.path === 'SetupComplete.cmd')!.data);
     const vhd = hostBuildFiles({ ...base, mode: 'vhd', vhdPath: 'C:\\b\\woa-emmc.vhd', vhdBytes: woaBoard('cm5io')!.emmc!.bytes });
     expect(sc(vhd)).toMatch(/^:step_grow-windows\r$/m);
-    const disk = hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9 });
+    const disk = hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, drive: { size: 256e9, model: "It's", serial: null, instance: 'USBSTOR\\X&0', table: 'RAW:' } });
     expect(sc(disk)).not.toContain('grow-windows');
+    // The disk is cleaned only when it is still the one confirmed.
+    const same = new TextDecoder().decode(disk.find((f) => f.path === 'same-drive.ps1')!.data);
+    expect(same).toContain("$_.n -eq 2 ");
+    expect(same).toContain("$drive[0].model -cne 'It''s'");
+    expect(same).toContain("$drive[0].instance -cne 'USBSTOR\\X&0'");
+    expect(same).not.toContain('.serial -cne');
+    expect(HOST_BUILD.indexOf('same-drive.ps1')).toBeGreaterThan(0);
+    expect(HOST_BUILD.indexOf('same-drive.ps1')).toBeLessThan(HOST_BUILD.indexOf('echo select disk %W_disk_number%'));
+    expect(vhd.some((f) => f.path === 'same-drive.ps1')).toBe(false);
+    expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9 })).toThrow(/No disk was chosen/);
     // What a package or a volume calls a file does not put it outside the build's folder.
     for (const path of ['rk3576-tools/../../x.cmd', 'rk3576-tools/..\\..\\x.cmd', 'rk3576-tools//x.cmd', 'C:/x.cmd']) {
-      expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, extras: [{ path, data: new Uint8Array(1) }] }), path).toThrow(/cannot go into the build's folder/);
+      expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, drive: { size: 256e9, model: "It's", serial: null, instance: 'USBSTOR\\X&0', table: 'RAW:' }, extras: [{ path, data: new Uint8Array(1) }] }), path).toThrow(/cannot go into the build's folder/);
     }
   }, 60000);
 });

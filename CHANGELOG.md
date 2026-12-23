@@ -5,6 +5,11 @@
 - Downloads: a file is taken only from the release that lists it and only
   over https, and a kept decompressed image is checked again before each use.
   The WinPE and Armbian images kept by 0.4.1 are decompressed once more.
+- A write to an SD card, USB drive or NVMe drive goes to the very drive that
+  was confirmed. If another one got its place in the meantime, or it was
+  taken out and put back, nothing is written.
+- Report a problem also removes network names, passwords of several words,
+  product keys, access tokens and other users' folder names.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board

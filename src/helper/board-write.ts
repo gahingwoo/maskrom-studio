@@ -22,21 +22,24 @@ import { minDiskBytes, planStage, StageError, type Region } from '../woa/stage-l
 import type { DriveTarget } from '../woa/boards';
 import { isOfferedTarget, type DriveInfo } from '../shared/targets';
 import { withDiskFacts } from '../main/linux-disks';
+import type { DriveId } from '../shared/drive-id';
+import { otherDrive } from '../main/drive-ids';
 import { extentSource, type Extent } from '../woa/udf';
 import type { ByteSource } from '../woa/pieces';
 import type { SetupOptions } from '../woa/setup-files';
 import type { HelperMessage } from './write-helper';
 
+/** `expect`: which drive was confirmed as `device` (shared/drive-id.ts), looked at again before it is opened. */
 export type BoardJob =
-  | { kind: 'stage'; device: string; boardId: string; winpe: string; appVersion: string;
+  | { kind: 'stage'; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number };
       setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
-  | { kind: 'firmware'; device: string; boardId: string; targetId: string; image: string }
+  | { kind: 'firmware'; device: string; expect: DriveId | null; boardId: string; targetId: string; image: string }
   /** The SPI NOR flash with flashcp; targetId "uefi-keep" writes only up to the saved UEFI settings (default "uefi"). */
   | { kind: 'spinor'; device: string; boardId: string; image: string; targetId?: string }
   /** The staged layout on an SD card or NVMe drive attached to this computer (not the board). */
-  | { kind: 'stage-disk'; target: DriveTarget; device: string; boardId: string; winpe: string; appVersion: string;
+  | { kind: 'stage-disk'; target: DriveTarget; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number };
       setup: SetupOptions; extras: Array<{ path: string; base64: string }> };
@@ -59,8 +62,8 @@ async function runDiskJob(job: Extract<BoardJob, { kind: 'stage-disk' }>, send: 
   if ('stop' in planned) return fail(planned.stop);
   try {
     const regions = planned.regions;
-    const bad = await writeDriveRegions(job.device, regions, send);
-    if (bad) return fail(`${bad} Write it again.`);
+    const bad = await writeDriveRegions(job.device, job.expect, regions, send);
+    if (bad) return fail('stop' in bad ? bad.stop : `${bad.failed} Write it again.`);
     send({ type: 'done', ok: true, sha256: '' });
   } finally {
     planned.close();
@@ -186,11 +189,13 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
  * BlockDevice (which on Windows cleans the disk first and handles
  * alignment), then read every region back and compare.
  */
-async function writeDriveRegions(device: string, regions: Region[], send: (m: HelperMessage) => void): Promise<string | null> {
+async function writeDriveRegions(device: string, expect: DriveId | null, regions: Region[], send: (m: HelperMessage) => void): Promise<{ failed: string } | { stop: string } | null> {
   const drivelist = await import('drivelist');
   const { BlockDevice } = await import('etcher-sdk/build/source-destination/block-device');
   const drive = (await drivelist.list()).find((d) => d.device === device);
-  if (!drive) return `${device} is no longer connected.`;
+  if (!drive) return { stop: `${device} is no longer connected. Nothing was written.` };
+  const other = await otherDrive(device, drive.size ?? null, expect);
+  if (other) return { stop: other };
   const total = regions.reduce((a, r) => a + r.source.size, 0);
   // Buffered, not O_DIRECT: these buffers are not memory-aligned. The cache
   // is flushed before the read-back, so the read-back sees the drive.
@@ -231,7 +236,7 @@ async function writeDriveRegions(device: string, regions: Region[], send: (m: He
         checked += n;
         send({ type: 'progress', stage: 'verify', bytes: checked, percent: Math.floor((checked * 100) / total), speed: 0 });
       }
-      if (h.digest('hex') !== sums[i]) return `${r.label} does not read back as written (sector ${r.lba}).`;
+      if (h.digest('hex') !== sums[i]) return { failed: `${r.label} does not read back as written (sector ${r.lba}).` };
     }
   } finally {
     await rd.close();
@@ -322,6 +327,8 @@ export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => voi
       if ('stop' in r) return fail(r.stop);
       regions = r.regions;
     }
+    const other = await otherDrive(job.device, here.emmc.bytes, job.expect);
+    if (other) return fail(other);
     const bad = await writeAndVerify(job.device, regions, send);
     if (bad) return fail(`${bad} Write it again.`);
     send({ type: 'done', ok: true, sha256: '' });
