@@ -109,5 +109,6 @@ if (first === '--check' && second) {
 }
 if (!first) { console.error('usage: catalog.mjs OUT.json | --check FILE|URL'); process.exit(2); }
 const text = JSON.stringify(await make());
+if (!app.readCatalog(text)) throw new Error('the app would not use this catalog');
 writeFileSync(first, text);
 console.log(`${first}: ${text.length} bytes`);

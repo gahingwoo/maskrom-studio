@@ -26,8 +26,9 @@ on:
         type: string
         default: ""
 
+# Only the two jobs that publish may write; the builds run other people's code.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   wasm:
@@ -38,7 +39,8 @@ jobs:
     runs-on: ubuntu-24.04
     if: startsWith(github.ref, 'refs/tags/')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       # The in-app update check compares the release tags with the app's
       # version, so they must agree, suffix included: package.json
       # 0.1.5-beta.1 goes with the tag v0.1.5-beta.1.
@@ -55,18 +57,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-22.04, eb: x64, pkg_arch: amd64, nfpm_arch: x86_64, unpacked: linux-unpacked }
-          - { arch: arm64, runner: ubuntu-22.04-arm, eb: arm64, pkg_arch: arm64, nfpm_arch: arm64, unpacked: linux-arm64-unpacked }
+          - { arch: x86_64, runner: ubuntu-22.04, eb: x64, pkg_arch: amd64, nfpm_arch: x86_64, nfpm_sha256: 2fec509cc508fd7688b03f1426747725e93e024ff3c94a7f02022a50ddaa6c04, unpacked: linux-unpacked }
+          - { arch: arm64, runner: ubuntu-22.04-arm, eb: arm64, pkg_arch: arm64, nfpm_arch: arm64, nfpm_sha256: 22cfb3988ec33337468e39a661f6224d0e28e857b4d7e9af8b497d2d1cb955e0, unpacked: linux-arm64-unpacked }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Writer (Node.js packed with pkg, as Etcher's etcher-util)
         run: npm run writer
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -91,6 +94,7 @@ jobs:
         run: |
           curl -fsSL -o /tmp/nfpm.tar.gz \
             "https://github.com/goreleaser/nfpm/releases/download/v2.41.0/nfpm_2.41.0_Linux_${{ matrix.nfpm_arch }}.tar.gz"
+          echo "${{ matrix.nfpm_sha256 }}  /tmp/nfpm.tar.gz" | sha256sum -c
           sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
       # The metainfo's release entry is the version being built and its date:
       # the tag's version and the tagged commit's date, or package.json's
@@ -173,7 +177,7 @@ jobs:
             [ "$rc" = 124 ] || { echo "FAIL: exited with $rc"; exit 1; }
             echo "OK: app stayed running"
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-${{ matrix.arch }}
           path: |
@@ -186,8 +190,9 @@ jobs:
     needs: linux
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-arm64
           path: dist
@@ -212,15 +217,16 @@ jobs:
       cancel-in-progress: ${{ startsWith(github.ref, 'refs/tags/') }}
       queue: ${{ startsWith(github.ref, 'refs/tags/') && 'single' || 'max' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Raw disk helper (C, opens the disk through authopen)
         run: npm run writer
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -240,7 +246,7 @@ jobs:
       - name: App and DMG for Apple silicon
         env: *signing
         run: bash packaging/build-macos.sh arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           path: dist/*.dmg
@@ -259,8 +265,9 @@ jobs:
       cancel-in-progress: ${{ startsWith(github.ref, 'refs/tags/') }}
       queue: ${{ startsWith(github.ref, 'refs/tags/') && 'single' || 'max' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: macos
           path: dist
@@ -291,8 +298,9 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -338,7 +346,7 @@ jobs:
       - name: USB helper for Rockchip's Rockusb driver
         if: matrix.arch == 'x64'
         run: npm run rockusb && node scripts/rockusb-helper-check.mjs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -371,7 +379,7 @@ jobs:
           rc=$?
           cat app.log
           [ "$rc" = 124 ] || { echo "FAIL: exited with $rc"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-${{ matrix.arch }}
           path: |
@@ -383,9 +391,12 @@ jobs:
     needs: [version, linux, linux-arm64-noble, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: "{linux,windows}-*"
           merge-multiple: true
@@ -402,9 +413,12 @@ jobs:
     needs: [release, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: macos
           path: out
@@ -420,8 +434,10 @@ jobs:
     # are scarce) leaves the macOS files out rather than the whole release.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
       - name: Files and checksums
@@ -456,16 +472,18 @@ jobs:
     env:
       # A fine-grained token with contents and pull-requests write on
       # gahingwoo/homebrew-tap (docs/dev/release.md). Without it this job does nothing.
-      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # Here only whether there is one; the step that uses it gets it.
+      HAVE_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
-        if: env.TAP_TOKEN != ''
-      - uses: actions/setup-node@v4
-        if: env.TAP_TOKEN != ''
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+        if: env.HAVE_TAP_TOKEN == 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.HAVE_TAP_TOKEN == 'true'
         with:
           node-version: 22
       - name: Write the cask and open the pull request
-        if: env.TAP_TOKEN != ''
+        if: env.HAVE_TAP_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
@@ -481,5 +499,5 @@ jobs:
           gh pr create -R gahingwoo/homebrew-tap --head "$cask-$GITHUB_REF_NAME" --base main \
             --title "$cask ${GITHUB_REF_NAME#v}" --body "Written by maskrom-studio's release workflow for $GITHUB_REF_NAME (scripts/bump-cask.mjs)."
       - name: No tap token
-        if: env.TAP_TOKEN == ''
+        if: env.HAVE_TAP_TOKEN != 'true'
         run: echo "HOMEBREW_TAP_TOKEN is not set; the cask is not updated (docs/dev/release.md)."

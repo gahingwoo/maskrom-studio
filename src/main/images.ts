@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { httpsOnly } from './https-fetch';
 import { downloadReleaseFile, type Progress, type ReleaseFile } from './release-download';
 
 export type { Progress, ReleaseFile } from './release-download';
@@ -16,7 +17,7 @@ export type { Progress, ReleaseFile } from './release-download';
  * after part), always checked against the catalog's sha256 before it is used.
  */
 export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progress, signal?: AbortSignal): Promise<string> {
-  return downloadReleaseFile(img, cacheDir, progress, signal, (url, init) => net.fetch(url, init));
+  return downloadReleaseFile(img, cacheDir, progress, signal, httpsOnly((url, init) => net.fetch(url, init)));
 }
 
 export { detectCompression, type Compression } from './image-source';

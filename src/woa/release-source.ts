@@ -17,9 +17,11 @@
 //
 // The other small files: the catalog, the network, else the saved copy. Nothing is less
 // checked this way: images and FEATURES.json are compared with SHA256SUMS.txt
-// as always. One object serves one load: a way that failed for one
+// as always, and a file is only taken from the release that lists it
+// (release-trust.ts). One object serves one load: a way that failed for one
 // repository is not waited for again for the next.
 
+import { listProblem, ownReleases } from './release-trust';
 import type { Fetch, GithubAsset, GithubRelease } from './releases';
 
 /** Why GitHub gave no list: no connection, too many requests, no answer in time, an error of GitHub's. */
@@ -48,10 +50,14 @@ export interface Catalog {
   windowsMaskrom?: unknown;
 }
 
+/** Null for one of another format, and for one that names a file outside the release it lists it in (release-trust.ts): GitHub is asked then. */
 export function readCatalog(text: string): Catalog | null {
   try {
     const c = JSON.parse(text) as Catalog;
-    return c.format === CATALOG_FORMAT && !Number.isNaN(Date.parse(c.made)) && !!c.lists && typeof c.lists === 'object' && !!c.files && typeof c.files === 'object' ? c : null;
+    if (c.format !== CATALOG_FORMAT || Number.isNaN(Date.parse(c.made)) || !c.lists || typeof c.lists !== 'object' || !c.files || typeof c.files !== 'object') return null;
+    const wrong = Object.entries(c.lists).map(([repo, list]) => listProblem(repo, list)).find((x) => x !== null);
+    if (wrong) console.log(`The release catalog is not used: ${wrong}`);
+    return wrong ? null : c;
   } catch { return null; }
 }
 
@@ -260,7 +266,7 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
       let p = asked.get(url);
       if (!p) {
         const repo = API.exec(url)?.[1];
-        p = repo ? releases(repo, url) : file(url);
+        p = repo ? releases(repo, url).then((r) => ({ ...r, text: JSON.stringify(ownReleases(repo, JSON.parse(r.text) as GithubRelease[])) })) : file(url);
         asked.set(url, p);
       }
       const r = await p;

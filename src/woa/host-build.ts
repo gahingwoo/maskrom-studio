@@ -6,6 +6,7 @@
 
 import { certsCmd, trustedCerts } from './certs';
 import { FatVolume } from './fat32';
+import { sameDriveScript, type DriveId } from '../shared/drive-id';
 import { versionIni } from '../shared/windows-version';
 import type { ByteSource } from './pieces';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
@@ -24,6 +25,8 @@ export interface HostBuildInput {
   /** disk: the PC's disk number (\\.\PhysicalDriveN) and its size in bytes. */
   diskNumber?: number;
   diskBytes?: number;
+  /** disk: which drive was confirmed; the script looks again before it cleans it. */
+  drive?: DriveId;
   /** vhd: where to make it and how big (the board's eMMC). */
   vhdPath?: string;
   vhdBytes?: number;
@@ -67,7 +70,8 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     ...(o.compact === false ? { compact: 0 } : {}),
   };
   if (o.mode === 'disk') {
-    if (o.diskNumber === undefined || !o.diskBytes) throw new StageError('No disk was chosen.');
+    if (o.diskNumber === undefined || !o.diskBytes || !o.drive) throw new StageError('No disk was chosen.');
+    out.push({ path: 'same-drive.ps1', data: crlf(sameDriveScript(o.diskNumber, o.drive)) });
     ini.disk_number = o.diskNumber;
     ini.disk_bytes = o.diskBytes;
   } else {
@@ -91,5 +95,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     ...(o.setup.ssh && o.setup.sshKey.trim() ? [{ path: 'ssh-key/administrators_authorized_keys', data: crlf(`${o.setup.sshKey.trim()}\n`) }] : []),
     ...o.extras.filter((e) => o.setup.ssh || !e.path.startsWith('openssh/')),
   );
+  // These become files of this PC: none of them outside the build's folder, whatever a package or a volume calls them.
+  for (const f of out) if (f.path.split('/').some((x) => x === '' || x === '..' || x === '.' || /[\\:]/.test(x))) throw new StageError(`${f.path} cannot go into the build's folder.`);
   return out;
 }

@@ -27,13 +27,14 @@ jobs:
     # A test that never ends must not hold a runner for six hours.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -129,14 +130,14 @@ jobs:
         run: xvfb-run -a node scripts/electron-setup-pickers-e2e.mjs
       - name: Screenshots
         run: xvfb-run -a node scripts/shots.mjs shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: screenshots
           path: shots/
       # The pictures of docs/screenshots.md and docs/use.md, to copy into docs/imgs when the app changes.
       - name: Documentation screenshots
         run: xvfb-run -a node scripts/readme-shots.mjs doc-shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: doc-screenshots
           path: doc-shots/
@@ -149,8 +150,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -180,8 +182,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -302,7 +305,7 @@ jobs:
           if ($LASTEXITCODE -ne 1 -or $out[-1] -notmatch '^FAIL' -or -not ($out -match 'nosuch\.inf')) { throw 'the self-test did not report' }
           $global:LASTEXITCODE = 0
       # For a board installed before: copy it there and run it with -Console.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && matrix.board == 'tspi3m'
         with:
           name: woa-selftest
@@ -314,13 +317,14 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -328,7 +332,7 @@ jobs:
       - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
         run: node scripts/electron-windows-emmc-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts
 
   mac-needed:
     name: Did files of the macOS job change
@@ -336,8 +340,9 @@ jobs:
     outputs:
       run: ${{ steps.look.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
       # Always on main; on a branch when what it tests differs from main.
@@ -365,8 +370,9 @@ jobs:
       group: macos-arm64
       queue: max
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -408,15 +414,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Writer (Node.js packed with pkg, as Etcher's etcher-util)
         run: npm run writer
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -437,7 +444,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Tests
         shell: powershell
         run: |

@@ -886,6 +886,13 @@ if /i "%W_mode%"=="vhd" (
     echo Disk %W_disk_number% is !SIZE! bytes, not the %W_disk_bytes% bytes chosen. Stopping.
     goto :faillog
   )
+  rem Another drive may have got the number since it was chosen (shared/drive-id.ts).
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%\same-drive.ps1" > "%HERE%\same-drive.txt" 2>&1
+  if errorlevel 1 (
+    type "%HERE%\same-drive.txt"
+    echo Refresh the list and choose the drive again. Nothing was written. Stopping.
+    goto :faillog
+  )
   echo Partitioning disk %W_disk_number%.
   > "%HERE%\dp.txt" (
     echo select disk %W_disk_number%

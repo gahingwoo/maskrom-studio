@@ -15,7 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, truncateSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { CatalogImage } from '../shared/catalog';
@@ -34,7 +34,7 @@ export interface RetryOptions {
   backoffMs?: number;
 }
 
-async function sha256File(path: string, total: number, progress: Progress, start = 0, end?: number): Promise<string> {
+export async function sha256File(path: string, total: number, progress: Progress, start = 0, end?: number): Promise<string> {
   const h = createHash('sha256');
   let done = 0;
   if (end !== undefined && end <= start) return h.digest('hex');
@@ -82,6 +82,8 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, progress: Progress,
   signal: AbortSignal | undefined, fetchFn: FetchFn, retry: RetryOptions = {}): Promise<string> {
   if (img.sample) throw new Error('Sample entries cannot be downloaded or written.');
+  // A name, not a path: the file stays in the cache folder.
+  if (!img.file || img.file !== basename(img.file) || /[\\/:]|^\.+$/.test(img.file)) throw new Error(`${JSON.stringify(img.file)} is not a file name. Nothing was downloaded.`);
   mkdirSync(cacheDir, { recursive: true });
   const dest = join(cacheDir, img.file);
   if (existsSync(dest) && statSync(dest).size === img.size) {

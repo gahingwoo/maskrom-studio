@@ -2,6 +2,7 @@
 import type { InstallAudit } from '../woa/install-audit';
 import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
+import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
@@ -141,10 +142,10 @@ export interface ArmbianChoice {
   minBytes: number | null;
 }
 
-/** Writing to an SD card or USB drive of this computer instead of the board's eMMC. */
+/** Writing to an SD card or USB drive of this computer instead of the board's eMMC. `drive`, here and below: which one the page showed (Target.id). */
 export type DriveWriteRequest =
-  | { kind: 'armbian'; board: BoardId; id: string; device: string }
-  | { kind: 'uefi-sd'; board: BoardId; device: string };
+  | { kind: 'armbian'; board: BoardId; id: string; device: string; drive: DriveId | null }
+  | { kind: 'uefi-sd'; board: BoardId; device: string; drive: DriveId | null };
 
 /** A factory update.img the user chose, as read on this computer. */
 export interface FactoryChoice {
@@ -182,7 +183,7 @@ export interface BoardHereInfo {
   boardName: string | null;
   compatible: string[];
   smbiosProduct: string | null;
-  emmc: { device: string; bytes: number; model: string; mounts: string[] } | null;
+  emmc: { device: string; bytes: number; model: string; mounts: string[]; id: DriveId | null } | null;
   emmcRefusal: string | null;
   mtd: Array<{ device: string; name: string; bytes: number }>;
   noMtdHelp: string;
@@ -195,6 +196,7 @@ export interface HostBuildRequest {
   boardId: BoardId;
   /** sd, nvme: the drive (drivelist device). */
   device?: string;
+  drive?: DriveId | null;
   windowsToken: string;
   index: number;
   setup: SetupOptions;
@@ -209,9 +211,9 @@ export interface HostBuildRequest {
 export type HostBuildResult = { ok: true; vhd?: Served; audit?: InstallAudit; missing?: string[] } | { ok: false; reason: string; detail?: string };
 
 export type BoardJobRequest =
-  | { kind: 'stage-disk'; wifiSetting?: boolean; target: DriveTarget; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
-  | { kind: 'stage'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
-  | { kind: 'firmware'; boardId: BoardId; device: string; targetId: string }
+  | { kind: 'stage-disk'; wifiSetting?: boolean; target: DriveTarget; boardId: BoardId; device: string; drive: DriveId | null; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
+  | { kind: 'stage'; boardId: BoardId; device: string; drive: DriveId | null; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
+  | { kind: 'firmware'; boardId: BoardId; device: string; drive: DriveId | null; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
 
 export interface ImagerApi {
@@ -278,7 +280,7 @@ export interface ImagerApi {
   writeBoard(req: BoardJobRequest): Promise<JobResult>;
   listDrives(minSize: number): Promise<{ targets: Target[]; hidden: HiddenDrive[] }>;
   /** Write the WinPE image to a USB drive (the fallback install stick). */
-  writeWinpeStick(device: string): Promise<JobResult>;
+  writeWinpeStick(device: string, drive: DriveId | null): Promise<JobResult>;
   /** What the downloads cache, the loader pieces and the UEFI settings copies hold. */
   cacheInfo(): Promise<CacheInfo>;
   /** Delete the downloads and loader pieces (and the UEFI settings copies when asked); refused while a write runs. */
