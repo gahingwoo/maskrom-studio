@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { keptStorage } from './lib/kept-storage.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'win emmc '));
 const helper = join(tmp, 'helper.mjs');
@@ -83,20 +84,7 @@ try {
   for (let i = 0; i < 100 && ids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
   check(ids.length === 1 && !ids.some(alive), 'one helper, and it ended with the job');
 
-  const pages = new Map();
-  const kept = readFileSync(saved);
-  for (let o = 0; o < kept.length; o += 8 + 65536) pages.set(kept.readDoubleLE(o), kept.subarray(o + 8, o + 8 + 65536));
-  const at = (lba, n) => {
-    const from = lba * 512, first = Math.floor(from / 65536);
-    const all = [];
-    for (let p = first; p * 65536 < from + n; p++) all.push(pages.get(p) ?? Buffer.alloc(65536));
-    return Buffer.concat(all).subarray(from - first * 65536, from - first * 65536 + n);
-  };
-  const table = at(2, 128 * 128);
-  const parts = [];
-  for (let i = 0; i < 128 && table.subarray(i * 128, i * 128 + 16).some((x) => x); i++) {
-    parts.push({ name: table.subarray(i * 128 + 56, i * 128 + 128).toString('utf16le').replace(/\0+$/, ''), first: Number(table.readBigUInt64LE(i * 128 + 32)) });
-  }
+  const { pages, at, parts } = keptStorage(saved);
   check(at(1, 8).toString() === 'EFI PART' && parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA', `the partitions on the eMMC: ${parts.map((p) => `${p.name} at ${p.first}`).join(', ')}`);
   check(at(64, 4).toString() === 'RKNS' && at(64, 1 << 20).equals(readFileSync(firmware).subarray(64 * 512, 64 * 512 + (1 << 20))), 'the firmware is written');
   check(at(parts[1].first, 512)[510] === 0x55 && at(parts[2].first, 11).subarray(3).toString() === 'EXFAT   ', 'both staging partitions have their file system');

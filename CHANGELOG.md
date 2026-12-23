@@ -41,6 +41,16 @@
   Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
   board's settings, and a second build on the same PC stopped because the
   first one left its drive letters reserved.
+- Windows and Armbian on one eMMC: an eMMC that is too small, such as one of
+  32 GB, is refused with the reason. Before, a small share for Armbian was
+  taken and Windows got less than the 32 GB it needs.
+- Windows and Armbian on one eMMC with the firmware kept: stops when that
+  firmware is too old to start Armbian. Before, Armbian was written and could
+  not be started.
+- Armbian downloads: the free space on the computer is checked first, a full
+  disk is named as the reason, and the bar for unpacking shows how far it is.
+- On Windows a downloaded or unpacked image no longer fails when a virus
+  scanner has the new file open for a moment.
 
 - After every run, a good one too, "Save full log" keeps the log with the
   result, the time it took, each step and what was read back. The page says

@@ -185,6 +185,15 @@ async function firmwareStep(board: WoaBoard, p: Probe, fresh: FreshChoice | unde
   return { fresh: f, kept: null };
 }
 
+/** The SPL that will run must take the request for Armbian's U-Boot in the slot: the one written now, or the board's. A reason to stop, or null. */
+async function slotProblem(board: WoaBoard, p: Probe, fresh: FreshChoice | undefined, log: (line: string) => void): Promise<string | null> {
+  const image = fresh ? xhrSource(fresh.image.url, fresh.image.size) : null;
+  const tag = await checkArmbianOnce(board, image ? async (lba, n) => image.read(lba * 512, n * 512) : p.read ?? (async () => null), 'slot');
+  if (!tag.ok) return image ? tag.reason.replace(/^The firmware on this .+? cannot/, 'The chosen firmware cannot') : tag.reason;
+  log(`ArmbianOnce/1 found in the SPL ${image ? 'of the firmware written' : 'on the eMMC'}, at byte 0x${tag.offset.toString(16)}.`);
+  return null;
+}
+
 const firmwareSummary = (s: { fresh: { summary: FreshSummary } | null; kept: string | null }) => (s.fresh
   ? { mode: 'fresh' as const, ...s.fresh.summary }
   : { mode: 'kept' as const, installed: s.kept });
@@ -278,6 +287,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
             const armbian = job.armbian ? { parts: readArmbianImage(xhrSource(job.armbian.url, job.armbian.size)), partitionBytes: job.armbian.partitionBytes } : undefined;
             const fw = await firmwareStep(board, p, job.fresh, job.boot, hooks.log);
             if ('stop' in fw) return fw;
+            const slot = armbian ? await slotProblem(board, p, job.fresh, hooks.log) : null;
+            if (slot) return { stop: slot };
             const plan = planStage({
               board, diskBytes: p.capacity, head: p.head, winpe, rand: random, appVersion: job.appVersion,
               setup: job.setup, extras: job.extras, ...(armbian ? { armbian } : {}), ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}),
@@ -351,11 +362,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
             const fresh = job.fresh ? { ...job.fresh, armbianOnce: false } : undefined;
             const fw = await firmwareStep(board, p, fresh, job.boot, hooks.log);
             if ('stop' in fw) return fw;
-            // The SPL that will run must take the request for the slot: the one written now, or the board's.
-            const fwImage = job.fresh ? xhrSource(job.fresh.image.url, job.fresh.image.size) : null;
-            const tag = await checkArmbianOnce(board, fwImage ? async (lba, n) => fwImage.read(lba * 512, n * 512) : p.read!, 'slot');
-            if (!tag.ok) return { stop: fwImage ? tag.reason.replace(/^The firmware on this .+? cannot/, 'The chosen firmware cannot') : tag.reason };
-            hooks.log(`ArmbianOnce/1 found in the SPL ${fwImage ? 'of the firmware written' : 'on the eMMC'}, at byte 0x${tag.offset.toString(16)}.`);
+            const slot = await slotProblem(board, p, job.fresh, hooks.log);
+            if (slot) return { stop: slot };
             const plan = planArmbianAlone({ board, diskBytes: p.capacity, head: p.head, parts, rand: random, ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}) });
             // Without Armbian as the default the board would stop in the boot manager: stop before writing.
             const boot = fw.fresh

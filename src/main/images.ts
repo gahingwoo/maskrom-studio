@@ -7,8 +7,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { diskFull } from './files';
 import { httpsOnly } from './https-fetch';
-import { downloadReleaseFile, type Progress, type ReleaseFile } from './release-download';
+import { downloadReleaseFile, type FetchFn, type Progress, type ReleaseFile } from './release-download';
 
 export type { Progress, ReleaseFile } from './release-download';
 
@@ -16,8 +17,8 @@ export type { Progress, ReleaseFile } from './release-download';
  * A release file in the cache, downloaded if needed (an image in parts part
  * after part), always checked against the catalog's sha256 before it is used.
  */
-export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progress, signal?: AbortSignal): Promise<string> {
-  return downloadReleaseFile(img, cacheDir, progress, signal, httpsOnly((url, init) => net.fetch(url, init)));
+export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progress, signal?: AbortSignal, fetchFn: FetchFn = httpsOnly((url, init) => net.fetch(url, init))): Promise<string> {
+  return downloadReleaseFile(img, cacheDir, progress, signal, fetchFn);
 }
 
 export { detectCompression, type Compression } from './image-source';
@@ -51,7 +52,7 @@ export async function decompress(path: string, outDir: string, progress: Progres
     await pipeline(rs as NodeJS.ReadableStream, createWriteStream(out), { signal });
   } catch (e) {
     rmSync(out, { force: true });
-    throw e;
+    throw diskFull(e, outDir);
   } finally {
     await inner.close().catch(() => {});
   }

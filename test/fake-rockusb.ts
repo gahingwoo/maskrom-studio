@@ -11,6 +11,8 @@ import { crcCcitt } from '../src/rockusb/protocol';
 
 const SECTOR = 512;
 const PAGE = 1 << 16;
+const ZEROS = new Uint8Array(PAGE);
+const isZero = (d: Uint8Array) => Buffer.compare(d, ZEROS) === 0;
 
 export class FakeStore {
   pages = new Map<number, Uint8Array>();
@@ -20,6 +22,8 @@ export class FakeStore {
       const page = Math.floor((at + done) / PAGE);
       const off = (at + done) % PAGE;
       const n = Math.min(PAGE - off, d.length - done);
+      // A whole page of zeros reads the same without one: gigabytes of them cost no memory.
+      if (n === PAGE && isZero(d.subarray(done, done + n))) { this.pages.delete(page); done += n; continue; }
       let p = this.pages.get(page);
       if (!p) { p = new Uint8Array(PAGE); this.pages.set(page, p); }
       p.set(d.subarray(done, done + n), off);
