@@ -7,22 +7,34 @@
 // the file it has open, not the path, and reads from that one only: replacing the path later changes nothing.
 
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync, statfsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { open, type FileHandle } from 'node:fs/promises';
 import type { ReadStream } from 'node:fs';
 import { changedText } from '../shared/file-changed';
 
-/** Strings, for the job file. */
+/**
+ * FAT and exFAT have no file IDs: Linux makes one up when it reads the file's entry, and another one after it has
+ * dropped the entry from memory. There the ID says nothing, and the other marks have to do. USB sticks with ISOs
+ * are mostly exFAT. MSDOS_SUPER_MAGIC and EXFAT_SUPER_MAGIC of linux/magic.h; other systems keep their IDs.
+ */
+const NO_IDS = [0x4d44, 0x2011bab0];
+const fsType = (fd: number): number | null => {
+  if (process.platform !== 'linux') return null;
+  try { return statfsSync(`/proc/self/fd/${fd}`).type; } catch { return null; }
+};
+export const hasIds = (type: number | null): boolean => type === null || !NO_IDS.includes(type);
+
+/** Strings, for the job file; `id` is empty where files have none. */
 export interface FileMark { id: string; size: number; time: string; ends: string }
 
 export class FileChanged extends Error {}
 
 const END = 1 << 20;
 
-function stat(fd: number): Omit<FileMark, 'ends'> {
+function stat(fd: number, ids: boolean): Omit<FileMark, 'ends'> {
   const s = fstatSync(fd, { bigint: true });
-  return { id: `${s.dev}:${s.ino}`, size: Number(s.size), time: String(s.mtimeNs) };
+  return { id: ids ? `${s.dev}:${s.ino}` : '', size: Number(s.size), time: String(s.mtimeNs) };
 }
 
 function ends(fd: number, size: number): string {
@@ -41,14 +53,15 @@ function ends(fd: number, size: number): string {
   return h.digest('hex');
 }
 
-export function markOf(fd: number): FileMark {
-  const s = stat(fd);
+/** `ids`: only for the tests. */
+export function markOf(fd: number, ids = hasIds(fsType(fd))): FileMark {
+  const s = stat(fd, ids);
   return { ...s, ends: ends(fd, s.size) };
 }
 
 /** Without `whole` only ID, size and time, for every read of a long write. */
 export function differs(fd: number, mark: FileMark, whole = true): boolean {
-  const s = stat(fd);
+  const s = stat(fd, mark.id !== '');
   return s.id !== mark.id || s.size !== mark.size || s.time !== mark.time || (whole && ends(fd, s.size) !== mark.ends);
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { closeSync, copyFileSync, openSync, readFileSync, renameSync, statSync, truncateSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileSource, planDriveJob } from '../src/helper/board-write';
-import { checkFile, ChosenFile, FileChanged, markOf } from '../src/helper/file-mark';
+import { checkFile, ChosenFile, FileChanged, hasIds, markOf } from '../src/helper/file-mark';
 import { hashWindowsImage, inspectWindowsImage } from '../src/main/windows-image';
 import { checkFactoryMd5, inspectFactory } from '../src/main/restore';
 import { MESSAGE_PATTERNS } from '../src/renderer/messages';
@@ -77,6 +77,22 @@ describe('a chosen file after its check', () => {
     expect(s.read(0, 1)[0]).toBe(7);
     s.close();
     await c.close();
+  });
+  it('has no ID to compare on FAT and exFAT, and every real change is still found', async () => {
+    expect([0x4d44, 0x2011bab0].map(hasIds)).toEqual([false, false]);
+    // ext4, btrfs, tmpfs, NTFS, and a system that does not say.
+    expect([0xef53, 0x9123683e, 0x01021994, 0x5346544e, null].map(hasIds)).toEqual([true, true, true, true, true]);
+    for (const [name, change] of CHANGES) {
+      const { path } = make();
+      const fd = openSync(path, 'r');
+      const mark = markOf(fd, false);
+      closeSync(fd);
+      expect(mark.id).toBe('');
+      expect(() => checkFile(path, mark)).not.toThrow();
+      change(path);
+      // The same file under another ID: what a stick's file looks like after its entry was read again.
+      if (change === replace) { checkFile(path, mark); fileSource(path, mark).close(); await (await ChosenFile.open(path, mark)).close(); } else expect(() => checkFile(path, mark), name).toThrow(FileChanged);
+    }
   });
   it('does not go on being read after a change in place', () => {
     const { path, mark } = make();
