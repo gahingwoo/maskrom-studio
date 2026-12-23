@@ -56,8 +56,8 @@ describe('Simple mode boards', () => {
     expect(simpleArmbianAlone(b('tspi3m'))).toBe(true);
     expect(simpleArmbianAlone(b('cm5io'))).toBe(true);
     expect(simpleArmbianAlone(b('rock4d'))).toBe(true);
-    expect(simpleTasks(b('tspi3m'))).toEqual(['windows', 'armbian', 'upgrade', 'factory']);
-    expect(simpleTasks(b('cm5io'))).toEqual(['windows', 'armbian', 'upgrade', 'factory', 'factory-card']);
+    expect(simpleTasks(b('tspi3m'))).toEqual(['windows', 'armbian', 'upgrade', 'factory', 'usb-drive']);
+    expect(simpleTasks(b('cm5io'))).toEqual(['windows', 'armbian', 'upgrade', 'factory', 'factory-card', 'usb-drive']);
     expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
@@ -71,7 +71,7 @@ describe('Simple mode boards', () => {
     // The whole image first (Windows goes behind it), then updates that keep the partitions.
     expect(simpleFirmwareTasks(b('tspi1m'))).toEqual(['uefi', 'uefi-keep']);
     expect(simpleHybrid(b('tspi1m'))).toBe(false);
-    expect(simpleTasks(b('tspi1m'))).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep', 'factory-card']);
+    expect(simpleTasks(b('tspi1m'))).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep', 'factory-card', 'usb-drive']);
   });
 
   it('leaves no Windows board without a Simple mode Windows target', () => {

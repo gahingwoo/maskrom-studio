@@ -22,13 +22,14 @@
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';
+import { driveBoard } from '../usbdisk/drive';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
 /**
  * The tasks Simple mode has: Windows, Armbian alone, the factory restore and the firmware writes (eMMC
- * "upgrade", SPI "uefi-keep", or another project's firmware whole "uefi" or as its partitions "uefi-keep").
+ * "upgrade", SPI "uefi-keep", the eMMC as a USB drive ("usb-drive"), or another project's firmware whole "uefi" or as its partitions "uefi-keep").
  */
-export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep';
+export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep' | 'usb-drive';
 export type SimpleFirmwareTask = 'upgrade' | 'uefi' | 'uefi-keep';
 
 /**
@@ -78,6 +79,7 @@ export function simpleTasks(b: WoaBoard): SimpleTask[] {
   out.push(...simpleFirmwareTasks(b));
   if (simpleFactory(b)) out.push('factory');
   if (b.factoryCard) out.push('factory-card');
+  if (driveBoard(b.id)) out.push('usb-drive');
   return out;
 }
 

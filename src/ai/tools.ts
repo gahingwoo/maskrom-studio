@@ -7,7 +7,7 @@ import texts from '../../ai/texts.json';
 import { SIMPLE_BOARDS, type SimpleTask } from '../woa/simple-mode';
 import { MAX_LOG_LINES, MAX_WAIT_SECONDS } from './protocol';
 
-export const TASKS: SimpleTask[] = ['windows', 'armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card'];
+export const TASKS: SimpleTask[] = ['windows', 'armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card', 'usb-drive'];
 
 type Prop = { type: 'string'; description: string; enum?: string[]; maxLength?: number } | { type: 'integer'; description: string; minimum: number; maximum: number };
 export interface Tool {

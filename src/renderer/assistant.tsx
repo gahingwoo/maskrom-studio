@@ -32,6 +32,8 @@ export interface Host {
   releases: Releases | null;
   board: WoaBoard | null;
   task: string | null;
+  /** Why this board cannot do the task yet, whatever the computer; null when it can. */
+  notYet(b: WoaBoard, task: SimpleTask): string | null;
   /** A list, an image's facts or the firmware for an update is still on its way. */
   loading: boolean;
   /** Simple mode's own answers: everything chosen, and why Start would not go. */
@@ -65,7 +67,7 @@ export interface Host {
   /** The smallest card a chosen factory image takes. */
   minDrive: number | null;
   /** What the page says beside a job that writes through USB disk mode; `waits`: the person has to do something with the board. */
-  aside: { waits: boolean; text: string } | null;
+  aside: { waits: boolean; text: string; /** Nothing breaks when the window is closed. */ free?: boolean } | null;
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
@@ -224,6 +226,8 @@ export function useAssistant(host: Host) {
     const facts = taskFacts(b, c.task, c.task === 'armbian' ? await h().keepsFirmware(b) : true);
     if (!facts) return no('TASK_NOT_OFFERED');
     if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
+    const later = h().notYet(b, c.task);
+    if (later) return no('TASK_NOT_OFFERED', asData('app', later));
     if (c.image !== undefined && c.task !== 'armbian') return no('BAD_ARGUMENTS', asData('app', 'image is for the task armbian only'));
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
     // What the person chose stays: a plan that agrees fills in the rest, one that contradicts is a question to the person.
@@ -426,7 +430,7 @@ export function useAssistant(host: Host) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
       if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
       if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
-      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}), change_key: `run${at}${h.aside?.text ?? ''}` };
+      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, ...(h.aside?.free ? {} : { keep: tt('run.keep') }), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}), change_key: `run${at}${h.aside?.text ?? ''}` };
     }
     if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...(h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
     const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
@@ -445,7 +449,7 @@ export function useAssistant(host: Host) {
     const b = woaBoard(c.board)!;
     const h = now.current;
     return [
-      ...(c.task === 'uefi' || c.task === 'uefi-keep' || (h.usesFresh && (c.task === 'windows' || c.task === 'armbian')) ? [() => api.prepareFirmware(b.id)] : []),
+      ...(c.task === 'uefi' || c.task === 'uefi-keep' || c.task === 'usb-drive' || (h.usesFresh && (c.task === 'windows' || c.task === 'armbian')) ? [() => api.prepareFirmware(b.id)] : []),
       ...(c.task === 'windows' ? [() => api.prepareWinpe()] : []),
       ...(c.task === 'armbian' && h.image ? [() => api.prepareArmbian(b.id, now.current.image!.id)] : []),
     ];
@@ -497,7 +501,7 @@ export function useAssistant(host: Host) {
           const b = woaBoard(id)!;
           return { id, name: b.name, chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
             const f = taskFacts(b, x, keeps.get(id))!;
-            return { id: x, ...h.taskWords(b, x, keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs };
+            return { id: x, ...h.taskWords(b, x, keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs, ...(h.notYet(b, x) ? { not_yet: h.notYet(b, x) } : {}) };
           }) };
         }), notes: HINTS.boards });
       }

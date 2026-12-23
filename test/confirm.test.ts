@@ -17,7 +17,7 @@ const terms = (root: ParentNode) => [...root.querySelectorAll('.pf-v6-c-descript
 describe('the last page', () => {
   it.each(['en', 'zh-CN'] as const)('has four facts, the box and the button for every board and task, and no name twice (%s)', async (lang) => {
     let seen = 0;
-    for (const id of SIMPLE_BOARDS) for (const task of simpleTasks(woaBoard(id)!)) {
+    for (const id of SIMPLE_BOARDS) for (const task of simpleTasks(woaBoard(id)!).filter((x) => x !== 'usb-drive')) { // usb-drive.test.ts has it
       const p = await openPage({ lang, api: { listDrives: async () => ({ targets: [card], hidden: [] }) as never, listArmbian: async () => ({ offers: [armbian] }) as never, findArmbian: async () => armbian as never,
         prepareUpgrade: async () => ({ version: '0.6.3', origin: 'edk2-rk3576 0.6.3', served: { token: 'u', url: '', size: 1, name: 'fw.img' } }) as never,
         pickFactory: async () => ({ token: 'f', fileName: 'update.img', chip: 'RK3566', model: 'TSPI', version: '1.0', partitions: [], refuse: null, cardBytes: 8 * GB }) as never } });

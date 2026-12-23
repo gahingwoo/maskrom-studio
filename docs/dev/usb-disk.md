@@ -98,7 +98,31 @@ the sections "Writing over USB 3" of the user pages come from
 > does not work the app goes back to MaskROM by itself and writes everything
 > again. "How to write" has the choice, in both modes.
 
+## A drive for the person
+
+"Open the board's storage as a USB drive" uses the same mode without writing a
+system. The request is version 2 with the flag for a person: the app never opens
+the disk and asks for no rights.
+
+- `src/usbdisk/drive.ts`: when it is offered (`usbDiskWrite` with `request` 2 or
+  more in `FEATURES.json`, on boards that start from the eMMC), and which disk it
+  is: by the token in the serial number, or on macOS by the name when there is
+  only one.
+- `src/woa/usb-drive-job.ts`: over MaskROM only the request is written. When the
+  card of the board's firmware does not take version 2, the release's firmware
+  goes first, as an update.
+- `src/main/usb-drive.ts`: where the drive is, and the eject. `driveForWriting()`
+  gives another task the device and its places, or says `none`, `several` or
+  `read-only`.
+- `src/renderer/usb-drive.tsx`: the choice and the card on the run page.
+
+On Windows the function `usb-drive` is closed until it has run on a board there
+(`src/shared/maskrom-host.ts`). The user page is `docs/usb-drive.md`; link it
+from the README and the guide with the firmware release.
+
 ## Tests
+
+- `test/usb-drive.test.ts`: the task above, from the request to the eject.
 
 - `test/usb-disk.test.ts`: the contract's test vectors, every way back, the
   Linux session on a file with `O_DIRECT`.

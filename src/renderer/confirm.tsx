@@ -20,6 +20,10 @@ export interface ConfirmFacts {
   where: string;
   /** Instead of the first line, when what happens depends on what the board has. */
   title?: string;
+  /** Instead of "Start writing?", for a job that is not about writing. */
+  question?: string;
+  /** Instead of the name "Installed". */
+  installsAs?: string;
   /** What is on it now and will be gone; for a firmware update, what stays. */
   lost: string;
   /** False when nothing of the person's is erased. */
@@ -58,7 +62,7 @@ export function ConfirmBody({ facts: f }: { facts: ConfirmFacts }) {
   return (
     <Stack hasGutter className="confirm-body">
       <StackItem><Alert isInline variant={f.erases ? 'danger' : f.title ? 'warning' : 'info'} className="confirm-erased" title={f.title ?? t(f.erases ? 'cf.erase' : 'cf.keep', { where: f.where })}>{f.lost}</Alert></StackItem>
-      <StackItem className="confirm-facts"><Rows compact rows={[[t('cf.board'), f.board], [t('cf.install'), f.installs], [t('cf.time'), f.time]]} /></StackItem>
+      <StackItem className="confirm-facts"><Rows compact rows={[[t('cf.board'), f.board], [f.installsAs ?? t('cf.install'), f.installs], [t('cf.time'), f.time]]} /></StackItem>
       {f.warnings.map((w) => <StackItem key={w}><Alert isInline variant="warning" className="confirm-warning" title={w} /></StackItem>)}
       {(more.length > 0 || f.extra) && (
         <StackItem>
@@ -84,7 +88,7 @@ export function ConfirmWindow({ facts, who, onGo, onStop }: {
   const armed = useArmed();
   return (
     <Modal isOpen onClose={() => { if (armed) onStop(); }} variant="medium" aria-labelledby="confirm-title" id="confirm-window" elementToFocus="#confirm-title">
-      <ModalHeader title={<span id="confirm-title" tabIndex={-1} className="confirm-title">{t('cf.title')}</span>} {...(who ? { description: <span id="confirm-who">{t('cf.who', { name: who })}</span> } : {})} />
+      <ModalHeader title={<span id="confirm-title" tabIndex={-1} className="confirm-title">{facts.question ?? t('cf.title')}</span>} {...(who ? { description: <span id="confirm-who">{t('cf.who', { name: who })}</span> } : {})} />
       <ModalBody><ConfirmBody facts={facts} /></ModalBody>
       <ModalFooter className="confirm-footer">
         <Checkbox id="confirm-tick" label={facts.tick} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />

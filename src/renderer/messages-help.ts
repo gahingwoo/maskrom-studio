@@ -8,7 +8,7 @@ const d = (en: string, zh: string) => ({ en, 'zh-CN': zh });
 
 /** The question marks: help.<id> is the word, help.<id>.text what is said. */
 export const HELP_IDS = ['maskrom', 'loaderMode', 'uefi', 'keepParts', 'uefiSettings', 'driverPackage', 'winpe', 'windowsVersion', 'windowsSetup', 'storage',
-  'usbDriver', 'dualBoot', 'armbian', 'kernel', 'updateImg', 'partitions', 'readBack', 'layout', 'fresh', 'tier', 'trim', 'ssh', 'chosenPlace', 'writeWay'] as const;
+  'usbDriver', 'dualBoot', 'armbian', 'kernel', 'updateImg', 'partitions', 'readBack', 'layout', 'fresh', 'tier', 'trim', 'ssh', 'chosenPlace', 'writeWay', 'usbDrive'] as const;
 export type HelpId = typeof HELP_IDS[number];
 
 export const HELP_MESSAGES: Dict = {
@@ -22,6 +22,9 @@ export const HELP_MESSAGES: Dict = {
   'help.writeWay': d('USB 3 or MaskROM', 'USB 3 还是 MaskROM'),
   'help.writeWay.text': d('Two ways to the same result. Over USB 3 it is faster, and everything is read back and compared. If you are unsure, keep Automatic: the app changes to MaskROM by itself when USB 3 does not work.',
     '两种方式结果相同。USB 3 更快，并且会全部读回比较。不确定时保持“自动”：USB 3 不行时，软件会自己改用 MaskROM。'),
+  'help.usbDrive': d('The board as a USB drive', '把板子当 U 盘'),
+  'help.usbDrive.text': d('The start-up program shows the board\'s storage to this computer, so you can reach your files without starting the system. If you are unsure, choose to only copy files off.',
+    '由启动程序把板子的存储显示在这台电脑上，不用启动系统就能拿到文件。不确定时，选“只把文件拷出来”。'),
   'help.loaderMode': d('Loader mode', 'Loader 模式'),
   'help.loaderMode.text': d('A similar mode, started by the program that boots the factory system. If you are unsure, use the steps for MaskROM mode.',
     '类似的模式，由启动出厂系统的程序提供。不确定时，按 MaskROM 模式的步骤做。'),

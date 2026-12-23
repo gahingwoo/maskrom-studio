@@ -46,6 +46,7 @@ import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
 import { openOver } from '../usbdisk/port';
 import { withoutOldSystems } from './old-systems';
+import { planDrive } from './usb-drive-job';
 import { sameBoardOnly, withoutRequest, writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
@@ -104,7 +105,9 @@ export type WoaJob =
        * armbianKeepsFirmwareOnSd): without DefaultBootOs = 5 the board would not start Armbian by itself,
        * so a board that cannot take it stops the job before anything is written.
        */
-      bootRequired?: boolean };
+      bootRequired?: boolean }
+  /** The eMMC as a USB drive for the person (usb-drive-job.ts). `image`: the release's firmware, written first only when the board's does not take the request. */
+  | { kind: 'usb-drive'; boardId: string; token: Uint8Array; changes: boolean; image: FileRef | null; resetAfter: boolean };
 
 export type WoaWorkerRequest =
   | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number;
@@ -563,6 +566,15 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           }, hooks);
         }
       }
+    } else if (job.kind === 'usb-drive') {
+      const image = job.image ? xhrSource(job.image.url, job.image.size) : null;
+      result = await writeRegions(runner, {
+        loader, readHead: true, spotCheck: false, resetAfter: true, checkHeadBytes: TRUSTED_READ_BYTES,
+        ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
+        plan: (probe) => planDrive({ board, probe, changes: job.changes, token: job.token, image, log: hooks.log,
+          saveBackup: (data) => new Promise((resolve) => { saved = resolve; post({ type: 'backup', boardId: job.boardId, data }); }) }),
+        confirm,
+      }, hooks);
     } else if (job.kind === 'factory') {
       const file = xhrSource(job.image.url, job.image.size);
       const pkg = readUpdateImage(file);

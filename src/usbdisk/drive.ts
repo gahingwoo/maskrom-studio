@@ -1,0 +1,50 @@
+// "Open the board's storage as a USB drive": what this task and the firmware
+// agree on. The app leaves a request for a person (contract.ts
+// personRequestBlock), the board shows its eMMC to the computer, and the
+// computer's own tools do the rest: the app never opens that disk and needs
+// no rights for it. An eject ends it and restarts the board. No I/O here.
+
+import type { ReleaseFeatures } from '../woa/firmware-features';
+import { woaBoard, type BoardId } from '../woa/boards';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { namedLikeBoard, PERSON_REQUEST } from './contract';
+
+/** The boards whose request and storage are the eMMC; the ROCK 4D starts from its SPI NOR flash. */
+export const driveBoard = (id: BoardId): boolean => { const b = woaBoard(id); return !!b?.emmc && !b.spi; };
+
+/** Offered only when the firmware release says that its image takes such a request, which it does with a USB ID of its own only. */
+export function driveOffered(id: BoardId, rf: ReleaseFeatures | null | undefined, test = false): boolean {
+  if (!driveBoard(id)) return false;
+  const f = rf?.boards[id]?.features.usbDiskWrite;
+  return test || (!!f?.built && (f.request ?? 0) >= PERSON_REQUEST);
+}
+
+/** The board's storage as this computer shows it now. */
+export interface OpenDrive {
+  /** "/dev/sdb", "/dev/disk4" or "\\\\.\\PhysicalDrive2". */
+  device: string;
+  bytes: number;
+  /** The person allowed changes. The firmware and its settings stay refused by the board all the same. */
+  writable: boolean;
+  /** Where its partitions are mounted ("E:\\", "/Volumes/ESP"); those the computer cannot read are not among them. */
+  places: Array<{ path: string; label: string | null }>;
+}
+
+export interface SeenDisk { device: string; description: string; size: number | null; isUSB: boolean | null; isReadOnly?: boolean; mountpoints: Array<{ path: string; label?: string | null }> }
+
+/** What a drive's serial number says: this session's, another board's, or nothing (macOS does not tell it, and a bridge may cut it). */
+export function serialSays(serial: string | null | undefined, token: Uint8Array): 'mine' | 'other' | 'unknown' {
+  const s = (serial ?? '').toUpperCase();
+  if (s.includes(bytesToHex(token).toUpperCase())) return 'mine';
+  return /^[0-9A-F]{56}$|^[0-9A-F]{16}$/.test(s) ? 'other' : 'unknown';
+}
+
+/** The disk of this session; 'several' when more than one could be it, null when none is there. */
+export function sessionDisk<T extends SeenDisk>(all: T[], serials: Record<string, string | null>, token: Uint8Array): T | 'several' | null {
+  const named = all.filter((d) => d.isUSB !== false && !!d.size && namedLikeBoard(d));
+  const says = (d: T) => serialSays(serials[d.device], token);
+  const mine = named.find((d) => says(d) === 'mine');
+  if (mine) return mine;
+  const maybe = named.filter((d) => says(d) === 'unknown');
+  return maybe.length > 1 ? 'several' : maybe[0] ?? null;
+}

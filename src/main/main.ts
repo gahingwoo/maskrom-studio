@@ -48,6 +48,7 @@ import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restar
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { serveUsbDisk } from './usb-disk';
+import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
 import { inVirtualMachine } from './virtual';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
@@ -1649,6 +1650,22 @@ ipcMain.on('maskrom:usbdisk', (e) => {
   });
 });
 app.on('will-quit', () => usbDiskRun?.stop());
+
+// The board's storage as a USB drive of the person's (usb-drive.ts): the app only looks where it is and ejects it.
+const DRIVE_DEPS: DriveDeps = {
+  platform: process.platform, run: runProgram,
+  drives: async () => (FAKE_USB_DISK ? JSON.parse(readFileSync(FAKE_USB_DISK.drives, 'utf8')) as DriveInfo[] : withDiskFacts(await drivelist.list() as unknown as DriveInfo[])),
+  serials: async (drives) => (FAKE_USB_DISK ? {} : Object.fromEntries(Object.entries(await readDriveIds(drives)).map(([k, v]) => [k, v.serial]))),
+};
+const driveToken = (x: unknown): Uint8Array => { if (!(x instanceof Uint8Array) || x.length !== 16) throw new Error('bad token'); return x; };
+let isVirtual: Promise<boolean> | null = null;
+ipcMain.handle('usbdrive:now', async (_e, token: unknown) => ({ ...await driveNow(driveToken(token), DRIVE_DEPS), vm: !FAKE_USB_DISK && await (isVirtual ??= inVirtualMachine()) }));
+ipcMain.handle('usbdrive:eject', (_e, token: unknown) => ejectDrive(driveToken(token), DRIVE_DEPS));
+ipcMain.handle('usbdrive:show', async (_e, token: unknown, path: unknown) => {
+  const x = await driveNow(driveToken(token), DRIVE_DEPS);
+  if (x.state !== 'open' || !x.places.some((p) => p.path === path)) return false;
+  return await shell.openPath(path as string) === '';
+});
 
 /** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
 function jobOpen(name: string, job: unknown): boolean {
