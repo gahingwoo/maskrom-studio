@@ -8,12 +8,15 @@ English: [AI assistant](../ai-assistant.md)。
 ## 打开
 
 1. 在 Maskrom Studio 里使用简单模式。打开“设置”，在“AI 助手”下打开“允许 AI 助手协助”。
-2. 点“添加到 Claude Desktop”或“添加到 Cursor”，然后完全退出那个程序再重新打开。
+2. 点你的助手对应的按钮（Claude Desktop、ChatGPT、Cursor），然后完全退出那个程序再重新打开。
    Claude Code 和 Visual Studio Code：复制那里显示的命令，在终端里运行。
 3. 对它说：“请用 Maskrom Studio 帮我安装开发板。”
 4. Maskrom Studio 会询问一次是否允许这个助手。如果是你刚刚启动的，点“允许”。
 
 使用时 Maskrom Studio 要保持运行，一次只能连接一个助手。
+
+ChatGPT 指桌面版，以及共用同一份设置的 Codex。请使用在这台电脑上运行的对话。浏览器里的
+ChatGPT 无法添加：它只能连接互联网上的服务，而 Maskrom Studio 不对网络开放。
 
 添加时只改动那个程序设置里的 `maskrom-studio` 条目，并在旁边保留一份副本。其他能启动本地
 MCP 服务的助手，使用“其他助手”下面的内容，其中没有密码。

@@ -10,14 +10,19 @@ prepares the work in Maskrom Studio. You start it, in Maskrom Studio's window.
 
 1. In Maskrom Studio, use Simple mode. Open Settings, "AI assistant", and turn
    on "Let an AI assistant help".
-2. Click "Add to Claude Desktop" or "Add to Cursor", then quit that program
-   completely and start it again. For Claude Code and Visual Studio Code, copy
+2. Click the button of your assistant (Claude Desktop, ChatGPT, Cursor), then
+   quit that program completely and start it again. For Claude Code and Visual Studio Code, copy
    the command shown there and run it in a terminal.
 3. Ask: "Help me set up my board with Maskrom Studio."
 4. Maskrom Studio asks once whether to allow this assistant. Click Allow, if
    you just started it.
 
 Maskrom Studio has to be running, and takes one assistant at a time.
+
+ChatGPT means the desktop app, and Codex, which shares its settings. Use a
+chat that runs on this computer. ChatGPT in the browser cannot be added: it
+only takes servers on the internet, and Maskrom Studio does not open itself
+to the network.
 
 Adding it changes only the entry `maskrom-studio` in the settings of that
 program and keeps a copy of them beside the file. Other assistants that can

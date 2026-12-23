@@ -1352,7 +1352,7 @@ async function aiStart(): Promise<void> {
 /** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
 const aiPlaces = () => {
   const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
-  return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData') };
+  return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData'), codexHome: process.env.CODEX_HOME };
 };
 let online: { at: number; yes: boolean } | null = null;
 /** Asks the address the release lists come from, which the app contacts anyway; a sign-in page of a hotel does not pass for it. */

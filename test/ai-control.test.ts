@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { Client } from './ai-control/client.mjs';
 import { AiServer, type AiState, type PageAnswer, type PageRequest } from '../src/main/ai-server';
 import { cliScript, launcherInfo } from '../src/main/ai-install';
-import { addToClient, clientCommands, listClients, withEntry } from '../src/main/ai-clients';
+import { addToClient, clientCommands, listClients, withEntry, withTomlEntry } from '../src/main/ai-clients';
 import { AppClient, proof, type Reply } from '../src/ai/client';
 import { LISTED, McpServer } from '../src/ai/mcp';
 import { runCli } from '../src/ai/cli';
@@ -323,25 +323,59 @@ describe('the settings of an assistant', () => {
   const l = launcherInfo({ dir: '/home/ann/.config/Maskrom Studio/ai', exe: "/opt/Ann's/maskrom-studio", platform: 'linux' });
   it('get our entry at a click, and keep everything else', () => {
     const home = mkdtempSync(join(tmp, 'home-')), p = { home, appData: join(home, 'appdata') };
-    expect(listClients(p, l).map((c) => c.state)).toEqual(['absent', 'absent']);
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['absent', 'absent', 'absent']);
     expect(addToClient('cursor', p, l), 'no folder is made for a program that is not there').toBe(false);
     mkdirSync(join(home, '.cursor'));
     mkdirSync(join(home, 'appdata', 'Claude'), { recursive: true });
     const file = join(home, '.cursor', 'mcp.json');
     writeFileSync(file, '{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}');
-    expect(listClients(p, l).map((c) => c.state)).toEqual(['ready', 'ready']);
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['ready', 'absent', 'ready']);
     expect([addToClient('cursor', p, l), addToClient('claude-desktop', p, l)]).toEqual([true, true]);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ theme: 'dark', mcpServers: { other: { command: 'x' }, 'maskrom-studio': { command: l.command, args: l.args, env: l.env } } });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ theme: 'dark', mcpServers: { other: { command: 'x' }, 'maskrom-studio': { type: 'stdio', command: l.command, args: l.args, env: l.env } } });
     expect(readFileSync(`${file}.before-maskrom-studio`, 'utf8')).toContain('"theme":"dark"');
-    expect(listClients(p, l).map((c) => c.state)).toEqual(['added', 'added']);
-    expect(listClients(p, { ...l, command: '/new' })[1].state).toBe('other');
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['added', 'absent', 'added']);
+    expect(listClients(p, { ...l, command: '/new' })[2].state).toBe('other');
     writeFileSync(file, '{ // mine\n "mcpServers": {} }');
-    expect(listClients(p, l)[1].state).toBe('unreadable');
+    expect(listClients(p, l)[2].state).toBe('unreadable');
     expect(addToClient('cursor', p, l)).toBe(false);
     expect(readFileSync(file, 'utf8')).toContain('// mine');
     for (const id of ['../x', '__proto__', '', null]) expect(addToClient(id, p, l)).toBe(false);
     for (const t of ['[]', '7', '{"mcpServers":[]}']) expect(withEntry(t, l)).toBeNull();
     expect(withEntry('', l)).toContain('maskrom-studio');
+  });
+  it('of ChatGPT and Codex: a TOML file whose comments and order stay', () => {
+    const home = mkdtempSync(join(tmp, 'home-')), p = { home, appData: join(home, 'appdata') };
+    mkdirSync(join(home, '.codex'));
+    const file = join(home, '.codex', 'config.toml');
+    const theirs = '# mine\nmodel = "x" # why\n\n[mcp_servers.docs]\ncommand = "npx"\n\n[projects."/a b"]\ntrust_level = "trusted"\n';
+    writeFileSync(file, theirs);
+    expect(addToClient('chatgpt', p, l)).toBe(true);
+    const once = readFileSync(file, 'utf8');
+    expect(once.startsWith(theirs)).toBe(true);
+    expect(once).toContain('[mcp_servers.maskrom-studio]');
+    expect(listClients(p, l)[1]).toEqual({ id: 'chatgpt', name: 'ChatGPT', state: 'added' });
+    // Another path of the app: the entry is replaced where it stood, with what the person has after it kept.
+    const moved = { ...l, command: 'C:\\Program Files\\x "y".exe' };
+    writeFileSync(file, `${once}\n[mcp_servers."maskrom-studio".tools.x]\napproval_mode = "auto"\n\n[tui]\ntheme = "z"\n`);
+    expect(listClients(p, moved)[1].state).toBe('other');
+    expect(addToClient('chatgpt', p, moved)).toBe(true);
+    const twice = readFileSync(file, 'utf8');
+    expect(twice.match(/maskrom-studio"?\]/g)?.length).toBe(1);
+    expect(twice).toContain('# why');
+    expect(twice).toContain('[tui]\ntheme = "z"');
+    expect(listClients(p, moved)[1].state).toBe('added');
+    // Broken, or our server in a form that cannot be cut out as text: left alone.
+    for (const t of ['model = ', 'mcp_servers = 5', 'mcp_servers = { docs = { command = "x" } }', '[mcp_servers]\nmaskrom-studio = { command = "x" }']) {
+      writeFileSync(file, t);
+      expect(addToClient('chatgpt', p, l), t).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe(t);
+    }
+    // A line that only looks like our table, inside a text.
+    const text = 'note = \'\'\'\n[mcp_servers.maskrom-studio]\n\'\'\'\n';
+    expect(withTomlEntry(text, l)).toBeNull();
+    expect(withTomlEntry('', l)).toMatch(/^\[mcp_servers\.maskrom-studio\]/);
+    expect(withTomlEntry('a = 1\r\n', l)).toMatch(/^a = 1\r\n\r\n\[mcp/);
+    expect(listClients({ ...p, codexHome: join(home, 'nowhere') }, l)[1].state).toBe('absent');
   });
   it('or a whole command to paste', () => {
     const [claude, code] = clientCommands(l, 'linux');
