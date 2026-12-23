@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import type { ImagerApi, Releases, WindowsChoice } from '../src/shared/ipc';
+import { windowsVersion } from '../src/shared/windows-version';
 import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
 import { WOA_BOARDS } from '../src/woa/boards';
 import { featuresFromRelease } from './page-features';
@@ -28,7 +29,7 @@ export const releases = (): Releases => ({
 });
 export const windowsFile = (soc: WindowsChoice['soc'] = 'RK3576'): WindowsChoice => ({
   token: 'w', fileName: 'Win11_23H2_ARM64.iso', container: 'iso', imageName: 'install.wim', imageSize: 5e9, fileSize: 6e9, extents: null, boot: { arm64: 'bootaa64.efi' } as never, refuse: null, soc,
-  editions: [{ index: 6, name: 'Windows 11 Pro', build: 22631, sure: true, spBuild: 2428, archName: 'arm64', release: 'Windows 11 23H2', version: { build: 22631, family: 'win11', release: '23H2', tested: 'tested' } as never, languages: ['en-US'],
+  editions: [{ index: 6, name: 'Windows 11 Pro', build: 22631, sure: true, spBuild: 2428, archName: 'arm64', release: 'Windows 11 23H2', version: windowsVersion(22631)!, languages: ['en-US'],
     refuse: null, check: { level: 'ok', code: null, vars: {} } as never, totalBytes: 2e10 }],
 });
 const EXE: Record<string, string> = { win32: 'C:\\Users\\me\\AppData\\Local\\Programs\\Maskrom Studio\\Maskrom Studio.exe', darwin: '/Applications/Maskrom Studio.app/Contents/MacOS/Maskrom Studio', linux: '/opt/maskrom-studio/maskrom-studio' };

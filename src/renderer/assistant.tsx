@@ -74,7 +74,9 @@ export interface Host {
   image: ArmbianChoice | null;
   usesFresh: boolean;
   run: RunView | null;
-  taskWords(b: WoaBoard, task: SimpleTask): { name: string; what: string; erases: string };
+  /** `keeps`: Armbian leaves the firmware there (keepsFirmware). */
+  taskWords(b: WoaBoard, task: SimpleTask, keeps?: boolean): { name: string; what: string; erases: string };
+  keepsFirmware(b: WoaBoard): Promise<boolean>;
   steps(b: BoardId): { steps: string[]; cable: string };
   pickBoard(b: BoardId): void;
   pickTask(t: SimpleTask): void;
@@ -219,7 +221,7 @@ export function useAssistant(host: Host) {
     if (h().mode !== 'simple') return no(h().mode ? 'ADVANCED_MODE' : 'APP_NOT_READY');
     const b = woaBoard(c.board);
     if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
-    const facts = taskFacts(b, c.task);
+    const facts = taskFacts(b, c.task, c.task === 'armbian' ? await h().keepsFirmware(b) : true);
     if (!facts) return no('TASK_NOT_OFFERED');
     if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
     if (c.image !== undefined && c.task !== 'armbian') return no('BAD_ARGUMENTS', asData('app', 'image is for the task armbian only'));
@@ -484,11 +486,13 @@ export function useAssistant(host: Host) {
       }
       case 'boards': {
         const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;
+        // What Armbian erases depends on the firmware there is for the board: the same answer as the plan and the page.
+        const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
           return { id, name: b.name, chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
-            const f = taskFacts(b, x)!;
-            return { id: x, ...h.taskWords(b, x), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs };
+            const f = taskFacts(b, x, keeps.get(id))!;
+            return { id: x, ...h.taskWords(b, x, keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs };
           }) };
         }), notes: HINTS.boards });
       }
