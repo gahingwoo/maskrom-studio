@@ -128,6 +128,10 @@ jobs:
             VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-$e-e2e.mjs || exit 1
             echo "::endgroup::"
           done
+      - name: The Partitions page (back up, write, erase, tables), through WebUSB and through the Windows way, inside Electron
+        run: |
+          xvfb-run -a node scripts/electron-partitions-e2e.mjs
+          VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-partitions-e2e.mjs
       - name: MaskROM writes off on Windows, unchanged on Linux and macOS (platform name only)
         run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron

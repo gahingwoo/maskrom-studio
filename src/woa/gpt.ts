@@ -184,6 +184,9 @@ export interface BuiltGpt {
   backupStart: number;
 }
 
+/** The last sector a partition may use: before the 33 sectors of the backup table. */
+export const lastUsableLba = (diskSectors: number): number => diskSectors - 1 - 1 - ENTRIES_SECTORS;
+
 /**
  * A complete table for a disk of `diskSectors`: entry 1 is `keep` (if any) copied
  * byte for byte (the firmware partition; a list: entries 1, 2, ... in its order, as the
@@ -195,7 +198,7 @@ export function buildGpt(o: { diskSectors: number; diskGuid: string; keep: GptPa
   const { diskSectors } = o;
   const keep = o.keep === null ? [] : Array.isArray(o.keep) ? o.keep : [o.keep];
   const firstUsable = PRIMARY_SECTORS;
-  const lastUsable = diskSectors - 1 - 1 - ENTRIES_SECTORS;
+  const lastUsable = lastUsableLba(diskSectors);
   const all: Array<{ firstLba: number; lastLba: number }> = [...keep, ...o.parts];
   for (const p of all) {
     if (p.firstLba < firstUsable || p.lastLba > lastUsable || p.lastLba < p.firstLba) {
@@ -211,6 +214,16 @@ export function buildGpt(o: { diskSectors: number; diskGuid: string; keep: GptPa
   keep.forEach((k, i) => entries.set(k.raw.subarray(0, ENTRY_SIZE), i * ENTRY_SIZE));
   const first = keep.length;
   o.parts.forEach((p, i) => entries.set(entryBytes(p), (i + first) * ENTRY_SIZE));
+  return tableAround({ diskSectors, diskGuid: o.diskGuid, entries, ...(o.mbr ? { mbr: o.mbr } : {}) });
+}
+
+/**
+ * Both copies of a table for a disk of `diskSectors` around 128 entries given as they are (16 KiB), each in
+ * its own place: a table read from a board keeps its partition numbers. The caller has checked the entries.
+ */
+export function tableAround(o: { diskSectors: number; diskGuid: string; entries: Uint8Array; mbr?: Uint8Array }): BuiltGpt {
+  const { diskSectors, entries } = o;
+  const lastUsable = lastUsableLba(diskSectors);
   const entriesCrc = crc32(entries);
 
   const header = (current: number, backup: number, entriesLba: number) => {
@@ -221,7 +234,7 @@ export function buildGpt(o: { diskSectors: number; diskGuid: string; keep: GptPa
     dv.setUint32(12, 92, true);
     dv.setBigUint64(24, BigInt(current), true);
     dv.setBigUint64(32, BigInt(backup), true);
-    dv.setBigUint64(40, BigInt(firstUsable), true);
+    dv.setBigUint64(40, BigInt(PRIMARY_SECTORS), true);
     dv.setBigUint64(48, BigInt(lastUsable), true);
     h.set(guidFromString(o.diskGuid), 56);
     dv.setBigUint64(72, BigInt(entriesLba), true);

@@ -43,6 +43,8 @@ import { FALLBACK } from '../usbdisk/fallback';
 import { TIMEOUT_S } from '../usbdisk/contract';
 import type { Cause } from '../usbdisk/fallback';
 import { InstallSummary } from './install-summary';
+import { PartitionsView } from './partitions-view';
+import { startWorker } from './start-worker';
 import { BUILT_IN_GATE, maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
@@ -55,32 +57,11 @@ import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
-type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings';
+type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings' | 'partitions';
 type Via = 'maskrom' | 'here';
 type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
 const WIN_HOST = api.platform === 'win32';
-
-/**
- * Starts a MaskROM worker's job. On Windows it gets a message port to the USB helper, which the main process
- * runs for this job (main/rockusb-helper.ts); the helper ends when the port closes, that is with the worker.
- * `usb`: also a port for the board's storage as a USB disk (main/usb-disk.ts), with the same life.
- */
-function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start' }>, usb: { shown: boolean } | null = null): void {
-  const ports: MessagePort[] = [];
-  const channel = (type: string) => {
-    const { port1, port2 } = new MessageChannel();
-    window.postMessage({ type }, window.location.origin, [port2]);
-    ports.push(port1);
-    return port1;
-  };
-  const request: WoaWorkerRequest = {
-    ...m,
-    ...(api.rockusb ? { rockusb: { port: channel('maskrom-rockusb'), blockSectors: api.rockusb.blockSectors } } : {}),
-    ...(usb ? { usb: { port: channel('maskrom-usbdisk'), shown: usb.shown } } : {}),
-  };
-  w.postMessage(request, ports);
-}
 
 type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
 
@@ -760,6 +741,7 @@ export function App() {
   const offNote = !closed && armbianKeepSd ? 'maskrom.off.card' : closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
   // A test build does not show what nobody may try yet.
   const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build', gate.open));
+  const partsShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'partitions', board.id, 'build', gate.open));
   // USB disk mode: what writes the whole system to the eMMC over MaskROM, where the board's firmware is known to have it.
   const usbJob = !!board && !onBoard && needsMaskrom && !maskromOffHere && !onPc && !driveTask && (task === 'windows' || task === 'armbian')
     && usbOffered(board.id, task === 'armbian' && !armbianKeep);
@@ -1040,6 +1022,8 @@ export function App() {
     if (upgradeLoad.current) { dropUpgrade(); api.cancel(); await upgradeLoad.current; }
     // Before any download: this computer cannot do the MaskROM part (shared/maskrom-host.ts).
     if (maskromOffHere) throw new Error(MASKROM_OFF);
+    // The Partitions page has its own runs, one per thing done there.
+    if (task === 'partitions') { setTools(true); return; }
     if (driveTask) {
       const isArmbian = task === 'armbian';
       setRun({ title: isArmbian ? t('run.drive.armbian') : t(factoryTask ? 'run.drive.factory' : 'run.drive.uefi'), log: [], confirm: null, result: null,
@@ -1285,7 +1269,9 @@ export function App() {
   };
 
   // While a write runs, closing the window asks first (main.ts), in the page's language.
-  const running = !!run && !run.result;
+  const [tools, setTools] = useState(false);
+  const [toolsBusy, setToolsBusy] = useState(false);
+  const running = (!!run && !run.result) || toolsBusy;
   useEffect(() => {
     api.setBusy?.(running ? { title: t('stop.title'), text: t('stop.close'), stay: t('stop.stay'), leave: t('stop.leave') } : null);
   }, [running, t]);
@@ -1480,6 +1466,12 @@ export function App() {
                 onChange={() => setTask(tg.id as Task)} description={fwText(board, tg, 'note')} />
             ))}
             {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem id="fw-other-limit" variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
+          </FormGroup>
+        )}
+        {partsShown && (
+          <FormGroup role="radiogroup" fieldId="task-parts" label={t('task.group.parts')} isStack>
+            <Radio id="task-partitions" name="task" label={t('task.partitions')} isChecked={task === 'partitions'} isDisabled={onBoard}
+              onChange={() => setTask('partitions')} description={onBoard ? t('task.settings.here') : t('task.partitions.short')} />
           </FormGroup>
         )}
         {/* Armbian alone: onto the eMMC or a card; on a board without an eMMC (ROCK 4D) onto a card. The factory restore writes the eMMC. */}
@@ -2210,6 +2202,13 @@ export function App() {
         [t('review.checked'), t('review.settings.checked')],
       ]);
       goLabel = t('go.connect');
+    } else if (task === 'partitions') {
+      reviewRows = reviewRows.concat([
+        [t('review.settings.read'), t('review.parts.read', { storage: storageWord(board, task) })],
+        [t('review.written'), t('review.parts.written')],
+        [t('review.checked'), t('review.parts.checked')],
+      ]);
+      goLabel = t('go.read');
     } else if (driveTask) {
       const drive = driveName(stick);
       reviewRows = reviewRows.concat([
@@ -2297,7 +2296,7 @@ export function App() {
     if (listWaits) why = t('list.why');
   }
 
-  const erases = task !== 'upgrade' && task !== 'settings';
+  const erases = task !== 'upgrade' && task !== 'settings' && task !== 'partitions';
   const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : armbianKeep ? t('ask.keep.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
     : hybridSdEmmc ? t('ask.hybridSd.emmc.title') : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
     : onBoard ? t('ask.here.title', { storage: storageWord(board, task) }) : t('ask.connect.title');
@@ -2861,8 +2860,8 @@ export function App() {
   ));
 
   return (
-    <Shell onSettings={() => setSettings(true)} mode={run ? null : mode} onMode={requestMode}>
-      {!run && offer && dismissed !== offer.version && (
+    <Shell onSettings={() => setSettings(true)} mode={run || tools ? null : mode} onMode={requestMode}>
+      {!run && !tools && offer && dismissed !== offer.version && (
         <PageSection aria-label={t('settings.updates')} className="update-notice">
           <Alert isInline variant="info" title={t('update.available', { version: `${offer.version}${offer.beta ? ' (beta)' : ''}` })}
             actionClose={<AlertActionCloseButton onClose={() => { setDismissed(offer.version); try { localStorage.setItem('updateDismissed', offer.version); } catch { /* none */ } }} />}
@@ -2871,7 +2870,11 @@ export function App() {
           </Alert>
         </PageSection>
       )}
-      {run ? (
+      {tools && board && !run ? (
+        <PageSection isFilled aria-label={t('parts.title')}>
+          <PartitionsView board={board} steps={maskromSteps(board)} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); setWizardStart(lastStep); }} />
+        </PageSection>
+      ) : run ? (
         <PageSection isFilled aria-label={run.title}>
           <Stack hasGutter className="step">
             <Title headingLevel="h2">{run.result ? (run.result.ok ? t('run.done') : t('run.stopped')) : run.title}</Title>
@@ -3006,9 +3009,9 @@ export function App() {
         </PageSection>
       )}
       <SettingsModal open={settings} onClose={() => setSettings(false)} theme={theme} setTheme={setTheme}
-        onOffer={(o) => setOffer(o)} onUpdate={() => { setSettings(false); setUpdating(true); }} writing={!!run && !run.result}
+        onOffer={(o) => setOffer(o)} onUpdate={() => { setSettings(false); setUpdating(true); }} writing={running}
         onAbout={() => { setSettings(false); setAbout(true); }} onFirmwareChannel={() => { dropUpgrade(); loadLists(true); }}
-        mode={mode} onMode={(m) => { setSettings(false); requestMode(m); }} />
+        mode={tools ? null : mode} onMode={(m) => { setSettings(false); requestMode(m); }} />
       <Modal isOpen={!!modeAsk} onClose={() => setModeAsk(null)} variant="small" aria-labelledby="mode-title">
         <ModalHeader title={t('mode.reset.title')} labelId="mode-title" />
         <ModalBody><Stack hasGutter><Content component="p">{t('mode.reset.text')}</Content><List>{(modeAsk ?? []).map((x) => <ListItem key={x}>{x}</ListItem>)}</List></Stack></ModalBody>
@@ -3017,7 +3020,7 @@ export function App() {
           <Button variant="link" onClick={() => setModeAsk(null)}>{t('cancel')}</Button>
         </ModalFooter>
       </Modal>
-      <Modal isOpen={stopAsk && running} onClose={() => setStopAsk(false)} variant="small" aria-labelledby="stop-title">
+      <Modal isOpen={stopAsk && !!run && !run.result} onClose={() => setStopAsk(false)} variant="small" aria-labelledby="stop-title">
         <ModalHeader title={t('stop.title')} labelId="stop-title" />
         <ModalBody>{t('stop.text')}</ModalBody>
         <ModalFooter>

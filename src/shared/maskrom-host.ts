@@ -35,6 +35,8 @@ export const MASKROM_FUNCTIONS = [
    * (maskrom/loader-mode.ts). Where it is closed the board has to be put into MaskROM mode by hand.
    */
   'loader-mode',
+  /** The Partitions page: reading as well as writing. */
+  'partitions',
 ] as const;
 export type MaskromFunction = typeof MASKROM_FUNCTIONS[number];
 
@@ -43,18 +45,18 @@ type Open = Record<MaskromFunction, readonly BoardId[]>;
 /** What is open on Windows, for this very board. A board with the same chip is another board. */
 export const WINDOWS_OPEN: Open = {
   'windows-emmc': ['tspi3m'],
-  'windows-built': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], factory: [],
+  'windows-built': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], factory: [], partitions: [],
   // TaishanPi 3M, 2026-12-23: Armbian vendor 6.1.172 behind edk2-rk3576 0.6.2.
   'armbian-keep': ['tspi3m'],
   'loader-mode': [],
 };
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
-/** What a test build opens. The factory image is not in it before its own run with a real update.img, nor Loader mode before its own. */
+/** What a test build opens. The factory image, the Partitions page and Loader mode are not in it before their own run on a board. */
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'],
-  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [], 'loader-mode': [],
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [], partitions: [], 'loader-mode': [],
 };
 
 /** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */
@@ -156,7 +158,7 @@ export function maskromFunction(j: HostJob): MaskromFunction | null {
     case 'windows': return j.hybrid ? 'windows-armbian' : j.built ? 'windows-built' : 'windows-emmc';
     case 'armbian': return j.boardFirst || j.keep ? 'armbian-keep' : 'armbian';
     case 'uefi-keep': return 'firmware-keep';
-    case 'upgrade': case 'settings': case 'factory': return j.task;
+    case 'upgrade': case 'settings': case 'factory': case 'partitions': return j.task;
     default: return 'firmware';
   }
 }

@@ -471,6 +471,35 @@ uses the new values from its next start.
 Firmware writes and upgrades can set values in the same job: open **Set
 UEFI settings with this firmware** on the upgrade step or the review page.
 
+## Partitions
+
+Advanced mode, "Rockchip tools", **Partitions**. The board must be in MaskROM
+mode. The app reads the partition table and shows each partition with its first
+sector, its size and what it holds. Choose a partition, or **A range of
+sectors** (first sector and number, such as `8192` or `0x2000`), then:
+
+- **Back up:** into a file you name, with its SHA-256 in `NAME.sha256`.
+- **Write a file:** an unpacked image. Android sparse images are unpacked while
+  writing. A file with a `.sha256` file beside it is checked first. A file that
+  is larger than its place is refused.
+- **Erase:** fills with zeros, all of it or the first 16 MiB.
+
+Before each write the app compares the board with what is on the page, shows
+what is replaced and offers to save that first. The boot loader, the UEFI
+firmware and its settings are named and ticked one by one. What was written is
+read back and compared.
+
+Most boards are read over USB only up to 32 MiB from the start; the page says
+how far. Partitions behind that can be written, but not backed up or compared.
+
+**Partition table:** save it as GPT or as `parameter.txt`, and import either on a
+board of the same or another size. Importing changes the table only: no data is
+moved. A `parameter.txt` needs the line `TYPE: GPT`. The table of the ROCK 4D's
+SPI NOR flash belongs to its firmware and cannot be replaced.
+
+The board keeps running the loader between two jobs. **Restart the board** ends
+that.
+
 ## Back to Linux, or the factory system
 
 ### Armbian alone, the UEFI firmware kept

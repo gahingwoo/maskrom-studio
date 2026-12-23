@@ -7,7 +7,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
 import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
 import { withDiskFacts } from './linux-disks';
@@ -60,6 +60,8 @@ import type { SettingsSchema } from '../shared/ipc';
 import { driveJobMinBytes, fileSource, planDriveJob, type BoardJob, type DriveJob } from '../helper/board-write';
 import { hostBuildFiles } from '../woa/host-build';
 import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout';
+import { BackupFile, backupName, describeFile } from './partition-files';
+import type { PartitionFile } from '../shared/ipc';
 import { backupFileProblem } from '../woa/pre-write-backup';
 import { WOA_BOARDS, woaBoard } from '../woa/boards';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
@@ -641,6 +643,82 @@ ipcMain.handle('settings:pick-backup', async () => {
     return { error: String((err as Error).message ?? err) };
   }
 });
+
+// --- the Partitions page ----------------------------------------------------
+
+const partitionFiles = new Map<string, string>();
+const backups = new Map<string, BackupFile>();
+/** Unpackaged builds only: files instead of the dialogs, for tests and screenshots. */
+const TEST_PARTS: { file?: string; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
+
+ipcMain.handle('parts:pick-file', (e) => exclusive(async (signal): Promise<PartitionFile | { error: string } | null> => {
+  let path = TEST_PARTS.file;
+  if (!path) {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose the file to write', properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] });
+    if (r.canceled || r.filePaths.length === 0) return null;
+    path = r.filePaths[0];
+  }
+  const f = await describeFile(path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
+  if ('error' in f) return f;
+  const token = randomBytes(16).toString('hex');
+  partitionFiles.clear();
+  partitionFiles.set(token, path);
+  return { token, ...f };
+}, { error: 'Another job is running.' }));
+
+ipcMain.handle('parts:serve-file', (_e, token: string) => {
+  const path = partitionFiles.get(token);
+  if (!path) return { error: 'Choose the file again.' };
+  try { return serve(path, basename(path)); } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+
+ipcMain.handle('parts:pick-table', async () => {
+  try {
+    let path = TEST_PARTS.table;
+    if (!path) {
+      const r = await dialog.showOpenDialog(win!, { title: 'Choose a partition table', properties: ['openFile'],
+        filters: [{ name: 'Partition tables', extensions: ['bin', 'txt', 'img'] }, { name: 'All files', extensions: ['*'] }] });
+      if (r.canceled || r.filePaths.length === 0) return null;
+      path = r.filePaths[0];
+    }
+    if (statSync(path).size > 1 << 20) return { error: 'This file is too large to be a partition table.' };
+    return { name: basename(path), data: new Uint8Array(readFileSync(path)) };
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+
+ipcMain.handle('parts:backup-begin', async (_e, name: string, size: number) => {
+  if (!Number.isSafeInteger(size) || size < 1) return { error: 'Nothing to back up.' };
+  const file = backupName(name);
+  let path = TEST_PARTS.saveDir ? join(TEST_PARTS.saveDir, file) : undefined;
+  if (!path) {
+    const r = await dialog.showSaveDialog(win!, { title: 'Save the backup', defaultPath: join(app.getPath('documents'), file) });
+    if (r.canceled || !r.filePath) return null;
+    path = r.filePath;
+  }
+  const b = await BackupFile.create(path, size);
+  if ('error' in b) return b;
+  const token = randomBytes(16).toString('hex');
+  backups.set(token, b);
+  return { token };
+});
+ipcMain.handle('parts:backup-write', (_e, token: string, data: unknown) => {
+  const b = backups.get(token);
+  return b && data instanceof Uint8Array ? b.write(data) : 'The backup file is closed.';
+});
+ipcMain.handle('parts:backup-end', async (_e, token: string, sum: boolean) => {
+  const b = backups.get(token);
+  backups.delete(token);
+  if (!b) return { error: 'The backup file is closed.' };
+  const r = await b.finish(sum === true);
+  return 'path' in r ? { ...r, path: shownPath(r.path) } : r;
+});
+const dropBackup = (token: string) => { backups.get(token)?.abort(); backups.delete(token); };
+ipcMain.handle('parts:backup-abort', (_e, token: string) => dropBackup(token));
+// Closed in the middle of a backup: no half file stays.
+app.on('will-quit', () => { for (const token of [...backups.keys()]) dropBackup(token); });
 
 // --- restoring Armbian or a factory image ----------------------------------
 

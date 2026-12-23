@@ -179,6 +179,17 @@ export interface UpgradeImage {
   nvdataSectors: number;
 }
 
+/** A file chosen to be written to a partition (main/partition-files.ts). */
+export interface PartitionFile {
+  token: string;
+  name: string;
+  size: number;
+  /** Its first 68 KiB, for what the page says about it. */
+  head: Uint8Array;
+  /** It matches the .sha256 file beside it; false: there is none. */
+  checked: boolean;
+}
+
 export interface DriverFolder { token: string; name: string; files: number; bytes: number; infs: number }
 
 export interface BoardHereInfo {
@@ -272,6 +283,16 @@ export interface ImagerApi {
   settingsSchema(board: BoardId): Promise<SettingsSchema>;
   /** Choose a copy of a board's UEFI settings saved before (nvdata-*.bin, or a whole SPI NOR copy) to write back. */
   pickSettingsBackup(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
+  /** The Partitions page: choose a file to write (with a .sha256 beside it, it is checked). */
+  pickPartitionFile(): Promise<PartitionFile | { error: string } | null>;
+  servePartitionFile(token: string): Promise<Served | { error: string }>;
+  /** Choose a partition table: a saved GPT or a parameter.txt, of at most 1 MiB. */
+  pickTable(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
+  /** Ask where a backup of `size` bytes goes and open it; then its pieces in order, then the end. `sum`: with a .sha256 file. */
+  backupBegin(name: string, size: number): Promise<{ token: string } | { error: string } | null>;
+  backupWrite(token: string, data: Uint8Array): Promise<string | null>;
+  backupEnd(token: string, sum: boolean): Promise<{ path: string; sha256: string } | { error: string }>;
+  backupAbort(token: string): Promise<void>;
   /** Serve the chosen Windows file to the Maskrom worker. */
   serveWindows(token: string): Promise<Served | { error: string }>;
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */

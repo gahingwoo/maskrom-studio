@@ -43,6 +43,10 @@
   starts the card when its eMMC holds no boot loader.
 - Armbian can be written to an SD card for the TaishanPi 1M and 4M too
   (Advanced mode).
+- Advanced mode, "Rockchip tools", Partitions: shows the partition table of a
+  board and what each partition holds, backs up, writes and erases one
+  partition or a range of sectors, and saves and imports the table (GPT or
+  `parameter.txt`). Linux and macOS; on Windows it is not available yet.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
