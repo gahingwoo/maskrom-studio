@@ -83,7 +83,8 @@ including access to the board over USB: [docs/install.md](docs/install.md).
 - [Getting a Windows 11 23H2 ARM64 image](docs/windows-image.md)
 - [What the app contacts and keeps](docs/network.md)
 - [Screenshots](docs/screenshots.md)
-- Developers: [building](docs/dev/building.md), [design](docs/dev/design.md),
+- Want to change something? [CONTRIBUTING](CONTRIBUTING.md), one evening is enough
+- Developers: [overview](docs/dev/overview.md), [building](docs/dev/building.md), [design](docs/dev/design.md),
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
   [releasing](docs/dev/release.md)
