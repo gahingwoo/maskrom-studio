@@ -27,6 +27,8 @@ import { createHash } from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isOfferedTarget, type DriveInfo } from '../shared/targets';
+import type { DriveId } from '../shared/drive-id';
+import { otherDrive, type ReadIds } from './drive-ids';
 import type { HelperOutcome } from './elevate';
 import { openImage, type ImageSource } from './image-source';
 import type { ByteSource } from '../woa/pieces';
@@ -136,6 +138,8 @@ export interface MacWriteOptions {
   image: string;
   /** /dev/diskN as drivelist names it. */
   device: string;
+  /** Which drive was confirmed (shared/drive-id.ts); null only with testDisk. */
+  expect: DriveId | null;
   extractSize: number;
   extractSha256: string;
   /** maskrom-studio-rawdisk. */
@@ -149,6 +153,7 @@ export interface MacWriteOptions {
   testDisk?: boolean;
   /** Stand-ins for tests. */
   drives?: () => Promise<DriveInfo[]>;
+  ids?: ReadIds;
   unmount?: (device: string) => Promise<void>;
   open?: (path: string) => Promise<ImageSource>;
 }
@@ -167,6 +172,9 @@ export async function macWrite(o: MacWriteOptions): Promise<HelperOutcome> {
       return fail(`${o.device} is not a drive the imager writes to (system disk, read-only or too small). ${NOTHING}`);
     }
   }
+  const other = async () => (o.testDisk && !o.expect ? null : otherDrive(o.device, drive?.size ?? null, o.expect, o.ids));
+  const early = await other();
+  if (early) return fail(early);
   let args: string[];
   try {
     args = rawdiskArgs(o.device, o.extractSize, drive?.description ?? '');
@@ -224,6 +232,12 @@ export async function macWrite(o: MacWriteOptions): Promise<HelperOutcome> {
     // Nothing is sent before the disk is open: until then the user is
     // looking at the password dialog.
     await openedOrGone;
+    // The password dialog may have been open for long. The disk is open now, so if its path still
+    // is the drive confirmed, that is the one open.
+    if (opened) {
+      const late = await other();
+      if (late) return fail(late);
+    }
     if (opened && !o.signal?.aborted) {
       const src = await (o.open ?? openImage)(o.image);
       const writeStarted = Date.now();
@@ -268,7 +282,7 @@ export function regionHeader(offset: number, length: number): Buffer {
 }
 
 /** The arguments of rawdisk --regions: the raw disk, where the last region ends, the prompt. */
-export function regionArgs(device: string, regions: MacRegion[], description: string): string[] {
+export function regionArgs(device: string, regions: MacRegion[], description: string, what = 'Windows staging files'): string[] {
   if (regions.length === 0) throw new Error('nothing to write');
   let end = 0;
   for (const r of regions) {
@@ -277,20 +291,27 @@ export function regionArgs(device: string, regions: MacRegion[], description: st
     }
     end = Math.max(end, r.lba * SECTOR + r.source.size);
   }
-  return ['--regions', rawDevice(device), String(end), promptText(device, description).replace('write the image to it', 'write Windows staging files to it')];
+  return ['--regions', rawDevice(device), String(end), promptText(device, description).replace('write the image to it', `write ${what} to it`)];
 }
 
 export interface MacRegionsOptions {
   device: string;
+  /** As MacWriteOptions.expect. */
+  expect: DriveId | null;
   regions: MacRegion[];
   /** The smallest drive this is offered for (stage-layout.ts MIN_DISK_BYTES). */
   minSize: number;
   helperPath: string;
   onProgress: (p: { stage: 'write' | 'verify'; bytes: number; total: number; speed: number }) => void;
   signal?: AbortSignal;
+  /** Asked with the disk open, before the first byte: a sentence when what is to be written changed. */
+  changed?: () => string | null;
+  /** What the password dialog says is written (default: Windows staging files). */
+  what?: string;
   /** Only for the CI test: a disk image from hdiutil, which the target rules hide. */
   testDisk?: boolean;
   drives?: () => Promise<DriveInfo[]>;
+  ids?: ReadIds;
   unmount?: (device: string) => Promise<void>;
   /** After a good write, so macOS does not keep the new volumes mounted; failures are ignored. */
   eject?: (device: string) => Promise<void>;
@@ -318,9 +339,12 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
       return fail(`${o.device} is not a drive the imager writes to (system disk, read-only or too small). ${NOTHING}`);
     }
   }
+  const other = async () => (o.testDisk && !o.expect ? null : otherDrive(o.device, drive?.size ?? null, o.expect, o.ids));
+  const early = await other();
+  if (early) return fail(early);
   let args: string[];
   try {
-    args = regionArgs(o.device, o.regions, drive?.description ?? '');
+    args = regionArgs(o.device, o.regions, drive?.description ?? '', o.what);
   } catch (e) {
     return fail(`${(e as Error).message}. ${NOTHING}`);
   }
@@ -395,6 +419,12 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
   let feedError: string | undefined;
   try {
     await openedOrGone;
+    // The password dialog may have been open for long. The disk is open now, so if its path still
+    // is the drive confirmed, that is the one open.
+    if (opened) {
+      const late = await other() ?? o.changed?.();
+      if (late) return fail(late);
+    }
     if (opened && !o.signal?.aborted) {
       const started = Date.now();
       let done = 0;

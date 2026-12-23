@@ -6,23 +6,31 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
-import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
-import { dirname, join } from 'node:path';
+import { fullLog, issueUrl, scrub, type ReportFacts, type Who } from '../shared/report';
+import { basename, dirname, join } from 'node:path';
 import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
 import { withDiskFacts } from './linux-disks';
+import { packDriveId, type DriveId } from '../shared/drive-id';
+import { otherDrive, readDriveIds } from './drive-ids';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
+import { factoryCardMinBytes, factoryCardProblem } from '../woa/factory-card';
 import { checkNewImage } from '../woa/upgrade-plan';
 import type { UpgradeImage } from '../shared/ipc';
 import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer } from '../woa/armbian-restore';
 import type { ArmbianChoice, DriveWriteRequest, FactoryChoice } from '../shared/ipc';
 import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
-import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
+import { moveFile, needSpace } from './files';
+import { cleanJobTemps, clearHostBuild } from './work-dirs';
+import { decompress, fetchImage, forgetFile, serveChosen, servedFile, serveFile, serveFileAs } from './images';
+import { checkFile, markOf, type FileMark } from '../helper/file-mark';
 import { ensureLoader } from './loader-cache';
+import { httpsOnly } from './https-fetch';
 import { keepAwake } from './keep-awake';
+import { noteKept, readKept } from './kept';
 import { releaseStore } from './release-store';
 import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
@@ -31,9 +39,16 @@ import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
+import { AiServer, type PageAnswer, type PageRequest } from './ai-server';
+import { installLauncher, launcherInfo } from './ai-install';
+import { addToClient, listClients } from './ai-clients';
+import type { AiInfo, ComputerFacts } from '../shared/ipc';
+import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
+import { serveUsbDisk } from './usb-disk';
+import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
@@ -49,9 +64,11 @@ import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, c
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
 import type { SettingsSchema } from '../shared/ipc';
-import { fileSource, planDiskStage, type BoardJob } from '../helper/board-write';
+import { driveJobMinBytes, fileSource, planDriveJob, type BoardJob, type DriveJob } from '../helper/board-write';
 import { hostBuildFiles } from '../woa/host-build';
 import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout';
+import { BackupFile, backupName, describeFile } from './partition-files';
+import type { PartitionFile } from '../shared/ipc';
 import { backupFileProblem } from '../woa/pre-write-backup';
 import { WOA_BOARDS, woaBoard } from '../woa/boards';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
@@ -62,15 +79,29 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 registerScheme();
+// One copy at a time: two share the download folder, where each deletes the image the other is writing, and both
+// would ask for the board. A second start shows the window of the first and ends here.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || HIDDEN) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 // Before anything reads the settings: carry them over from the old name's folder.
 migrateOldData(app.getPath('appData'), app.getPath('userData'));
 
 // For screenshots and tests: do not show the window.
-const HIDDEN = process.env.WOA_IMAGER_HIDDEN === '1';
+const HIDDEN = !app.isPackaged && process.env.WOA_IMAGER_HIDDEN === '1';
 // Unpackaged builds only: a pretend board for the screenshots (a folder laid out like / with proc and sys).
 const FAKE_ROOT = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_ROOT : undefined;
+
+const fetchHttps = httpsOnly((url, init) => net.fetch(url, init));
 
 const appDir = app.getAppPath();
 const resourcesDir = join(appDir, 'resources');
@@ -83,7 +114,7 @@ const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_S
 const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
-const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
+const ROCKUSB = shownPlatform() === 'win32' && ((process.arch === 'x64' && !app.runningUnderARM64Translation) || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
 const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
@@ -279,7 +310,7 @@ async function readReleases(force: boolean): Promise<Releases> {
     loadingReleases.cancel();
     await loadingReleases.done.catch(() => {});
   }
-  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile, { catalog: useCatalog });
+  const source = releaseSource(fetchHttps, releaseStoreFile, { catalog: useCatalog });
   const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
   loadingReleases = { done, cancel: () => source.cancel() };
   return done;
@@ -385,6 +416,17 @@ const serve = (path: string, name: string): Served => {
   return { token: s.token, url: `${ORIGIN}/file/${s.token}`, size: s.size, name };
 };
 
+/** The same for a file the user chose, which must be the one that was checked. */
+const servePicked = async (path: string, name: string, mark: FileMark): Promise<Served> => {
+  const s = await serveChosen(path, mark);
+  servedPaths.set(s.token, path);
+  return { token: s.token, url: `${ORIGIN}/file/${s.token}`, size: s.size, name };
+};
+/** checkFile as a reason to stop, before anything is written. */
+const pickedProblem = (path: string, mark: FileMark): string | null => {
+  try { checkFile(path, mark); return null; } catch (e) { return `${String((e as Error).message ?? e)} Nothing was written.`; }
+};
+
 /**
  * Another project's firmware image (WoaBoard.otherUefi): the release's .img.gz (TaishanPi 1M) or .img
  * (TaishanPi 4M), checked, then gunzipped when it is gzipped, once per release into the cache, with its
@@ -396,16 +438,16 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
   const name = rel.asset.file.replace(/\.gz$/, '');
   const dir = join(cacheDir(), `uefi-${board}`);
   const keep = join(dir, `${rel.tag.replace(/[^\w.-]/g, '_')}-${name}`);
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
-  } catch { /* not there yet */ }
+  if (await readKept(keep, rel.asset.sha256)) return { path: keep, name };
   const gz = await fetchListed(() => otherUefi?.[board]?.asset, 'The firmware release could not be read again.', (p) => sendProgress(wc, p), signal);
+  // The lists may have been read again for this download: then it is another release's file, not to be kept as this one's.
+  const now = otherUefi?.[board]?.asset ?? rel.asset;
+  if (now.sha256 !== rel.asset.sha256) return otherFirmwareFile(wc, board, signal);
   const raw = /\.gz$/i.test(rel.asset.file) ? gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 }) : readFileSync(gz);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(keep, raw);
-  writeFileSync(`${keep}.sha256`, `${createHash('sha256').update(raw).digest('hex')} ${raw.length}\n`);
+  noteKept(keep, { sha256: createHash('sha256').update(raw).digest('hex'), size: raw.length }, rel.asset.sha256);
   return { path: keep, name };
 }
 
@@ -428,29 +470,28 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (s
   }
 }, { error: 'Another job is running.' }));
 
+/** An older unpacked image. Tried again while Windows says that a file in it is in use. */
+const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
 /** The WinPE image, decompressed once into the cache (about 540 MB). */
-let winpeImg: { tag: string; path: string; size: number; sha256: string } | null = null;
+let winpeImg: { download: string; path: string; size: number; sha256: string } | null = null;
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
   if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
-  if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
+  if (winpeImg && winpeImg.download === winpe.image.sha256) return winpeImg;
   const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
     || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
   const keep = join(dir, name);
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) {
-      winpeImg = { tag: winpe.tag, path: keep, size: Number(size), sha256: sum };
-      return winpeImg;
-    }
-  } catch { /* not there yet */ }
-  rmSync(dir, { recursive: true, force: true });
+  const download = winpe.image.sha256;
+  const kept = await readKept(keep, download, (p) => sendProgress(wc, p));
+  if (kept) return (winpeImg = { download, path: keep, ...kept });
+  removeDir(dir);
   const out = await decompress(xz, dir, (p) => sendProgress(wc, p), signal);
-  renameSync(out.path, keep);
-  writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
-  winpeImg = { tag: winpe.tag, path: keep, size: out.size, sha256: out.sha256 };
+  await moveFile(out.path, keep);
+  noteKept(keep, out, download);
+  winpeImg = { download, path: keep, size: out.size, sha256: out.sha256 };
   return winpeImg;
 }
 
@@ -463,10 +504,32 @@ ipcMain.handle('woa:prepare-winpe', (e) => exclusive(async (signal) => {
   }
 }, { error: 'Another job is running.' }));
 
+ipcMain.handle('woa:served-problem', (_e, tokens: unknown) => {
+  for (const x of Array.isArray(tokens) ? tokens : []) {
+    const bad = servedFile(String(x))?.chosen?.problem();
+    if (bad) return `${bad} Nothing was written.`;
+  }
+  return null;
+});
+
 ipcMain.handle('woa:release', (_e, token: string) => {
+  const path = servedPaths.get(token);
   servedPaths.delete(token);
   forgetFile(token, false);
+  // The virtual disk of a Windows built here: written, or not going to be.
+  if (path && dirname(path) === hostBuildDir()) clearHostBuild(hostBuildDir());
 });
+
+/** Where Windows is built on this PC (work-dirs.ts). */
+const hostBuildDir = () => join(app.getPath('userData'), 'host-build');
+// Not under a build that still runs with administrator rights: its script would lose the disk it has to detach.
+app.on('will-quit', () => { if (!job) clearHostBuild(hostBuildDir(), { keepLog: true }); });
+
+/** At the start: what an app that was ended from outside left of its jobs. */
+function clearWorkDirs(): void {
+  clearHostBuild(hostBuildDir(), { keepLog: true, idle: true });
+  for (const p of cleanJobTemps(tmpdir())) console.log(`removed ${p}, left by an earlier job`);
+}
 
 // --- the Windows image --------------------------------------------------------
 
@@ -554,9 +617,10 @@ ipcMain.handle('upgrade:prepare', (e, board: BoardId, from: 'release' | 'file') 
     }
     const f = fileSource(path);
     let info;
-    try { info = await checkNewImage(f, board); } finally { f.close(); }
+    let mark;
+    try { mark = markOf(f.fd); info = await checkNewImage(f, board); } finally { f.close(); }
     if (typeof info === 'string') return { error: info };
-    return { served: serve(path, name), origin, version: info.version, dt: info.dt, nvdataLba: info.nvdata.lba, nvdataSectors: info.nvdata.sectors };
+    return { served: from === 'file' ? await servePicked(path, name, mark) : serve(path, name), origin, version: info.version, dt: info.dt, nvdataLba: info.nvdata.lba, nvdataSectors: info.nvdata.sectors };
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };
@@ -622,8 +686,91 @@ ipcMain.handle('settings:pick-backup', async () => {
   }
 });
 
+// --- the Partitions page ----------------------------------------------------
+
+const partitionFiles = new Map<string, { path: string; mark: FileMark }>();
+const backups = new Map<string, BackupFile>();
+/** Unpackaged builds only: files instead of the dialogs, for tests and screenshots. */
+const TEST_PARTS: { file?: string; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
+
+ipcMain.handle('parts:pick-file', (e) => exclusive(async (signal): Promise<PartitionFile | { error: string } | null> => {
+  let path = TEST_PARTS.file;
+  if (!path) {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose the file to write', properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] });
+    if (r.canceled || r.filePaths.length === 0) return null;
+    path = r.filePaths[0];
+  }
+  let mark: FileMark;
+  try { const s = fileSource(path); try { mark = markOf(s.fd); } finally { s.close(); } } catch (err) { return { error: String((err as Error).message ?? err) }; }
+  const f = await describeFile(path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
+  if ('error' in f) return f;
+  const token = randomBytes(16).toString('hex');
+  partitionFiles.clear();
+  partitionFiles.set(token, { path, mark });
+  return { token, ...f };
+}, { error: 'Another job is running.' }));
+
+ipcMain.handle('parts:serve-file', async (_e, token: string) => {
+  const f = partitionFiles.get(token);
+  if (!f) return { error: 'Choose the file again.' };
+  try { return await servePicked(f.path, basename(f.path), f.mark); } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+
+ipcMain.handle('parts:pick-table', async () => {
+  try {
+    let path = TEST_PARTS.table;
+    if (!path) {
+      const r = await dialog.showOpenDialog(win!, { title: 'Choose a partition table', properties: ['openFile'],
+        filters: [{ name: 'Partition tables', extensions: ['bin', 'txt', 'img'] }, { name: 'All files', extensions: ['*'] }] });
+      if (r.canceled || r.filePaths.length === 0) return null;
+      path = r.filePaths[0];
+    }
+    if (statSync(path).size > 1 << 20) return { error: 'This file is too large to be a partition table.' };
+    return { name: basename(path), data: new Uint8Array(readFileSync(path)) };
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+
+ipcMain.handle('parts:backup-begin', async (_e, name: string, size: number) => {
+  if (!Number.isSafeInteger(size) || size < 1) return { error: 'Nothing to back up.' };
+  const file = backupName(name);
+  let path = TEST_PARTS.saveDir ? join(TEST_PARTS.saveDir, file) : undefined;
+  if (!path) {
+    const r = await dialog.showSaveDialog(win!, { title: 'Save the backup', defaultPath: join(app.getPath('documents'), file) });
+    if (r.canceled || !r.filePath) return null;
+    path = r.filePath;
+  }
+  const b = await BackupFile.create(path, size);
+  if ('error' in b) return b;
+  const token = randomBytes(16).toString('hex');
+  backups.set(token, b);
+  return { token };
+});
+ipcMain.handle('parts:backup-write', (_e, token: string, data: unknown) => {
+  const b = backups.get(token);
+  return b && data instanceof Uint8Array ? b.write(data) : 'The backup file is closed.';
+});
+ipcMain.handle('parts:backup-end', async (_e, token: string, sum: boolean) => {
+  const b = backups.get(token);
+  backups.delete(token);
+  if (!b) return { error: 'The backup file is closed.' };
+  const r = await b.finish(sum === true);
+  return 'path' in r ? { ...r, path: shownPath(r.path) } : r;
+});
+const dropBackup = (token: string) => { backups.get(token)?.abort(); backups.delete(token); };
+ipcMain.handle('parts:backup-abort', (_e, token: string) => dropBackup(token));
+// Closed in the middle of a backup: no half file stays.
+app.on('will-quit', () => { for (const token of [...backups.keys()]) dropBackup(token); });
+
 // --- restoring Armbian or a factory image ----------------------------------
 
+// Tests: a local server in place of Armbian's (every address goes to it, behind its own), and the key its images are signed with.
+const testArmbian = app.isPackaged ? undefined : process.env.WOA_IMAGER_TEST_ARMBIAN;
+const TEST_ARMBIAN = testArmbian ? JSON.parse(testArmbian) as { base: string; key: { fingerprint: string; packet: string } } : null;
+const armbianFetch = (url: string, init?: RequestInit) => fetchHttps(TEST_ARMBIAN ? `${TEST_ARMBIAN.base}/${encodeURIComponent(url)}` : url, init);
+const FAKE_ARMBIAN = FAKE_RELEASES && !TEST_ARMBIAN;
 const armbianFound = new Map<string, ArmbianImage>();
 const armbianKey = (board: BoardId, id: string) => `${board}:${id}`;
 /** The offers last listed that are nightly builds (looked up on dl.armbian.com/nightly/). */
@@ -648,7 +795,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
 
 ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }> => {
   try {
-    const offers = FAKE_RELEASES ? fakeArmbianOffers(board) : await listArmbian(board, (url, init) => net.fetch(url, init));
+    const offers = FAKE_ARMBIAN ? fakeArmbianOffers(board) : await listArmbian(board, armbianFetch);
     for (const o of offers) armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id));
     return { offers };
   } catch (err) {
@@ -659,7 +806,7 @@ ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ off
 ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): Promise<ArmbianChoice | { error: string }> => {
   try {
     let a: ArmbianImage;
-    if (FAKE_RELEASES) {
+    if (FAKE_ARMBIAN) {
       const o = fakeArmbianOffers(board).find((x) => x.id === id);
       if (!o) throw new Error(`No ${id}.`);
       const imageBytes = o.desktop ? 6979321856 : 2059403264;
@@ -667,7 +814,7 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
       a = { board, id, branch: o.branch, file: `Armbian_community_${o.version}_${slugName}_${o.distro}_${o.branch}_${o.kernel}_${o.variant}${o.desktop ? '_desktop' : ''}.img.xz`,
         url: 'https://example.invalid/a.img.xz', size: o.size, sha256: '0'.repeat(64), asc: '', version: o.version, kernel: o.kernel, distro: o.distro,
         variant: o.variant, signed: o.date, desktop: o.desktop, imageBytes, minBytes: minimumDiskBytes(imageBytes, o.desktop) };
-    } else a = await findArmbian(board, id, (url, init) => net.fetch(url, init), undefined, armbianNightly.has(armbianKey(board, id)));
+    } else a = await findArmbian(board, id, armbianFetch, undefined, armbianNightly.has(armbianKey(board, id)));
     armbianFound.set(armbianKey(board, id), a);
     return { id, branch: a.branch, file: a.file, size: a.size, version: a.version, kernel: a.kernel, distro: a.distro, variant: a.variant,
       signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes };
@@ -681,21 +828,22 @@ async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: 
   const a = armbianFound.get(armbianKey(board, id));
   if (!a) throw new Error('Look up the Armbian image again.');
   const progress = (p: JobProgress) => sendProgress(wc, p);
-  const xz = await fetchImage({ file: a.file, url: a.url, size: a.size, sha256: a.sha256, sample: false }, cacheDir(), progress, signal);
-  const bad = await checkArmbianSignature(xz, a.asc, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal);
-  if (bad) { rmSync(xz, { force: true }); throw new Error(`${bad} The download was deleted.`); }
   const dir = join(cacheDir(), 'armbian');
   const name = a.file.replace(/\.xz$/, '');
   const keep = join(dir, name);
   const done = (size: number, sha256: string) => ({ path: keep, name, size, sha256, minBytes: minimumDiskBytes(size, a.desktop) });
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return done(Number(size), sum);
-  } catch { /* not there yet */ }
-  rmSync(dir, { recursive: true, force: true });
-  const out = await decompress(xz, dir, progress, signal);
-  renameSync(out.path, keep);
-  writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
+  // Room for the download and the unpacked image (a desktop: about 8 GB) before the first byte, not after an hour.
+  const there = (f: string) => { try { return statSync(join(cacheDir(), f)).size; } catch { return 0; } };
+  const kept = await readKept(keep, a.sha256, progress);
+  if (!kept) removeDir(dir);
+  await needSpace(cacheDir(), Math.max(0, a.size - Math.max(there(a.file), there(`${a.file}.part`))) + (kept ? 0 : a.imageBytes ?? 0), 'the Armbian image');
+  const xz = await fetchImage({ file: a.file, url: a.url, size: a.size, sha256: a.sha256, sample: false }, cacheDir(), progress, signal, armbianFetch);
+  const bad = await checkArmbianSignature(xz, a.asc, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal, TEST_ARMBIAN?.key);
+  if (bad) { rmSync(xz, { force: true }); throw new Error(`${bad} The download was deleted.`); }
+  if (kept) return done(kept.size, kept.sha256);
+  const out = await decompress(xz, dir, progress, signal, a.imageBytes ?? undefined);
+  await moveFile(out.path, keep);
+  noteKept(keep, out, a.sha256);
   return done(out.size, out.sha256);
 }
 
@@ -706,26 +854,39 @@ async function driveSize(device: string): Promise<number | null> {
 }
 
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
-async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string): Promise<JobResult> {
+async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string, drive: DriveId | null): Promise<JobResult> {
+  // Before the password is asked for; the writer looks again.
+  const other = await otherDrive(device, await driveSize(device), drive);
+  if (other) return { ok: false, reason: other };
   const out = process.platform === 'darwin'
     ? await macWrite({
-      signal, image: img.path, device, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
+      signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: img.size, speed: p.speed }),
     })
     : await runHelper({
       signal,
       launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
       args: (socket, token) => ['--socket', socket, '--token', token, '--image', img.path, '--device', device,
-        '--extract-size', String(img.size), '--extract-sha256', img.sha256],
+        '--extract-size', String(img.size), '--extract-sha256', img.sha256, '--expect', packDriveId(drive!)],
       onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed }); },
       elevate: sudoPromptElevate,
     });
   return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
 }
 
-/** Armbian, or the SD card variant of the firmware, onto an SD card or USB drive of this computer. */
+/** Armbian, the SD card variant of the firmware, or a factory system, onto an SD card or USB drive of this computer. */
 ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(async (signal): Promise<JobResult> => {
   try {
+    if (req.kind === 'factory-card') {
+      const f = factoryImages.get(req.token);
+      if (!f) return { ok: false, reason: 'Choose the update.img again. Nothing was written.' };
+      const bad = await factoryMd5Problem(e.sender, f, signal);
+      if (bad) return { ok: false, reason: bad };
+      // Before the password is asked for; the writer looks again.
+      const other = await otherDrive(req.device, await driveSize(req.device), req.drive);
+      if (other) return { ok: false, reason: other };
+      return await runDriveJob(e.sender, signal, { kind: 'factory-card', device: req.device, expect: req.drive, boardId: req.board, image: f.path, mark: f.mark }, f.size, 'the system');
+    }
     let img: { path: string; size: number; sha256: string };
     if (req.kind === 'armbian') {
       const a = await armbianFile(e.sender, req.board, req.id, signal);
@@ -741,7 +902,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
       const path = await fetchListed(() => firmware?.sdcard[req.board], 'The edk2-rk3576 release has no SD card image for this board.', (p) => sendProgress(e.sender, p), signal);
       img = { path, size: a.size, sha256: a.sha256 };
     }
-    return await writeImageToDrive(e.sender, signal, img, req.device);
+    return await writeImageToDrive(e.sender, signal, img, req.device, req.drive);
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
@@ -749,6 +910,8 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
 }, { ok: false, reason: 'Another write is running.' }));
 
 ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
+  // Tests (unpackaged builds): an image of theirs instead of the download.
+  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
   try {
     const f = await armbianFile(e.sender, board, id, signal);
     const emmc = woaBoard(board)?.emmc?.bytes ?? null;
@@ -762,7 +925,17 @@ ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exc
 
 const factoryImages = new Map<string, FactoryImage & { md5Checked?: boolean }>();
 
-ipcMain.handle('restore:pick-factory', async (): Promise<FactoryChoice | { error: string } | null> => {
+/** The MD5 inside the package, once per chosen file: what is wrong, or null. */
+async function factoryMd5Problem(wc: WebContents, f: FactoryImage & { md5Checked?: boolean }, signal: AbortSignal): Promise<string | null> {
+  if (f.md5Checked) return pickedProblem(f.path, f.mark);
+  const bad = await checkFactoryMd5(f, (bytes, total) => sendProgress(wc, { stage: 'check', bytes, total }), signal);
+  // The rest of the file, and what was read while it was being changed.
+  const changed = pickedProblem(f.path, f.mark);
+  if (!bad && !changed) f.md5Checked = true;
+  return bad ?? changed;
+}
+
+ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null> => {
   const pick = !app.isPackaged ? process.env.WOA_IMAGER_TEST_FACTORY : undefined;
   let path = pick;
   if (!path) {
@@ -778,12 +951,15 @@ ipcMain.handle('restore:pick-factory', async (): Promise<FactoryChoice | { error
     const f = inspectFactory(path);
     const token = randomBytes(16).toString('hex');
     factoryImages.set(token, f);
-    const plan = planFactory(f.info, null);
+    const board = woaBoard(boardId);
+    if (!board) return { error: 'Unknown board.' };
+    const plan = planFactory(f.info, null, board.soc);
     return {
       token, fileName: f.fileName, size: f.size, chip: f.info.chip, loaderChip: f.info.loader?.chip ?? null,
       model: f.info.model, manufacturer: f.info.manufacturer, version: f.info.version, released: f.info.released, hasMd5: !!f.info.md5,
       partitions: f.info.parts.map((p) => ({ name: p.name, lba: p.lba, bytes: p.size, sparse: p.sparse })),
-      refuse: 'stop' in plan ? plan.stop : null,
+      refuse: to === 'card' ? factoryCardProblem(board, f.info) : 'stop' in plan ? plan.stop : null,
+      cardBytes: factoryCardMinBytes(f.info),
     };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -794,12 +970,9 @@ ipcMain.handle('restore:prepare-factory', (e, token: string) => exclusive(async 
   const f = factoryImages.get(token);
   if (!f) return { error: 'Choose the update.img again.' };
   try {
-    if (!f.md5Checked) {
-      const bad = await checkFactoryMd5(f, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
-      if (bad) return { error: bad };
-      f.md5Checked = true;
-    }
-    return serve(f.path, f.fileName);
+    const bad = await factoryMd5Problem(e.sender, f, signal);
+    if (bad) return { error: bad };
+    return await servePicked(f.path, f.fileName, f.mark);
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };
@@ -809,7 +982,7 @@ ipcMain.handle('restore:prepare-factory', (e, token: string) => exclusive(async 
 ipcMain.handle('woa:serve-windows', (_e, token: string) => {
   const img = windowsImages.get(token);
   if (!img) return { error: 'Choose the Windows image again.' };
-  return serve(img.path, img.fileName);
+  return servePicked(img.path, img.fileName, img.mark).catch((err: unknown) => ({ error: `${String((err as Error).message ?? err)} Nothing was written.` }));
 });
 
 // --- what goes with the image: OpenSSH, extra drivers -------------------------------
@@ -858,11 +1031,11 @@ function driverFiles(token: string): Array<{ path: string; data: Uint8Array }> {
 
 /**
  * The RK3576 tools bundle: the woa-rk3576 release's rk3576-tools-arm64*.zip,
- * or for testing a build not yet released, WOA_IMAGER_RK3576_TOOLS_URL with
+ * or in an unpackaged run, for testing a build not yet released, WOA_IMAGER_RK3576_TOOLS_URL with
  * _SHA256 and _SIZE (e.g. the CI artifact's zip put somewhere reachable).
  */
 function toolsAsset(): { file: string; url: string; size: number; sha256: string } | null {
-  const url = process.env.WOA_IMAGER_RK3576_TOOLS_URL;
+  const url = app.isPackaged ? undefined : process.env.WOA_IMAGER_RK3576_TOOLS_URL;
   const sha = process.env.WOA_IMAGER_RK3576_TOOLS_SHA256;
   const size = Number(process.env.WOA_IMAGER_RK3576_TOOLS_SIZE);
   if (url && sha && /^[0-9a-f]{64}$/i.test(sha) && size > 0) return { file: 'rk3576-tools-arm64.zip', url, size, sha256: sha.toLowerCase() };
@@ -882,14 +1055,15 @@ async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{
     .map((e) => ({ path: `rk3576-tools/${e.path.slice(root.length)}`, data: e.data }));
 }
 
+const DRIVERS_OVERRIDE = app.isPackaged ? undefined : process.env.WOA_IMAGER_RK3576_DRIVERS_URL;
 /**
  * The RK3576 Windows driver package: the woa-rk3576 release's
- * rk3576-drivers-arm64*.zip, or for testing a build not yet released,
+ * rk3576-drivers-arm64*.zip, or in an unpackaged run, for testing a build not yet released,
  * WOA_IMAGER_RK3576_DRIVERS_URL with _SHA256 and _SIZE (e.g. the CI
  * artifact's zip put somewhere reachable).
  */
 function driversAsset(): { file: string; url: string; size: number; sha256: string } | null {
-  const url = process.env.WOA_IMAGER_RK3576_DRIVERS_URL;
+  const url = DRIVERS_OVERRIDE;
   const sha = process.env.WOA_IMAGER_RK3576_DRIVERS_SHA256;
   const size = Number(process.env.WOA_IMAGER_RK3576_DRIVERS_SIZE);
   if (url && sha && /^[0-9a-f]{64}$/i.test(sha) && size > 0) return { file: 'rk3576-drivers-arm64.zip', url, size, sha256: sha.toLowerCase() };
@@ -944,13 +1118,13 @@ async function firmwareFor(wc: WebContents, signal: AbortSignal, board: BoardId,
  * own drivers are installed.
  */
 async function packageAsset(tag?: string): Promise<{ asset: { file: string; url: string; size: number; sha256: string }; label: string; commit: string | null } | null> {
-  if (process.env.WOA_IMAGER_RK3576_DRIVERS_URL || !tag || tag === winpe?.tag) {
+  if (DRIVERS_OVERRIDE || !tag || tag === winpe?.tag) {
     const a = driversAsset();
-    return a ? { asset: a, label: process.env.WOA_IMAGER_RK3576_DRIVERS_URL ? 'test override' : winpeTier?.label ?? winpe?.tag ?? '?', commit: winpeTier?.commit ?? null } : null;
+    return a ? { asset: a, label: DRIVERS_OVERRIDE ? 'test override' : winpeTier?.label ?? winpe?.tag ?? '?', commit: winpeTier?.commit ?? null } : null;
   }
   const x = driverRels?.find((r) => r.info.tag === tag);
   if (!x) throw new Error(`woa-rockchip ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
-  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => net.fetch(u)), x.info.file);
+  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => fetchHttps(u)), x.info.file);
   if (typeof a === 'string') throw new Error(`${a}. Nothing was written.`);
   return { asset: a, label: x.info.label, commit: x.info.commit };
 }
@@ -967,18 +1141,24 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
   const fresh = (() => { try { return Date.now() - statSync(dest).mtimeMs < 7 * 86400e3; } catch { return false; } })();
   if (!fresh) {
     mkdirSync(cacheDir(), { recursive: true });
-    const r = await net.fetch(CHROME_MSI.url, { signal } as RequestInit);
-    if (!r.ok || !r.body) throw new Error(`Downloading Google Chrome failed: HTTP ${r.status}`);
-    const total = Number(r.headers.get('content-length')) || 0;
-    let done = 0;
-    const out = createWriteStream(`${dest}.part`);
-    for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) {
-      done += c.length;
-      sendProgress(wc, { stage: 'download', bytes: done, total: total || done });
-      if (!out.write(c)) await new Promise<void>((res) => { out.once('drain', () => res()); });
+    // Named: it is the one file here from Google, and the one an install can do without.
+    const failed = (why: string) => new Error(`Google Chrome could not be downloaded from dl.google.com (${why}). Try again, or install without it: turn off the recommended trimming, or Chrome alone in Advanced mode. Nothing was written.`);
+    try {
+      const r = await fetchHttps(CHROME_MSI.url, { signal });
+      if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+      // Google sends it gzipped: content-length is the size on the way, not the file's, which has a header of its own.
+      const total = Number(r.headers.get('x-identity-content-length') ?? (r.headers.get('content-encoding') ? 0 : r.headers.get('content-length'))) || 0;
+      let done = 0;
+      const count = new Transform({ transform(c: Buffer, _enc, cb) { done += c.length; sendProgress(wc, { stage: 'download', bytes: done, total: total || done }); cb(null, c); } });
+      // pipeline: a full disk ends it with an error instead of a run that waits for ever.
+      await pipeline(Readable.fromWeb(r.body as never), count, createWriteStream(`${dest}.part`), { signal });
+      if (total && done !== total) throw new Error('the download ended early');
+    } catch (e) {
+      rmSync(`${dest}.part`, { force: true });
+      if (signal.aborted) throw e;
+      throw failed(String((e as Error)?.message ?? e));
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
-    renameSync(`${dest}.part`, dest);
+    await moveFile(`${dest}.part`, dest);
   }
   const data = new Uint8Array(readFileSync(dest));
   const ole = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((b, i) => data[i] === b);
@@ -1050,7 +1230,11 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
   if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
-  const dir = join(app.getPath('userData'), 'host-build');
+  const changed = pickedProblem(img.path, img.mark);
+  if (changed) return { ok: false, reason: changed };
+  const dir = hostBuildDir();
+  let built = false;
+  let keep = false;
   try {
     let diskNumber: number | undefined;
     let diskBytes: number | undefined;
@@ -1063,6 +1247,8 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       if (!m) return { ok: false, reason: `${req.device} is not a physical drive.` };
       diskNumber = Number(m[1]);
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
+      const other = await otherDrive(req.device, diskBytes ?? null, req.drive);
+      if (other) return { ok: false, reason: other };
     }
     const pe = await winpeFile(wc, signal);
     const { files: extras, audit } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
@@ -1077,7 +1263,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     try {
       files = hostBuildFiles({
         target: req.target, mode: req.target === 'emmc' ? 'vhd' : 'disk',
-        ...(req.target === 'emmc' ? { vhdPath, vhdBytes: board.emmc!.bytes } : { diskNumber, diskBytes }),
+        ...(req.target === 'emmc' ? { vhdPath, vhdBytes: board.emmc!.bytes } : { diskNumber, diskBytes, drive: req.drive! }),
         source: img.container === 'iso' ? { path: img.path, kind: 'iso', inner: `sources\\${img.imageName}` } : { path: img.path, kind: 'wim', inner: '' },
         index: ed.index, edition: ed.name, build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
         compact: !board.uncompressedWindows,
@@ -1085,11 +1271,17 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     } finally {
       winpeSrc.close();
     }
+    // Before the files: the answer file among them may hold the password.
+    const other = req.target !== 'emmc' ? await otherDrive(req.device!, await driveSize(req.device!), req.drive) : null;
+    if (other) return { ok: false, reason: other };
     for (const f of files) {
       const p = join(dir, ...f.path.split('/'));
       mkdirSync(dirname(p), { recursive: true });
       writeFileSync(p, f.data);
     }
+    // DISM opens the file by its path: looked at once more before it starts.
+    const late = pickedProblem(img.path, img.mark);
+    if (late) return { ok: false, reason: late };
     // The script runs elevated (UAC); its console goes to a file this process follows.
     const consoleFile = join(dir, 'console.txt');
     writeFileSync(consoleFile, '');
@@ -1117,17 +1309,21 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     if (!/WOA-HOST-BUILD-OK/.test(log)) {
       return { ok: false, reason: 'host.failed', detail: log.split(/\r?\n/).slice(-30).join('\n') };
     }
+    built = true;
     const missing = (() => { try { return readFileSync(join(dir, 'host-build.log.left.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return []; } })();
     const said = { ...(audit ? { audit } : {}), ...(missing.length ? { missing } : {}) };
     if (req.target === 'emmc') {
       const s = serve(vhdPath, 'woa-emmc.vhd');
+      // Until the page has written it (woa:release).
+      keep = true;
       return { ok: true, vhd: s, ...said };
     }
-    rmSync(dir, { recursive: true, force: true });
     return { ok: true, ...said };
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
+  } finally {
+    if (!keep) clearHostBuild(dir, { keepLog: !built });
   }
 }, { ok: false, reason: 'Another job is running.' }));
 
@@ -1138,7 +1334,8 @@ ipcMain.handle('woa:board-here', async (): Promise<BoardHereInfo> => {
   return {
     rk3576: h.rk3576, boardId: h.board?.id ?? null, boardName: h.board?.name ?? null,
     compatible: h.compatible, smbiosProduct: h.smbiosProduct,
-    emmc: h.emmc ? { device: h.emmc.device, bytes: h.emmc.bytes, model: h.emmc.model, mounts: h.emmc.mounts } : null,
+    emmc: h.emmc ? { device: h.emmc.device, bytes: h.emmc.bytes, model: h.emmc.model, mounts: h.emmc.mounts,
+      id: FAKE_ROOT ? null : (await readDriveIds([{ device: h.emmc.device, size: h.emmc.bytes }]))[h.emmc.device] ?? null } : null,
     emmcRefusal: h.emmcRefusal, mtd: h.mtd, noMtdHelp: NO_MTD_HELP,
   };
 });
@@ -1156,29 +1353,46 @@ function runElevated(wc: WebContents, signal: AbortSignal, args: (socket: string
 }
 
 /**
- * macOS: the staged layout on an SD card or NVMe drive, planned here (it is
+ * macOS: the staged layout (or a factory system) on an SD card or NVMe drive, planned here (it is
  * plain TypeScript) and written through maskrom-studio-rawdisk --regions,
  * which macOS lets open the disk after the password dialog.
  */
-async function stageDiskMac(wc: WebContents, signal: AbortSignal, job: Extract<BoardJob, { kind: 'stage-disk' }>): Promise<JobResult> {
+async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, what?: string): Promise<JobResult> {
   const size = await driveSize(job.device);
   if (size === null) return { ok: false, reason: `${job.device} is no longer connected. Nothing was written.` };
-  let planned: ReturnType<typeof planDiskStage>;
+  let planned: ReturnType<typeof planDriveJob>;
   try {
-    planned = planDiskStage(job, size);
+    planned = planDriveJob(job, size);
   } catch (err) {
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, regions: planned.regions, minSize: minDiskBytes(job.target), helperPath: writerPath(RAWDISK),
+      signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
     });
     return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
   } finally {
     planned.close();
   }
+}
+
+/** Write a job through the elevated writer, from a job file only this user can read. */
+async function runJobFile(wc: WebContents, signal: AbortSignal, job: BoardJob, total: number): Promise<JobResult> {
+  const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
+  const jobFile = join(dir, 'job.json');
+  writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
+  try {
+    return await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A card or drive of this computer, written in regions: the elevated writer, or on macOS the raw disk helper. */
+function runDriveJob(wc: WebContents, signal: AbortSignal, job: DriveJob, total: number, what: string): Promise<JobResult> {
+  return process.platform === 'darwin' ? driveJobMac(wc, signal, job, what) : runJobFile(wc, signal, job, total);
 }
 
 ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (signal): Promise<JobResult> => {
@@ -1195,14 +1409,16 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
+      const changed = pickedProblem(img.path, img.mark);
+      if (changed) return { ok: false, reason: changed };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
       audit = left;
-      bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
+      bj = { kind: 'stage-disk', target: req.target, device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0 } };
+          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else if (req.kind === 'stage') {
       const img = windowsImages.get(req.windowsToken);
@@ -1210,19 +1426,21 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
+      const changed = pickedProblem(img.path, img.mark);
+      if (changed) return { ok: false, reason: changed };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
       audit = left;
-      bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
+      bj = { kind: 'stage', device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0 } };
+          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else {
       const path = await firmwareFile(wc, req.boardId, signal);
       bj = req.kind === 'firmware'
-        ? { kind: 'firmware', device: req.device, boardId: req.boardId, targetId: req.targetId, image: path }
+        ? { kind: 'firmware', device: req.device, expect: req.drive, boardId: req.boardId, targetId: req.targetId, image: path }
         : { kind: 'spinor', device: req.device, boardId: req.boardId, image: path, ...(req.targetId ? { targetId: req.targetId } : {}) };
       total = firmware!.images[req.boardId]!.size;
     }
@@ -1230,15 +1448,12 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
-  const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
-  const jobFile = join(dir, 'job.json');
-  writeFileSync(jobFile, JSON.stringify(bj), { mode: 0o600 });
-  try {
-    return withAudit(await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+  if (bj.kind === 'stage-disk') {
+    const other = await otherDrive(bj.device, await driveSize(bj.device), bj.expect);
+    if (other) return { ok: false, reason: other };
   }
+  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await driveJobMac(wc, signal, bj));
+  return withAudit(await runJobFile(wc, signal, bj, total));
 }, { ok: false, reason: 'Another write is running.' }));
 
 // --- the fallback: the WinPE image on a USB drive ----------------------------------
@@ -1252,14 +1467,16 @@ ipcMain.handle('drives:list', async (_e, minSize: number) => {
     return { targets: listed.map((t) => (t.size < minSize ? { ...t, disabled: 'too small' } : t)), hidden: [] };
   }
   const drives = await withDiskFacts(await drivelist.list() as unknown as DriveInfo[]);
-  return classifyDrives(drives, { minSize, platform: process.platform, internal: false });
+  const listed = classifyDrives(drives, { minSize, platform: process.platform, internal: false });
+  const ids = await readDriveIds(listed.targets);
+  return { ...listed, targets: listed.targets.map((t) => ({ ...t, id: ids[t.device] })) };
 });
 
-ipcMain.handle('woa:write-stick', (e, device: string) => exclusive(async (signal): Promise<JobResult> => {
+ipcMain.handle('woa:write-stick', (e, device: string, drive: DriveId | null) => exclusive(async (signal): Promise<JobResult> => {
   const wc = e.sender;
   try {
     const w = await winpeFile(wc, signal);
-    return await writeImageToDrive(wc, signal, w, device);
+    return await writeImageToDrive(wc, signal, w, device, drive);
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
@@ -1276,6 +1493,8 @@ const reportFacts = (f: Partial<ReportFacts>): ReportFacts => ({
   board: typeof f.board === 'string' ? f.board : null, mode: typeof f.mode === 'string' ? f.mode : '?',
   task: typeof f.task === 'string' ? f.task : null, step: typeof f.step === 'string' ? f.step : null,
   error: typeof f.error === 'string' ? f.error : null, detail: typeof f.detail === 'string' ? f.detail : null,
+  result: typeof f.result === 'string' ? f.result : null, took: typeof f.took === 'string' ? f.took : null,
+  steps: Array.isArray(f.steps) ? f.steps.map(String).slice(0, 30) : [],
   log: Array.isArray(f.log) ? f.log.map(String).slice(-5000) : [],
 });
 
@@ -1291,7 +1510,9 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
   });
   if (r.canceled || !r.filePath) return null;
   try {
-    writeFileSync(r.filePath, fullLog(reportFacts(f), reporter()));
+    const facts = reportFacts(f);
+    const calls = ai.callLines();
+    writeFileSync(r.filePath, fullLog({ ...facts, log: [...facts.log, ...(calls.length ? ['', 'Calls of assistants and the command line:', ...calls] : [])] }, reporter()));
     return { path: shownPath(r.filePath) };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -1299,6 +1520,81 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
 });
 
 ipcMain.handle('job:cancel', () => { job?.abort(); });
+
+// --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
+
+/** The page, while there is one: a closed window has no webContents, and asking it for them stops the app from ending. */
+const aiPage = (): WebContents | null => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null);
+const aiDir = () => join(app.getPath('userData'), 'ai');
+/** What starts the launcher: the AppImage itself, whose mounted files are gone when it ends. */
+const aiExe = () => process.env.APPIMAGE ?? process.execPath;
+const aiAsked = new Map<number, (a: PageAnswer) => void>();
+let aiNext = 1;
+/** Hands a call to the page, which has the choices and their checks. The page may wait for a list or a download. */
+function askPage(req: PageRequest): Promise<PageAnswer> {
+  const wc = aiPage();
+  if (!wc) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
+  const n = aiNext++;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done({ ok: false, code: 'APP_NOT_READY' }), 100_000);
+    const done = (a: PageAnswer) => { clearTimeout(timer); aiAsked.delete(n); resolve(a); };
+    aiAsked.set(n, done);
+    wc.send('ai:request', { n, req });
+  });
+}
+const pageLang = { now: null as string | null };
+const ai = new AiServer({
+  dir: aiDir(), version: app.getVersion(), page: askPage,
+  lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
+  onState: (s) => { aiPage()?.send('ai:changed', s); },
+  log: (line) => console.log(line),
+  scrub: (text) => scrub(text, reporter()),
+});
+const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
+async function aiStart(): Promise<void> {
+  installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
+  await ai.start();
+}
+/** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
+const aiPlaces = () => {
+  const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
+  return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData'), codexHome: process.env.CODEX_HOME };
+};
+let online: { at: number; yes: boolean } | null = null;
+/** Asks the address the release lists come from, which the app contacts anyway; a sign-in page of a hotel does not pass for it. */
+async function isOnline(): Promise<boolean> {
+  if (FAKE_RELEASES) return true;
+  if (!net.isOnline()) return false;
+  if (online && Date.now() - online.at < (online.yes ? 60_000 : 10_000)) return online.yes;
+  const yes = await fetchHttps(CATALOG_URL, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => r.status < 500, () => false);
+  online = { at: Date.now(), yes };
+  return yes;
+}
+ipcMain.handle('ai:computer', async (): Promise<ComputerFacts> => {
+  const os = shownPlatform();
+  const arch = app.runningUnderARM64Translation ? 'arm64' : process.arch;
+  return {
+    words: `${os === 'win32' ? 'Windows' : os === 'darwin' ? 'macOS' : 'Linux'} ${arch}`, windowsOnArm: os === 'win32' && !ROCKUSB,
+    freeBytes: await statfs(app.getPath('userData')).then((s) => s.bavail * s.bsize, () => null), online: await isOnline(),
+  };
+});
+ipcMain.handle('ai:clients', () => listClients(aiPlaces(), aiInfo().launcher));
+ipcMain.handle('ai:add-client', (_e, id: unknown) => { try { return addToClient(id, aiPlaces(), aiInfo().launcher); } catch (e) { console.log(`assistant settings: ${(e as Error).message}`); return false; } });
+ipcMain.handle('ai:state', () => aiInfo());
+ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
+  try {
+    if (on === true) await aiStart(); else ai.stop();
+    saveSettings({ ...loadSettings(), aiControl: on === true });
+    return aiInfo();
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === aiPage()?.mainFrame) ai.allow(key, yes === true); });
+ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
+ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
+ipcMain.on('ai:attention', () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); });
+app.on('will-quit', () => ai.stop());
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------
 
@@ -1328,6 +1624,30 @@ ipcMain.on('maskrom:rockusb', (e) => {
 });
 app.on('will-quit', () => rockusbRun?.stop());
 
+// The board's storage as a USB disk (usbdisk/): the worker's port, one session per job (usb-disk.ts).
+const USB_DISK_TEST = process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
+/** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
+const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
+let usbDiskRun: { stop(): void } | null = null;
+ipcMain.on('maskrom:usbdisk', (e) => {
+  const port = e.ports[0];
+  if (!port) return;
+  if (new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
+  usbDiskRun?.stop();
+  usbDiskRun = serveUsbDisk({
+    post: (m) => port.postMessage(m),
+    onMessage: (cb) => { port.on('message', (x) => cb(x.data)); port.start(); },
+    onClose: (cb) => { port.on('close', cb); },
+  }, {
+    drives: async () => (FAKE_USB_DISK ? JSON.parse(readFileSync(FAKE_USB_DISK.drives, 'utf8')) as DriveInfo[] : withDiskFacts(await drivelist.list() as unknown as DriveInfo[])),
+    helper: (device, description, bytes) => (FAKE_USB_DISK ? pipedDiskHelper(FAKE_USB_DISK.helper, { ...process.env, ELECTRON_RUN_AS_NODE: '1' })
+      : process.platform === 'darwin' ? macDiskHelper({ path: writerPath(RAWDISK), device, bytes, description })
+        : elevatedDiskHelper({ launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }), elevate: sudoPromptElevate })),
+    platform: process.platform,
+  });
+});
+app.on('will-quit', () => usbDiskRun?.stop());
+
 /** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
 function jobOpen(name: string, job: unknown): boolean {
   if (shownPlatform() !== 'win32') return true;
@@ -1345,9 +1665,12 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
   if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
   if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
-    await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
+    await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
     loaderGiven = true;
-    return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
+    // jobOpen has found the board on Windows; elsewhere Loader mode is open for all.
+    const board = WOA_BOARDS.find((b) => b.id === (job as { board?: unknown } | undefined)?.board);
+    const loaderMode = shownPlatform() !== 'win32' || (board ? !maskromOff('win32', 'loader-mode', board.id, ROCKUSB_TEST, gate.open) : ROCKUSB_TEST === 'dev');
+    return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}`, loaderMode };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
   }
@@ -1385,9 +1708,9 @@ function uiMode(): 'simple' | 'advanced' {
 
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode() };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, writeWay: s.writeWay, uiMode: uiMode() };
 });
-ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
+ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; writeWay?: unknown; uiMode?: unknown }) => {
   const s = loadSettings();
   saveSettings({
     ...s,
@@ -1396,6 +1719,7 @@ ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?:
     ...(isChannel(patch.appChannel) ? { appChannel: patch.appChannel, lastUpdateCheck: 0, knownRelease: null } : {}),
     ...(isChannel(patch.firmwareChannel) ? { firmwareChannel: patch.firmwareChannel } : {}),
     ...(patch.uiMode === 'simple' || patch.uiMode === 'advanced' ? { uiMode: patch.uiMode } : {}),
+    ...(patch.writeWay === 'auto' || patch.writeWay === 'maskrom' ? { writeWay: patch.writeWay } : {}),
     ...(typeof patch.resetAfterMaskrom === 'boolean' ? { resetAfterMaskrom: patch.resetAfterMaskrom } : {}),
   });
 });
@@ -1417,6 +1741,7 @@ ipcMain.on('app:info', (e) => {
     platform: shownPlatform(),
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
     ...(ROCKUSB ? { rockusb: { test: ROCKUSB_TEST, blockSectors: ROCKUSB_BLOCK } } : {}),
+    ...(USB_DISK_TEST ? { usbDiskTest: true } : {}),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),
     timeZone: (!app.isPackaged && process.env.WOA_IMAGER_TEST_TZ) || Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1430,7 +1755,9 @@ const awake = keepAwake(powerSaveBlocker);
 ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
 
 app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;
   afterUpdateCleanup();
+  clearWorkDirs();
   handleProtocol(join(appDir, 'build', 'renderer'), resourcesDir, loaderDir());
   const testVid = !app.isPackaged ? Number(process.env.WOA_IMAGER_USB_TEST_VID ?? NaN) : NaN;
   const vendorIds = Number.isInteger(testVid) ? [ROCKCHIP_VID, testVid] : [ROCKCHIP_VID];
@@ -1439,6 +1766,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb);
   createWindow();
+  if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });
 
 app.on('window-all-closed', () => app.quit());

@@ -2,34 +2,71 @@
 
 ## Unreleased
 
-- TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
-  first start downloaded the TaishanPi 3M's files and counted that as done,
-  so Wi-Fi did not start and Bluetooth ran without its patch. A board
-  installed before: as an administrator run
+New:
+
+- An AI assistant can guide you: it sees which board is connected, explains,
+  downloads and prepares a write. Only your click in the app starts it. Off
+  until you turn it on:
+  [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- Partitions (Advanced mode, "Rockchip tools"): see the partition table of a
+  board, back up, write or erase one partition or a range of sectors, and save
+  or import the table. Linux and macOS.
+- Linux and macOS: a board in Rockchip's Loader mode is written too. The app
+  switches it to MaskROM mode when needed.
+- A factory `update.img` can be made into an SD card that starts the maker's
+  system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO. The
+  board starts the card when its eMMC holds no boot loader.
+- Armbian can be written to an SD card for the TaishanPi 1M and 4M too
+  (Advanced mode).
+- TaishanPi 4M: Windows 11 26H2, the version Microsoft's ARM64 page offers.
+- A Windows install says before the write which devices will have no driver,
+  and Wi-Fi works without a network cable at the first start.
+- After every run "Save full log" keeps the log and says where it is.
+- Shorter guides, one page for each job, in English and Chinese.
+
+Safer:
+
+- A write goes to the very drive you confirmed. A drive that took its place in
+  the meantime is left alone.
+- A Windows image, factory image or other file you chose is compared again
+  before anything is erased. If it was replaced or changed, the page says so.
+- Downloads come only over https and only from the release that lists them.
+- The list of drives shows what is open on each one and warns about large and
+  fixed drives.
+- Simple mode always writes the board on the USB cable, never the computer
+  the app runs on.
+- An eMMC that is too small for Windows and Armbian together, and a Windows
+  image that does not fit the TaishanPi 1M, are refused with the reason
+  before anything is written.
+- Stop works at any time, and the page says whether anything was written.
+- "Report a problem" also removes network names, passwords, product keys and
+  access tokens.
+
+Fixed:
+
+- TaishanPi 1M: Windows did not start with the board's default settings. The
+  install now turns on ACPI and sets the CPU clock to 1416 MHz, which needs no
+  fan. A clock you chose stays.
+- TaishanPi 1M: Wi-Fi and Bluetooth got the firmware of another board. On a
+  board installed before, run this as an administrator, then restart:
   `powershell -ExecutionPolicy Bypass -File
-  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart.
-- Windows installs name what they leave out: a device without a driver in
-  the chosen package, a missing firmware file, the firmware's SDIO Wi-Fi
-  option when the job cannot turn it on. Shown before the write is
-  confirmed and at the end, or that nothing is missing.
-- The Wi-Fi, Bluetooth and TaishanPi 4M GPU firmware files are downloaded on
-  this computer and put into Windows, so a board without a network cable has
-  Wi-Fi. If that fails, Windows fetches them as before, now also as soon as
-  a network is connected, and no longer gives up after three tries.
-- A woa-rockchip release without a usable driver package stops the install.
-  Before, Windows was installed with WinPE's few drivers.
-- WinPE checks that every driver went into the image. A missing eMMC or SD
-  card driver stops the install; anything else is listed on the screen and
-  by the self-test.
-- Self-test: also checks the firmware files and what the install left out.
-  A missing Wi-Fi driver on Windows 11, or Bluetooth driver on the CM5-IO,
-  is a problem again and not "expected". `-Console` prints PASS or FAIL.
-- Windows built on a Windows PC onto an SD card or NVMe drive also works when
-  that PC has Windows 11 24H2 or later, which has no wmic.
-- Windows built on the PC for the eMMC is still not available (see 0.4.1).
-  Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
-  board's settings, and a second build on the same PC stopped because the
-  first one left its drive letters reserved.
+  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`
+- TaishanPi 4M: Windows freezes at its start with an NVMe drive in the board
+  and driver package 0.8.1 or older. The page says so before the write.
+- With Armbian as the default system, the restarts of a new Windows install no
+  longer end in Armbian.
+- An install stops when the driver package is missing, or when the eMMC or SD
+  card driver did not go into the image. Other missing drivers are listed.
+- A list or download that failed has "Try again" beside it; before, only a
+  restart of the app helped.
+- Windows can be built on a PC with Windows 11 24H2 or later.
+- Two copies of the app no longer run at once and delete each other's files.
+- Working files are removed after a job, also after a failed one.
+- On a 4 GB board Windows' services share processes (recommended trimming).
+
+Linux and Windows files come first; the macOS files are added to the same
+release when they are built. Every package holds the licence texts
+(`THIRD_PARTY.md`).
 
 ## 0.4.1
 

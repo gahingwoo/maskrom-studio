@@ -59,6 +59,12 @@ if (process.argv[3] === 'parent') {
   check(/^error 6 command: no board is open/.test(said(await h.ask('B', u32(1000), u32(0), cbw(0x15, 1), Buffer.alloc(512)))), 'no write without a board');
   check(/^error 87 command: not allowed/.test(said(await h.ask('B', u32(1000), u32(0), cbw(0x16, 0)))), 'other commands (erase the system disk) are refused');
   check(/^error 87 command: not allowed/.test(said(await h.ask('B', u32(1000), u32(0), cbw(0x15, 2), Buffer.alloc(512)))), 'a length that does not fit the command is refused');
+  // Known by its answer: a command that is allowed gets as far as the missing board.
+  const reset = (sub) => { const b = cbw(0xff, 0); b[16] = sub; return b; };
+  for (const [what, c, n] of [['chip info', cbw(0x1b, 0), 512], ['capability', cbw(0xaa, 0), 512], ['reset', reset(0), 0], ['reset to MaskROM mode', reset(3), 0]]) {
+    check(/^error 6 command: no board is open/.test(said(await h.ask('B', u32(1000), u32(n), c))), `${what} is allowed`);
+  }
+  check(/^error 87 command: not allowed/.test(said(await h.ask('B', u32(1000), u32(0), reset(5)))), 'other reset subcodes are refused');
   check(said(await h.ask('C')) === 'ok ', 'closing twice is fine');
   h.c.stdin.end();
   check(await Promise.race([h.ended, wait(5000)]) === 0, 'ends when stdin closes');

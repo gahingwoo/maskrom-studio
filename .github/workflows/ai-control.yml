@@ -1,0 +1,70 @@
+name: AI control
+
+# Control by an AI assistant in the real app, on Linux and on Windows (a
+# Unix socket and a named pipe), with a pretend board. The acceptance tests
+# (test/ai-control) have a workflow of their own.
+on:
+  push:
+    branches: [main]
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
+  pull_request:
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-control-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  e2e:
+    name: Assistant, launcher and window, ${{ matrix.os }}
+    needs: wasm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, x: xvfb-run -a }
+          - { os: windows-2022, x: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      # For the Chinese pictures; the tests do not need it.
+      - if: runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: npm run typecheck
+      - run: npx vitest run test/ai-control.test.ts test/ai-control-security.test.ts test/drive-id.test.ts test/report.test.ts test/i18n.test.ts
+      - run: npm run build
+      - name: From the switch in Settings to the end of a write
+        run: ${{ matrix.x }} node scripts/electron-ai-e2e.mjs ai-out
+      - name: The person's page, and requests again and again
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.x }} node scripts/electron-ai-security-e2e.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ai-control-${{ matrix.os }}
+          path: ai-out/
+          if-no-files-found: ignore

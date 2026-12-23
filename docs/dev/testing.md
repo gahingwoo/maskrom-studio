@@ -7,6 +7,17 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## To check
 
+- **Factory system on an SD card** ([sd-cards](sd-cards.md)): a maker's Linux
+  `update.img` on a card in a TaishanPi 1M, a complete image in a TaishanPi 4M
+  and a CM5-IO, each with an erased eMMC and the serial log: the system starts
+  from the card. Then the same card with the maker's system on the eMMC: which
+  one starts. On a TaishanPi 3M with an erased eMMC: whether a card made for
+  it starts at all.
+- **Partitions page** (Advanced mode), on a TaishanPi 3M, 1M and 4M: the table
+  and contents are right, "Can be read" says 32 MiB or all of it, a backup
+  equals what the running system reads from the same sectors, a partition
+  written back starts as before, an imported table is taken by the maker's
+  U-Boot. CI: scripts/electron-partitions-e2e.mjs, a pretend board.
 - **Firmware files without a network**: Windows on a TaishanPi 3M, 1M and 4M
   with no cable until the desktop: Wi-Fi lists networks and a Bluetooth LE
   mouse works (4M: the GPU too) at the first sign-in, no extra restart;

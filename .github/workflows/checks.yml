@@ -1,0 +1,113 @@
+name: Checks
+
+# In under 10 minutes: types, unit tests, and the page in Electron against
+# pretend boards, split over four machines
+# (scripts/run-e2e.mjs). The screenshots took 270 s of every run; they show
+# pages the Electron tests go through too, so they run at night or by hand.
+# Pull requests get contributor.yml, and ci.yml with the label full-test.
+#
+# The Linux "test" job of ci.yml does the same one after the other in 20
+# minutes. It can go once no open branch changes that file.
+on:
+  schedule:
+    - cron: '41 14 * * *'
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  unit:
+    name: Types and unit tests
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      # Without these the file system tests leave themselves out, so here they are not optional.
+      - name: File system tools
+        run: |
+          for i in 1 2 3; do
+            sudo timeout 90 apt-get -o Acquire::http::Timeout=30 update -qq && sudo timeout 90 apt-get install -y -qq dosfstools mtools exfatprogs gdisk fdisk && exit 0
+            sudo sed -i 's#http://azure.archive.ubuntu.com#http://archive.ubuntu.com#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          done
+          exit 1
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:webflash
+
+  electron:
+    name: Electron, pretend boards (${{ matrix.shard }} of 4)
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+      - run: xvfb-run -a node scripts/run-e2e.mjs --shard ${{ matrix.shard }}/4
+
+  screenshots:
+    name: Screenshots
+    if: github.event_name == 'schedule' || inputs.screenshots
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - name: A Chinese font
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: npm run build
+      - run: xvfb-run -a node scripts/shots.mjs shots
+      - run: xvfb-run -a node scripts/readme-shots.mjs doc-shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshots
+          path: |
+            shots/
+            doc-shots/

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as sourceDestination from 'etcher-sdk/build/source-destination';
 import { guardReadsAfterClose } from '../src/helper/read-guard';
+import { tempDir } from './temp';
 
 function imageFile(): string {
-  const path = join(mkdtempSync(join(tmpdir(), 'read-guard-')), 'image.xz');
+  const path = join(tempDir('read-guard-'), 'image.xz');
   writeFileSync(path, Buffer.alloc(1 << 20, 7));
   return path;
 }

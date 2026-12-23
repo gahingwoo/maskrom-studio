@@ -2,23 +2,19 @@
 
 [简体中文](zh-CN/windows-image.md)
 
-Maskrom Studio needs Windows 11 **23H2** (build 22631) for **ARM64**. It does
-not download, host or pass on Windows itself. Microsoft's own ARM64 ISO page
-only offers the current release (24H2 and later), which needs ARMv8.1 and
-does not run on RK3576. ([What each board takes](troubleshooting.md#which-windows-image).) [UUP dump](https://uupdump.net) builds a 23H2 ARM64
-ISO on your own computer from the files Microsoft's update servers publish.
-You need a valid Windows licence for the result.
+The quickest way is a ready ISO from [NTriver](https://ntriver.org/download-windows-11).
+This page is the other way: [UUP dump](https://uupdump.net) builds the ISO on
+your computer from Microsoft's own files. You need a valid Windows licence.
 
-The quicker way is a ready ISO from
-[NTriver](https://ntriver.org/download-windows-11), the source the app
-recommends to everyone. This page is the alternative: building it yourself.
+Windows 11 **23H2** (build 22631) for **ARM64** works on every board.
+[What each board takes](troubleshooting.md#which-windows-image).
 
 ## 1. Make the download package
 
 1. Open <https://uupdump.net/known.php?q=22631+arm64>.
 2. Choose the newest entry named like **"Windows 11, version 23H2
    (22631.xxxx) arm64"**. Do not take 26100, 26200 or anything marked
-   Insider: those are 24H2 and later.
+   Insider.
 3. Choose the language (for example "Chinese (Simplified)" or "English
    (United States)") and press Next.
 4. Choose the editions. **Windows Pro** is enough; every extra edition
@@ -45,12 +41,8 @@ The result is an ISO in the same folder, named like
 
 ## 3. Use it
 
-Choose the ISO in the app's "Windows image" step (or drop it on the
-window). The app reads the image and says if it is not ARM64 or not a
-build it supports, before the board is touched.
-
-Other sources that serve 23H2 ARM64 ISOs are listed in the app's Windows
-step (with the date each was last checked).
+[Install Windows](windows.md#onto-the-emmc) with this ISO. The app reads it
+first and says if it does not fit your board.
 
 ## Windows 10 22H2
 

@@ -1,6 +1,6 @@
 // What the "Get ready" page says about the USB devices it sees (UX audit D2).
 import { describe, expect, it } from 'vitest';
-import { maskromStatus } from '../src/shared/maskrom-detect';
+import { maskromStatus, rockusbStatus } from '../src/shared/maskrom-detect';
 
 const rk3576 = { vendorId: 0x2207, productId: 0x350e, opens: null };
 
@@ -25,6 +25,13 @@ describe('the live MaskROM line', () => {
     expect(maskromStatus([rk3566], 0x350a)).toEqual({ kind: 'ready' });
     expect(maskromStatus([rk3566])).toEqual({ kind: 'other-soc', pid: '2207:350a' });
     expect(maskromStatus([rk3576], 0x350a)).toEqual({ kind: 'other-soc', pid: '2207:350e' });
+  });
+  it('takes a board in Loader mode as ready, and says which mode it is', () => {
+    expect(maskromStatus([{ ...rk3576, loader: true }])).toEqual({ kind: 'ready', loader: true });
+    expect(maskromStatus([{ ...rk3576, loader: false }])).toStrictEqual({ kind: 'ready' });
+    expect(maskromStatus([{ ...rk3576, productId: 0x350b, loader: true }])).toEqual({ kind: 'other-soc', pid: '2207:350b' });
+    expect(rockusbStatus([{ productId: 0x350e, service: 'Rockusb', loader: true }], 0x350e)).toEqual({ kind: 'ready', loader: true });
+    expect(rockusbStatus([{ productId: 0x350e, service: 'WinUSB', loader: true }], 0x350e)).toEqual({ kind: 'wrong-driver', service: 'WinUSB' });
   });
   it('on Windows, names a board that WebUSB cannot see because another driver has it', () => {
     expect(maskromStatus([], 0x350e, [{ productId: 0x350e, service: 'rockusb' }])).toEqual({ kind: 'wrong-driver', service: 'rockusb' });

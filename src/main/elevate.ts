@@ -83,7 +83,12 @@ export async function runHelper(o: RunHelperOptions): Promise<HelperOutcome> {
         let m: HelperMessage;
         try { m = JSON.parse(line); } catch { continue; }
         if (!trusted) {
-          if (m.type === 'hello' && m.token === token) { trusted = true; peer = s; continue; }
+          if (m.type === 'hello' && m.token === token) {
+            trusted = true; peer = s;
+            // Stop was pressed while the password was asked for: the writer has just come up and must not start.
+            if (o.signal?.aborted) s.write('{"type":"cancel"}\n');
+            continue;
+          }
           s.destroy();
           return;
         }

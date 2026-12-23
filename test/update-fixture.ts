@@ -7,8 +7,8 @@ import { syntheticLoader } from './synthetic-loader';
 export const LOADER = syntheticLoader();
 
 /** A small update.img as afptool and rkImageMaker lay it out. */
-export function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean; loader?: Uint8Array; sparse?: Uint8Array } = {}): Uint8Array {
-  const parameter = 'FIRMWARE_VER: 14.0\nMACHINE_MODEL: TaishanPi3M\nCMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00000800@0x00006000(misc),0x00020000@0x00006800(boot),-@0x00026800(userdata:grow)\n';
+export function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean; loader?: Uint8Array; sparse?: Uint8Array; parameter?: string } = {}): Uint8Array {
+  const parameter = opts.parameter ?? 'FIRMWARE_VER: 14.0\nMACHINE_MODEL: TaishanPi3M\nCMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00000800@0x00006000(misc),0x00020000@0x00006800(boot),-@0x00026800(userdata:grow)\n';
   const parm = new Uint8Array(8 + parameter.length + 4);
   parm.set(new TextEncoder().encode('PARM'), 0);
   new DataView(parm.buffer).setUint32(4, parameter.length, true);

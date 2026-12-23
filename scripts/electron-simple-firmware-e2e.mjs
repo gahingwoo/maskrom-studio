@@ -8,7 +8,7 @@
 //   npm run build && node scripts/electron-simple-firmware-e2e.mjs [SCREENSHOT_DIR]
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,12 +28,18 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); i
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
 
 /** One run from the first page: `steps(page, dump, shot)` starts at the confirmation or the result. */
-async function run(board, has, steps, { lang = 'en', theme = 'light' } = {}) {
+async function run(board, has, steps, { lang = 'en', theme = 'light', here = null } = {}) {
   console.log(`--- ${board}, ${has}${lang === 'en' ? '' : `, ${lang}`}${theme === 'light' ? '' : `, ${theme}`}`);
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
     WOA_IMAGER_TEST_FIRMWARE: images[board], WOA_IMAGER_TEST_WORKER: `fake-firmware-worker.js?board=${board}&has=${has}`,
     WOA_IMAGER_SHOW_DATA_DIR: '/home/user/.config/Maskrom Studio', XDG_CONFIG_HOME: join(tmp, 'config') };
   delete env.ELECTRON_RUN_AS_NODE;
+  if (here) {
+    const root = join(tmp, 'here');
+    mkdirSync(join(root, 'proc', 'device-tree'), { recursive: true });
+    writeFileSync(join(root, 'proc', 'device-tree', 'compatible'), here);
+    env.WOA_IMAGER_FAKE_ROOT = root;
+  }
   const app = await electron.launch({ args: ['.'], env });
   try {
     const page = await app.firstWindow();
@@ -73,7 +79,7 @@ async function run(board, has, steps, { lang = 'en', theme = 'light' } = {}) {
     before.push(await page.evaluate(() => document.body.innerText));
     if (await page.$('#s-understand')) await page.click('label[for="s-understand"]');
     await next();
-    await steps(page, dump, shot, before);
+    await steps(page, dump, shot, before, app);
   } catch (e) {
     check(false, `${board}, ${has}: ${e.message}`);
   } finally {
@@ -85,7 +91,7 @@ const go = (page) => page.evaluate(() => document.getElementById('fresh-go')?.di
 const WAIT = { timeout: 180000 };
 
 try {
-  await run('tspi3m', 'ours', async (page, dump, _shot, before) => {
+  await run('tspi3m', 'ours', async (page, dump, _shot, before, app) => {
     check(/Install or update the boot firmware/.test(before[0]) && !/[Uu]pdate the boot firmware\n/.test(before[0].replace(/Install or update the boot firmware/g, '')), 'one firmware choice, install or update');
     check(before.slice(1).every((x) => /If not: everything on the built-in storage/.test(x)) && !before.some((x) => /Nothing is erased/.test(x)), 'the pages before the start say both outcomes');
     await page.waitForSelector('text=Upgrade the firmware?', WAIT);
@@ -94,6 +100,15 @@ try {
     await page.waitForSelector('text=The firmware is upgraded', WAIT);
     const d = await dump();
     check(d.firmware && d.tableKept && d.settingsKept && d.resets === 1, `updated, the partition table and the settings kept (${JSON.stringify(d)})`);
+    // The log of a good run, in an ordinary build.
+    const file = join(tmp, 'good.txt');
+    await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, file);
+    await page.click('#save-log');
+    await page.waitForSelector('#log-saved', WAIT);
+    const log = readFileSync(file, 'utf8');
+    check(/Log saved to /.test(await body(page)), 'after a good run the full log can be saved, and the page says where');
+    check(/- Result: The firmware is upgraded/.test(log) && /- Time: \d+ min \d+ s/.test(log) && /## Steps/.test(log) && /all equal/.test(log) && !/Step that failed|- Error:/.test(log),
+      'the saved log has the result, the time, the steps and what was read back');
   });
 
   await run('tspi3m', 'linux', async (page, dump, _shot) => {
@@ -147,7 +162,8 @@ try {
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d = await dump();
     check(d.firmware && d.settingsKept && !d.whole && d.resets === 1, `ROCK 4D: updated, the settings kept (${JSON.stringify(d)})`);
-  });
+    // This computer is a ROCK 4D itself: Simple mode still writes the one on the cable.
+  }, { here: 'radxa,rock-4d\0rockchip,rk3576\0' });
   await run('rock4d', 'empty', async (page, dump, shot) => {
     await page.waitForSelector('#fresh-confirm', WAIT);
     check(/Everything on the SPI NOR flash will be lost/.test(await body(page)) && /Your disks stay/.test(await body(page)), 'ROCK 4D without it: the SPI NOR flash is named, the disks stay');

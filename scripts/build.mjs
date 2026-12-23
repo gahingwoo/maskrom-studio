@@ -22,6 +22,9 @@ const node = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', 
   define: { __BUILD_COMMIT__: JSON.stringify(commit) } };
 await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'build/main/main.js' });
 await build({ ...node, entryPoints: ['src/preload/preload.ts'], outfile: 'build/preload/preload.js' });
+// Runs from the app's data folder as plain Node, so everything is in the one file (main/ai-install.ts).
+await build({ ...node, external: [], sourcemap: false, minify: prod, entryPoints: ['src/ai/launcher.ts'], outfile: 'build/ai/launcher.js',
+  define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) } });
 await build({ ...node, entryPoints: ['src/helper/write-helper.ts'], outfile: 'build/helper/write-helper.js' });
 
 const web = { bundle: true, platform: 'browser', target: 'chrome130', format: 'esm', minify: prod, sourcemap: !prod, logLevel: 'warning' };
@@ -35,13 +38,15 @@ await build({
   },
 });
 await build({ ...web, entryPoints: { 'maskrom-worker': 'src/maskrom/worker.ts' }, outdir: 'build/renderer' });
+await build({ ...web, entryPoints: { 'partition-worker': 'src/partitions/partition-worker.ts' }, outdir: 'build/renderer' });
 await build({ ...web, entryPoints: { 'woa-worker': 'src/woa/woa-worker.ts' }, outdir: 'build/renderer' });
 cpSync('src/renderer/index.html', 'build/renderer/index.html');
 cpSync('src/renderer/theme.js', 'build/renderer/theme.js');
 
 if (!existsSync('vendor/rkdeveloptool-wasm/rkdeveloptool.wasm')) {
-  console.error('vendor/rkdeveloptool-wasm/ is missing: run scripts/build-wasm.sh (MaskROM will not work without it)');
-  process.exitCode = 1;
+  console.error('vendor/rkdeveloptool-wasm/ is missing: MaskROM will not work without it. Get it with: gh run download -R gahingwoo/maskrom-studio -n rkdeveloptool-wasm -D vendor/rkdeveloptool-wasm (or build it, scripts/build-wasm.sh)');
+  // The app opens and does everything else, so this ends only a CI build.
+  if (process.env.CI) process.exitCode = 1;
 } else {
   mkdirSync('build/renderer/wasm', { recursive: true });
   cpSync('vendor/rkdeveloptool-wasm/rkdeveloptool.js', 'build/renderer/wasm/rkdeveloptool.js');

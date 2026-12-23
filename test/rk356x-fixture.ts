@@ -22,6 +22,16 @@ export function rk356xStore(fill = 0xff): Uint8Array {
   return b;
 }
 
+/** The settings as the image carries them: an empty variable store and a valid FTW working block (Rk356x.fdf). */
+export function rk356xEmptyStore(): Uint8Array {
+  const b = new Uint8Array(0x20000).fill(0xff);
+  const put = (at: number, hex: string) => b.set(hex.match(/../g)!.map((x) => parseInt(x, 16)), at);
+  put(0, '000000000000000000000000000000008d2bf1ff96768b4ca9852747075b4f5000000200000000005f465648fffe04004800'
+    + '19f90000000220000000001000000000000000000000782cf3aa7b949a43a1802e144ec37792b8df00005afe000000000000');
+  put(0xf000, '2b29589e687c7d49a0ce6500fd9f1b952caf2c64feffffffe00f000000000000');
+  return b;
+}
+
 /**
  * `seed` fills the firmware's sectors with a pattern, so two builds differ; `fdPosition` and
  * `fdSize` move or resize the UEFI image in the FIT; `parts` changes the GPT entries.

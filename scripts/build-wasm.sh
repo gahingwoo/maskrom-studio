@@ -15,6 +15,7 @@ OUT=$ROOT/vendor/rkdeveloptool-wasm
 # when the imager was set up.
 RKTOOL_REV=${RKTOOL_REV:-7879bdb910cdd63b7cae595b683dd672720b0490}
 LIBUSB=1.0.29
+LIBUSB_SHA256=5977fc950f8d1395ccea9bd48c06b3f808fd3c2c961b44b0c2e6e29fc3a70a85
 
 command -v emcc >/dev/null || { echo "emcc not found: install emsdk 3.1.48" >&2; exit 1; }
 rm -rf "$WORK"
@@ -25,7 +26,9 @@ git clone https://github.com/jjm2473/rktool-webusb.git rktool
 (cd rktool && git checkout -q "$RKTOOL_REV" && git submodule update --init --depth=1 rkdeveloptool && git rev-parse HEAD > ../rktool.rev)
 
 mkdir -p rktool/ref
-curl -fsSL "https://github.com/libusb/libusb/releases/download/v$LIBUSB/libusb-$LIBUSB.tar.bz2" | tar -xj -C rktool/ref
+curl -fsSL -o libusb.tar.bz2 "https://github.com/libusb/libusb/releases/download/v$LIBUSB/libusb-$LIBUSB.tar.bz2"
+echo "$LIBUSB_SHA256  libusb.tar.bz2" | shasum -a 256 -c
+tar -xjf libusb.tar.bz2 -C rktool/ref
 (cd "rktool/ref/libusb-$LIBUSB" && for p in ../../patches/libusb/*.patch; do patch -p1 < "$p"; done)
 (cd rktool/rkdeveloptool && for p in ../patches/rkdeveloptool/*.patch; do patch -p1 < "$p"; done)
 # Ours: a failed command must not pass for a good one.

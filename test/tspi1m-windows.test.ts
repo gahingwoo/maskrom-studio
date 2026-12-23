@@ -4,8 +4,7 @@
 // install time and never shipped (third-party-drivers.ts).
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readSync, writeFileSync, writeSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, openSync, readSync, writeFileSync, writeSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { planStage, rk356xFirmwareParts, RK356X_WINDOWS_FIRST_LBA, StageError } from '../src/woa/stage-layout';
 import { parsePrimaryGpt } from '../src/woa/gpt';
@@ -18,6 +17,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci, THIRD_PARTY_STAGE_DIR } fro
 import { RK356X_VARS_LBA, RK356X_VARS_SECTORS } from '../src/woa/rk356x-uefi';
 import { rk356xImage } from './rk356x-fixture';
 import { MESSAGES } from '../src/renderer/messages';
+import { tempDir } from './temp';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']);
@@ -77,7 +77,7 @@ describe('the TaishanPi 1M takes Windows', () => {
       expect(windowsVersion(b, 'RK3566')?.tested).toBe('less');
       expect(windowsVersion(b)).toBeNull();
     }
-    expect(checkEdition({ arch: 12, build: 26120 }, 'RK3566')).toMatchObject({ level: 'refuse', code: 'preview' });
+    expect(checkEdition({ arch: 12, build: 26120 }, 'RK3566')).toMatchObject({ level: 'refuse', code: 'notlisted' });
     expect(checkEdition({ arch: 12, build: 22631 }, 'RK3566')).toMatchObject({ level: 'ok' });
     expect(maxBuild('RK3566')).toBeNull();
     expect(maxBuild('RK3576')).toBe(22631);
@@ -103,7 +103,7 @@ describe('quartz64_uefi firmware partitions', () => {
 
 describe('staged Windows on the TaishanPi 1M', () => {
   it.skipIf(!tools)('keeps both firmware partitions byte for byte and never writes below 16 MiB but the table', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage1m-'));
+    const dir = tempDir('stage1m-');
     const winpe = fileSource(fakeWinpe(dir, RK3566_INF));
     const plan = planStage({ board, diskBytes: DISK, head: head1m, winpe, image: image(), rand, appVersion: 'test' });
     const t = parsePrimaryGpt(plan.regions[plan.regions.length - 1].source.read(0, 34 * 512));
@@ -119,13 +119,13 @@ describe('staged Windows on the TaishanPi 1M', () => {
   });
 
   it.skipIf(!tools)('refuses a WinPE release whose eMMC driver does not bind RKCP6D40', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage1m-'));
+    const dir = tempDir('stage1m-');
     const winpe = fileSource(fakeWinpe(dir, '[Models]\r\n%D% = Install, ACPI\\RKCP0D40\r\n'));
     expect(() => planStage({ board, diskBytes: DISK, head: head1m, winpe, image: image(), rand, appVersion: 'test' })).toThrow(/does not drive the RK3566 eMMC \(RKCP6D40\)/);
   });
 
   it.skipIf(!tools)('refuses an eMMC without the firmware, a fresh firmware write, and too little room', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage1m-'));
+    const dir = tempDir('stage1m-');
     const winpe = fileSource(fakeWinpe(dir, RK3566_INF));
     const mbr = new Uint8Array(34 * 512);
     expect(() => planStage({ board, diskBytes: DISK, head: mbr, winpe, image: image(), rand, appVersion: 'test' })).toThrow(/UEFI firmware, whole image/);
@@ -137,7 +137,7 @@ describe('staged Windows on the TaishanPi 1M', () => {
   });
 
   it.skipIf(!tools)('stages the downloaded EHCI driver and trusts its catalog like the board\'s drivers', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage1m-'));
+    const dir = tempDir('stage1m-');
     const winpe = fileSource(fakeWinpe(dir, RK3566_INF));
     const cat = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'woa-rk3576-0.1.1-dwcsdhc.cat')));
     const plan = planStage({
@@ -150,7 +150,7 @@ describe('staged Windows on the TaishanPi 1M', () => {
 
 describe('RK3576 staging is unchanged', () => {
   it.skipIf(!tools)('has no second firmware partition, build limit or page file in its ini', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage3m-'));
+    const dir = tempDir('stage3m-');
     const winpe = fileSource(fakeWinpe(dir, '[Version]\r\n'));
     const head = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'tspi3m-emmc-head.bin')));
     const plan = planStage({ board: woaBoard('tspi3m')!, diskBytes: 62008590336, head, winpe, image: image(5 << 20, 22631), rand, appVersion: 'test' });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { planStage, StageError } from '../src/woa/stage-layout';
 import { parsePrimaryGpt } from '../src/woa/gpt';
@@ -16,6 +15,7 @@ import { planFreshFirmware } from '../src/woa/fresh-firmware';
 import { CHARSIU_SETUP_PATH, charsiuScript } from '../src/woa/charsiu-desktop';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { tempDir } from './temp';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']) && has('sfdisk', ['--version']);
@@ -59,7 +59,7 @@ describe('staged install layout', () => {
   const image = { source: bytesSource(new Uint8Array(5 << 20).fill(0x5a)), name: 'install.wim' as const, sha256: 'ab'.repeat(32), index: 6, edition: 'Windows 11 Pro', build: 22631 };
 
   it.skipIf(!tools)('writes a disk that has the firmware, the WinPE volume with the launcher, and the image', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage-'));
+    const dir = tempDir('stage-');
     const winpe = process.env.WOA_WINPE_IMG && existsSync(process.env.WOA_WINPE_IMG) ? process.env.WOA_WINPE_IMG : fakeWinpe(dir);
     const diskBytes = 62008590336;
     const plan = planStage({
@@ -69,6 +69,7 @@ describe('staged install layout', () => {
     });
     expect(plan.certificates).toContain('FE74B735711614F79FDC6A0F58348419522857F3');
     expect(plan.ini).toMatch(/skip_setup=1\r\nssh=1\r\n/);
+    expect(plan.ini).toMatch(/\r\nos_setup_pending=auto\r\n/);
     expect(plan.ini).not.toContain('secret');
     expect(plan.regions[plan.regions.length - 1].lba).toBe(0);
     expect(plan.windowsBytes).toBeGreaterThan(55e9);
@@ -131,7 +132,7 @@ describe('staged install layout', () => {
 
   it('stages onto an SD card or NVMe drive with a fresh table and no firmware', () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-sd-'));
+    const dir = tempDir('stage-sd-');
     const plan = planStage({ board: woaBoard('rock4d')!, target: 'nvme', diskBytes: 256e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't' });
     const t = parsePrimaryGpt(plan.regions[plan.regions.length - 1].source.read(0, 34 * 512));
     expect(t.partitions.map((p) => p.name)).toEqual(['WOA-STAGE-BOOT', 'WOA-STAGE-DATA']);
@@ -160,7 +161,7 @@ describe('staged install layout', () => {
 
   it('stages the board\'s driver package and trusts each package\'s own test certificate', () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-drivers-'));
+    const dir = tempDir('stage-drivers-');
     const cat = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'wddm-mali-g52-malivop.cat')));
     const plan = planStage({ board: woaBoard('rock4d')!, target: 'nvme', diskBytes: 256e9, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't',
       extras: [{ path: 'rk3576-drivers/malivop/malivop.inf', data: new TextEncoder().encode('[Version]\r\n') }, { path: 'rk3576-drivers/malivop/malivop.cat', data: cat }] });
@@ -174,7 +175,7 @@ describe('staged install layout', () => {
 
   it('stages Charsiu Desktop\'s installer and its first sign-in script, and refuses the choice without the installer', () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-charsiu-'));
+    const dir = tempDir('stage-charsiu-');
     const setup = { skipSetup: null, ssh: false, sshKey: '', charsiuDesktop: true };
     const rock4d = { board: woaBoard('rock4d')!, target: 'nvme' as const, diskBytes: 256e9, head: new Uint8Array(34 * 512), image, rand, appVersion: 't' };
     expect(() => planStage({ ...rock4d, winpe: fileSource(fakeWinpe(dir)), setup })).toThrow(/Charsiu Desktop is chosen, but its installer is missing/);
@@ -189,7 +190,7 @@ describe('staged install layout', () => {
 
   it('passes a chosen layout to the install script, and refuses one that does not fit', () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-layout-'));
+    const dir = tempDir('stage-layout-');
     const winpe = fileSource(fakeWinpe(dir));
     const GiB = 1024 ** 3;
     const plan = planStage({ board, diskBytes: 62008590336, head, winpe, image, rand, appVersion: 't',
@@ -206,7 +207,7 @@ describe('staged install layout', () => {
 
   it('puts Armbian at the end of the eMMC, its U-Boot in the firmware slot, and the staging space before it', () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-armbian-'));
+    const dir = tempDir('stage-armbian-');
     const winpe = fileSource(fakeWinpe(dir));
     const GiB = 1024 ** 3;
     const diskBytes = 62008590336;
@@ -248,7 +249,7 @@ describe('staged install layout', () => {
 
   it('a fresh install writes the firmware first and takes its partition entry, even on an eMMC with no table', async () => {
     if (!tools) return;
-    const dir = mkdtempSync(join(tmpdir(), 'stage-fresh-'));
+    const dir = tempDir('stage-fresh-');
     const winpe = fileSource(fakeWinpe(dir));
     const diskBytes = 62008590336;
     const f = await planFreshFirmware({ board, image: bytesSource(edk2Image({ boot: true, version: '0.5.0' })), read: undefined, keepSettings: true, log: () => {} });

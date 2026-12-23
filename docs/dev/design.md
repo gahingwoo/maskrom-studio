@@ -237,7 +237,7 @@ Chosen on the Windows setup page:
   is refused. The install script adds that folder instead of the WinPE's
   `woa-drivers\`. Optional entries are installed only
   when chosen. A release without a usable package stops the install. For a
-  build not yet released:
+  build not yet released, in an unpackaged run:
   `WOA_IMAGER_RK3576_DRIVERS_URL`, `_SHA256`, `_SIZE`.
 - **What is left out.** `src/woa/install-audit.ts` compares the finished file
   list with the devices the board's firmware shows Windows
@@ -317,8 +317,8 @@ Chosen on the Windows setup page:
   runs its `offline-install.cmd W:\` in its own cmd (a failure is logged,
   the install goes on) and SetupComplete.cmd calls
   `%ProgramFiles%\RK3576\setup\firstboot.cmd` once. Interface:
-  woa-rockchip's tools/rk3576-tools/README.md. For testing,
-  `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
+  woa-rockchip's tools/rk3576-tools/README.md. For testing, in an
+  unpackaged run, `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
   build.
 - **Charsiu Desktop** (on). `src/woa/charsiu-desktop.ts`: the arm64
   `charsiu-desktop_<version>_arm64-setup.exe` of charsiu-desktop's stable
@@ -349,6 +349,7 @@ from the recommended set. Logged in `woa-stage.log`.
 | Diagnostic data | on | `Policies\Microsoft\Windows\DataCollection` AllowTelemetry=1 (Required; 0 only works on Enterprise and Education) | delete the value |
 | Search indexer | on | WSearch DelayedAutostart=1 | `sc config wsearch start= auto` |
 | SysMain | on | SysMain Start=4 | `sc config sysmain start= auto` |
+| Services share processes | on | `Control` SvcHostSplitThresholdInKB=4718592 (4.5 GB; Windows' default is 3.5 GB), so a 4 GB board groups services into fewer svchost.exe, as Windows does below 3.5 GB | set it back to 3670016, restart |
 | Classic right-click menu | on | empty default value at `CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32` in the user's classes: in the default profile's UsrClass.dat when present, and by a RunOnce value at each new user's first sign-in (HKCU\Software\Classes is UsrClass.dat, not NTUSER.DAT) | delete `HKCU\Software\Classes\CLSID\{86ca1aa0-...}`, sign in again |
 | No drivers from Windows Update | on | `Policies\Microsoft\Windows\WindowsUpdate` ExcludeWUDriversInQualityUpdate=1, so updates cannot replace the test-signed RK3576 drivers | delete the value |
 | Remove Edge | off | Edge package stub removed; `Program Files (x86)\Microsoft\Edge`, its uninstall entries and shortcuts deleted; `Policies\Microsoft\EdgeUpdate` Install/Update{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}=0 and `Microsoft\EdgeUpdate` DoNotUpdateToEdgeWithChromium=1 | delete the policy values, install Edge from microsoft.com/edge |
@@ -401,6 +402,27 @@ Chrome and the RK3576 tools, then deletes the copy. It stays because a tools
 bundle built before version 2 (the woa-rockchip `ci` release has one) still
 installs version 1 at its first boot; on a Windows without the switch it
 changes nothing. `browserGpu: false` in `SetupOptions` leaves it out.
+
+## What each firmware choice writes
+
+From `src/woa/boards.ts`.
+
+<!-- generated:firmware-writes -->
+
+| Board | Choice | Writes |
+|---|---|---|
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, keep the partitions | sectors 64 to 43647 |
+| ArmSoM CM5-IO | UEFI firmware, whole image | the whole image, from sector 0 |
+| ArmSoM CM5-IO | UEFI firmware, keep the partitions | sectors 64 to 43647 |
+| Radxa ROCK 4D | UEFI firmware | the whole image, from sector 0 |
+| Radxa ROCK 4D | UEFI firmware, keep the settings | sectors 0 to 32255 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
+
+<!-- /generated -->
 
 ## Disk size for Windows
 
@@ -476,7 +498,8 @@ starts the eMMC first whenever it holds a bootloader, so the card starts
 only once that is erased, or through the firmware's "Armbian (U-Boot)"
 entry (on edk2-rk3576 main for the TaishanPi 3M only). The TaishanPi 3M's
 BootROM never boots SD (eMMC, then USB), so a card needs a bootloader on
-the eMMC that loads it.
+the eMMC that loads it. A factory `update.img` as a card, which boards start
+cards, and the design of an upgrade card: [SD cards](sd-cards.md).
 
 ## Upgrading the firmware, keeping Windows and the settings
 

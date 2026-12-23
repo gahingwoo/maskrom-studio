@@ -5,8 +5,8 @@ name: docs
 # from src/woa/boards.ts.  Python only, no npm install.
 
 on:
-  push:
-  pull_request:
+  push:    # branches and pull requests: contributor.yml
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,8 @@ jobs:
     name: Docs drift
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - name: Links, paths and dashes
         run: python3 scripts/check-docs
       - name: Generated sections (run scripts/gen-docs to update)

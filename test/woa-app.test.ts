@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boardFromIds, firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import { firmwareRegions } from '../src/woa/firmware-plan';
@@ -11,6 +10,7 @@ import { bytesSource } from '../src/woa/pieces';
 import { HOST_BUILD, INSTALL, LAUNCHER, crlf } from '../src/woa/stage-scripts';
 import { inspectWindowsImage } from '../src/main/windows-image';
 import { boardHere } from '../src/main/board-here';
+import { tempDir } from './temp';
 
 const fx = (n: string) => join(__dirname, 'fixtures', n);
 const head = new Uint8Array(readFileSync(fx('tspi3m-emmc-head.bin')));
@@ -37,7 +37,7 @@ describe('boards (edk2-webflash data)', () => {
     });
     for (const b of WOA_BOARDS.filter(hasUefi)) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
     expect(WOA_BOARDS.map((b) => [b.id, b.maskromEntry, b.sdBoot])).toEqual([
-      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', null], ['tspi4m', 'button', null],
+      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', 'emmc-empty'], ['tspi4m', 'button', 'emmc-empty'],
     ]);
   });
 
@@ -167,7 +167,7 @@ describe('releases', () => {
 
 describe('the Windows image', () => {
   it('reads install.wim inside an ISO, and a .wim file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'win-'));
+    const dir = tempDir('win-');
     const iso = join(dir, 'w.iso');
     writeFileSync(iso, execFileSync('xz', ['-dc', fx('udf-small.iso.xz')]));
     const a = inspectWindowsImage(iso);
@@ -181,7 +181,7 @@ describe('the Windows image', () => {
 
 describe('the board this runs on', () => {
   it('finds the eMMC and SPI NOR of a pretend TaishanPi 3M', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'root-'));
+    const root = tempDir('root-');
     const w = (p: string, v: string) => { mkdirSync(join(root, p, '..'), { recursive: true }); writeFileSync(join(root, p), v); };
     w('proc/device-tree/compatible', 'lckfb,tspi-3m-rk3576\0rockchip,rk3576\0');
     w('sys/block/mmcblk0/device/type', 'SD\n');

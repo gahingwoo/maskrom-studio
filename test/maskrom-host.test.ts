@@ -24,15 +24,22 @@ describe('MaskROM by system', () => {
     }
     expect(maskromOff('win32', 'firmware', 'tspi3m', null, open)).toBe(true);
   });
-  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, and the factory image nowhere', () => {
+  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, the factory image, the partitions and Loader mode nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory'));
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory' && f !== 'partitions' && f !== 'loader-mode'));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });
+  it('Loader mode is closed on Windows for every board, also where a job is open, and opened per board like a job', () => {
+    for (const b of boards) for (const test of [null, 'build'] as const) expect(maskromOff('win32', 'loader-mode', b, test), b).toBe(true);
+    const open = { ...WINDOWS_OPEN, 'loader-mode': ['tspi3m'] as const };
+    expect(boards.filter((b) => !maskromOff('win32', 'loader-mode', b, null, open))).toEqual(['tspi3m']);
+    // The page hands on what the main process said with the loader.
+    expect(readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8').match(/loaderMode: loader\.loaderMode/g)).toHaveLength(2);
+  });
   it('covers every job that uses the board over MaskROM', () => {
-    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory' };
+    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
     // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.

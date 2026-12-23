@@ -42,17 +42,18 @@ const failures = [];
 let app = null;
 const expect = (ok, what) => { if (!ok) failures.push(what); else console.log(`ok: ${what}`); };
 // One app per run: a page drives one MaskROM job (as electron-tspi1m-armbian-e2e.mjs does).
-const run = async (preset) => {
+const run = async (preset, store = false) => {
   app = await electron.launch({ args: ['.'], env });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   const win = await page.evaluate(() => window.imager.pickWindows('RK3566'));
   expect(win.soc === 'RK3566', 'the image is checked for the RK3566');
-  const out = await page.evaluate(async ({ win, winpeSize, preset }) => {
+  const out = await page.evaluate(async ({ win, winpeSize, preset, store }) => {
     const loader = await window.imager.getLoader('rk356x_spl_loader.bin');
     if ('error' in loader) return { loaderError: loader.error };
     const w = new Worker('fake-tspi1m-worker.js', { type: 'module' });
     if (preset) w.postMessage({ type: 'preset-uefi' });
+    if (store) w.postMessage({ type: 'preset-store' });
     const stages = [];
     const log = [];
     let planned = null;
@@ -85,25 +86,31 @@ const run = async (preset) => {
     });
     w.terminate();
     return { result, stages, planned, backup, dump, log: log.filter((l) => /Firmware kept|quartz64/.test(l)), tail: log.slice(-8) };
-  }, { win, winpeSize: 66 << 20, preset });
+  }, { win, winpeSize: 66 << 20, preset, store });
   await app.close();
   app = null;
   return out;
 };
 try {
 
-  const ok = process.env.E2E_ONLY_REFUSED ? { log: [] } : await run(true);
+  const ok = process.env.E2E_ONLY_REFUSED ? { log: [] } : await run(true, true);
   console.log(JSON.stringify(ok, null, 2));
   const parts = ok.dump?.parts ?? [];
   expect(ok.result?.ok === true, 'the staged install is written to the pretend 1M with its firmware');
   expect(parts.map((p) => p.name).join(',') === 'loader,uboot,WOA-STAGE-BOOT,WOA-STAGE-DATA'
     && parts[0].first === 64 && parts[0].last === 20479 && parts[1].first === 20480 && parts[1].last === 30719, 'the table keeps "loader" and "uboot" as entries 1 and 2, then the staging partitions');
   expect(parts.slice(2).every((p) => p.first >= 32768), 'the staging partitions lie behind 16 MiB');
-  expect(ok.dump?.firmwareKept === true && ok.dump?.settingsKept === true, 'the firmware sectors and the saved UEFI settings are not written');
+  expect(ok.dump?.firmwareKept === true, 'the firmware sectors are not written');
+  expect(ok.dump?.settings?.join() === 'CpuClock=3,CustomCpuClock=1416,SystemTableMode=1' && ok.planned?.acpi?.state === 'set' && ok.planned?.clock === 'custom',
+    `System Table Selection is ACPI + Devicetree, the CPU clock 1416 MHz (${ok.dump?.settings})`);
   expect(ok.dump?.backupSig === 'EFI PART', 'the backup table is at the end of the eMMC');
   expect(ok.backup?.notes?.includes('board: tspi1m') && ok.backup.files.length >= 1, 'the table and settings are saved on the computer first');
   expect(ok.log.some((l) => /Firmware kept on the eMMC: quartz64_uefi, sectors 64 to 30719, UEFI settings present/.test(l)), 'the log says the firmware was found and kept');
   expect(ok.planned?.firmware?.mode === 'kept', 'the review says the firmware is kept');
+
+  // Settings the app does not understand: Windows is written, the step by hand is asked for.
+  const damaged = await run(true);
+  expect(damaged.result?.ok === true && damaged.dump?.settingsKept === true && damaged.planned?.acpi?.state === 'by-hand', 'damaged settings are not written, the review asks for the step by hand');
 
   const refused = await run(false);
   console.log(JSON.stringify({ result: refused.result, stages: refused.stages, tail: refused.tail }, null, 2));

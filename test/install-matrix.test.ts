@@ -50,6 +50,15 @@ describe('the install audit', () => {
     expect(at(all.filter((i) => !/RKCP3004|RKCP8388/.test(i)))).toEqual([{ what: 'audit.what.audio', why: 'no-driver', detail: 'ACPI\\RKCP3004, ACPI\\RKCP8388' }]);
   });
 
+  it('warns that the TaishanPi 4M freezes with an NVMe drive when the package has no rk3xnvme11', () => {
+    const at = (board: BoardId, ids: string[]) => auditInstall({ board, build: 26100, target: 'emmc', files: [{ path: 'rk3576-drivers/all/all.inf', data: inf(ids) }], wifiSetting: true })
+      .leftOut.filter((x) => x.what === 'audit.what.nvme');
+    const all = boardDevices('tspi4m', 26100).map((d) => d.id);
+    expect(at('tspi4m', all)).toEqual([]);
+    expect(at('tspi4m', all.filter((i) => i !== 'PCI\\CC_010802'))).toEqual([{ what: 'audit.what.nvme', why: 'freezes', detail: 'PCI\\CC_010802' }]);
+    expect(at('tspi1m', [])).toEqual([]);
+  });
+
   it('says when the firmware option for SDIO Wi-Fi stays off', () => {
     const files = [{ path: 'rk3576-drivers/all/all.inf', data: inf(boardDevices('cm5io', 22631).map((d) => d.id)) }];
     const w = (board: BoardId, wifiSetting: boolean) => auditInstall({ board, build: 22631, target: 'nvme', files, wifiSetting }).leftOut.some((x) => x.why === 'setting');
@@ -60,7 +69,7 @@ describe('the install audit', () => {
 
   it('has words for everything it names, in both languages', () => {
     for (const k of AUDIT_WHAT) expect(MESSAGES[`audit.what.${k}`], k).toBeDefined();
-    for (const k of ['no-driver', 'firmware-later', 'firmware-none', 'setting']) expect(MESSAGES[`audit.why.${k}`], k).toBeDefined();
+    for (const k of ['no-driver', 'freezes', 'firmware-later', 'firmware-none', 'setting']) expect(MESSAGES[`audit.why.${k}`], k).toBeDefined();
   });
 
   it('gives the first boot the chip of every board with a Broadcom module', () => {

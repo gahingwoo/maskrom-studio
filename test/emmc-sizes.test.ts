@@ -16,6 +16,7 @@ import { FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, parsePrimaryGpt, SECTOR } from '
 import { bytesSource, type ByteSource } from '../src/woa/pieces';
 import { setupComplete } from '../src/woa/setup-files';
 import { hostBuildFiles } from '../src/woa/host-build';
+import { HOST_BUILD } from '../src/woa/stage-scripts';
 import { fakeArmbian } from './armbian-fixture';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
@@ -123,6 +124,14 @@ describe('eMMC sizes', () => {
       it.skipIf(!tools)(`puts Armbian at the end of a ${name} ${id} eMMC next to Windows`, () => {
         const parts = readArmbianImage(bytesSource(fakeArmbian()));
         const armbianBytes = 12 * GiB;
+        if (name === '32 GB') {
+          // Windows alone needs 32 GiB: no share of this eMMC is small enough for Armbian.
+          for (const partitionBytes of [4 * GiB, armbianBytes, 24 * GiB, 40 * GiB]) {
+            expect(() => planStage({ board: woaBoard(id)!, diskBytes: bytes, head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes } }))
+              .toThrow('The eMMC on this board has 31.3 GB (31272730624 bytes), which is too small for Windows and Armbian together: Windows alone needs 32 GB. Use a board with 64 GB or more, or install only one of the two. Nothing was written.');
+          }
+          return;
+        }
         const plan = planStage({ board: woaBoard(id)!, diskBytes: bytes, head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes: armbianBytes } });
         const backup = plan.regions.find((r) => r.label === 'backup partition table')!;
         const t = checkTable(plan.regions[plan.regions.length - 1].source.read(0, 34 * SECTOR), { lba: backup.lba, size: backup.source.size }, bytes);
@@ -149,6 +158,13 @@ describe('eMMC sizes', () => {
     }
   }
 
+  it.skipIf(!tools)('refuses a share for Armbian that leaves Windows less than 32 GB, and says how much it can be', () => {
+    const parts = readArmbianImage(bytesSource(fakeArmbian()));
+    const share = (gb: number) => () => planStage({ board: woaBoard('tspi3m')!, diskBytes: SIZES['64 GB'], head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes: gb * GiB } });
+    expect(share(25)).not.toThrow();
+    expect(share(26)).toThrow(/leaves at most 25 GB for Armbian, because Windows needs 32 GB\. .*Nothing was written\./);
+  }, 60000);
+
   it('a Windows host build grows Windows over the rest of a bigger eMMC at its first start', () => {
     const grow = setupComplete({ skipSetup: null, ssh: false, sshKey: '', growWindows: true });
     expect(grow).toMatch(/^:step_grow-windows$/m);
@@ -164,7 +180,21 @@ describe('eMMC sizes', () => {
     const sc = (files: Array<{ path: string; data: Uint8Array }>) => new TextDecoder().decode(files.find((f) => f.path === 'SetupComplete.cmd')!.data);
     const vhd = hostBuildFiles({ ...base, mode: 'vhd', vhdPath: 'C:\\b\\woa-emmc.vhd', vhdBytes: woaBoard('cm5io')!.emmc!.bytes });
     expect(sc(vhd)).toMatch(/^:step_grow-windows\r$/m);
-    const disk = hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9 });
+    const disk = hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, drive: { size: 256e9, model: "It's", serial: null, instance: 'USBSTOR\\X&0', table: 'RAW:' } });
     expect(sc(disk)).not.toContain('grow-windows');
+    // The disk is cleaned only when it is still the one confirmed.
+    const same = new TextDecoder().decode(disk.find((f) => f.path === 'same-drive.ps1')!.data);
+    expect(same).toContain("$_.n -eq 2 ");
+    expect(same).toContain("$drive[0].model -cne 'It''s'");
+    expect(same).toContain("$drive[0].instance -cne 'USBSTOR\\X&0'");
+    expect(same).not.toContain('.serial -cne');
+    expect(HOST_BUILD.indexOf('same-drive.ps1')).toBeGreaterThan(0);
+    expect(HOST_BUILD.indexOf('same-drive.ps1')).toBeLessThan(HOST_BUILD.indexOf('echo select disk %W_disk_number%'));
+    expect(vhd.some((f) => f.path === 'same-drive.ps1')).toBe(false);
+    expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9 })).toThrow(/No disk was chosen/);
+    // What a package or a volume calls a file does not put it outside the build's folder.
+    for (const path of ['rk3576-tools/../../x.cmd', 'rk3576-tools/..\\..\\x.cmd', 'rk3576-tools//x.cmd', 'C:/x.cmd']) {
+      expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, drive: { size: 256e9, model: "It's", serial: null, instance: 'USBSTOR\\X&0', table: 'RAW:' }, extras: [{ path, data: new Uint8Array(1) }] }), path).toThrow(/cannot go into the build's folder/);
+    }
   }, 60000);
 });

@@ -20,6 +20,23 @@ describe('scrubbing', () => {
     expect(scrub('GET app://local/file/AbC-123_x ok', linux)).toBe('GET app://local/file/<token> ok');
     expect(scrub('password=hunter2 token: abc ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa', linux)).toBe('password=<removed> token: <removed> <removed>');
   });
+  it.each([
+    ['Authorization: Bearer eyJhbGciOi.abc-def', 'eyJ'], ['sent bearer abcdef.123456', 'abcdef'], ['"authorization":"Basic dXNlcjpwYXNz"', 'dXNl'],
+    ['password: correct horse battery', 'horse|battery'], ['"password": "two words"', 'two|words'], ['passphrase=one two, next', 'one|two'], ['tool --password swordfish -v', 'swordfish'],
+    ['<AdministratorPassword><Value>c2VjcmV0</Value></AdministratorPassword>', 'c2Vj'],
+    ['github_pat_11AAAAAAA0aaaaaaaaaaaa_bbbbbbbbbbbbbb', 'pat_11'], ['psk=0123456789ab', '0123'], ['ssid="Ann home"', 'home'], ['SSID name : My Net', 'My Net'], ['Key Content            : letmein now', 'letmein|now'],
+    ['https://x.example/f?sp=r&sig=AbC%2Fd%3D&se=1', 'AbC'], ['https://x/f?X-Amz-Signature=0a1b2c', '0a1b'],
+    ['key VK7JG-NPHTM-C97JM-9MPGT-3V66T in use', 'VK7JG|3V66T'], ['  iSerial                 3 0123456789ABCDEF', '0123'],
+    ['/home/bob/x.img', 'bob'], ['/run/media/bob/USB', 'bob'], ['/Users/bob lee/x', 'bob|lee'], ['D:\\Users\\Bob Lee\\AppData', 'Bob|Lee'], ['{"p":"C:\\\\Users\\\\Bob\\\\x"}', 'Bob'], ['C:\\Users\\Bob', 'Bob'],
+  ])('removes the private part of: %s', (line, secret) => {
+    const out = scrub(`before\n${line}\nafter`, linux);
+    expect(out).not.toMatch(new RegExp(secret));
+    expect(out).toMatch(/^before\n.*<(removed|serial|user)>.*\nafter$/);
+  });
+  it('keeps what a report is read for', () => {
+    for (const s of ['C:\\Users\\Public\\x', 'The signature does not match the file.', 'sha256 0123456789abcdef', 'rk3576-drivers-arm64-0.8.1.zip', 'the password dialog was dismissed', 'sector 64, 4096 bytes']) expect(scrub(s, linux)).toBe(s);
+    expect(scrub('ssid=Net psk=abc freq=5180', linux)).toBe('ssid=<removed> psk=<removed> freq=5180');
+  });
   it('leaves short or generic user names alone', () => {
     expect(scrub('user root in /root', { home: '/root', user: 'root' })).toBe('user root in ~');
   });
@@ -58,5 +75,25 @@ describe('the issue link', () => {
     expect(text).toContain('line 0 <email>');
     expect(text).toContain('line 299 <email>');
     expect(text).not.toContain('Please attach');
+  });
+});
+
+describe('the saved log', () => {
+  it('after a good run: the result, the time and the steps, no failed step or error, scrubbed', () => {
+    const text = fullLog({ ...facts(['$ rkdeveloptool wl 64 x', 'done in /home/ann/x']), step: null, error: null, detail: null,
+      result: 'Armbian is written. All 12 samples read back as written.', took: '4 min 5 s, from 2026-12-23T10:00:00.000Z',
+      steps: ['Writing to the eMMC: 100 %, 1.2 GB of 1.2 GB', 'Image: 100 %, /home/ann/a.img'] }, linux);
+    expect(text).toContain('- Result: Armbian is written. All 12 samples read back as written.');
+    expect(text).toContain('- Time: 4 min 5 s');
+    expect(text).toContain('## Steps\n\n- Writing to the eMMC: 100 %, 1.2 GB of 1.2 GB\n- Image: 100 %, ~/a.img');
+    expect(text).toContain('done in ~/x');
+    expect(text).not.toMatch(/Step that failed|Error:|What happened|Please attach/);
+    expect(text.indexOf('## Steps')).toBeLessThan(text.indexOf('## Log (all lines)'));
+  });
+  it('after a failure: still the failed step and the error', () => {
+    const text = fullLog({ ...facts(['one']), steps: ['Writing: 12 %'] }, linux);
+    expect(text).toMatch(/- Step that failed: Write to the eMMC\n- Error: The board was disconnected\./);
+    expect(text).toContain('- Writing: 12 %');
+    expect(issueUrl({ ...facts(['one']), steps: ['Writing: 12 %'] }, linux)).not.toContain('12+%25');
   });
 });

@@ -6,7 +6,7 @@ import { setupComplete } from '../src/woa/setup-files';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  anyTrim, CHROME_MSI, COPILOT_APPS, EDGE_APPS, FRAMEWORK_PREFIXES, KEEP_APPS, notepadFixCmd, chromeAssociations, EDGE_APP_ID, NO_TRIM, RECOMMENDED_TRIM, STORE_APPS, TRIM_APPS, TRIM_KEYS, trimCmd, WEBVIEW2_APP_ID,
+  anyTrim, CHROME_MSI, COPILOT_APPS, EDGE_APPS, FRAMEWORK_PREFIXES, KEEP_APPS, notepadFixCmd, chromeAssociations, EDGE_APP_ID, NO_TRIM, RECOMMENDED_TRIM, STORE_APPS, SVCHOST_SPLIT_KB, TRIM_APPS, TRIM_KEYS, trimCmd, WEBVIEW2_APP_ID,
 } from '../src/woa/trim';
 
 
@@ -75,6 +75,12 @@ describe('woa-trim.cmd', () => {
     }
     expect(balanced(rec)).toBe(true);
     expect(rec.trim().endsWith('exit /b 0')).toBe(true);
+  });
+  it('groups services on a 4 GB board and leaves one with 8 GB alone', () => {
+    expect(rec).toContain(`ControlSet00!CS!\\Control" /v SvcHostSplitThresholdInKB /t REG_DWORD /d "${SVCHOST_SPLIT_KB}"`);
+    expect(SVCHOST_SPLIT_KB).toBeGreaterThan(4 * 1024 * 1024);
+    expect(SVCHOST_SPLIT_KB).toBeLessThan(6 * 1024 * 1024);
+    expect(trimCmd({ ...NO_TRIM, sysmain: true })).not.toContain('SvcHostSplit');
   });
   it('never touches Windows Update, activation, Defender or WebView2', () => {
     const all = trimCmd(Object.fromEntries(TRIM_KEYS.map((k) => [k, true])) as unknown as typeof NO_TRIM);

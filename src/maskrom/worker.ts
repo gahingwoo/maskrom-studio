@@ -69,6 +69,7 @@ export function xhrSource(url: string, size: number): ByteSource {
     x.responseType = 'arraybuffer';
     x.setRequestHeader('Range', `bytes=${start}-${end}`);
     x.send();
+    if (x.status === 409) throw new Error(new TextDecoder().decode(x.response as ArrayBuffer));
     if (x.status !== 206 && x.status !== 200) throw new Error(`reading the image failed: HTTP ${x.status}`);
     cache = new Uint8Array(x.response as ArrayBuffer);
     if (cache.length !== end - start + 1) throw new Error('reading the image returned a short block');

@@ -1,0 +1,69 @@
+// The functions an assistant or the command line can call, in one table: the
+// launcher offers it over MCP and as commands, the app refuses whatever is
+// not in it. Nothing here confirms, starts or changes a write: request_start
+// only opens the app's own window. A new function that could do more than
+// read needs the design page changed first (docs/dev/ai-control.md).
+import texts from '../../ai/texts.json';
+import { SIMPLE_BOARDS, type SimpleTask } from '../woa/simple-mode';
+import { MAX_LOG_LINES, MAX_WAIT_SECONDS } from './protocol';
+
+export const TASKS: SimpleTask[] = ['windows', 'armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card'];
+
+type Prop = { type: 'string'; description: string; enum?: string[]; maxLength?: number } | { type: 'integer'; description: string; minimum: number; maximum: number };
+export interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  props: Record<string, Prop>;
+  required: string[];
+  /** Whether nothing but what the app shows and its cache changes. */
+  readOnly: boolean;
+}
+
+type Name = keyof typeof texts.tools;
+type Shape<P extends Prop = Prop> = P extends Prop ? Omit<P, 'description'> : never;
+/** One function: its texts, and the shape of its arguments. */
+function def(name: Name, title: string, readOnly: boolean, shape: Record<string, Shape> = {}, required: string[] = []): Tool {
+  const said = texts.tools[name] as { description: string; input?: Record<string, string> };
+  return { name, title, readOnly, required, description: said.description,
+    props: Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, { ...v, description: said.input?.[k] ?? '' } as Prop])) };
+}
+const board: Shape = { type: 'string', enum: SIMPLE_BOARDS };
+const plan: Shape = { type: 'string', maxLength: 40 };
+
+export const TOOLS: Tool[] = [
+  def('get_status', 'What the app is doing', true),
+  def('list_boards', 'Boards and what can be done with them', true),
+  def('get_connection_steps', 'How to connect the board', true, { board }, ['board']),
+  def('list_releases', 'Firmware, Windows tools and Armbian images', true, { board }, ['board']),
+  def('list_drives', 'SD cards and USB drives that can be written', true),
+  // It moves the pages of the app, so it is not announced as only reading.
+  def('plan_task', 'Plan a task', false, { board, task: { type: 'string', enum: TASKS }, image: { type: 'string', maxLength: 80 }, drive: { type: 'string', maxLength: 40 } }, ['board', 'task']),
+  def('download', 'Download what a plan needs', false, { plan_id: plan }, ['plan_id']),
+  def('request_start', 'Ask the person to start the plan', false, { plan_id: plan }, ['plan_id']),
+  def('withdraw_request', 'Take the request back', false),
+  def('get_progress', 'How far it is', true, { wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
+  def('read_log', 'The log of the job', true, { lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES } }),
+  def('explain_error', 'What a code means', true, { code: { type: 'string', maxLength: 40 } }, ['code']),
+];
+
+export const tool = (name: unknown): Tool | undefined => TOOLS.find((x) => x.name === name);
+
+/** The JSON Schema of a function's arguments. Nothing else is taken: an argument that is not in it is an error, not ignored. */
+export const inputSchema = (x: Tool) => ({ type: 'object' as const, properties: x.props as Record<string, object>, required: x.required, additionalProperties: false });
+
+/** What is wrong with the arguments, or null. Checked in the app, whatever the launcher let through. */
+export function argumentProblem(x: Tool, args: unknown): string | null {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'the arguments are not an object';
+  const a = args as Record<string, unknown>;
+  for (const k of Object.keys(a)) if (!Object.hasOwn(x.props, k)) return 'there is an argument this function does not have';
+  for (const k of x.required) if (a[k] === undefined) return `${k} is missing`;
+  for (const [k, p] of Object.entries(x.props)) {
+    const v = a[k];
+    if (v === undefined) continue;
+    if (p.type === 'integer') {
+      if (!Number.isInteger(v) || (v as number) < p.minimum || (v as number) > p.maximum) return `${k} is not a whole number from ${p.minimum} to ${p.maximum}`;
+    } else if (typeof v !== 'string' || v.length > (p.maxLength ?? 40) || (p.enum && !p.enum.includes(v))) return `${k} is not one of the values it can have`;
+  }
+  return null;
+}

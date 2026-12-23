@@ -6,7 +6,9 @@
 //   2. an image of 300 MB through the worker, byte for byte, with the speed;
 //   3. a factory update.img and the UEFI settings, checked on the storage;
 //   4. Stop in the middle of a write, and a helper that crashes;
-//   5. the driver line: Rockusb, WinUSB, none.
+//   5. the driver line: Rockusb, WinUSB, none;
+//   6. a board in Loader mode: written without a loader, sent to MaskROM mode for a
+//      factory image, and refused where Loader mode is closed.
 // This is not a test on Windows: no driver and no board take part.
 //   npm run build && node scripts/electron-rockusb-e2e.mjs
 import { _electron as electron } from 'playwright-core';
@@ -81,8 +83,8 @@ async function upgrade(page) {
   await page.waitForSelector('#maskrom-live');
 }
 /** One job in the real worker, port, main process and helper, without the pages in front of it. */
-const direct = (page, served, job, settings) => page.evaluate(async ([name, wanted, request]) => {
-  const { url } = await window.imager.getLoader('rk3576_spl_loader.bin');
+const direct = (page, served, job, settings, asked) => page.evaluate(async ([name, wanted, request, what]) => {
+  const { url, loaderMode } = await window.imager.getLoader('rk3576_spl_loader.bin', what ?? undefined);
   const w = new Worker('woa-worker.js', { type: 'module' });
   const { port1, port2 } = new MessageChannel();
   window.postMessage({ type: 'maskrom-rockusb' }, location.origin, [port2]);
@@ -99,11 +101,11 @@ const direct = (page, served, job, settings) => page.evaluate(async ([name, want
       else if (m.type === 'settings-read') { read = m.read.sameFirmware; w.postMessage({ type: 'settings-apply', request }); }
       else if (m.type === 'result') resolve(m.result);
     };
-    w.postMessage({ type: 'woa-start', loaderUrl: url, moduleUrl: 'none', wasmUrl: 'none', rockusb: { port: port1, blockSectors: 128 }, job: { ...wanted, image: { url: file, size } } }, [port1]);
+    w.postMessage({ type: 'woa-start', loaderUrl: url, loaderMode, moduleUrl: 'none', wasmUrl: 'none', rockusb: { port: port1, blockSectors: 128 }, job: { ...wanted, image: { url: file, size } } }, [port1]);
   });
   w.terminate();
   return { result, lines, size, read };
-}, [served, job, settings ?? null]);
+}, [served, job, settings ?? null, asked ?? null]);
 const ROCKUSB = [{ productId: 0x350e, service: 'Rockusb' }];
 const board = { image: join(tmp, 'emmc.bin'), awayFor: 2, slowLoader: 1 };
 
@@ -175,6 +177,28 @@ try {
     check(/The USB helper stopped \(exit code 5\)\. It was busy with: write at sector \d+, 65536 bytes/.test(t) && !/No board in MaskROM/.test(t), 'a helper that crashes is named, with what it did');
     check(await allEnded(), 'and no helper is left');
   });
+
+  const inLoader = { ...board, loaderMode: true };
+  await app(inLoader, [{ ...ROCKUSB[0], loader: true }], async (page) => {
+    await upgrade(page);
+    check(/RK3576 board in Loader mode is connected/.test(await page.evaluate(() => document.querySelector('#maskrom-live').textContent)), 'the line names Loader mode');
+    await next(page);
+    await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
+    await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
+    const l = await log(page);
+    check(/Loader mode: chip RK3576/.test(l) && /all equal/.test(l) && !/loader request 0x47/.test(l), 'Loader mode: asked, upgraded and read back, no loader sent');
+    check(await allEnded(), 'the helper ended');
+  });
+  await app({ ...inLoader, saveTo: saved }, ROCKUSB, async (page) => {
+    const r = await direct(page, 'test', { kind: 'factory', boardId: 'tspi3m', resetAfter: true });
+    if (!r.result.ok || process.env.DEBUG_E2E) console.log(r.lines.join('\n'), r.result);
+    check(r.result.ok && r.lines.some((x) => /back in MaskROM mode/.test(x)) && r.lines.some((x) => /loader request 0x472/.test(x)), 'a factory image from Loader mode: the board is sent to MaskROM mode first');
+    check(await allEnded(), 'the helper ended');
+  }, { WOA_IMAGER_TEST_SERVE: factory });
+  await app(inLoader, ROCKUSB, async (page) => {
+    const r = await direct(page, 'test', { kind: 'whole', boardId: 'tspi3m', label: 'The image', resetAfter: true }, null, { board: 'tspi3m', fn: 'armbian-keep' });
+    check(!r.result.ok && /^The board is in Loader mode, which is not available on Windows/.test(r.result.reason) && !r.lines.some((x) => /opened /.test(x)), 'where Loader mode is closed the board is not even opened');
+  }, { MASKROM_STUDIO_ROCKUSB_TEST: '' });
 
   for (const [pnp, words] of [[[{ productId: 0x350e, service: 'WinUSB' }], /on the WinUSB driver, not on Rockchip's Rockusb driver/], [[{ productId: 0x350e, service: '' }], /Windows has no driver for it/], [[], /No board in MaskROM mode yet/]]) {
     await app(board, pnp, async (page) => {

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIRSTBOOT_FILE, FIRSTBOOT_RUN_VALUE, FIRSTBOOT_TASK, MACHINE_STEPS, SCRIPT_STEPS, WIFI_FIRMWARE_FILE, firstBootRunLine, firstBootScript, firstLogonCommand } from '../src/woa/firstboot';
 import { FIRSTBOOT_PS1, FIRSTBOOT_VERSION } from '../src/woa/firstboot-script';
 import { answerFile, firstLogonUnattendXml, setupComplete, unattendXml, type Account, type SetupOptions } from '../src/woa/setup-files';
 import { CONFIGURE } from '../src/woa/stage-scripts';
 import { RECOMMENDED_TRIM } from '../src/woa/trim';
+import { tempDir } from './temp';
 
 const ps1 = readFileSync('src/woa/firstboot/woa-firstboot.ps1', 'utf8').replace(/\r\n/g, '\n');
 const account: Account = { user: 'woo', password: 'pw', computerName: '', locale: '', keyboard: '', timeZone: '', autoLogonAlways: true };
@@ -94,7 +94,7 @@ describe('woa-firstboot.ps1', () => {
   it('parses in PowerShell where pwsh is installed', () => {
     const has = spawnSync('pwsh', ['-v']);
     if (has.error || has.status !== 0) return;
-    const f = join(mkdtempSync(join(tmpdir(), 'firstboot-')), FIRSTBOOT_FILE);
+    const f = join(tempDir('firstboot-'), FIRSTBOOT_FILE);
     writeFileSync(f, ps1);
     const r = spawnSync('pwsh', ['-NoProfile', '-Command', `$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e) | Out-Null; $e.Count`], { encoding: 'utf8' });
     expect(r.stdout.trim()).toBe('0');

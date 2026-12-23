@@ -64,7 +64,7 @@ try {
   expect(tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'Windows, but no USB stick, upgrade, settings or factory task');
   expect(tasks.uefi && tasks.keep && /UEFI firmware, whole image/.test(tasks.uefiText ?? '') && /keep the partitions/.test(tasks.keepText ?? ''), 'the two UEFI firmware writes are offered');
   expect(/3\.1in DSI screen/.test(tasks.limit ?? ''), 'the firmware\'s known limit is said');
-  expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC, replacing everything/.test(tasks.armbian ?? ''),
+  expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC \(replacing everything\), an SD card/.test(tasks.armbian ?? ''),
     'the page says why the eMMC holds UEFI or Armbian, and the Armbian task goes onto the eMMC');
   // Windows: onto the eMMC only, behind the firmware (started on the board), staged over MaskROM.
   await page.click('label[for="task-windows"]');
@@ -101,7 +101,7 @@ try {
     keep: await has(page, '#armbian-boot-keep'),
   };
   console.log(JSON.stringify(restore, null, 2));
-  expect(restore.emmc === true && /the factory system or the UEFI firmware too/.test(restore.emmcText ?? '') && !restore.drive && !restore.keep, 'Armbian goes onto the eMMC only, whole, with nothing to keep');
+  expect(restore.emmc === true && /the factory system or the UEFI firmware too/.test(restore.emmcText ?? '') && restore.drive && !restore.keep, 'Armbian goes onto the eMMC by default, whole, with nothing to keep, or onto a card');
   await next(page);
   await page.waitForSelector('#review-erase');
   // The live line shows up after its first look at the USB devices.

@@ -31,18 +31,21 @@ VAR_STORE = 'ddcf3616-3275-4164-98b6-fe85707ffe7d'
 WORKING_BLOCK = '9e58292b-7c68-497d-a0ce-6500fd9f1b95'
 VAR_ADDED, VAR_IN_DELETED_TRANSITION = 0x3F, 0xFE
 VARIABLE_DATA = 0x55AA
+LAYOUTS = {0x30000: (0x10000, 0x10000, 0x10000), 0x20000: (0xE000, 0xF000, 0x1000)}
 
 def fail(msg):
     print(f'FAIL: {msg}')
     sys.exit(1)
 
 def listing(d):
-    if len(d) != 0x30000:
-        fail(f'{len(d)} bytes, not 0x30000')
+    # (variable store with the FV header, FTW working block at, its size): RK3576.fdf, and Rk356x.fdf of quartz64_uefi
+    if len(d) not in LAYOUTS:
+        fail(f'{len(d)} bytes, not 0x30000 or 0x20000')
+    store, w, wbytes = LAYOUTS[len(d)]
     # EFI_FIRMWARE_VOLUME_HEADER: ZeroVector[16], FileSystemGuid, FvLength, Signature, Attributes,
     # HeaderLength, Checksum, ExtHeaderOffset, Reserved, Revision, BlockMap[]
     fvlen, sig, attrs, hlen, _ck, _ext, _res, rev = struct.unpack_from('<QIIHHHBB', d, 32)
-    if sig != 0x4856465F or rev != 2 or fvlen != 0x30000 or guid(d, 16) != SYSTEM_NV_DATA_FV:
+    if sig != 0x4856465F or rev != 2 or fvlen != len(d) or guid(d, 16) != SYSTEM_NV_DATA_FV:
         fail('not the NV data firmware volume RkFvbDxe writes')
     if sum(struct.unpack_from(f'<{hlen // 2}H', d, 0)) & 0xFFFF:
         fail('FV header checksum')
@@ -50,7 +53,7 @@ def listing(d):
     s = hlen
     ssig = guid(d, s)
     size, fmt, state = struct.unpack_from('<IBB', d, s + 16)
-    if ssig not in (AUTH_VAR_STORE, VAR_STORE) or fmt != 0x5A or state != 0xFE or size != 0x10000 - hlen:
+    if ssig not in (AUTH_VAR_STORE, VAR_STORE) or fmt != 0x5A or state != 0xFE or size != store - hlen:
         fail('variable store header')
     auth = ssig == AUTH_VAR_STORE
     hdr = 60 if auth else 32
@@ -85,8 +88,7 @@ def listing(d):
             if k not in live or recs[live[k]][0] != VAR_ADDED:
                 live[k] = i
     # The FTW working block: EFI_FAULT_TOLERANT_WORKING_BLOCK_HEADER as InitializeLocalWorkSpaceHeader makes it.
-    w = 0x10000
-    want = bytearray(uuid.UUID(WORKING_BLOCK).bytes_le + b'\xff' * 8 + struct.pack('<Q', 0x10000 - 32))
+    want = bytearray(uuid.UUID(WORKING_BLOCK).bytes_le + b'\xff' * 8 + struct.pack('<Q', wbytes - 32))
     struct.pack_into('<I', want, 16, zlib.crc32(bytes(want)))
     want[20] = 0xFE   # WorkingBlockValid = FTW_VALID_STATE (0), WorkingBlockInvalid = FTW_INVALID_STATE (1)
     if bytes(d[w:w + 32]) != bytes(want):
@@ -101,7 +103,7 @@ def listing(d):
             break
         nw, priv = struct.unpack_from('<QQ', d, w + o + 24)
         o += 40 + nw * (40 + priv)
-        if o + 40 >= 0x10000:
+        if o + 40 >= wbytes:
             fail('FTW work space full')
     out = []
     for i in sorted(live.values()):

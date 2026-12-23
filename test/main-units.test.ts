@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
+import { join } from 'node:path';
 
 vi.mock('electron', () => ({ webContents: {}, protocol: {} }));
 
@@ -96,6 +98,20 @@ describe('starting the writer', () => {
     expect(out.ok).toBe(false);
   });
 
+  it('ends a helper that starts after Stop was pressed at the password dialog', async () => {
+    const script = `
+      const a = process.argv; const get = (k) => a[a.indexOf('--' + k) + 1];
+      const s = require('net').connect(get('socket'), () => {
+        s.write(JSON.stringify({ type: 'hello', token: get('token') }) + '\\n');
+        setTimeout(() => s.end(JSON.stringify({ type: 'done', ok: true, sha256: 'written' }) + '\\n'), 3000);
+      });
+      s.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });`;
+    const stop = new AbortController();
+    const out = await runHelper({ launch, args: (socket, token) => ['--socket', socket, '--token', token], onMessage: () => {}, signal: stop.signal,
+      elevate: (cmd) => { stop.abort(); return fakeElevate(script)(cmd); } });
+    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/^Cancelled/) });
+  });
+
   it('says plainly when administrator rights were refused', async () => {
     const out = await runHelper({ launch, args: () => [], onMessage: () => {},
       elevate: async () => { throw new Error('User did not grant permission.'); } });
@@ -127,12 +143,12 @@ describe('sudo-prompt on Node.js without util.isObject', () => {
 });
 
 import { migrateOldData } from '../src/main/migrate';
+import { tempDir } from './temp';
 describe('data from the old name', () => {
   it('copies the settings, the page\'s choices and the settings backups once, and nothing that is already there', async () => {
-    const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
+    const { mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const { tmpdir } = await import('node:os');
-    const appData = mkdtempSync(join(tmpdir(), 'appdata-'));
+    const appData = tempDir('appdata-');
     const old = join(appData, 'WoA RK3576 Imager');
     mkdirSync(join(old, 'Local Storage'), { recursive: true });
     mkdirSync(join(old, 'images'), { recursive: true });
@@ -146,5 +162,15 @@ describe('data from the old name', () => {
     writeFileSync(join(old, 'settings.json'), '{"changed":true}');
     expect(migrateOldData(appData, now)).toEqual([]);
     expect(readFileSync(join(now, 'settings.json'), 'utf8')).toBe('{"updateCheck":false}');
+  });
+});
+
+describe('variables for tests', () => {
+  it('do nothing in the packaged app, but for the way through the Rockusb driver and what the system sets', () => {
+    const text = readFileSync(join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+    // Read only when unpackaged: directly, or behind FAKE_RELEASES, which is.
+    const loose = text.split('\n').filter((l) => /process\.env\.WOA_IMAGER_/.test(l) && !/!app\.isPackaged|app\.isPackaged \? undefined|FAKE_RELEASES/.test(l)).map((l) => /WOA_IMAGER_\w+/.exec(l)![0]);
+    // Below a guard: the settings file and the features file of FAKE_RELEASES, and the checksum and size beside a guarded address.
+    expect([...new Set(loose)].sort()).toEqual(['WOA_IMAGER_FAKE_SETTINGS', 'WOA_IMAGER_RK3576_DRIVERS_SHA256', 'WOA_IMAGER_RK3576_DRIVERS_SIZE', 'WOA_IMAGER_RK3576_TOOLS_SHA256', 'WOA_IMAGER_RK3576_TOOLS_SIZE', 'WOA_IMAGER_TEST_FEATURES']);
   });
 });

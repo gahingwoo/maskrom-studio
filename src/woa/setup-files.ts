@@ -105,8 +105,8 @@ export interface SetupOptions {
    */
   armbianOnSd?: boolean;
   /**
-   * Armbian is the default system (boot-choice.ts): the ESP carries the firmware's
-   * os-setup-pending marker until SetupComplete.cmd removes it.
+   * The ESP carries the firmware's os-setup-pending marker until SetupComplete.cmd removes it. Every staged
+   * install has it (stage-layout.ts); a build on the PC only when the job makes Armbian the default system.
    */
   osSetupPending?: boolean;
   /** Optional drivers of the package to install as well (driver-package.ts selectPackage); Advanced mode only. */

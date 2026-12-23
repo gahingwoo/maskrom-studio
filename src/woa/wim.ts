@@ -8,7 +8,7 @@
 // compressed, also in solid ESD files.
 
 import type { ByteSource } from './pieces';
-import { ARMV81_SOCS, minBuild, NEWEST_BUILD, OLDEST_BUILD, windowsVersion, type Soc } from '../shared/windows-version';
+import { acceptedWin11, ARMV81_SOCS, minBuild, NEWEST_BUILD, OLDEST_BUILD, windowsVersion, type Soc } from '../shared/windows-version';
 
 /** Build 26100 is 24H2: it needs ARMv8.1 atomics, which RK3576 lacks. Previews below it are refused too. */
 export const MAX_BUILD = NEWEST_BUILD;
@@ -136,7 +136,7 @@ export const MIN_BUILD = OLDEST_BUILD;
 
 const RELEASES: Record<number, string> = {
   17763: 'Windows 10 1809', 18362: 'Windows 10 1903', 18363: 'Windows 10 1909',
-  26100: 'Windows 11 24H2', 26200: 'Windows 11 25H2',
+  26100: 'Windows 11 24H2', 26200: 'Windows 11 25H2', 26300: 'Windows 11 26H2',
 };
 
 /** The Windows release a build number is, as Microsoft names it, or null for a preview build. */
@@ -155,13 +155,13 @@ const USE = 'Use Windows 10 2004 to 22H2 (builds 19041 to 19045) or Windows 11 2
  *   lacks on these boards is said by versionNotes there, not here;
  * - "refuse": not ARM64; no build number; older than 19041 (tooold); 24H2
  *   (26100) and later on RK3576, which need ARMv8.1 atomics (new; a SoC
- *   with them, the RK3566, takes 24H2 and 25H2); any other build,
+ *   with them takes those in windows-version.ts, and names them for any other build: notlisted); any other build,
  *   a preview or a server build (preview).
  * `code` and `vars` let the page show the same sentence in its own language.
  */
 export interface EditionCheck {
   level: 'ok' | 'refuse';
-  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'socold' | 'preview';
+  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'socold' | 'notlisted' | 'preview';
   vars: Record<string, string>;
   text: string | null;
 }
@@ -186,6 +186,11 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
     return r('refuse', 'socold', `Build ${b} is older than build ${minBuild(soc)}, the oldest Windows the ${soc} drivers are built and tried for. Use Windows 11 23H2 (build 22631) or later.`, { build, soc, min: String(minBuild(soc)) });
   }
   if (windowsVersion(b, soc)) return r('ok', 'ok', null, { build });
+  // Its own words where newer Windows is taken: "use Windows 10" or "23H2 at most" would be wrong there.
+  if (b > NEWEST_BUILD && ARMV81_SOCS.includes(soc)) {
+    const use = acceptedWin11(soc);
+    return r('refuse', 'notlisted', `Build ${b} is not a Windows release this app installs on the ${soc}. Use Windows 11 ${use}.`, { build, soc, use });
+  }
   return r('refuse', 'preview', `Build ${b} is a preview (Insider) or server build, not a Windows release this app installs. ${USE}`, { build });
 }
 

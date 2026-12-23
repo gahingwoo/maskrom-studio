@@ -14,6 +14,7 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "check": "npm run typecheck && vitest run --exclude test/checked-runner.test.ts --exclude test/file-source.test.ts --exclude test/maskrom-regions.test.ts --exclude test/maskrom.test.ts --exclude test/rockusb-factory.test.ts --exclude test/upgrade.test.ts",
     "icons": "node scripts/icons.mjs",
     "e2e:maskrom": "node scripts/electron-maskrom-e2e.mjs",
     "shots": "node scripts/shots.mjs dev/shots",
@@ -44,6 +45,7 @@
     "playwright-core": "1.64.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "smol-toml": "1.9.1",
     "typescript": "5.9.3",
     "vitest": "4.0.8"
   },
@@ -64,6 +66,7 @@
       "!**/node_modules/node-raspberrypi-usbboot{,/**/*}",
       "!**/node_modules/@balena/node-beaglebone-usbboot{,/**/*}",
       "!**/node_modules/usb{,/**/*}",
+      "!**/node_modules/winusb-driver-generator{,/**/*}",
       "package.json"
     ],
     "asar": true,
@@ -113,6 +116,18 @@
       {
         "from": "build-res/writer",
         "to": "writer"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "THIRD_PARTY.md",
+        "to": "THIRD_PARTY.md"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
       }
     ]
   }

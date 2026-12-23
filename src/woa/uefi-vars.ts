@@ -27,6 +27,12 @@
 //   allocated but not complete is a write the next boot would finish by
 //   copying the spare block over its target. Such a store is never written.
 //
+// The firmware of the TaishanPi 1M (quartz64_uefi, Rk356x.fdf and
+// VarBlockServiceDxe) has the same structures in 128 KiB: the variable store
+// of 56 KiB, a 4 KiB event log that is left alone, the working block of 4 KiB
+// at 60 KiB and the spare block of 64 KiB. The length of the area says which
+// of the two it is, and the volume header must say the same.
+//
 // Pure code over bytes, no Node APIs: it runs in the MaskROM worker too.
 
 export const NV_REGION_BYTES = 0x30000;
@@ -34,6 +40,13 @@ export const VARIABLE_BYTES = 0x10000;
 export const FTW_WORKING_AT = 0x10000;
 export const FTW_WORKING_BYTES = 0x10000;
 export const FTW_SPARE_AT = 0x20000;
+/** The TaishanPi 1M's area. */
+export const RK356X_NV_BYTES = 0x20000;
+interface Layout { variable: number; workingAt: number; workingBytes: number }
+const LAYOUTS: Record<number, Layout> = {
+  [NV_REGION_BYTES]: { variable: VARIABLE_BYTES, workingAt: FTW_WORKING_AT, workingBytes: FTW_WORKING_BYTES },
+  [RK356X_NV_BYTES]: { variable: 0xe000, workingAt: 0xf000, workingBytes: 0x1000 },
+};
 /** PcdMaxVariableSize (Rockchip.dsc.inc): header, name and data of one non-authenticated variable. */
 export const MAX_VARIABLE_SIZE = 0x2000;
 
@@ -102,7 +115,7 @@ export function crc32(b: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** The FTW working block header FaultTolerantWriteDxe expects (InitializeLocalWorkSpaceHeader), for a 64 KiB work space. */
+/** The FTW working block header FaultTolerantWriteDxe expects (InitializeLocalWorkSpaceHeader), for a work space of that size. */
 export function ftwWorkingHeader(workSpaceBytes = FTW_WORKING_BYTES): Uint8Array {
   const h = new Uint8Array(FTW_WORKING_HEADER).fill(0xff);
   h.set(guidBytes(GUID.ftwWorkingBlock), 0);
@@ -186,12 +199,12 @@ function utf16z(b: Uint8Array, o: number, n: number): string | null {
 }
 
 function checkFvHeader(b: Uint8Array): number {
-  if (b.length !== NV_REGION_BYTES) throw new VarStoreError(`The UEFI settings area is ${b.length} bytes, not ${NV_REGION_BYTES}.`);
+  if (!LAYOUTS[b.length]) throw new VarStoreError(`The UEFI settings area is ${b.length} bytes, not ${NV_REGION_BYTES}.`);
   if (allFf(b, 0, b.length)) throw new VarStoreError('The UEFI settings area is empty (erased): the firmware has not started on this board since it was written.');
   if (u32(b, 40) !== FVH_SIGNATURE) throw new VarStoreError('The UEFI settings area does not start with a firmware volume header (no _FVH).');
   if (guidAt(b, 16) !== GUID.systemNvDataFv) throw new VarStoreError('The firmware volume is not an NV data volume (its file system GUID is not gEfiSystemNvDataFvGuid).');
   if (b[55] !== FVH_REVISION) throw new VarStoreError(`The firmware volume header has revision ${b[55]}, not ${FVH_REVISION}.`);
-  if (u64(b, 32) !== BigInt(NV_REGION_BYTES)) throw new VarStoreError(`The firmware volume is ${u64(b, 32)} bytes long, not ${NV_REGION_BYTES} (store, FTW working and spare blocks).`);
+  if (u64(b, 32) !== BigInt(b.length)) throw new VarStoreError(`The firmware volume is ${u64(b, 32)} bytes long, not ${b.length} (store, FTW working and spare blocks).`);
   const hl = u16(b, 48);
   if (hl !== FV_HEADER_LENGTH) throw new VarStoreError(`The firmware volume header is ${hl} bytes, not ${FV_HEADER_LENGTH}.`);
   let sum = 0;
@@ -201,9 +214,10 @@ function checkFvHeader(b: Uint8Array): number {
 }
 
 function checkFtw(b: Uint8Array): FtwState {
-  const want = ftwWorkingHeader();
+  const { workingAt, workingBytes } = LAYOUTS[b.length];
+  const want = ftwWorkingHeader(workingBytes);
   for (let i = 0; i < want.length; i++) {
-    if (b[FTW_WORKING_AT + i] !== want[i]) {
+    if (b[workingAt + i] !== want[i]) {
       throw new VarStoreError('The FTW working block header is not valid (signature, CRC or state), so the firmware would take the spare block on the next start. Nothing is written over it.');
     }
   }
@@ -211,8 +225,8 @@ function checkFtw(b: Uint8Array): FtwState {
   let at = FTW_WORKING_HEADER;
   let completed = 0;
   for (;;) {
-    const p = FTW_WORKING_AT + at;
-    if (at + FTW_WRITE_HEADER > FTW_WORKING_BYTES) throw new VarStoreError('The FTW working block is full of write records.');
+    const p = workingAt + at;
+    if (at + FTW_WRITE_HEADER > workingBytes) throw new VarStoreError('The FTW working block is full of write records.');
     const flags = b[p];
     if (flags === 0xff) break;
     const headerAllocated = (flags & 1) === 0;
@@ -226,21 +240,22 @@ function checkFtw(b: Uint8Array): FtwState {
     const writes = u64(b, p + 24);
     const priv = u64(b, p + 32);
     const total = BigInt(FTW_WRITE_HEADER) + writes * (BigInt(FTW_WRITE_RECORD) + priv);
-    if (writes === 0n || total > BigInt(FTW_WORKING_BYTES)) throw new VarStoreError('The FTW working block holds a write record of an impossible size.');
+    if (writes === 0n || total > BigInt(workingBytes)) throw new VarStoreError('The FTW working block holds a write record of an impossible size.');
     at += Number(total);
     completed++;
   }
   return { completed };
 }
 
-/** Parse and check a 192 KiB settings area; throws VarStoreError when anything does not match what EDK2 writes. */
+/** Parse and check a settings area (192 KiB, or the TaishanPi 1M's 128 KiB); throws VarStoreError when anything does not match what EDK2 writes. */
 export function parseVarStore(b: Uint8Array): VarStore {
   const storeAt = checkFvHeader(b);
   const sig = guidAt(b, storeAt);
   const auth = sig === GUID.authenticatedVariable;
   if (!auth && sig !== GUID.variable) throw new VarStoreError('The variable store has neither the authenticated nor the plain variable store signature.');
   const storeSize = u32(b, storeAt + 16);
-  if (storeSize !== VARIABLE_BYTES - storeAt) throw new VarStoreError(`The variable store is ${storeSize} bytes, not ${VARIABLE_BYTES - storeAt}.`);
+  const { variable } = LAYOUTS[b.length];
+  if (storeSize !== variable - storeAt) throw new VarStoreError(`The variable store is ${storeSize} bytes, not ${variable - storeAt}.`);
   if (b[storeAt + 20] !== STORE_FORMATTED || b[storeAt + 21] !== STORE_HEALTHY) {
     throw new VarStoreError(`The variable store is not formatted and healthy (format 0x${b[storeAt + 20].toString(16)}, state 0x${b[storeAt + 21].toString(16)}).`);
   }
@@ -459,7 +474,7 @@ export function setVariables(area: Uint8Array, changes: VarChange[], allowed: (n
   }
   for (const k of got.keys()) if (!expect.has(k)) problems.push(k.split('\0')[1]);
   if (problems.length) throw new VarStoreError(`The changed store does not read back as intended (${problems.join(', ')}). Nothing is written.`);
-  for (let i = FTW_WORKING_AT; i < NV_REGION_BYTES; i++) {
+  for (let i = LAYOUTS[b.length].variable; i < b.length; i++) {
     if (b[i] !== area[i]) throw new VarStoreError('The FTW blocks changed while the store was written. Nothing is written.');
   }
   return { bytes: b, reclaimed, changed: [...changed] };

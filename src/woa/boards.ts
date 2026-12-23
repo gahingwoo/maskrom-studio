@@ -40,8 +40,11 @@ export function windowsOnNvme(t: WindowsTarget): boolean {
  * - spl-on-emmc: the BootROM never starts the card; the SPL on the eMMC loads the firmware from it first
  *   and falls back to the eMMC (TaishanPi 3M).
  * - spi-firmware: the firmware is on the SPI NOR flash and starts the card (ROCK 4D).
+ * - emmc-empty: the BootROM tries the eMMC first and the card only when the eMMC holds no bootloader (or the
+ *   board has no eMMC); the firmware this app writes there has no entry that starts such a card (TaishanPi 1M
+ *   and 4M; the maker's wiki says the same: lckfb.com tspi-4-rk3588 "tf-card-launch", tspi-rk3566 "img-download").
  */
-export type SdBoot = 'bootrom-emmc-first' | 'spl-on-emmc' | 'spi-firmware';
+export type SdBoot = 'bootrom-emmc-first' | 'spl-on-emmc' | 'spi-firmware' | 'emmc-empty';
 
 /** Where Windows and Armbian go when both are installed (WoaBoard.hybrid). */
 export type HybridLayout = 'one-emmc' | 'nvme-and-sd' | 'windows-and-sd';
@@ -169,6 +172,13 @@ export interface WoaBoard {
   maskromEntry: 'button' | 'pads';
   /** Where the board maker publishes the factory images (update.img); none for boards without a factory restore. */
   factoryPage?: { en: string; zh: string };
+  /**
+   * The factory system on an SD card (factory-card.ts): the boards whose BootROM starts a card when the eMMC
+   * holds no bootloader. Not the TaishanPi 3M: with an erased eMMC its BootROM did not start a card that was
+   * good elsewhere, although the maker's wiki describes it; it depends on a resistor of the board
+   * (SARADC_IN0_BOOT). `page`: where the maker publishes the images; `android`: its Android starts from a card too.
+   */
+  factoryCard?: { page: { en: string; zh: string }; android: boolean };
   /** Device tree compatible strings; any one identifies the board. */
   compatible: string[];
   /** SMBIOS product names edk2-rk3576 reports (PcdPlatformName). */
@@ -254,6 +264,7 @@ export const WOA_BOARDS: WoaBoard[] = [
     armbianSlot: true,
     maskromEntry: 'button',
     factoryPage: { en: 'https://docs.armsom.org/armsom-cm5-io', zh: 'https://docs.armsom.org/zh/armsom-cm5-io' },
+    factoryCard: { page: { en: 'https://docs.armsom.org/armsom-cm5-io', zh: 'https://docs.armsom.org/zh/armsom-cm5-io' }, android: true },
     compatible: ['armsom,cm5-io'],
     smbios: ['CM5-IO'],
   },
@@ -310,7 +321,9 @@ export const WOA_BOARDS: WoaBoard[] = [
     // touch, Wi-Fi, Bluetooth, and the GPU on the DSI screen and HDMI at once (2026-12-13). This app's own
     // install has not been run on the board yet.
     windowsTargets: ['emmc'],
-    sdBoot: null,
+    sdBoot: 'emmc-empty',
+    // The maker sells a variant without an eMMC that runs from a card, with its Linux images; not with Android.
+    factoryCard: { page: { en: 'https://wiki.lckfb.com/zh-hans/tspi-rk3566/img-download/img-download.html', zh: 'https://wiki.lckfb.com/zh-hans/tspi-rk3566/img-download/img-download.html' }, android: false },
     // About 14.5 GB: the staged image and WinPE leave about 11 GB for the applied Windows (/Compact).
     smallWindows: { minBytes: 10 * 1024 ** 3, pagefileMb: 2048 },
     emmcHid: 'RKCP6D40',
@@ -354,8 +367,11 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows on the eMMC behind the firmware's "uboot" partition (stage-layout.ts), staged over MaskROM,
     // in Simple and Advanced mode. Needs the woa-rockchip package that names tspi4m (its WinPE has the RK3588
     // eMMC in dwcsdhc, woa-rockchip 1f569ae).
+    // Not 'nvme': Microsoft's stornvme freezes this board. The install scripts are ready for rk3xnvme11
+    // (stage-scripts.ts); add the target when Windows has started from an NVMe drive on the board.
     windowsTargets: ['emmc'],
-    sdBoot: null,
+    sdBoot: 'emmc-empty',
+    factoryCard: { page: { en: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/tf-card-launch.html', zh: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/tf-card-launch.html' }, android: true },
     // No /Compact (user decision 2026-12-19): 20 GiB while staged. A 28 GB eMMC, less the 16 MiB before
     // Windows and a 6 GB image with WinPE, leaves about 21.9 GB; after the install Windows takes the rest.
     uncompressedWindows: { minBytes: 20 * 1024 ** 3 },

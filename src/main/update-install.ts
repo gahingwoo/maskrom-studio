@@ -14,8 +14,6 @@ import type { AppRelease, InstallKind } from '../shared/update';
 export const APP_REPO = 'gahingwoo/maskrom-studio';
 /** Ten is enough to find the newest normal release behind a few betas. */
 export const RELEASES_API = `https://api.github.com/repos/${APP_REPO}/releases?per_page=10`;
-/** Release files are only ever downloaded from here. */
-export const DOWNLOAD_PREFIX = `https://github.com/${APP_REPO}/releases/download/`;
 
 /** Prefix of the folder an update downloads into (Windows installer, .deb, .rpm). */
 export const UPDATE_TMP_PREFIX = 'maskrom-studio-update-';
@@ -132,6 +130,12 @@ export function shellCommand(argv: string[]): string {
   const q = (a: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
   return `sudo ${argv.filter((a) => a !== 'env' && !a.startsWith('DEBIAN_FRONTEND=')).map(q).join(' ')}`;
 }
+
+/**
+ * What the new version is started with: only the switches without which the window would not come up on this
+ * computer. Anything else the app was started with (a debugging port, a proxy, a file) ends with it.
+ */
+export const restartArgs = (args: string[]): string[] => args.filter((a) => /^--(no-sandbox|disable-gpu|ozone-platform(-hint)?=(auto|x11|wayland))$/.test(a));
 
 export function programExists(program: string): boolean {
   return ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin'].some((d) => existsSync(join(d, program)));

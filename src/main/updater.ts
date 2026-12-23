@@ -21,20 +21,24 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   APT_COMMAND, APT_PACKAGE, aptRepoCarries, assetSha256, brewCaskName, brewCommand, checkDue, installKind, judgeChannel,
-  pickAsset,
+  pickAsset, releasesFor,
   type AppRelease, type InstallKind, type ReleaseAsset, type UpdateCheck, type UpdateResult,
 } from '../shared/update';
 import { loadSettings, saveSettings } from './settings';
 import { pickRelease, type Channel } from '../shared/channel';
+import { isReleaseFile } from '../woa/release-trust';
+import { httpsOnly } from './https-fetch';
 import { brewUpgrade, findBrew, NotInPlace, removeOldBundle, run, swapAppFromDmg } from './update-mac';
 import {
-  cleanUpdateTemps, DOWNLOAD_PREFIX, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage,
+  APP_REPO, cleanUpdateTemps, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage, restartArgs,
   shellCommand, type Fetch,
 } from './update-install';
 
 const owns = (cmd: string, args: string[]) => {
   try { execFileSync(cmd, args, { stdio: 'ignore', timeout: 10000 }); return true; } catch { return false; }
 };
+const fetchHttps: Fetch = httpsOnly((url, init) => net.fetch(url, init));
+
 /** What a command prints, in the C locale; empty when it fails or is missing. */
 const output = (cmd: string, args: string[]) => {
   try {
@@ -105,8 +109,9 @@ declare const __BUILD_COMMIT__: string;
 /** The commit this copy was built from (scripts/build.mjs), for the CI tier. */
 const BUILD_COMMIT = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : 'unknown';
 
-function judge(list: AppRelease[], channel: Channel): UpdateCheck {
+function judge(all: AppRelease[], channel: Channel): UpdateCheck {
   const { kind, arch } = detectInstall();
+  const list = releasesFor(all, kind, arch);
   const res = judgeChannel(app.getVersion(), BUILD_COMMIT, list, { channel, kind, arch });
   if (res.state === 'newer') {
     const release = pickRelease(list, channel)!;
@@ -131,7 +136,7 @@ export async function checkForUpdate(force = false): Promise<UpdateCheck | null>
   if (!force && !checkDue(s.updateCheck, s.lastUpdateCheck, now)) return s.updateCheck ? remembered() : null;
   let list: AppRelease[];
   try {
-    list = await fetchReleases(net.fetch as unknown as Fetch);
+    list = await fetchReleases(fetchHttps);
   } catch (e) {
     // Try again at the next start rather than in a day.
     return force ? { state: 'error', message: `Could not reach GitHub (${(e as Error).message}).` } : remembered();
@@ -158,7 +163,8 @@ let relaunchExe: string | null = null;
 /** Start again with the new version (an AppImage or app bundle has just been replaced under its own name). */
 export function restartApp(): void {
   const execPath = relaunchExe ?? process.env.APPIMAGE;
-  app.relaunch(execPath ? { execPath, args: process.argv.slice(1) } : undefined);
+  // An unpackaged run needs the folder it was started with.
+  app.relaunch({ ...(execPath ? { execPath } : {}), args: app.isPackaged ? restartArgs(process.argv) : process.argv.slice(1) });
   app.quit();
 }
 
@@ -198,12 +204,12 @@ export async function installUpdate(wc: WebContents): Promise<UpdateResult> {
   if (o.kind === 'apt') return { ok: false, reason: 'This copy is updated with the system\'s software updates. You can also update it in a terminal:', command: APT_COMMAND };
   const asset = o.asset;
   if (o.kind === 'none' || !asset) return { ok: false, reason: 'The app cannot update this copy itself. Get the new version from the release page.' };
-  if (!asset.browser_download_url.startsWith(DOWNLOAD_PREFIX)) return { ok: false, reason: 'The release lists a download that is not on the Maskrom Studio release page. Nothing was downloaded.' };
+  if (!isReleaseFile(asset.browser_download_url, APP_REPO, o.release.tag_name, asset.name)) return { ok: false, reason: 'The release lists a download that is not on the Maskrom Studio release page. Nothing was downloaded.' };
   const version = o.release.tag_name.replace(/^v/, '');
   running = new AbortController();
   const signal = running.signal;
   const d = {
-    url: asset.browser_download_url, sha256: assetSha256(asset), size: asset.size, signal, fetch: net.fetch as unknown as Fetch,
+    url: asset.browser_download_url, sha256: assetSha256(asset), size: asset.size, signal, fetch: fetchHttps,
     onProgress: (bytes: number, total: number) => { if (!wc.isDestroyed()) wc.send('update:progress', { bytes, total }); },
   };
   try {
