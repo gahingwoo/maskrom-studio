@@ -1230,6 +1230,8 @@ export const MESSAGES: Dict = {
   'audit.count': d('{n} drivers installed.', '已安装 {n} 个驱动。'),
   'audit.count.firmware': d('{n} drivers and {f} firmware files installed.', '已安装 {n} 个驱动和 {f} 个固件文件。'),
   'audit.why.no-driver': d('No driver for {what} in this driver package and Windows build ({detail}).', '{what}：这个驱动包没有适用于此 Windows 版本的驱动（{detail}）。'),
+  'audit.why.freezes': d('No driver for {what} in this driver package ({detail}). Windows freezes at its start while an NVMe drive is in the board: take the drive out and leave it out.',
+    '{what}：这个驱动包没有它的驱动（{detail}）。板上插着 NVMe 硬盘时，Windows 启动会卡死：请拔下硬盘，不要插回。'),
   'audit.why.firmware-later': d('The firmware for {what} could not be downloaded here ({detail}). Windows downloads it at its first start: connect a network cable until it has restarted once.',
     '{what}的固件没能在这台电脑上下载（{detail}）。Windows 首次启动时会自行下载：请插上网线，直到它自动重启过一次。'),
   'audit.why.firmware-none': d('The driver for {what} is installed, but this driver package does not bring its firmware ({detail}). Choose a newer driver package.',

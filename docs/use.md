@@ -95,29 +95,8 @@ Loader mode: hold REC while it starts, or run `reboot loader` on it. The app
 finds it and switches it to MaskROM mode when needed. If the switch fails, use
 the steps above.
 
-## Writing over USB 3
-
-Where the board's firmware can do it, the page **Get ready** shows
-**How to write**:
-
-- **Automatic (USB 3 first):** much faster. Use a USB 3 cable and port.
-- **MaskROM only:** slower.
-
-With Automatic:
-
-1. Start with the board in MaskROM mode. The app writes the firmware, and the
-   board restarts as a USB disk.
-2. If your computer offers to format or initialize a disk, choose **Ignore**
-   or close that window. Do not eject it.
-3. Allow the write when the computer asks for permission.
-4. If the app shows a number, compare it with the board's screen.
-
-The rest is written and read back. If USB does not work, the app goes back to
-MaskROM and writes everything again. Follow the steps on the page.
-
-Is the board already showing its storage as a USB disk, from its own menu? Tick
-**The board already shows its storage as a USB disk**. Then no MaskROM mode is
-needed.
+<!-- generated:usb-disk-use -->
+<!-- /generated -->
 
 ## Without a second computer
 

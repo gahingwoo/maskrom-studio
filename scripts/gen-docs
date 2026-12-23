@@ -16,7 +16,8 @@ docs/zh-CN/ and *.zh-CN.md get Chinese headers.
 
 Sources: src/woa/boards.ts (WOA_BOARDS) and the edk2-webflash board list it
 builds on, src/web/webflash/boards.js (BOARDS, the firmware choices and
-their sectors).  Both are read as object literals, without Node.
+their sectors), and src/usbdisk/contract.ts (USB_DISK_BOARDS).  All are read
+as object literals, without Node.
 
 Sector numbers of the firmware writes may appear in the user pages (README,
 docs/*.md, docs/zh-CN/) only inside generated sections.
@@ -262,7 +263,21 @@ def sec_firmware_writes(lang):
     return table(lang, ["Board", "Choice", "Writes"], rows)
 
 
-SECTIONS = {"boards": sec_boards, "firmware-writes": sec_firmware_writes}
+def usb_disk_section(page):
+    """Writing over USB 3: the text in docs/dev/usb-disk/, on the page only
+    once a board is switched on, as the choice in the app is."""
+    def section(lang):
+        ts = open(os.path.join(ROOT, "src/usbdisk/contract.ts"), encoding="utf-8").read()
+        boards = js_literal(block(ts, "export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> ="), {})
+        if not any(b["on"] or b["wholeDisk"] for b in boards.values()):
+            return ""
+        with open(os.path.join(ROOT, f"docs/dev/usb-disk/{page}.{'zh-CN' if lang == 'zh' else 'en'}.txt"), encoding="utf-8") as f:
+            return f.read().strip()
+    return section
+
+
+SECTIONS = {"boards": sec_boards, "firmware-writes": sec_firmware_writes,
+            "usb-disk-use": usb_disk_section("use"), "usb-disk-troubleshooting": usb_disk_section("troubleshooting")}
 
 
 def fixed_facts():
@@ -303,7 +318,7 @@ def main():
                     raise GenError(f"{f}: unknown generated section '{m.group(1)}'")
                 body = SECTIONS[m.group(1)](lang)
                 return f"<!-- generated:{m.group(1)} -->" + (body if "\n" not in m.group(2)
-                                                            else "\n\n" + body + "\n\n") + "<!-- /generated -->"
+                                                            else "\n\n" + body + "\n\n" if body else "\n") + "<!-- /generated -->"
 
             new = MARK.sub(sub, text)
             if user_page(f):

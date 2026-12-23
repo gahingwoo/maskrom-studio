@@ -25,18 +25,15 @@
 - TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
   Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
   this board, is turned off. Windows itself still goes onto the eMMC only.
+- TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
+  the page says before the write that Windows freezes at its start while an
+  NVMe drive is in the board.
 - Installs with an RK3576 or RK3588 NVMe driver take stornvme off NVMe
   drives in both of Windows' driver databases; which one lists them depends
   on the Windows build.
 - Windows built on a PC with an RK3576 or RK3588 NVMe driver: taking
   stornvme off NVMe drives now runs as SYSTEM, because an administrator may
   not change that registry key.
-- Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
-  the firmware over MaskROM, the board restarts and shows its storage as a
-  USB disk, and the rest is written there, read back whole and compared.
-  When that does not work the app goes back to MaskROM by itself and writes
-  everything again. "How to write" has the choice, in both modes. It appears
-  for a board once its firmware has the USB disk mode.
 - A factory `update.img` can be made into an SD card that starts the maker's
   system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO, in
   both modes and on all three systems. The eMMC is not touched; the board
