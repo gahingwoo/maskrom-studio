@@ -2,145 +2,70 @@
 
 ## Unreleased
 
-- An AI assistant can guide you: it sees which board is connected, plans,
-  downloads and asks through the Model Context Protocol. Only your click in
-  this app starts a write. Off until you turn it on in Settings:
-  [AI assistant](docs/ai-assistant.md). The same functions are there as a
-  command line with JSON answers.
-- macOS: a new version is offered once its DMG is there. Linux and Windows
-  files can now come out earlier, and `install.sh` takes the release before
-  it until then.
-- Downloads: a file is taken only from the release that lists it and only
-  over https, and a kept decompressed image is checked again before each use.
-  The WinPE and Armbian images kept by 0.4.1 are decompressed once more.
-- A write to an SD card, USB drive or NVMe drive goes to the very drive that
-  was confirmed. If another one got its place in the meantime, or it was
-  taken out and put back, nothing is written.
-- A Windows image, factory image, firmware or partition file you chose is
-  compared again before the write: when it was replaced or changed after the
-  check, nothing is erased and the page says so. While it is written it stays
-  open, so another file under the same name is never read.
-- Report a problem also removes network names, passwords of several words,
-  product keys, access tokens and other users' folder names.
-- A new Windows on a board whose default system is Armbian: every install now
-  tells the firmware that Windows setup is not done, so its restarts no
-  longer go to Armbian. Before, only installs that also wrote Armbian did,
-  and Windows onto the NVMe drive from an SD card.
-- Linux and macOS: a board in Rockchip's Loader mode is written too, not only
-  one in MaskROM mode. The app asks it for its chip, storage and size first
-  and stops when they are not the chosen board's; when MaskROM mode is needed
-  it switches the board there by itself. On Windows Loader mode is not
-  available yet: the app says so and sends nothing to the board.
-- TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
-  Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
-  this board, is turned off. Windows itself still goes onto the eMMC only.
-- TaishanPi 1M: installing Windows turns on ACPI in the board's UEFI settings
-  ("System Table Selection"). The board comes with Devicetree only, and
-  Windows does not start then. When the settings cannot be written, the page
-  says how to do it in the firmware's menu. The CPU clock is set to 1416 MHz
-  when it is still at the firmware's default, which gets too hot without a
-  fan; a clock you chose stays.
-- TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
-  the page says before the write that Windows freezes at its start while an
-  NVMe drive is in the board.
-- Windows built on a PC: the working folder with the virtual disk goes when the
-  job has ended, also after a failed one or Stop; a failed build leaves only
-  its log. Job files of an app that was killed go at the next start.
-- Installs with an RK3576 or RK3588 NVMe driver take stornvme off NVMe
-  drives in both of Windows' driver databases; which one lists them depends
-  on the Windows build.
-- Windows built on a PC with an RK3576 or RK3588 NVMe driver: taking
-  stornvme off NVMe drives now runs as SYSTEM, because an administrator may
-  not change that registry key.
+New:
+
+- An AI assistant can guide you: it sees which board is connected, explains,
+  downloads and prepares a write. Only your click in the app starts it. Off
+  until you turn it on: [AI assistant](docs/ai-assistant.md).
+- Partitions (Advanced mode, "Rockchip tools"): see the partition table of a
+  board, back up, write or erase one partition or a range of sectors, and save
+  or import the table. Linux and macOS.
+- Linux and macOS: a board in Rockchip's Loader mode is written too. The app
+  switches it to MaskROM mode when needed.
 - A factory `update.img` can be made into an SD card that starts the maker's
-  system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO, in
-  both modes and on all three systems. The eMMC is not touched; the board
-  starts the card when its eMMC holds no boot loader.
+  system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO. The
+  board starts the card when its eMMC holds no boot loader.
 - Armbian can be written to an SD card for the TaishanPi 1M and 4M too
   (Advanced mode).
-- Advanced mode, "Rockchip tools", Partitions: shows the partition table of a
-  board and what each partition holds, backs up, writes and erases one
-  partition or a range of sectors, and saves and imports the table (GPT or
-  `parameter.txt`). Linux and macOS; on Windows it is not available yet.
-- Trimming, in the recommended set: on a 4 GB board Windows' services share
-  processes, as Windows does by itself with less memory.
-- TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
-  first start downloaded the TaishanPi 3M's files and counted that as done,
-  so Wi-Fi did not start and Bluetooth ran without its patch. A board
-  installed before: as an administrator run
-  `powershell -ExecutionPolicy Bypass -File
-  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart.
-- Windows installs name what they leave out: a device without a driver in
-  the chosen package, a missing firmware file, the firmware's SDIO Wi-Fi
-  option when the job cannot turn it on. Shown before the write is
-  confirmed and at the end, or that nothing is missing.
-- The Wi-Fi, Bluetooth and TaishanPi 4M GPU firmware files are downloaded on
-  this computer and put into Windows, so a board without a network cable has
-  Wi-Fi. If that fails, Windows fetches them as before, now also as soon as
-  a network is connected, and no longer gives up after three tries.
-- A woa-rockchip release without a usable driver package stops the install.
-  Before, Windows was installed with WinPE's few drivers.
-- WinPE checks that every driver went into the image. A missing eMMC or SD
-  card driver stops the install; anything else is listed on the screen and
-  by the self-test.
-- Self-test: also checks the firmware files and what the install left out.
-  A missing Wi-Fi driver on Windows 11, or Bluetooth driver on the CM5-IO,
-  is a problem again and not "expected". `-Console` prints PASS or FAIL.
-- Windows built on a Windows PC onto an SD card or NVMe drive also works when
-  that PC has Windows 11 24H2 or later, which has no wmic.
-- Windows built on the PC for the eMMC is still not available (see 0.4.1).
-  Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
-  board's settings, and a second build on the same PC stopped because the
-  first one left its drive letters reserved.
-- Windows and Armbian on one eMMC: an eMMC that is too small, such as one of
-  32 GB, is refused with the reason. Before, a small share for Armbian was
-  taken and Windows got less than the 32 GB it needs.
-- Windows and Armbian on one eMMC with the firmware kept: stops when that
-  firmware is too old to start Armbian. Before, Armbian was written and could
-  not be started.
-- Armbian downloads: the free space on the computer is checked first, a full
-  disk is named as the reason, and the bar for unpacking shows how far it is.
-- On Windows a downloaded or unpacked image no longer fails when a virus
-  scanner has the new file open for a moment.
+- TaishanPi 4M: Windows 11 26H2, the version Microsoft's ARM64 page offers.
+- A Windows install says before the write which devices will have no driver,
+  and Wi-Fi works without a network cable at the first start.
+- After every run "Save full log" keeps the log and says where it is.
+- Shorter guides, one page for each job, in English and Chinese.
 
-- After every run, a good one too, "Save full log" keeps the log with the
-  result, the time it took, each step and what was read back. The page says
-  where the file is.
-- Starting the app a second time shows the window that is already open. Two
-  copies used the same download folder and could delete each other's files.
-- SD cards and drives of this computer: right before the write the app checks
-  that the drive is still the one you chose. A drive changed during a long
-  download could get the old one's name and be erased.
-- The list of drives also shows the volumes that are open on each one, and
-  warns about large and fixed drives. The confirmation names the drive with
-  its size and device.
-- Simple mode always writes the board on the USB cable and always uses the
-  stable firmware and WinPE. On a computer that is itself one of the boards
-  it could write that computer's own storage, and the release tier for
-  firmware could be changed in Settings.
-- A list or image that could not be loaded has "Try again" beside the reason,
-  also in Simple mode. After one failed download the firmware choice stayed
-  dead until the app was started again. The download shows how far it is, and
-  no longer blocks another job or shows up for another board.
-- Stop works at any time: also between two downloads, and while the password
-  is asked for, where the write began anyway once it was given. The page
-  then says whether anything was written.
-- Windows with Armbian on an SD card: Armbian is downloaded and checked before
-  anything is erased. A failed download used to end the run after Windows
-  was written.
-- TaishanPi 1M: a Windows image that cannot fit its 16 GB eMMC is refused
-  when it is chosen, with the largest size and what to use instead, not after
-  every download with the board connected.
-- TaishanPi 4M: Windows 11 26H2 (26300), the version Microsoft's ARM64 page
-  offers, can be installed. The list of sources shows only pages whose Windows
-  the chosen board takes, and a refused version names those that work there.
-- Armbian images with an encrypted disk (one for the ROCK 4D) are not listed.
-- When Google Chrome cannot be downloaded, the page says that it is Chrome and
-  how to install without it. A full disk ends that download with the reason.
-- ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
-  the card there.
-- Every package holds the licence texts and a list of the third-party code in
-  it (`THIRD_PARTY.md`).
+Safer:
+
+- A write goes to the very drive you confirmed. A drive that took its place in
+  the meantime is left alone.
+- A Windows image, factory image or other file you chose is compared again
+  before anything is erased. If it was replaced or changed, the page says so.
+- Downloads come only over https and only from the release that lists them.
+- The list of drives shows what is open on each one and warns about large and
+  fixed drives.
+- Simple mode always writes the board on the USB cable, never the computer
+  the app runs on.
+- An eMMC that is too small for Windows and Armbian together, and a Windows
+  image that does not fit the TaishanPi 1M, are refused with the reason
+  before anything is written.
+- Stop works at any time, and the page says whether anything was written.
+- "Report a problem" also removes network names, passwords, product keys and
+  access tokens.
+
+Fixed:
+
+- TaishanPi 1M: Windows did not start with the board's default settings. The
+  install now turns on ACPI and sets the CPU clock to 1416 MHz, which needs no
+  fan. A clock you chose stays.
+- TaishanPi 1M: Wi-Fi and Bluetooth got the firmware of another board. On a
+  board installed before, run this as an administrator, then restart:
+  `powershell -ExecutionPolicy Bypass -File
+  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`
+- TaishanPi 4M: Windows freezes at its start with an NVMe drive in the board
+  and driver package 0.8.1 or older. The page says so before the write.
+- With Armbian as the default system, the restarts of a new Windows install no
+  longer end in Armbian.
+- An install stops when the driver package is missing, or when the eMMC or SD
+  card driver did not go into the image. Other missing drivers are listed.
+- A list or download that failed has "Try again" beside it; before, only a
+  restart of the app helped.
+- Windows can be built on a PC with Windows 11 24H2 or later.
+- Two copies of the app no longer run at once and delete each other's files.
+- Working files are removed after a job, also after a failed one.
+- On a 4 GB board Windows' services share processes (recommended trimming).
+
+Linux and Windows files come first; the macOS files are added to the same
+release when they are built. Every package holds the licence texts
+(`THIRD_PARTY.md`).
 
 ## 0.4.1
 
