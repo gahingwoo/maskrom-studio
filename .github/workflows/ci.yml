@@ -182,7 +182,7 @@ jobs:
           dism /English /Mount-Image /ImageFile:C:\w\wim\boot.wim /Index:1 /MountDir:C:\m | Select-Object -Last 2
           Write-Host "BCD-Template in WinPE: $(Test-Path C:\m\Windows\System32\config\BCD-Template); Boot\EFI: $(Test-Path C:\m\Windows\Boot\EFI)"
           Copy-Item C:\Windows\System32\config\BCD-Template C:\m\Windows\System32\config\ -Force
-          robocopy C:\Windows\Boot C:\m\Windows\Boot /e /xc /xn /xo /njh /njs /nfl /ndl | Out-Null
+          robocopy C:\Windows\Boot C:\m\Windows\Boot /e /xc /xn /xo /r:0 /w:0 /b /njh /nfl /ndl | Out-String | Write-Host
           dism /English /Unmount-Image /MountDir:C:\m /Commit | Select-Object -Last 2
           if ($LASTEXITCODE) { throw 'boot.wim' }
           npx esbuild --bundle --platform=node --format=cjs scripts/host-build-ci.ts --outfile=C:\w\hb.cjs
