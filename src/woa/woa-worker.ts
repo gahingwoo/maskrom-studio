@@ -17,7 +17,7 @@ import { HelperTransport, portExchange } from '../rockusb/transport';
 import { xhrSource } from '../maskrom/worker';
 import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
-import { writeRegions, type RegionResult, type RegionStage } from './maskrom-regions';
+import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
 import { HybridError, readArmbianImage } from './armbian-hybrid';
 import { planArmbianAlone } from './armbian-alone';
@@ -42,6 +42,8 @@ import type { BootChoice } from './boot-choice';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
+import { openOver } from '../usbdisk/port';
+import { sameBoardOnly, withoutRequest, writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
 export interface FileRef { url: string; size: number }
@@ -106,8 +108,17 @@ export type WoaWorkerRequest =
       /** Windows: the port to the USB helper, used in place of the WASM rkdeveloptool. */
       rockusb?: { port: MessagePort; blockSectors: number };
       /** Windows: whether a board in Loader mode may be used, as the main process said with the loader (maskrom-host.ts 'loader-mode'). */
-      loaderMode?: boolean }
+      loaderMode?: boolean;
+      /**
+       * Write through the firmware's USB disk mode (usb-job.ts), over this port to the main process. `shown`: the
+       * board shows the disk already, started from its own menu, and nothing goes over MaskROM.
+       */
+      usb?: { port: MessagePort; shown: boolean };
+      /** The user has confirmed this very job for this board; it is written again after USB disk mode failed. */
+      confirmed?: { capacity: number; heads: string[] } }
   | { type: 'woa-confirm'; ok: boolean }
+  /** Does the board's screen show the number of usb-code? */
+  | { type: 'usb-code-answer'; same: boolean }
   /** The page saved the settings backup (or could not). */
   | { type: 'woa-backup-saved'; path: string | null; error?: string }
   /** What to do with the settings read (settings job); close: write nothing. */
@@ -116,7 +127,11 @@ export type WoaWorkerRequest =
 export type WoaWorkerEvent =
   | { type: 'log'; line: string }
   | { type: 'stage'; stage: RegionStage; detail?: string }
-  | { type: 'progress'; done: number; total: number }
+  | { type: 'progress'; done: number; total: number; of?: 'check' }
+  /** USB disk mode: which part runs, and what to tell the user (messages.ts usb.*). */
+  | { type: 'usb-stage'; stage: 'firmware' | 'write' | 'check' }
+  | { type: 'usb-tell'; key: string }
+  | { type: 'usb-code'; code: string }
   | { type: 'planned'; summary: unknown }
   /** Save this copy of the board's UEFI settings on the computer before anything is written. */
   | { type: 'backup'; boardId: string; data: Uint8Array }
@@ -124,11 +139,12 @@ export type WoaWorkerEvent =
   | { type: 'pre-backup'; boardId: string; files: Array<{ name: string; data: Uint8Array }>; notes: string[] }
   /** The settings job read the board: its settings area, where it is and which firmware runs. */
   | { type: 'settings-read'; read: BoardArea & { sameFirmware: boolean } }
-  | { type: 'result'; result: JobOutcome };
+  | { type: 'result'; result: JobOutcome & Pick<UsbJobResult, 'usb'> };
 
 const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
 let answer: ((ok: boolean) => void) | null = null;
+let codeAnswer: ((same: boolean) => void) | null = null;
 let saved: ((r: { path: string | null; error?: string }) => void) | null = null;
 let settingsAnswer: ((r: SettingsRequest | { kind: 'close' }) => void) | null = null;
 
@@ -204,6 +220,7 @@ const firmwareSummary = (s: { fresh: { summary: FreshSummary } | null; kept: str
 self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
   if (m.type === 'woa-confirm') { answer?.(m.ok); answer = null; return; }
+  if (m.type === 'usb-code-answer') { codeAnswer?.(m.same); codeAnswer = null; return; }
   if (m.type === 'woa-backup-saved') { saved?.({ path: m.path, ...(m.error ? { error: m.error } : {}) }); saved = null; return; }
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
   if (m.type !== 'woa-start') return;
@@ -218,6 +235,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     const job = m.job;
     const board = woaBoard(job.boardId);
     if (!board) throw new Error(`unknown board ${job.boardId}`);
+    const usb = m.usb ?? null;
     const rockusb = m.rockusb
       ? createRockusbRunner(new HelperTransport(portExchange(m.rockusb.port, log)), { log, blockSectors: m.rockusb.blockSectors, pid: board.maskromPid })
       : null;
@@ -271,25 +289,49 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       return 'stop' in planned || !lost ? planned : { ...planned, summary: { ...(planned.summary as object), lost } };
     };
 
-    // A board in Loader mode is asked first, and sent to MaskROM mode when the job or its loader needs that.
-    const ready = await prepareLoaderMode(runner, {
+    // A board in Loader mode is asked first, and sent to MaskROM mode when the job or its loader needs that. One that
+    // shows its storage as a USB disk already is in neither mode.
+    const ready = usb?.shown ? { mode: 'other' as const } : await prepareLoaderMode(runner, {
       ...loaderModeJob(board, job.kind, !!rockusb && m.loaderMode !== true),
       ...(m.reconnectTimeout ? { returnTimeout: m.reconnectTimeout } : {}),
     }, hooks);
     if ('stop' in ready) {
-      const r: RegionResult = { ok: false, written: 0, reason: ready.stop, ...(ready.detail ? { detail: ready.detail } : {}) };
+      const r: UsbJobResult = { ok: false, written: 0, reason: ready.stop, ...(ready.detail ? { detail: ready.detail } : {}) };
       post({ type: 'result', result: outcome(r, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb) });
       return;
     }
 
-    let result: RegionResult;
+    // The jobs that may go through USB disk mode; `firmware`: the image written with it, null when the board's is kept.
+    const write = (region: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
+      if (!usb) {
+        const job = board.spi ? region : withoutRequest(region, log);
+        return writeRegions(runner, m.confirmed ? sameBoardOnly(job, m.confirmed, log) : job, hooks);
+      }
+      const disk = openOver(usb.port, log, (key) => post({ type: 'usb-tell', key }));
+      const last = { write: -1, check: -1 };
+      const u: UsbHooks = {
+        ...disk,
+        tell: (key) => post({ type: 'usb-tell', key }),
+        sameCode: (code) => new Promise((resolve) => { codeAnswer = resolve; post({ type: 'usb-code', code }); }),
+        stage: (stage) => { if (stage !== 'firmware') last[stage] = -1; post({ type: 'usb-stage', stage }); },
+        progress: (of, done, total) => {
+          const pct = Math.floor((done * 1000) / Math.max(1, total));
+          if (pct !== last[of]) { last[of] = pct; post({ type: 'progress', done, total, ...(of === 'check' ? { of } : {}) }); }
+        },
+      };
+      const o = { board, firmware, wholeDisk, token: random(16), usb: u };
+      return usb.shown ? writeToShownDisk(region, hooks, o) : writeThroughUsb(runner, region, hooks, o);
+    };
+    const freshImage = (f: FreshChoice | undefined) => (f ? xhrSource(f.image.url, f.image.size) : null);
+
+    let result: UsbJobResult;
     if (job.kind === 'stage') {
       const winpe = xhrSource(job.winpe.url, job.winpe.size);
       const file = xhrSource(job.image.url, job.image.size);
       const imageSrc: ByteSource = job.image.extents
         ? extentSource(file, { path: job.image.name, size: job.image.imageSize, extents: job.image.extents })
         : file;
-      result = await writeRegions(runner, {
+      result = await write({
         loader, readHead: true, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
         // With the firmware written, everything in the first 32 MiB is read back and compared.
         ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
@@ -330,10 +372,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           }
         }),
         confirm,
-      }, hooks);
+      }, freshImage(job.fresh));
     } else if (job.kind === 'vhd') {
       const vhd = readVhd(xhrSource(job.vhd.url, job.vhd.size));
-      result = await writeRegions(runner, {
+      result = await write({
         loader, readHead: true, spotCheck: job.spotCheck, resetAfter: job.resetAfter,
         ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
@@ -361,10 +403,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           }
         }),
         confirm,
-      }, hooks);
+      }, freshImage(job.fresh));
     } else if (job.kind === 'armbian-keep') {
       const image = xhrSource(job.image.url, job.image.size);
-      result = await writeRegions(runner, {
+      result = await write({
         loader, readHead: true, spotCheck: true, resetAfter: job.resetAfter,
         ...(job.fresh ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
@@ -402,15 +444,15 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           }
         }),
         confirm,
-      }, hooks);
+      }, freshImage(job.fresh));
     } else if (job.kind === 'whole') {
       const image = xhrSource(job.image.url, job.image.size);
-      result = await writeRegions(runner, {
+      result = await write({
         loader, readHead: false, spotCheck: true, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => planWhole(image, job.label, p.capacity)),
         confirm,
-      }, hooks);
+      }, null, true);
     } else if (job.kind === 'upgrade') {
       const image = xhrSource(job.image.url, job.image.size);
       const keep = job.keepSettings;
@@ -554,7 +596,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         confirm,
       }, hooks);
     }
-    post({ type: 'result', result: outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb) });
+    const out = outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb);
+    post({ type: 'result', result: result.usb ? { ...out, usb: result.usb, ...(!out.ok && 'partly' in result.usb && result.usb.partly ? { partly: 'eMMC' } : {}) } : out });
   } catch (e) {
     post({ type: 'result', result: { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: String((e as Error)?.message ?? e) } });
   }

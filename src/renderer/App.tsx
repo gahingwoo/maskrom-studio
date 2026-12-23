@@ -37,7 +37,11 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { largestImage } from '../woa/image-room';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
-import { MaskromLive } from './maskrom-live';
+import { look, MaskromLive } from './maskrom-live';
+import { usbOffered, useWriteWay, WriteWayPicker } from './write-way';
+import { FALLBACK } from '../usbdisk/fallback';
+import { TIMEOUT_S } from '../usbdisk/contract';
+import type { Cause } from '../usbdisk/fallback';
 import { InstallSummary } from './install-summary';
 import { BUILT_IN_GATE, maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
@@ -60,12 +64,63 @@ const WIN_HOST = api.platform === 'win32';
 /**
  * Starts a MaskROM worker's job. On Windows it gets a message port to the USB helper, which the main process
  * runs for this job (main/rockusb-helper.ts); the helper ends when the port closes, that is with the worker.
+ * `usb`: also a port for the board's storage as a USB disk (main/usb-disk.ts), with the same life.
  */
-function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start' }>): void {
-  if (!api.rockusb) { w.postMessage(m); return; }
-  const { port1, port2 } = new MessageChannel();
-  window.postMessage({ type: 'maskrom-rockusb' }, window.location.origin, [port2]);
-  w.postMessage({ ...m, rockusb: { port: port1, blockSectors: api.rockusb.blockSectors } } satisfies WoaWorkerRequest, [port1]);
+function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start' }>, usb: { shown: boolean } | null = null): void {
+  const ports: MessagePort[] = [];
+  const channel = (type: string) => {
+    const { port1, port2 } = new MessageChannel();
+    window.postMessage({ type }, window.location.origin, [port2]);
+    ports.push(port1);
+    return port1;
+  };
+  const request: WoaWorkerRequest = {
+    ...m,
+    ...(api.rockusb ? { rockusb: { port: channel('maskrom-rockusb'), blockSectors: api.rockusb.blockSectors } } : {}),
+    ...(usb ? { usb: { port: channel('maskrom-usbdisk'), shown: usb.shown } } : {}),
+  };
+  w.postMessage(request, ports);
+}
+
+type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
+
+/** What USB disk mode needs from the user: nothing, a look at the number, or MaskROM. */
+function UsbNote({ usb, board, steps, onCode }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; steps: string[]; onCode: (same: boolean) => void }) {
+  const { t } = useI18n();
+  if (usb.code) {
+    return (
+      <Card id="usb-code">
+        <CardTitle>{t('usb.code.title', { code: usb.code })}</CardTitle>
+        <CardBody>
+          <Stack hasGutter>
+            <Content component="p">{t('usb.code.text')}</Content>
+            <ActionList><ActionListGroup>
+              <ActionListItem><Button variant="primary" onClick={() => onCode(true)}>{t('usb.code.same')}</Button></ActionListItem>
+              <ActionListItem><Button variant="secondary" onClick={() => onCode(false)}>{t('usb.code.other')}</Button></ActionListItem>
+            </ActionListGroup></ActionList>
+          </Stack>
+        </CardBody>
+      </Card>
+    );
+  }
+  if (usb.back) {
+    const b = usb.back;
+    return (
+      <Card id="usb-back">
+        <CardTitle>{t(b.say)}</CardTitle>
+        <CardBody>
+          <Stack hasGutter>
+            <Content component="p">{t('usb.back.again')}</Content>
+            {b.boot && <Alert isInline variant="warning" id="usb-back-boot" title={t('usb.back.boot')} />}
+            <Content component="p">{t(b.ended ? 'usb.back.itself' : 'usb.back.hand', { n: Math.ceil(TIMEOUT_S / 60) })}</Content>
+            <List component="ol" type={OrderType.number}>{steps.map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
+            {board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+          </Stack>
+        </CardBody>
+      </Card>
+    );
+  }
+  return usb.tell ? <Alert isInline id="usb-tell" variant={usb.tell.endsWith('.again') ? 'warning' : 'info'} title={t(usb.tell)} /> : null;
 }
 
 const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
@@ -81,6 +136,8 @@ interface Run {
   log: string[];
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
   result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
+  /** USB disk mode: what is said while it runs, the number to compare, and the way back to MaskROM (usbdisk/fallback.ts). */
+  usb?: { tell?: string; code?: string; back?: { say: string; boot: boolean; ended: boolean } | null };
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** A Windows install: its drivers, and what it leaves out (install-audit.ts), known before anything is written. */
@@ -296,6 +353,11 @@ export function App() {
   const [updating, setUpdating] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(() => { try { return localStorage.getItem('updateDismissed'); } catch { return null; } });
   const worker = useRef<Worker | null>(null);
+  /** Ends the wait for the board to come back in MaskROM after USB disk mode failed. */
+  const backWait = useRef<(() => void) | null>(null);
+  const [way, setWay] = useWriteWay();
+  // The board shows its storage as a USB disk already, started from its own menu.
+  const [usbShown, setUsbShown] = useState(false);
   const servedTokens = useRef<string[]>([]);
   const etas = useRef(new EtaBoard());
   /** Stop was pressed: what runs between two downloads or writes looks here, since there is nothing to end then. */
@@ -694,6 +756,13 @@ export function App() {
   const offNote = !closed && armbianKeepSd ? 'maskrom.off.card' : closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
   // A test build does not show what nobody may try yet.
   const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build', gate.open));
+  // USB disk mode: what writes the whole system to the eMMC over MaskROM, where the board's firmware is known to have it.
+  const usbJob = !!board && !onBoard && needsMaskrom && !maskromOffHere && !onPc && !driveTask && (task === 'windows' || task === 'armbian')
+    && usbOffered(board.id, task === 'armbian' && !armbianKeep);
+  const usbFirst = usbJob && way === 'auto';
+  // The firmware and its settings cannot be written from there, so only what leaves them alone.
+  const shownOffered = usbJob && task === 'windows' && !hybridOn;
+  const fromShown = usbFirst && shownOffered && usbShown;
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -751,10 +820,11 @@ export function App() {
     try { return await fn(); } finally { off(); }
   };
 
-  const resultOf = (r: JobResult | JobOutcome, okTitle: string, next?: string[]): Run['result'] => {
+  const resultOf = (r: JobResult | WorkerResult, okTitle: string, next?: string[]): Run['result'] => {
     if (r.ok) {
       let text: string | undefined;
-      if ('checks' in r && r.checks) {
+      if ('usb' in r && r.usb && 'speed' in r.usb) text = t('usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
+      else if ('checks' in r && r.checks) {
         const c = r.checks;
         const head = c.headBytes ? `${t('result.samples.head', { size: formatBytes(c.headBytes) })} ` : '';
         text = head + (c.samples === 0 ? '' : c.matched === c.samples
@@ -812,20 +882,51 @@ export function App() {
     if (stopHere()) return;
     const job = jobFor(served, extraFiles);
     if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'armbian-keep' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
+    const chip = board!;
+    const at = (p: string) => new URL(p, document.baseURI).href;
+    /** After USB disk mode failed: wait until the board is in MaskROM, then write everything again that way. */
+    const goBack = (usb: { cause: Cause; boot: boolean; ended: boolean; capacity: number; heads: string[] }) => {
+      let live = true;
+      const id = setInterval(() => {
+        look(chip.maskromPid).then((s) => {
+          if (!live || s.kind !== 'ready') return;
+          backWait.current?.();
+          run_(null, usb.heads.length ? { capacity: usb.capacity, heads: usb.heads } : undefined);
+        }).catch(() => {});
+      }, 1500);
+      backWait.current = () => { live = false; clearInterval(id); backWait.current = null; };
+      etas.current.clear();
+      update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended } },
+        stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: null, note: undefined, eta: undefined } : s)) }));
+    };
+    const run_ = (usbWay: { shown: boolean } | null, confirmed?: { capacity: number; heads: string[] }) => {
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
-    const at = (p: string) => new URL(p, document.baseURI).href;
+    if (!usbWay) update((r) => (r.usb ? { ...r, usb: { ...r.usb, back: null } } : r));
     w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
-      else if (m.type === 'stage') {
+      else if (m.type === 'usb-tell') { const key = m.key; update((r) => ({ ...r, usb: { ...r.usb, tell: key } })); if (key === 'usb.wait') setStage('board', { percent: 100, note: t('run.connected') }); }
+      else if (m.type === 'usb-code') { const code = m.code; update((r) => ({ ...r, usb: { ...r.usb, code } })); }
+      else if (m.type === 'usb-stage') {
+        writing.current = true;
+        if (m.stage === 'firmware') setStage('board', { percent: null, note: t('usb.stage.firmware') });
+        else {
+          // The disk is there: only what is worth knowing during the write stays.
+          update((r) => ({ ...r, usb: { ...(r.usb?.tell === 'usb.usb2' ? { tell: r.usb.tell } : {}) } }));
+          setStage('board', { percent: 100, note: t('run.connected') });
+          if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
+          setStage(m.stage, { note: t(`usb.stage.${m.stage}`) });
+        }
+      } else if (m.type === 'stage') {
         if (m.stage === 'write') writing.current = true;
         if (m.stage === 'write' || m.stage === 'check' || m.stage === 'reset') setStage('board', { percent: 100, note: t('run.connected') });
         if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
         const target = m.stage === 'write' ? 'write' : m.stage === 'check' || m.stage === 'reset' ? 'check' : 'board';
         setStage(target, { note: t(m.stage === 'probe' && board && !board.emmc ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
       } else if (m.type === 'progress') {
-        setStage('write', { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor('write', m.done, m.total) });
+        const bar = m.of ?? 'write';
+        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total) });
       } else if (m.type === 'backup') {
         api.saveNvdata(m.boardId as BoardId, m.data).then((r) => {
           if ('path' in r) addLog(t('upgrade.backupSaved', { path: r.path }));
@@ -846,6 +947,8 @@ export function App() {
       } else if (m.type === 'result') {
         w.terminate();
         worker.current = null;
+        const failedUsb = !m.result.ok && m.result.usb && 'cause' in m.result.usb ? m.result.usb : null;
+        if (failedUsb) { goBack(failedUsb); return; }
         // The settings write was skipped (a store the app does not write): SDIO Wi-Fi stays as it was.
         const boot = m.result.ok && job.kind !== 'armbian-keep' ? (m.result.summary as { boot?: { skipped: string | null } } | null)?.boot : undefined;
         if (wifiValues && boot?.skipped) noteWifiSetting();
@@ -870,7 +973,12 @@ export function App() {
       }
     };
     w.onerror = (e) => { finish({ ok: false, title: t('result.workerStopped'), detail: e.message }); w.terminate(); };
-    startWorker(w, { type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode });
+    // A session from the board's menu leaves the firmware and its settings alone; the way back writes all of the job.
+    const { fresh: _fresh, boot: _boot, ...kept } = job as Extract<WoaJob, { kind: 'stage' }>;
+    startWorker(w, { type: 'woa-start', job: usbWay?.shown ? kept as WoaJob : job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode,
+      ...(confirmed !== undefined ? { confirmed } : {}) }, usbWay);
+    };
+    run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : null);
   };
 
   const answer = (ok: boolean) => {
@@ -1179,8 +1287,10 @@ export function App() {
   const cancel = () => {
     setStopAsk(false);
     stopped.current = true;
-    if (worker.current) {
-      worker.current.terminate();
+    const waited = !!backWait.current;
+    backWait.current?.();
+    if (worker.current || waited) {
+      worker.current?.terminate();
       worker.current = null;
       const storage = t(board?.spi ? 'storage.spinor' : 'storage.emmc');
       finish({ ok: false, title: writing.current ? t('result.cancelled', { storage }) : t('result.cancelled.before'), ...(writing.current ? { partly: board?.spi ? 'SPI NOR flash' : 'eMMC' } : {}) });
@@ -1989,6 +2099,7 @@ export function App() {
       <CardBody>
         <Stack hasGutter>
           <RockusbTestNote />
+          {usbJob && <WriteWayPicker way={way} onWay={setWay} shown={shownOffered ? usbShown : null} onShown={setUsbShown} />}
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
           {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
           <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />
@@ -2573,6 +2684,7 @@ export function App() {
       )}
       {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
+      {usbJob && <WriteWayPicker way={way} onWay={setWay} shown={shownOffered ? usbShown : null} onShown={setUsbShown} />}
       {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />}
       {simpleMaskrom && !maskromOffHere && (
         <Card isPlain>
@@ -2662,6 +2774,7 @@ export function App() {
     ? (l.partitions.length ? l.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
     : t(l.table === 'damaged' ? 'confirm.lost.damaged' : 'confirm.lost.none'));
   const lostRow = (l: Lost | undefined): Array<[string, string]> => (l ? [[t('confirm.lost'), lostText(l)]] : []);
+  const usbRow: Array<[string, string]> = c && (c as { usb?: boolean }).usb ? [[t('way.label'), t('confirm.usb')]] : [];
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[
       [t('confirm.upgrade.emmc'), `${c.manufacturer ?? '?'}, ${c.capacity ? `${GB(c.capacity)} (${c.capacity / 512} ${t('confirm.sectors')})` : t('confirm.storage.unknown')}`],
@@ -2676,6 +2789,7 @@ export function App() {
       ...lostRow(c.lost),
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t(erasedKey)],
+      ...usbRow,
     ]} />
   ) : c.kind === 'armbian-keep' ? (
     <Stack hasGutter>
@@ -2686,6 +2800,7 @@ export function App() {
         [t('confirm.armbian'), t('confirm.keep.armbian', { size: GB(c.armbian.bytes), lba: c.armbian.firstLba, file: c.armbian.label })],
         [t('confirm.boot'), c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')],
         [t('confirm.sent'), formatBytes(c.totalBytes)],
+        ...usbRow,
       ]} />
     </Stack>
   ) : c.kind === 'factory' ? (
@@ -2710,6 +2825,7 @@ export function App() {
         ...(c.armbian ? [[t('confirm.armbian'), t('confirm.armbian.value', { size: GB(c.armbian.bytes), file: c.armbian.label })] as [string, string]] : []),
         ...(c.boot ? [[t('confirm.boot'), c.boot.skipped ? t('confirm.boot.skipped', { why: c.boot.skipped }) : c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')] as [string, string]] : []),
         [t('confirm.sent'), formatBytes(c.totalBytes)],
+        ...usbRow,
       ]} />
     </Stack>
   ) : (
@@ -2777,6 +2893,8 @@ export function App() {
                 </CardBody>
               </Card>
             )}
+            {run.usb && !run.result && <UsbNote usb={run.usb} board={board} steps={board ? maskromSteps(board) : []}
+              onCode={(same) => { update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); worker.current?.postMessage({ type: 'usb-code-answer', same } satisfies WoaWorkerRequest); }} />}
             <ProgressList stages={run.stages} waiting={t('run.waiting')} />
             {run.result && (
               <Alert isInline variant={run.result.ok ? 'success' : 'danger'} title={run.result.title}>

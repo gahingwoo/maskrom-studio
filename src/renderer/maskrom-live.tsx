@@ -11,7 +11,7 @@ import { maskromStatus, rockusbStatus, ROCKCHIP_VID, type MaskromStatus } from '
 import { api } from './common';
 import { useI18n } from './i18n';
 
-async function look(pid: number): Promise<MaskromStatus> {
+export async function look(pid: number): Promise<MaskromStatus> {
   if (api.platform === 'win32') return rockusbStatus(await api.maskromPnp().catch(() => []), pid);
   const usb = (navigator as unknown as { usb?: { getDevices(): Promise<Array<{ vendorId: number; productId: number; usbVersionSubminor: number }>> } }).usb;
   if (!usb) return { kind: 'none' };

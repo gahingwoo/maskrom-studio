@@ -229,6 +229,8 @@ export interface ImagerApi {
   testWorker?: string;
   /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
   rockusb?: { test: TestMode; blockSectors: number };
+  /** Developers' test (MASKROM_STUDIO_USB_DISK_TEST=1): USB disk mode is offered on every board. */
+  usbDiskTest?: boolean;
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
@@ -294,8 +296,8 @@ export interface ImagerApi {
   releaseServed(token: string): Promise<void>;
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;
-  getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; uiMode: 'simple' | 'advanced' }>;
-  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; uiMode?: 'simple' | 'advanced' }): Promise<void>;
+  getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; writeWay: 'auto' | 'maskrom'; uiMode: 'simple' | 'advanced' }>;
+  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; writeWay?: 'auto' | 'maskrom'; uiMode?: 'simple' | 'advanced' }): Promise<void>;
   checkUpdate(force: boolean): Promise<UpdateCheck | null>;
   installUpdate?(): Promise<UpdateResult>;
   cancelUpdate?(): Promise<void>;

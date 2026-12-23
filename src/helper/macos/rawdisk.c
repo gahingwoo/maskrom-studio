@@ -42,6 +42,16 @@
  *         the same order, without headers
  * stderr  as above
  *
+ *   maskrom-studio-rawdisk --session /dev/rdiskN SIZE [PROMPT]
+ *
+ * The board's storage while the board shows it as a USB disk: requests on
+ * stdin, answers on stdout, each with its length (32 bits, little endian) in
+ * front, as src/usbdisk/frames.ts describes them. SIZE is the size the disk
+ * must have. Nothing is written before the firmware on the disk has answered
+ * with the token and the board of this session (docs/USB-DISK-AUTO.md of
+ * gahingwoo/edk2-extras), read through the same descriptor, and never into a
+ * region that answer protects or past the end.
+ *
  * Written for Maskrom Studio; GPL-2.0-only like the rest of it.
  */
 
@@ -356,6 +366,222 @@ static int write_regions(int fd, uint32_t block, unsigned long long end, unsigne
 	return 0;
 }
 
+/* --session ---------------------------------------------------------------- */
+
+#define FRAME_MAX (CHUNK + 64)
+#define SPANS_MAX 4
+#define PLACE 0x7000
+#define PLACE_BYTES 4096
+
+struct session {
+	int fd, proven;
+	unsigned long long size;
+	struct { unsigned long long start, end; } span[SPANS_MAX];
+	size_t spans;
+	unsigned char token[16];
+	unsigned char *buf;	/* CHUNK bytes, for the raw disk */
+	unsigned char *out;	/* an answer: length, status, data */
+};
+
+static uint32_t le32(const unsigned char *b)
+{
+	return b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+static void put32(unsigned char *b, uint32_t v)
+{
+	int i;
+
+	for (i = 0; i < 4; i++)
+		b[i] = (unsigned char)(v >> (8 * i));
+}
+
+/* `length` bytes of data are at out + 5 already. */
+static int answer_ok(struct session *s, size_t length)
+{
+	put32(s->out, (uint32_t)(length + 1));
+	s->out[4] = 0;
+	return write_full(STDOUT_FILENO, s->out, length + 5);
+}
+
+static int answer_fail(struct session *s, const char *step, int code)
+{
+	size_t n = strlen(step);
+
+	put32(s->out, (uint32_t)(n + 9));
+	s->out[4] = 1;
+	put32(s->out + 5, (uint32_t)code);
+	put32(s->out + 9, 0);
+	memcpy(s->out + 13, step, n);
+	return write_full(STDOUT_FILENO, s->out, n + 13);
+}
+
+static int read_at(struct session *s, unsigned long long offset, size_t length)
+{
+	size_t done = 0;
+
+	while (done < length) {
+		ssize_t n = pread(s->fd, s->buf + done, length - done, (off_t)(offset + done));
+
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0) {
+			if (n == 0)
+				errno = EIO;
+			return -1;
+		}
+		done += (size_t)n;
+	}
+	return 0;
+}
+
+static uint32_t crc32_of(const unsigned char *p, size_t n)
+{
+	uint32_t c = 0xffffffffu;
+	int k;
+
+	while (n--) {
+		c ^= *p++;
+		for (k = 0; k < 8; k++)
+			c = (c >> 1) ^ (c & 1 ? 0xedb88320u : 0);
+	}
+	return ~c;
+}
+
+/* An open request: 0, 1 (whole disk) or 2 (only look) (8), size (64), board (32), token (16 bytes), /dev/diskN. */
+static int session_open(struct session *s, const unsigned char *f, size_t n, const char *device)
+{
+	static const unsigned char none[16];
+	const unsigned char *b = s->buf;
+	uint32_t i;
+	int ok = 0, tried;
+
+	s->proven = 0;
+	s->spans = 0;
+	if (n <= 30 || f[1] > 2 || (f[1] < 2 && memcmp(f + 14, none, 16) == 0))
+		return answer_fail(s, "open: too short, or no token", EINVAL);
+	/* The app names /dev/diskN; this program was given and authorized for /dev/rdiskN. */
+	if (n - 30 != strlen(device) - 1 || memcmp(f + 30, "/dev/disk", 9) != 0 ||
+	    memcmp(f + 39, device + 10, n - 39) != 0)
+		return answer_fail(s, "open: another disk than the one authorized", EINVAL);
+	if (s->fd < 0 || le64(f + 2) != s->size)
+		return answer_fail(s, "not the disk of this session", 0);
+	for (tried = 0; !ok && tried < 3; tried++) {
+		/* Something else first: a read that goes on where the last one ended gives what is stored there. */
+		if (read_at(s, 0, 4096) != 0 || read_at(s, PLACE, PLACE_BYTES) != 0)
+			return answer_fail(s, "open: read the disk", errno);
+		if (memcmp(b, "USBDINFO", 8) == 0 && le32(b + 508) == crc32_of(b, 508))
+			ok = 1;
+	}
+	if (ok && f[1] == 2) {
+		memcpy(s->out + 5, b, 512);
+		return answer_ok(s, 512);
+	}
+	if (!ok || le32(b + 8) != 1 || le32(b + 12) != le32(f + 10) || (le32(b + 20) & 3) != 3 ||
+	    ((le32(b + 20) >> 2) & 1) != f[1] || le64(b + 32) != s->size || le32(b + 40) != 512 ||
+	    le32(b + 44) > SPANS_MAX || memcmp(b + 112, f + 14, 16) != 0)
+		return answer_fail(s, "not the disk of this session", 0);
+	s->spans = le32(b + 44);
+	for (i = 0; i < s->spans; i++) {
+		s->span[i].start = le64(b + 48 + 16 * i);
+		s->span[i].end = le64(b + 56 + 16 * i);
+	}
+	memcpy(s->token, f + 14, 16);
+	s->proven = 1;
+	memcpy(s->out + 5, b, 512);
+	return answer_ok(s, 512);
+}
+
+/* The command that ends the session: 1 restart, 2 restart into MaskROM. */
+static int session_end(struct session *s, unsigned char how)
+{
+	memset(s->buf, 0, PLACE_BYTES);
+	memcpy(s->buf, "USBDCMD", 7);
+	s->buf[8] = 1;
+	s->buf[12] = how;
+	memcpy(s->buf + 16, s->token, 16);
+	put32(s->buf + 508, crc32_of(s->buf, 508));
+	ioctl(s->fd, DKIOCSYNCHRONIZECACHE);
+	if (pwrite(s->fd, s->buf, PLACE_BYTES, PLACE) != PLACE_BYTES)
+		return answer_fail(s, "end", errno);
+	return answer_ok(s, 0);
+}
+
+static const char *outside(const struct session *s, unsigned long long offset, unsigned long long length)
+{
+	if (!s->proven)
+		return "refused: no disk is open";
+	if (length == 0 || length > CHUNK || offset % 512 || length % 512)
+		return "refused: not whole sectors, or too much at once";
+	if (offset > s->size || length > s->size - offset)
+		return "refused: past the end of the disk";
+	return NULL;
+}
+
+static int serve(struct session *s, const char *device)
+{
+	unsigned char *f = malloc(FRAME_MAX), head[4];
+
+	if (!f)
+		return EXIT_INPUT;
+	for (;;) {
+		ssize_t got = read_full(STDIN_FILENO, head, sizeof(head));
+		uint32_t n = got == (ssize_t)sizeof(head) ? le32(head) : 0;
+		int rc;
+
+		if (got != (ssize_t)sizeof(head))
+			return 0;	/* the app is done, or gone */
+		if (n < 1 || n > FRAME_MAX || read_full(STDIN_FILENO, f, n) != (ssize_t)n)
+			return EXIT_INPUT;
+		if (f[0] == 'O') {
+			rc = session_open(s, f, n, device);
+		} else if (f[0] == 'W' && n > 9) {
+			unsigned long long offset = le64(f + 1);
+			size_t length = n - 9, done = 0, i;
+			const char *bad = outside(s, offset, length);
+
+			for (i = 0; !bad && i < s->spans; i++)
+				if (offset < s->span[i].end && offset + length > s->span[i].start)
+					bad = "refused: a region the firmware protects";
+			if (!bad)
+				memcpy(s->buf, f + 9, length);
+			while (!bad && done < length) {
+				ssize_t k = pwrite(s->fd, s->buf + done, length - done, (off_t)(offset + done));
+
+				if (k < 0 && errno == EINTR)
+					continue;
+				if (k <= 0)
+					break;
+				done += (size_t)k;
+			}
+			rc = bad ? answer_fail(s, bad, EINVAL) : done < length ? answer_fail(s, "write", errno) : answer_ok(s, 0);
+		} else if (f[0] == 'R' && n == 13) {
+			unsigned long long offset = le64(f + 1);
+			uint32_t length = le32(f + 9);
+			const char *bad = outside(s, offset, length);
+
+			if (bad) {
+				rc = answer_fail(s, bad, EINVAL);
+			} else if (read_at(s, offset, length) != 0) {
+				rc = answer_fail(s, "read", errno);
+			} else {
+				memcpy(s->out + 5, s->buf, length);
+				rc = answer_ok(s, length);
+			}
+		} else if (f[0] == 'F') {
+			/* A raw disk has no cache of the computer in between. */
+			rc = ioctl(s->fd, DKIOCSYNCHRONIZECACHE) != 0 && errno == EIO ? answer_fail(s, "flush", errno) : answer_ok(s, 0);
+		} else if (f[0] == 'E' && n == 2 && (f[1] == 1 || f[1] == 2)) {
+			/* The disk stays open: macOS shall not mount the new partitions before the board has left. */
+			rc = s->proven ? session_end(s, f[1]) : answer_fail(s, "end: no disk is open", EINVAL);
+		} else {
+			rc = answer_fail(s, "unknown operation", EINVAL);
+		}
+		if (rc != 0)
+			return 0;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	const char *device, *prompt;
@@ -366,16 +592,18 @@ int main(int argc, char **argv)
 	unsigned char *buf;
 	void *mem = NULL;
 	AuthorizationExternalForm ext;
-	int fd, rc, regions;
+	int fd, rc, regions, session;
 
 	regions = argc > 1 && strcmp(argv[1], "--regions") == 0;
-	if (argc - regions < 3 || argc - regions > 4) {
+	session = argc > 1 && strcmp(argv[1], "--session") == 0;
+	if (argc - regions - session < 3 || argc - regions - session > 4) {
 		fprintf(stderr, "usage: %s /dev/rdiskN SIZE [PROMPT]\n"
-			"       %s --regions /dev/rdiskN END [PROMPT]\n", argv[0], argv[0]);
+			"       %s --regions /dev/rdiskN END [PROMPT]\n"
+			"       %s --session /dev/rdiskN SIZE [PROMPT]\n", argv[0], argv[0], argv[0]);
 		return EXIT_ARGS;
 	}
-	argv += regions;
-	argc -= regions;
+	argv += regions + session;
+	argc -= regions + session;
 	device = argv[1];
 	prompt = argc > 3 ? argv[3] : NULL;
 	errno = 0;
@@ -411,6 +639,20 @@ int main(int argc, char **argv)
 	}
 	buf = mem;
 	fprintf(stderr, "opened %u %llu\n", (unsigned)block, disk_size);
+	if (session) {
+		struct session s;
+
+		memset(&s, 0, sizeof(s));
+		s.fd = fd;
+		s.size = size;
+		s.buf = buf;
+		s.out = malloc(CHUNK + 64);
+		if (!s.out || block != 512 || disk_size != size) {
+			fprintf(stderr, "not a disk of %llu bytes in blocks of 512\n", size);
+			return EXIT_SMALL;
+		}
+		return serve(&s, device);
+	}
 	if (regions) {
 		rc = write_regions(fd, block, size, buf);
 		close(fd);

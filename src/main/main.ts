@@ -39,6 +39,8 @@ import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
+import { serveUsbDisk } from './usb-disk';
+import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
@@ -775,6 +777,8 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
 }, { ok: false, reason: 'Another write is running.' }));
 
 ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
+  // Tests (unpackaged builds): an image of theirs instead of the download.
+  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
   try {
     const f = await armbianFile(e.sender, board, id, signal);
     const emmc = woaBoard(board)?.emmc?.bytes ?? null;
@@ -1375,6 +1379,30 @@ ipcMain.on('maskrom:rockusb', (e) => {
 });
 app.on('will-quit', () => rockusbRun?.stop());
 
+// The board's storage as a USB disk (usbdisk/): the worker's port, one session per job (usb-disk.ts).
+const USB_DISK_TEST = process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
+/** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
+const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
+let usbDiskRun: { stop(): void } | null = null;
+ipcMain.on('maskrom:usbdisk', (e) => {
+  const port = e.ports[0];
+  if (!port) return;
+  if (new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
+  usbDiskRun?.stop();
+  usbDiskRun = serveUsbDisk({
+    post: (m) => port.postMessage(m),
+    onMessage: (cb) => { port.on('message', (x) => cb(x.data)); port.start(); },
+    onClose: (cb) => { port.on('close', cb); },
+  }, {
+    drives: async () => (FAKE_USB_DISK ? JSON.parse(readFileSync(FAKE_USB_DISK.drives, 'utf8')) as DriveInfo[] : withDiskFacts(await drivelist.list() as unknown as DriveInfo[])),
+    helper: (device, description, bytes) => (FAKE_USB_DISK ? pipedDiskHelper(FAKE_USB_DISK.helper, { ...process.env, ELECTRON_RUN_AS_NODE: '1' })
+      : process.platform === 'darwin' ? macDiskHelper({ path: writerPath(RAWDISK), device, bytes, description })
+        : elevatedDiskHelper({ launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }), elevate: sudoPromptElevate })),
+    platform: process.platform,
+  });
+});
+app.on('will-quit', () => usbDiskRun?.stop());
+
 /** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
 function jobOpen(name: string, job: unknown): boolean {
   if (shownPlatform() !== 'win32') return true;
@@ -1435,9 +1463,9 @@ function uiMode(): 'simple' | 'advanced' {
 
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode() };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, writeWay: s.writeWay, uiMode: uiMode() };
 });
-ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
+ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; writeWay?: unknown; uiMode?: unknown }) => {
   const s = loadSettings();
   saveSettings({
     ...s,
@@ -1446,6 +1474,7 @@ ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?:
     ...(isChannel(patch.appChannel) ? { appChannel: patch.appChannel, lastUpdateCheck: 0, knownRelease: null } : {}),
     ...(isChannel(patch.firmwareChannel) ? { firmwareChannel: patch.firmwareChannel } : {}),
     ...(patch.uiMode === 'simple' || patch.uiMode === 'advanced' ? { uiMode: patch.uiMode } : {}),
+    ...(patch.writeWay === 'auto' || patch.writeWay === 'maskrom' ? { writeWay: patch.writeWay } : {}),
     ...(typeof patch.resetAfterMaskrom === 'boolean' ? { resetAfterMaskrom: patch.resetAfterMaskrom } : {}),
   });
 });
@@ -1467,6 +1496,7 @@ ipcMain.on('app:info', (e) => {
     platform: shownPlatform(),
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
     ...(ROCKUSB ? { rockusb: { test: ROCKUSB_TEST, blockSectors: ROCKUSB_BLOCK } } : {}),
+    ...(USB_DISK_TEST ? { usbDiskTest: true } : {}),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),
     timeZone: (!app.isPackaged && process.env.WOA_IMAGER_TEST_TZ) || Intl.DateTimeFormat().resolvedOptions().timeZone,
