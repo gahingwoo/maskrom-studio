@@ -1083,6 +1083,18 @@ export function App() {
     });
   };
 
+  /**
+   * Its download first, before anything is erased: without a connection, or without room for it, a run ended
+   * with Windows written and no Armbian. False: the run has ended.
+   */
+  const fetchArmbianSd = async (b: WoaBoard): Promise<boolean> => {
+    const s = await withProgress('sd', () => api.prepareArmbian(b.id, hybridId!));
+    if ('token' in s) servedTokens.current.push(s.token);
+    if (stopHere()) return false;
+    if ('error' in s) { finish({ ok: false, title: errorText(s.error) }); return false; }
+    setStage('sd', { percent: 0, note: t('run.hybridSd.fetched') });
+    return true;
+  };
   /** Armbian's own image onto the SD card (downloaded and checked as for "Armbian onto an SD card"). */
   const writeArmbianSd = (b: WoaBoard) => withProgress('sd', () => api.writeDrive({ kind: 'armbian', board: b.id, id: hybridId!, device: sdDrive! }));
   const keepNext = (b: WoaBoard) => t(b.spi ? 'next.hybridSd.keep' : 'next.hybridSd.keep.emmc');
@@ -1104,7 +1116,9 @@ export function App() {
       if (!c.ok) { finish(resultOf(c, '')); return; }
       setStage('fwcheck', { percent: 100, note: t('run.hybridSd.checked') });
     }
+    if (!await fetchArmbianSd(b)) return;
     await stageWindows(b, async () => {
+      if (stopHere()) return;
       const a = await writeArmbianSd(b);
       finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
     });
@@ -1128,6 +1142,7 @@ export function App() {
     // That step wrote the board's UEFI settings, SDIO Wi-Fi with them.
     const wifiSetting = !!wifiValues && !(c.summary as { boot?: { skipped: string | null } } | null)?.boot?.skipped;
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
+    if (!await fetchArmbianSd(b)) return;
     if (method === 'host') {
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
       const r = await api.hostBuild({ ...req, wifiSetting, target: dest as HostBuildRequest['target'], device: disk! }).finally(off);
@@ -1138,7 +1153,9 @@ export function App() {
       if (!r.ok) { finish(resultOf(r, '')); return; }
       noteAudit(r);
     }
+    writing.current = true;
     setStage('write', { percent: 100, note: t('run.written') });
+    if (stopHere()) return;
     const a = await writeArmbianSd(b);
     finish(resultOf(a, t('result.hybridSd'), [t('next.disk.nvme'), t('next.hybridSd.windows'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
   };

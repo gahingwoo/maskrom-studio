@@ -53,6 +53,9 @@
 - Stop works at any time: also between two downloads, and while the password
   is asked for, where the write began anyway once it was given. The page
   then says whether anything was written.
+- Windows with Armbian on an SD card: Armbian is downloaded and checked before
+  anything is erased. A failed download used to end the run after Windows
+  was written.
 
 ## 0.4.1
 
