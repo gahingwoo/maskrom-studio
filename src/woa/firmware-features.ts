@@ -37,6 +37,8 @@ export interface ReleaseFeatures {
   /** "release": the release's FEATURES.json; "builtin": the table below; null: neither knows this release. */
   from: 'release' | 'builtin' | null;
   boards: Partial<Record<BoardId, BoardFeatures>>;
+  /** The release has a FEATURES.json that could not be loaded: what it says is not known, not "no". */
+  failed?: true;
 }
 
 /** FEATURES.json's name for a board: its image prefix ("TaishanPi3M-emmc-edk2-" -> "TaishanPi3M"). */

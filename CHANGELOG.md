@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- When the list of releases could not be loaded, the app said that the
+  firmware does not support something ("keep the UEFI firmware" for Armbian
+  was off, and replacing the firmware was chosen instead). It now says that
+  the list is missing and why, tries again by itself, and chooses nothing in
+  its place.
+- The release lists no longer depend on GitHub's API alone: the app also
+  reads them from github.com, and starts with the lists it saved last when
+  neither can be reached.
 - Restoring the factory system on an RK3576 board wrote a boot loader the
   board does not start: a part of it was missing. The restore reported
   success and the board came back in MaskROM mode. The loader is now written
