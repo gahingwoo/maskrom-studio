@@ -186,8 +186,8 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
     if (targets.some(windowsOnNvme)) out.push('ver.note.nvme');
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
-  // 24H2 and 25H2 (only on a SoC with ARMv8.1) have their own note.
-  if (ARMV81_VERSIONS.includes(x) || x === W26H2) out.push('ver.note.armv81');
+  // 24H2 and later (only on a SoC with ARMv8.1) have their own note. By the build: the page has a copy from the main process.
+  if ([...ARMV81_VERSIONS, W26H2].some((y) => y.build === x.build)) out.push('ver.note.armv81');
   return out;
 }
 
