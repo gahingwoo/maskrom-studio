@@ -94,6 +94,8 @@ describe('Armbian images', () => {
       row('trixie', 'vendor', 'minimal', 'https://dl.armbian.com/nightly/radxa-rock-4d/Trixie_vendor_minimal', '2026-11-23T06:32:28Z', '26.11.0-trunk.140'),
       row('trixie', 'edge', 'minimal', 'https://dl.armbian.com/radxa-rock-4d/Trixie_edge_minimal', '2026-08-17T10:51:04Z', '26.8.2'),
       row('trixie', 'edge', 'minimal', 'https://dl.armbian.com/nightly/radxa-rock-4d/Trixie_edge_minimal', '2026-11-23T06:00:00Z', '26.11.0-trunk.140'),
+      // An encrypted root (the ROCK 4D has had one since 26.11.3): it would wait for a passphrase.
+      row('forky', 'edge', 'hyprland-crypt', 'https://dl.armbian.com/radxa-rock-4d/Forky_edge_hyprland-crypt', '2026-11-25T21:27:22Z', '26.11.3'),
       row('trixie', 'edge', 'gnome', 'https://dl.armbian.com/elsewhere/radxa-rock-4d/Trixie_edge_gnome', '2026-11-23T06:00:00Z', '26.11.0-trunk.140'),
     ] }, 'radxa-rock-4d');
     expect(offers.map((o) => [o.id, o.nightly, o.version])).toEqual([

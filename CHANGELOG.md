@@ -62,6 +62,7 @@
 - TaishanPi 4M: Windows 11 26H2 (26300), the version Microsoft's ARM64 page
   offers, can be installed. The list of sources shows only pages whose Windows
   the chosen board takes, and a refused version names those that work there.
+- Armbian images with an encrypted disk (one for the ROCK 4D) are not listed.
 
 ## 0.4.1
 

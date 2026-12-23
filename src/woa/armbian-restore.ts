@@ -81,7 +81,8 @@ export const isDesktop = (variant: string): boolean => !NO_DESKTOP.has(variant);
 /**
  * The plain Armbian images of one board from armbian-images.json: .img.xz
  * files with no preinstalled application (Home Assistant, OMV and the like are
- * left out), the newest build of each distro, branch and variant.
+ * left out, and so are images with an encrypted root: they wait for a passphrase
+ * nobody here has been told), the newest build of each distro, branch and variant.
  */
 export function parseArmbianIndex(json: unknown, slug: string): ArmbianOffer[] {
   const assets = (json as { assets?: unknown })?.assets;
@@ -90,7 +91,7 @@ export function parseArmbianIndex(json: unknown, slug: string): ArmbianOffer[] {
   for (const a of assets as Array<Record<string, unknown>>) {
     if (str(a.board_slug) !== slug || str(a.file_extension) !== 'img.xz' || str(a.file_application) !== '') continue;
     const distro = str(a.distro); const branch = str(a.branch); const variant = str(a.variant);
-    if (![distro, branch, variant].every((x) => NAME_PART.test(x)) || variant.endsWith('-grub')) continue;
+    if (![distro, branch, variant].every((x) => NAME_PART.test(x)) || /-(grub|crypt)$/.test(variant)) continue;
     const redirect = str(a.redi_url);
     const id = redirect.slice(redirect.lastIndexOf('/') + 1);
     const want = `${distro[0].toUpperCase()}${distro.slice(1)}_${branch}_${variant}`;
