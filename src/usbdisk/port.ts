@@ -7,7 +7,7 @@ import { UsbFailure, type Cause } from './fallback';
 import { diskOver, openedInfo } from './frames';
 import type { DiskRequest, Info } from './contract';
 
-export interface OpenMessage { open: { token: Uint8Array; boardId: string; wholeDisk: boolean; bytes: number; again: boolean } }
+export interface OpenMessage { open: { token: Uint8Array; boardId: string; wholeDisk: boolean; bytes: number | null; again: boolean; card?: boolean } }
 /** A session started from the board's menu: which disk is it, and what does its firmware say? */
 export interface LookMessage { look: { boardId: string } }
 export type ToMain = OpenMessage | LookMessage | { frame: Uint8Array } | { close: true };
@@ -45,10 +45,10 @@ export function openOver(port: PortLike, log: (l: string) => void, tell: (key: s
     if (!('opened' in m)) throw new UsbFailure('no-disk', 'no answer to the look');
     return openedInfo(m.opened);
   };
-  const open = async (o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk> => {
+  const open = async (o: { request: DiskRequest; bytes: number | null; again: boolean }): Promise<OpenedDisk> => {
     dead = null;
     const { token, boardId, wholeDisk } = o.request;
-    const m = await ask({ open: { token, boardId, wholeDisk, bytes: o.bytes, again: o.again } });
+    const m = await ask({ open: { token, boardId, wholeDisk, bytes: o.bytes, again: o.again, card: o.request.storage === 'sd' } });
     if (!('opened' in m)) throw new UsbFailure('no-disk', 'no answer to the open request');
     return {
       disk: diskOver(async (frame) => { const a = await ask({ frame }); if (!('answer' in a)) throw new Error('no answer'); return a.answer; }),

@@ -5,7 +5,7 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import { BOARD_IDS, candidates, type Info } from '../usbdisk/contract';
+import { BOARD_IDS, candidates, STORAGE, type Info } from '../usbdisk/contract';
 import type { Cause } from '../usbdisk/fallback';
 import { DISK_OP, encodeOpen, NOT_THIS_DISK, openedInfo, type OpenRequest } from '../usbdisk/frames';
 import type { FromMain, OpenMessage, ToMain } from '../usbdisk/port';
@@ -121,7 +121,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     const board = BOARD_IDS[boardId as BoardId];
     if (!board) { failed('no-mode', `unknown board ${boardId}`); return; }
     if (o) {
-      await find({ board, bytes: o.bytes, take: () => null,
+      await find({ board, bytes: o.bytes, take: (i) => (i.storage === (o.card ? STORAGE.sd : STORAGE.emmc) ? null : 'another storage'),
         ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
     } else {
       await find({ board, bytes: null, take: (i) => (i.running && !i.byRequest && i.boardId === board ? null : 'another disk'),

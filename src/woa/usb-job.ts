@@ -9,7 +9,7 @@
 // writeRegions (maskrom-regions.ts) stays as it is: only its job differs.
 
 import type { Runner } from '../maskrom/sequence';
-import { PLACE_LBA, readCard, requestBlock, SECTOR, type Info, type Span, type DiskRequest } from '../usbdisk/contract';
+import { PLACE_BYTES, PLACE_LBA, readCard, requestBlock, SECTOR, STORAGE, type Info, type Span, type DiskRequest } from '../usbdisk/contract';
 import { UsbFailure, type Cause } from '../usbdisk/fallback';
 import { writeOverUsb, type FlowResult, type OpenedDisk } from '../usbdisk/flow';
 import { DISK_BLOCK } from '../usbdisk/frames';
@@ -20,7 +20,7 @@ import { bytesSource, type ByteSource } from './pieces';
 import type { Region } from './stage-layout';
 
 export interface UsbHooks {
-  open(o: { request: DiskRequest; bytes: number; again: boolean }): Promise<OpenedDisk>;
+  open(o: { request: DiskRequest; bytes: number | null; again: boolean }): Promise<OpenedDisk>;
   look(boardId: string): Promise<Info>;
   tell(key: string): void;
   /** The six digits on the board's screen, for the user to compare. */
@@ -143,6 +143,81 @@ export async function writeToShownDisk(job: RegionJob, hooks: RegionHooks, o: Us
     return merged(f, { capacity: info.bytes, written: 0, summary: planned.summary });
   } catch (e) {
     return stop(`${OVER_USB}.`, e instanceof UsbFailure ? e.cause_ : 'bad-write', (e as Error).message);
+  } finally {
+    opened?.close();
+  }
+}
+
+/**
+ * Test builds only: the runner of a job that must leave the eMMC alone. The one write it lets through is the
+ * request (sectors 56 to 63, a place that belongs to nothing); every other write ends the job.
+ */
+export function onlyTheRequest<T extends Runner>(r: T): T & { wrote(): boolean } {
+  return { ...r, wrote: () => false,
+    mountSource: (s: Parameters<Runner['mountSource']>[0]) => { const p = r.mountSource(s); sizes.set(p, s.size); return p; },
+    run: async (args: string[]) => {
+      const request = args[0] === 'wl' && Number(args[1]) === PLACE_LBA && sizes.get(args[2]) === PLACE_BYTES;
+      if (!['ld', 'db', 'rfi', 'rl', 'rd'].includes(args[0]) && !request) throw new Error(`Test: "${args.slice(0, 2).join(' ')}" would write to the eMMC and was not sent.`);
+      return r.run(args);
+    } };
+}
+const sizes = new Map<string, number>();
+
+/** Test builds only: the way back to MaskROM as far as it goes without a write: loader, eMMC, the plan. */
+export async function maskromUnwritten(runner: Runner, job: RegionJob, hooks: RegionHooks): Promise<UsbJobResult> {
+  return writeRegions(runner, { ...job, resetAfter: true, plan: async (p) => {
+    const planned = await job.plan(p);
+    if ('stop' in planned) return planned;
+    const bytes = planned.regions.reduce((n, r) => n + r.source.size, 0);
+    return { stop: `Test passed so far: the board is back in MaskROM (eMMC of ${p.capacity} bytes), and ${bytes} bytes would now be written there. This test does not write the eMMC. Nothing was written to it.` };
+  } }, hooks);
+}
+
+/**
+ * Test builds only: the whole way with the SD card in the board's slot in place of the eMMC. The firmware on the
+ * eMMC gets a request for the card; the job is planned and confirmed on the card and written there, in the order
+ * of an image that replaces the firmware.
+ */
+export async function writeToCard(runner: Runner, job: RegionJob, hooks: RegionHooks, o: UsbJob): Promise<UsbJobResult> {
+  const request: DiskRequest = { token: o.token, boardId: o.board.id, storage: 'sd', wholeDisk: o.wholeDisk };
+  let boot: Span[] = [];
+  const r = await writeRegions(runner, { loader: job.loader, readHead: false, spotCheck: false, resetAfter: true, checkHeadBytes: TRUSTED_READ_BYTES,
+    ...(job.reconnectTimeout ? { reconnectTimeout: job.reconnectTimeout } : {}), ...(job.afterLoaderMs !== undefined ? { afterLoaderMs: job.afterLoaderMs } : {}),
+    plan: async (p) => {
+      const card = p.read ? await readCard(p.read, o.board.id) : null;
+      if (!card) return { stop: 'Test: the firmware on the board does not have the USB disk mode. Nothing was written.' };
+      boot = card.info.protect;
+      return { regions: [{ lba: PLACE_LBA, source: bytesSource(requestBlock(request, card.sectors)), label: 'The request for USB disk mode' }], summary: {} };
+    },
+    confirm: async () => true,
+  }, { ...hooks, stage: (s, d) => { if (s === 'write' || s === 'check' || s === 'reset') o.usb.stage('firmware'); else hooks.stage(s, d); }, progress: () => {} });
+  if (!r.ok) return r;
+  let opened: OpenedDisk | null = null;
+  let bytes = 0;
+  try {
+    opened = await o.usb.open({ request, bytes: null, again: false });
+    const { info, disk } = opened;
+    if (info.storage !== STORAGE.sd) throw new UsbFailure('wrong-disk', `storage ${info.storage} is not the SD card`);
+    bytes = info.bytes;
+    const read = async (lba: number, sectors: number) => {
+      const out = new Uint8Array(sectors * SECTOR);
+      for (let at = 0; at < out.length; at += DISK_BLOCK) out.set(await disk.read(lba * SECTOR + at, Math.min(DISK_BLOCK, out.length - at)), at);
+      return out;
+    };
+    const planned = await job.plan({ capacity: bytes, head: await read(0, 34), manufacturer: null, read });
+    if ('stop' in planned) { await disk.end('restart'); return { ok: false, written: 0, reason: planned.stop }; }
+    hooks.stage('confirm');
+    if (!(await job.confirm({ ...(planned.summary as object), usb: true }))) {
+      await disk.end('restart');
+      return { ok: false, written: 0, reason: 'Stopped before writing. Nothing was written.' };
+    }
+    opened.close();
+    opened = null;
+    const f = await writeOverUsb({ request, diskBytes: bytes, regions: planned.regions, boot }, flowHooks(o, hooks));
+    return merged(f, { capacity: bytes, written: 0, summary: planned.summary });
+  } catch (e) {
+    return { ok: false, written: 0, reason: `${OVER_USB}.`, detail: (e as Error).message,
+      usb: { cause: e instanceof UsbFailure ? e.cause_ : 'bad-write', boot: false, ended: false, partly: false, capacity: bytes } };
   } finally {
     opened?.close();
   }

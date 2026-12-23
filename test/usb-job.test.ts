@@ -43,7 +43,7 @@ function setup(o: { stored: boolean; image?: Uint8Array | null; wholeDisk?: bool
       request = store.read(PLACE, 4096);
       usb.data.set(store.read(0, BYTES));
       const h = usb.helper();
-      const info = openedInfo(await h.ask(encodeOpen({ device: '/dev/sdz', bytes: r.bytes, board: BOARD_IDS.tspi4m, token: r.request.token, wholeDisk: r.request.wholeDisk })));
+      const info = openedInfo(await h.ask(encodeOpen({ device: '/dev/sdz', bytes: r.bytes!, board: BOARD_IDS.tspi4m, token: r.request.token, wholeDisk: r.request.wholeDisk })));
       return { disk: diskOver(h.ask), info, close: () => {} };
     },
     look: async () => ({ ...openedInfo(Uint8Array.of(0, ...usb.info.subarray(0, 512))), code: o.code ?? '123456' }),

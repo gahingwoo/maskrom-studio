@@ -42,7 +42,7 @@ import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-s
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
 import { openOver } from '../usbdisk/port';
-import { writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
+import { maskromUnwritten, onlyTheRequest, writeThroughUsb, writeToCard, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
 export interface FileRef { url: string; size: number }
@@ -111,6 +111,8 @@ export type WoaWorkerRequest =
        * board shows the disk already, started from its own menu, and nothing goes over MaskROM.
        */
       usb?: { port: MessagePort; shown: boolean };
+      /** Test builds: the SD card in the board's slot is written, never the eMMC. */
+      sdTest?: boolean;
       /** The user has confirmed this very job for an eMMC of this size; it is written again after USB disk mode failed. */
       confirmed?: number }
   | { type: 'woa-confirm'; ok: boolean }
@@ -228,7 +230,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       ? createRockusbRunner(new HelperTransport(portExchange(m.rockusb.port, log)), { log, blockSectors: m.rockusb.blockSectors, pid: board.maskromPid })
       : null;
     // One is checked inside src/rockusb/runner.ts, the other by checkedRunner around it.
-    const runner = rockusb ?? checkedRunner(await wasmRunner(), board.maskromPid);
+    const plain = rockusb ?? checkedRunner(await wasmRunner(), board.maskromPid);
+    const runner = m.sdTest ? onlyTheRequest(plain) : plain;
+    if (m.sdTest && job.kind !== 'whole') throw new Error('Test: this build only writes a whole Armbian image, to the SD card. Nothing was written.');
     const confirm = (summary: unknown) => new Promise<boolean>((resolve) => {
       if (m.confirmed !== undefined && (summary as { capacity?: unknown } | null)?.capacity === m.confirmed) { log('The same job as confirmed before, written again completely.'); resolve(true); return; }
       answer = resolve;
@@ -280,7 +284,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
 
     // The jobs that may go through USB disk mode; `firmware`: the image written with it, null when the board's is kept.
     const write = (region: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
-      if (!usb) return writeRegions(runner, region, hooks);
+      if (!usb) return m.sdTest ? maskromUnwritten(runner, region, hooks) : writeRegions(runner, region, hooks);
       const disk = openOver(usb.port, log, (key) => post({ type: 'usb-tell', key }));
       const last = { write: -1, check: -1 };
       const u: UsbHooks = {
@@ -294,6 +298,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         },
       };
       const o = { board, firmware, wholeDisk, token: random(16), usb: u };
+      if (m.sdTest) return writeToCard(runner, region, hooks, o);
       return usb.shown ? writeToShownDisk(region, hooks, o) : writeThroughUsb(runner, region, hooks, o);
     };
     const freshImage = (f: FreshChoice | undefined) => (f ? xhrSource(f.image.url, f.image.size) : null);

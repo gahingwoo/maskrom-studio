@@ -87,7 +87,7 @@ const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ?
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
-const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
+const TITLE = 'Maskrom Studio TEST (SD)';
 /** Sectors per command; the test mode can try others. */
 const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST !== null && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
@@ -1333,7 +1333,8 @@ ipcMain.on('maskrom:rockusb', (e) => {
 app.on('will-quit', () => rockusbRun?.stop());
 
 // The board's storage as a USB disk (usbdisk/): the worker's port, one session per job (usb-disk.ts).
-const USB_DISK_TEST = process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
+// This test build writes the SD card in the board's slot, and has no way to write the eMMC.
+const USB_DISK_TEST = true;
 /** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
 const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
 let usbDiskRun: { stop(): void } | null = null;

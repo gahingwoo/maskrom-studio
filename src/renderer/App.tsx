@@ -73,7 +73,7 @@ function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start'
     return port1;
   };
   const request: WoaWorkerRequest = {
-    ...m,
+    ...m, sdTest: true,
     ...(api.rockusb ? { rockusb: { port: channel('maskrom-rockusb'), blockSectors: api.rockusb.blockSectors } } : {}),
     ...(usb ? { usb: { port: channel('maskrom-usbdisk'), shown: usb.shown } } : {}),
   };
@@ -1987,6 +1987,7 @@ export function App() {
       <CardBody>
         <Stack hasGutter>
           <RockusbTestNote />
+          <Alert isInline variant="warning" id="sd-test" title="测试版：写到开发板卡槽里的 SD 卡，不写 eMMC"><p>只能选 Armbian，整个映像。SD 卡上的内容会全部清除。</p></Alert>
           {usbJob && <WriteWayPicker way={way} onWay={setWay} shown={shownOffered ? usbShown : null} onShown={setUsbShown} />}
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
           {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
@@ -2658,7 +2659,7 @@ export function App() {
     ? (l.partitions.length ? l.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
     : t(l.table === 'damaged' ? 'confirm.lost.damaged' : 'confirm.lost.none'));
   const lostRow = (l: Lost | undefined): Array<[string, string]> => (l ? [[t('confirm.lost'), lostText(l)]] : []);
-  const usbRow: Array<[string, string]> = c && (c as { usb?: boolean }).usb ? [[t('way.label'), t('confirm.usb')]] : [];
+  const usbRow: Array<[string, string]> = c && (c as { usb?: boolean }).usb ? [[t('way.label'), '板上的 SD 卡（测试版），USB 磁盘模式']] : [];
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[
       [t('confirm.upgrade.emmc'), `${c.manufacturer ?? '?'}, ${c.capacity ? `${GB(c.capacity)} (${c.capacity / 512} ${t('confirm.sectors')})` : t('confirm.storage.unknown')}`],
