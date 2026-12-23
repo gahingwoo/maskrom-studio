@@ -130,14 +130,14 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     failed(wrong ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk${o.bytes === null ? '' : ` of ${o.bytes} bytes`} appeared`);
   }
 
-  async function open(o: OpenMessage['open'] | null, boardId: string): Promise<void> {
+  async function open(o: OpenMessage['open'] | null, boardId: string, any = false): Promise<void> {
     const board = BOARD_IDS[boardId as BoardId];
     if (!board) { failed('no-mode', `unknown board ${boardId}`); return; }
     if (o) {
       await find({ board, bytes: o.bytes, again: o.again, take: () => null,
         ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
     } else {
-      await find({ board, bytes: null, take: (i) => (i.running && !i.byRequest && i.boardId === board ? null : 'another disk'),
+      await find({ board, bytes: null, take: (i) => (i.running && (any || !i.byRequest) && i.boardId === board ? null : 'another disk'),
         ask: (at, bytes) => ({ device: at, bytes, board, token: new Uint8Array(16), wholeDisk: false, look: true }) });
     }
   }
@@ -170,7 +170,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     if ('close' in m) { release(); return; }
     if (busy) { failed('bad-write', 'two disk requests at once'); return; }
     busy = true;
-    ('open' in m ? open(m.open, m.open.boardId) : 'look' in m ? open(null, m.look.boardId) : forward(m.frame))
+    ('open' in m ? open(m.open, m.open.boardId) : 'look' in m ? open(null, m.look.boardId, m.look.any === true) : forward(m.frame))
       .catch((e: unknown) => { dropHelper(); failed('bad-write', String((e as Error)?.message ?? e)); })
       .finally(() => { busy = false; });
   });

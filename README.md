@@ -36,6 +36,7 @@ Linux.
 - [UEFI firmware](docs/firmware.md): install, update and change its settings.
 - [The factory system](docs/factory.md) back on the eMMC, or on an SD card.
 - [Partitions](docs/partitions.md): back up, write and erase.
+- [Repair Windows](docs/repair-windows.md) on the board: logs, drivers, SSH key.
 - [An AI assistant](docs/ai-assistant.md) can guide you.
 
 Everything written is read back, as far as the board can be read. What needs

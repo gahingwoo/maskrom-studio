@@ -1,0 +1,61 @@
+name: Repair Windows, on Windows
+
+# Windows itself opens the disk and the registry that "Repair Windows on the
+# board" changed, and does the work of the next start (scripts/repair-windows-ci.ps1).
+on:
+  push:
+    branches: [repair-windows]
+    paths:
+      - src/repair/**
+      - src/woa/regf.ts
+      - src/woa/gpt.ts
+      - scripts/repair-*
+      - test/repair*
+      - .github/workflows/repair-windows.yml
+  pull_request:
+    paths:
+      - src/repair/**
+      - src/woa/regf.ts
+      - src/woa/gpt.ts
+      - scripts/repair-*
+      - test/repair*
+      - .github/workflows/repair-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-11-arm: the same Windows as on the boards.
+        os: [windows-11-arm, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm }
+      # Only the bundler is needed: no Electron, no native modules.
+      - run: npm ci --ignore-scripts
+      - shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: ./scripts/repair-windows-ci.ps1
+  tests:
+    name: Types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Without the WASM of rkdeveloptool the build ends with 1, but this page's worker is there.
+      - run: npm run build || test -s build/renderer/repair-worker.js

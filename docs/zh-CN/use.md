@@ -21,6 +21,7 @@
 | 新的启动固件，或修改 UEFI 设置 | [UEFI 固件](firmware.md) |
 | 恢复出厂系统，或从 SD 卡启动它 | [出厂系统](factory.md) |
 | 备份或写入某个分区 | [分区](partitions.md) |
+| 修复卡住或无法启动的 Windows | [修复 Windows](repair-windows.md) |
 | 让 AI 助手带你操作 | [AI 助手](ai-assistant.md) |
 
 ## 四个步骤

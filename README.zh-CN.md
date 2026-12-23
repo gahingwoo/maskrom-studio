@@ -32,6 +32,7 @@
 - [UEFI 固件](docs/zh-CN/firmware.md)：安装、更新、修改设置。
 - 把[出厂系统](docs/zh-CN/factory.md)写回 eMMC，或做成 SD 卡。
 - [分区](docs/zh-CN/partitions.md)：备份、写入、清除。
+- [修复板子上的 Windows](docs/zh-CN/repair-windows.md)：日志、驱动、SSH 密钥。
 - [AI 助手](docs/zh-CN/ai-assistant.md)可以带你操作。
 
 写入的内容都会读回检查，前提是开发板能读出那个位置。哪些功能要用 Linux 或 macOS：[Windows 上能用什么](docs/zh-CN/install.md#windows-上能用什么)。

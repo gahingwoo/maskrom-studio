@@ -6,12 +6,14 @@ import type { Dict, Lang } from '../shared/i18n';
 import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
 import { USB_DRIVE_MESSAGES } from './messages-usb-drive';
+import { REPAIR_MESSAGES } from './messages-repair';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
 const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh });
 
 export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
+  ...REPAIR_MESSAGES,
   ...HELP_MESSAGES,
   ...FLOW_MESSAGES,
   ...USB_DRIVE_MESSAGES,

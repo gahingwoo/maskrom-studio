@@ -57,7 +57,7 @@ export const FLOW_MESSAGES: Dict = {
   'af.drive': d('Now choose the card or drive to write', '现在请选择要写入的卡或硬盘'),
   'af.connect': d('Now connect the board in flashing mode', '现在请让开发板进入刷机模式并连接'),
   'af.simple': d('{name} can only help in Simple mode', '{name} 只能在简单模式下帮忙'),
-  'af.tools': d('{name} waits until you close the page "Partitions"', '{name} 在等你关闭“分区”页'),
+  'af.tools': d('{name} waits until you close this page', '{name} 在等你关闭这个页面'),
   'af.confirm': d('{name} waits: you are on the page "Confirm"', '{name} 在等你：你正在“确认”页'),
   'af.confirm.text': d('Check this page and start here yourself, or go back.', '请核对这一页，然后自己点“开始”，或者返回上一步。'),
   'af.dialog': d('{name} waits until you close the open window', '{name} 在等你关闭打开的窗口'),

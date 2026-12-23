@@ -8,8 +8,8 @@ import { diskOver, openedInfo } from './frames';
 import type { DiskRequest, Info } from './contract';
 
 export interface OpenMessage { open: { token: Uint8Array; boardId: string; wholeDisk: boolean; bytes: number; again: boolean } }
-/** A session started from the board's menu: which disk is it, and what does its firmware say? */
-export interface LookMessage { look: { boardId: string } }
+/** A session started from the board's menu: which disk is it, and what does its firmware say? `any`: also one started by a request. */
+export interface LookMessage { look: { boardId: string; any?: boolean } }
 export type ToMain = OpenMessage | LookMessage | { frame: Uint8Array } | { close: true };
 export type FromMain =
   /** The helper's answer to the open or the look: the info block. */
@@ -39,9 +39,9 @@ export function openOver(port: PortLike, log: (l: string) => void, tell: (key: s
     waiting = { resolve, reject };
     port.postMessage(m);
   });
-  const look = async (boardId: string): Promise<Info> => {
+  const look = async (boardId: string, any = false): Promise<Info> => {
     dead = null;
-    const m = await ask({ look: { boardId } });
+    const m = await ask({ look: { boardId, ...(any ? { any } : {}) } });
     if (!('opened' in m)) throw new UsbFailure('no-disk', 'no answer to the look');
     return openedInfo(m.opened);
   };

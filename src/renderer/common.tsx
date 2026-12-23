@@ -36,8 +36,10 @@ export const api = window.imager;
  * a masthead, then one wizard that fills the rest of the window, its step
  * nav running the full height and its footer pinned to the bottom.
  */
-export function Shell({ children, onSettings, mode, onMode, onAbout }: {
+export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }: {
   children: React.ReactNode; onSettings: () => void; onAbout: () => void;
+  /** "Repair Windows on the board"; null while something else runs. */
+  onRepair?: (() => void) | null;
   /** Simple or Advanced, shown at md and wider; narrower, Settings has it. */
   mode?: UiMode | null; onMode?: (m: UiMode) => void;
 }) {
@@ -68,7 +70,7 @@ export function Shell({ children, onSettings, mode, onMode, onAbout }: {
                   <span lang={lang}>{LANG_NAMES[lang]}</span>
                 </Button>
               </ToolbarItem>
-              <ToolbarItem><HelpMenu onAbout={onAbout} /></ToolbarItem>
+              <ToolbarItem><HelpMenu onAbout={onAbout} onRepair={onRepair ?? null} /></ToolbarItem>
               <ToolbarItem>
                 <Button variant="plain" icon={<CogIcon />} onClick={onSettings}>{t('settings')}</Button>
               </ToolbarItem>
@@ -87,7 +89,7 @@ export function Shell({ children, onSettings, mode, onMode, onAbout }: {
 }
 
 /** The Help menu, as Cockpit has it in its masthead: the assistant's page, the guide, a report, About. */
-function HelpMenu({ onAbout }: { onAbout: () => void }) {
+function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() => void) | null }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const assistant = useContext(AssistantPageContext);
@@ -99,6 +101,7 @@ function HelpMenu({ onAbout }: { onAbout: () => void }) {
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
         <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
         <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
+        {onRepair && <DropdownItem id="help-repair" onClick={onRepair}>{t('menu.help.repair')}</DropdownItem>}
         <DropdownItem id="help-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.open')}</DropdownItem>
         <DropdownItem id="help-about" onClick={onAbout}>{t('about.open')}</DropdownItem>
       </DropdownList>
