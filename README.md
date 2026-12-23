@@ -47,7 +47,7 @@ SD cards and drives in the PC can be written on Windows too.
 | Windows onto an NVMe drive in the PC | Windows 11 or Windows 10 |
 | ROCK 4D: Windows onto the board's NVMe drive from an SD card | no enclosure needed |
 | Windows onto an SD card in the PC | |
-| Windows built on a Windows PC with DISM | |
+| Windows built on a Windows PC with DISM | onto an SD card or NVMe drive in the PC, not the eMMC |
 | Optional drivers of the package | Advanced mode |
 | Windows and Armbian on one eMMC | TaishanPi 3M, off by default |
 | ROCK 4D: Windows on NVMe and Armbian on an SD card | |
@@ -59,13 +59,13 @@ SD cards and drives in the PC can be written on Windows too.
 | ROCK 4D: UEFI firmware to the SPI NOR | whole, or keeping the settings |
 | TaishanPi 4M: UEFI firmware (edk2-rk3588) | needs edk2-rk3588 v1.1-tspi4m.1 or later |
 | TaishanPi 4M: Windows | needs woa-rockchip 0.8.0 or later |
-| Armbian onto the eMMC, an SD card or a USB drive | Armbian lists no image for the TaishanPi 4M yet |
+| Armbian onto the eMMC, an SD card or a USB drive | TaishanPi 4M: once Armbian's image list has it |
 | Factory `update.img` | |
 | Writing the board from Linux running on it | |
 | WinPE USB stick | |
 
 Windows 11 24H2 and later cannot run on RK3576 (ARMv8.0) and are refused.
-The TaishanPi 4M takes Windows 11 23H2 and later only.
+The TaishanPi 4M takes Windows 11 23H2, 24H2 and 25H2 only.
 The app does not ship or download Windows: you bring the image and a
 licence.
 
@@ -79,6 +79,7 @@ including access to the board over USB: [docs/install.md](docs/install.md).
 ## Documentation
 
 - [Using the app](docs/use.md), step by step
+- [Troubleshooting](docs/troubleshooting.md)
 - [Getting a Windows 11 23H2 ARM64 image](docs/windows-image.md)
 - [What the app contacts and keeps](docs/network.md)
 - [Screenshots](docs/screenshots.md)
