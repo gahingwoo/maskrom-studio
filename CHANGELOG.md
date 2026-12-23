@@ -34,6 +34,8 @@
 - After every run, a good one too, "Save full log" keeps the log with the
   result, the time it took, each step and what was read back. The page says
   where the file is.
+- Starting the app a second time shows the window that is already open. Two
+  copies used the same download folder and could delete each other's files.
 
 ## 0.4.1
 

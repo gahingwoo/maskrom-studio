@@ -64,6 +64,15 @@ import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
 
 registerScheme();
+// One copy at a time: two share the download folder, where each deletes the image the other is writing, and both
+// would ask for the board. A second start shows the window of the first and ends here.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || HIDDEN) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 // Before anything reads the settings: carry them over from the old name's folder.
 migrateOldData(app.getPath('appData'), app.getPath('userData'));
 
@@ -1432,6 +1441,7 @@ const awake = keepAwake(powerSaveBlocker);
 ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
 
 app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;
   afterUpdateCleanup();
   handleProtocol(join(appDir, 'build', 'renderer'), resourcesDir, loaderDir());
   const testVid = !app.isPackaged ? Number(process.env.WOA_IMAGER_USB_TEST_VID ?? NaN) : NaN;
