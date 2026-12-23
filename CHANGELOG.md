@@ -36,6 +36,9 @@
   where the file is.
 - Starting the app a second time shows the window that is already open. Two
   copies used the same download folder and could delete each other's files.
+- SD cards and drives of this computer: right before the write the app checks
+  that the drive is still the one you chose. A drive changed during a long
+  download could get the old one's name and be erased.
 
 ## 0.4.1
 

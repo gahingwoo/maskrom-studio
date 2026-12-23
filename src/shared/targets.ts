@@ -217,6 +217,21 @@ export function withLinuxFacts(drives: DriveInfo[], facts: Record<string, LinuxD
   return drives.map((d) => (facts[d.device] ? { ...d, ...facts[d.device] } : d));
 }
 
+/** What the page showed for a drive when it was chosen. */
+export type ShownDrive = Pick<Target, 'description' | 'size'>;
+
+/**
+ * Why the drive at `device` is not the one the user chose from the list, or null when it is. A download can
+ * take an hour, and a system gives the name of a drive that was taken out to the next one that is put in.
+ */
+export function anotherDrive(device: string, shown: ShownDrive | undefined, drives: Array<Pick<DriveInfo, 'device' | 'description' | 'size'>>): string | null {
+  if (!shown) return null;
+  const now = drives.find((d) => d.device === device);
+  if (!now) return `${shown.description} (${device}) is no longer connected. Nothing was written.`;
+  if (now.size === shown.size && now.description === shown.description) return null;
+  return `${device} is now another drive (${now.description}), not the ${shown.description} you chose. Choose the drive again. Nothing was written.`;
+}
+
 /** Is this device one classifyDrives() would offer? Used again just before writing. */
 export function isOfferedTarget(device: string, drives: DriveInfo[], opts: ClassifyOptions = {}): boolean {
   const { targets } = classifyDrives(drives, opts);

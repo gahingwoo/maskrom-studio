@@ -1606,6 +1606,8 @@ export const MESSAGES: Dict = {
  * (src/woa, src/main), shown in Chinese where a pattern knows them.
  */
 export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
+  [/^(.+) is now another drive \((.*)\), not the (.+) you chose\./, d('', '$1 现在是另一块盘（$2），不是你选的 $3。请重新选择。没有写入任何内容。')],
+  [/^(.+) is no longer connected\. Nothing was written\./, d('', '$1 已经不在了。没有写入任何内容。')],
   [/^The driver package (\S+) has no rk3xnvme for this board and Windows build (\d+)/, d('', '驱动包 $1 中没有适用于这块开发板和 Windows 版本 $2 的 rk3xnvme：没有它 Windows 10 无法从 NVMe 硬盘启动。请使用 woa-rockchip 0.6.0 或更新版本。没有写入任何内容。')],
   [/^Charsiu Desktop runs on the NPU, and the (.+?) \((\S+)\) has no NPU driver/, d('', 'Charsiu Desktop 要在 NPU 上运行，而 $1（$2）没有 NPU 驱动。请关闭它。没有写入任何内容。')],
   [/^The driver package (\S+) has no optional driver (\S+) for this board/, d('', '驱动包 $1 中没有适用于这块开发板的可选驱动 $2。请重新选择可选驱动。没有写入任何内容。')],

@@ -9,7 +9,7 @@ import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 
 import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
 import { dirname, join } from 'node:path';
 import * as drivelist from 'drivelist';
-import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
+import { anotherDrive, classifyDrives, isOfferedTarget, type DriveInfo, type ShownDrive, type Target } from '../shared/targets';
 import { withDiskFacts } from './linux-disks';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
@@ -708,6 +708,11 @@ async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: 
   return done(out.size, out.sha256);
 }
 
+/** The drives as the page listed them last, by device: what the user chose from. */
+let shownDrives = new Map<string, ShownDrive>();
+/** Right before a write: the drive at `device` is still the one that was chosen (targets.ts anotherDrive). */
+const notTheChosen = async (device: string): Promise<string | null> => anotherDrive(device, shownDrives.get(device), await drivelist.list() as unknown as DriveInfo[]);
+
 /** The drive's size, as the drive list has it; null when it is not listed. */
 async function driveSize(device: string): Promise<number | null> {
   const drives = await drivelist.list() as unknown as Array<{ device: string; size: number | null }>;
@@ -716,6 +721,8 @@ async function driveSize(device: string): Promise<number | null> {
 
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
 async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string): Promise<JobResult> {
+  const other = await notTheChosen(device);
+  if (other) return { ok: false, reason: other };
   const out = process.platform === 'darwin'
     ? await macWrite({
       signal, image: img.path, device, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
@@ -1094,6 +1101,9 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     } finally {
       winpeSrc.close();
     }
+    // Before the files: the answer file among them may hold the password.
+    const other = req.target !== 'emmc' ? await notTheChosen(req.device!) : null;
+    if (other) return { ok: false, reason: other };
     for (const f of files) {
       const p = join(dir, ...f.path.split('/'));
       mkdirSync(dirname(p), { recursive: true });
@@ -1239,6 +1249,10 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
+  if (bj.kind === 'stage-disk') {
+    const other = await notTheChosen(bj.device);
+    if (other) return { ok: false, reason: other };
+  }
   if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
   const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
   const jobFile = join(dir, 'job.json');
@@ -1261,7 +1275,9 @@ ipcMain.handle('drives:list', async (_e, minSize: number) => {
     return { targets: listed.map((t) => (t.size < minSize ? { ...t, disabled: 'too small' } : t)), hidden: [] };
   }
   const drives = await withDiskFacts(await drivelist.list() as unknown as DriveInfo[]);
-  return classifyDrives(drives, { minSize, platform: process.platform, internal: false });
+  const listed = classifyDrives(drives, { minSize, platform: process.platform, internal: false });
+  shownDrives = new Map(listed.targets.map((t) => [t.device, { description: t.description, size: t.size }]));
+  return listed;
 });
 
 ipcMain.handle('woa:write-stick', (e, device: string) => exclusive(async (signal): Promise<JobResult> => {

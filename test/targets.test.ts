@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyDrives, isOfferedTarget, type DriveInfo } from '../src/shared/targets';
+import { anotherDrive, classifyDrives, isOfferedTarget, type DriveInfo } from '../src/shared/targets';
 
 const GiB = 1024 ** 3;
 
@@ -78,5 +78,19 @@ describe('classifyDrives', () => {
     expect(isOfferedTarget('/dev/sda', drives)).toBe(false);
     expect(isOfferedTarget('/dev/sdb', drives)).toBe(true);
     expect(isOfferedTarget('/dev/sdz', drives)).toBe(false);
+  });
+});
+
+describe('anotherDrive', () => {
+  const shown = { description: 'SanDisk Ultra', size: 32 * GiB };
+  it('lets the drive that was chosen through', () => {
+    expect(anotherDrive('/dev/sdx', shown, [drive({ description: 'SanDisk Ultra' })])).toBeNull();
+    // Nothing was listed for it (the CI writes): the writer's own checks stand.
+    expect(anotherDrive('/dev/sdx', undefined, [])).toBeNull();
+  });
+  it('stops when another drive has its name now, or it is gone', () => {
+    expect(anotherDrive('/dev/sdx', shown, [drive({ description: 'Backup Plus' })])).toMatch(/now another drive \(Backup Plus\), not the SanDisk Ultra you chose.*Nothing was written/);
+    expect(anotherDrive('/dev/sdx', shown, [drive({ description: 'SanDisk Ultra', size: 64 * GiB })])).toMatch(/now another drive/);
+    expect(anotherDrive('/dev/sdx', shown, [])).toBe('SanDisk Ultra (/dev/sdx) is no longer connected. Nothing was written.');
   });
 });
