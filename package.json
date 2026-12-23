@@ -4,7 +4,7 @@
   "version": "0.4.1",
   "description": "Install and restore systems and UEFI firmware on Rockchip boards.",
   "homepage": "https://github.com/gahingwoo/maskrom-studio",
-  "license": "GPL-2.0-only",
+  "license": "GPL-2.0-or-later",
   "author": "Ga Hing Woo <gahing@gahingwoo.com>",
   "private": true,
   "main": "build/main/main.js",

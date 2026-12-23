@@ -28,8 +28,8 @@ checks in the engine and the writer are the same ones too.
 
 **MCP.** Revision 2026-07-28 (`server/discover`) and the older ones that begin
 with `initialize`. The code is our own: the official TypeScript SDK has the
-new revision only from version 2, which is under Apache-2.0, and that does not
-go together with GPL-2.0-only. Version 1 is MIT and ends at 2025-11-25. A cancelled call is not answered.
+new revision only from version 2, which is under Apache-2.0; when this was
+written the app was GPL-2.0-only. Version 1 is MIT and ends at 2025-11-25. A cancelled call is not answered.
 Progress notifications are not sent: `get_progress` with `wait_seconds` does
 that job in every client.
 

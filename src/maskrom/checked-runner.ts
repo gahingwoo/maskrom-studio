@@ -12,7 +12,7 @@
 // - It knows whether a write command was sent, so that a failure after that
 //   can say what it leaves behind (woa/before-write.ts outcome).
 //
-// From roxora-os/imager src/maskrom/checked-runner.ts at 24e07cc (GPL-2.0);
+// From roxora-os/imager src/maskrom/checked-runner.ts at 24e07cc (GPL-2.0-or-later);
 // the partition table is added here.
 
 import type { ByteSink } from './rkcore';

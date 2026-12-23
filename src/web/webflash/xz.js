@@ -1,4 +1,4 @@
-// From roxora-os/edk2-webflash src/xz.js at 0955b20 (GPL-2.0), unchanged below this line.
+// From roxora-os/edk2-webflash src/xz.js at 0955b20 (GPL-2.0-or-later), unchanged below this line.
 /**
  * XZ decoding on top of vendor/xzwasm/xzwasm.wasm (xz-embedded).
  *

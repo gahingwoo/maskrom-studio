@@ -16,7 +16,7 @@ writeFileSync(`${out}/NOTICE.txt`, `rockusb-helper.exe talks to Rockchip boards 
 Its source, rockusb-helper.cpp and rockusb-core.h, is beside it. Parts come from rkflash,
 https://github.com/BuildSoftwareBetter/rkflash, commit
 eabd01370bf4c93f34d4510d0bedf115a9b7cbcf, (C) Copyright 2017 Fuzhou Rockchip
-Electronics Co., Ltd, Seth Liu, GPL-2.0-or-later. Licence: GPL-2.0, the
+Electronics Co., Ltd, Seth Liu, GPL-2.0-or-later. Licence: GPL-2.0-or-later, the
 LICENSE of Maskrom Studio, https://github.com/gahingwoo/maskrom-studio.
 `);
 console.log(`helper: ${out}/rockusb-helper.exe`);

@@ -2,7 +2,7 @@
 // while the board shows it as a USB disk. Started by the elevated writer
 // (helper/write-helper.ts --disk-session) with its pipes; requests come on
 // stdin and answers go to stdout (src/usbdisk/frames.ts), each with its
-// length in front. Written for Maskrom Studio; GPL-2.0-only.
+// length in front. Written for Maskrom Studio; GPL-2.0-or-later.
 //
 // It trusts nothing it is told. A disk is written to only when
 //   - it is a whole disk on the USB bus with the size asked for,

@@ -2,7 +2,7 @@
 // stdio. Speaks revision 2026-07-28 (server/discover, the version with each
 // request) and the older ones that begin with initialize. Written for this
 // app: the official TypeScript SDK that has the new revision is under
-// Apache-2.0, which does not go together with GPL-2.0-only. It holds no
+// Apache-2.0, and the app was GPL-2.0-only at the time. It holds no
 // state and decides nothing; every call goes to the running app, which
 // checks it again.
 import { StringDecoder } from 'node:string_decoder';

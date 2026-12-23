@@ -1,7 +1,8 @@
 # Third-party code in Maskrom Studio
 
-Maskrom Studio is GPL-2.0-only ([LICENSE](LICENSE)). The packages also hold
-the code below. The texts are in [licenses](licenses/); an installed copy
+Maskrom Studio is GPL-2.0-or-later ([LICENSE](LICENSE)). The packages
+contain Apache-2.0 code, so as a whole they are under GPL version 3 or later
+([GPL-3.0](licenses/GPL-3.0.txt)). They also hold the code below. The texts are in [licenses](licenses/); an installed copy
 has this file, LICENSE and `licenses` in the app's `resources` folder.
 
 ## In every package
@@ -9,7 +10,7 @@ has this file, LICENSE and `licenses` in the app's `resources` folder.
 | What | Where in the package | Licence |
 |---|---|---|
 | Electron, Chromium, Node.js, FFmpeg | the app itself | `LICENSE.electron.txt` and `LICENSES.chromium.html`, beside the program or, on macOS, in `Contents/Resources` |
-| rkdeveloptool, (C) Fuzhou Rockchip Electronics, with the patches of jjm2473/rktool-webusb and `packaging/rkdeveloptool-status.patch` | `build/renderer/wasm` in `app.asar` | GPL-2.0-or-later, used as GPL-2.0 |
+| rkdeveloptool, (C) Fuzhou Rockchip Electronics, with the patches of jjm2473/rktool-webusb and `packaging/rkdeveloptool-status.patch` | `build/renderer/wasm` in `app.asar` | GPL-2.0-or-later |
 | libusb 1.0.29, linked into it | the same WebAssembly file | LGPL-2.1-or-later (`LGPL-2.1.txt`) |
 | etcher-sdk 10.2.20, Balena | `node_modules` in `app.asar`, and the writer | Apache-2.0 (`Apache-2.0.txt`) |
 | the npm packages etcher-sdk and drivelist need | the same | mostly MIT, ISC and Apache-2.0; each package's own licence file, or `npm-bundled.txt` where it has none |
