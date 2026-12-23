@@ -53,7 +53,7 @@ import { defaultDriverRelease, optionalFor, releasesForBoard, WIN10_REFERENCE, w
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
-import type { AcpiState } from '../woa/system-table';
+import type { AcpiState, ClockState } from '../woa/system-table';
 import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
@@ -139,6 +139,7 @@ interface StageSummary extends HasLost { kind: 'stage'; capacity: number; window
   boot?: { variables: string[]; skipped: string | null };
   /** TaishanPi 1M: "System Table Selection" for Windows (system-table.ts). */
   acpi?: AcpiState;
+  clock?: ClockState | null;
   /** The firmware: written first (a fresh install, fresh-firmware.ts), or kept and checked. */
   firmware?: { mode: 'fresh'; next: string | null; installed: string | null; settings: 'kept' | 'default'; why: string | null; bytes: number } | { mode: 'kept'; installed: string | null } }
 /** Armbian alone with the UEFI firmware kept (woa-worker.ts armbian-keep). */
@@ -2847,6 +2848,7 @@ export function App() {
         ...(c.armbian ? [[t('confirm.armbian'), t('confirm.armbian.value', { size: GB(c.armbian.bytes), file: c.armbian.label })] as [string, string]] : []),
         ...(c.boot ? [[t('confirm.boot'), c.boot.skipped ? t('confirm.boot.skipped', { why: c.boot.skipped }) : c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')] as [string, string]] : []),
         ...(c.acpi ? [[t('confirm.boot'), t(`confirm.acpi.${c.acpi.state}`, c.acpi.state === 'by-hand' ? { why: c.acpi.why } : {})] as [string, string]] : []),
+        ...(c.clock === 'limit' || c.clock === 'custom' ? [[t('confirm.clock'), t('confirm.clock.value')] as [string, string]] : []),
         [t('confirm.sent'), formatBytes(c.totalBytes)],
         ...usbRow,
       ]} />

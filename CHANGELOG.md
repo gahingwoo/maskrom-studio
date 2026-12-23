@@ -28,7 +28,9 @@
 - TaishanPi 1M: installing Windows turns on ACPI in the board's UEFI settings
   ("System Table Selection"). The board comes with Devicetree only, and
   Windows does not start then. When the settings cannot be written, the page
-  says how to do it in the firmware's menu.
+  says how to do it in the firmware's menu. The CPU clock is set to 1416 MHz
+  when it is still at the firmware's default, which gets too hot without a
+  fan; a clock you chose stays.
 - TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
   the page says before the write that Windows freezes at its start while an
   NVMe drive is in the board.

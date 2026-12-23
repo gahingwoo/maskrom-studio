@@ -366,7 +366,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
                 diskGuid: plan.diskGuid, certificates: plan.certificates, layout: plan.layout, chosen: !!job.setup?.layout,
                 armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label } : null,
-                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi, clock: acpi.clock } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -399,7 +399,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
               summary: {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
-                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi, clock: acpi.clock } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
