@@ -37,7 +37,8 @@ import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { AiServer, type PageAnswer, type PageRequest } from './ai-server';
 import { installLauncher, launcherInfo } from './ai-install';
-import type { AiInfo } from '../shared/ipc';
+import { addToClient, listClients } from './ai-clients';
+import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
@@ -70,6 +71,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 
 registerScheme();
 // Before anything reads the settings: carry them over from the old name's folder.
@@ -93,7 +95,7 @@ const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_S
 const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
-const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
+const ROCKUSB = shownPlatform() === 'win32' && ((process.arch === 'x64' && !app.runningUnderARM64Translation) || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
 const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
@@ -1347,6 +1349,31 @@ async function aiStart(): Promise<void> {
   installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
   await ai.start();
 }
+/** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
+const aiPlaces = () => {
+  const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
+  return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData') };
+};
+let online: { at: number; yes: boolean } | null = null;
+/** Asks the address the release lists come from, which the app contacts anyway; a sign-in page of a hotel does not pass for it. */
+async function isOnline(): Promise<boolean> {
+  if (FAKE_RELEASES) return true;
+  if (!net.isOnline()) return false;
+  if (online && Date.now() - online.at < (online.yes ? 60_000 : 10_000)) return online.yes;
+  const yes = await fetchHttps(CATALOG_URL, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => r.status < 500, () => false);
+  online = { at: Date.now(), yes };
+  return yes;
+}
+ipcMain.handle('ai:computer', async (): Promise<ComputerFacts> => {
+  const os = shownPlatform();
+  const arch = app.runningUnderARM64Translation ? 'arm64' : process.arch;
+  return {
+    words: `${os === 'win32' ? 'Windows' : os === 'darwin' ? 'macOS' : 'Linux'} ${arch}`, windowsOnArm: os === 'win32' && !ROCKUSB,
+    freeBytes: await statfs(app.getPath('userData')).then((s) => s.bavail * s.bsize, () => null), online: await isOnline(),
+  };
+});
+ipcMain.handle('ai:clients', () => listClients(aiPlaces(), aiInfo().launcher));
+ipcMain.handle('ai:add-client', (_e, id: unknown) => { try { return addToClient(id, aiPlaces(), aiInfo().launcher); } catch (e) { console.log(`assistant settings: ${(e as Error).message}`); return false; } });
 ipcMain.handle('ai:state', () => aiInfo());
 ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
   try {

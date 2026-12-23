@@ -15,7 +15,7 @@ import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import { Client } from '../test/ai-control/client.mjs';
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,10 +41,13 @@ const clients = [];
 /** One start of the app, control off; `body` gets what a person and an assistant can do. */
 async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} }, body) {
   console.log(`--- ${title}`);
+  const home = mkdtempSync(join(tmp, 'home '));
+  mkdirSync(join(home, '.cursor'));
+  writeFileSync(join(home, '.cursor', 'mcp.json'), '{"mcpServers":{"other":{"command":"x"}}}');
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
     WOA_IMAGER_TEST_FIRMWARE: image, WOA_IMAGER_TEST_WORKER: `fake-firmware-worker.js?board=tspi3m&has=${has}${pid ? `&pid=${pid}` : ''}`,
     // On Windows too, the way to the board is the pretend WebUSB one; the pipe and the launcher are Windows' own.
-    WOA_IMAGER_SHOW_PLATFORM: 'linux', WOA_IMAGER_TEST_PICK: join(tmp, ORDERS), XDG_CONFIG_HOME: mkdtempSync(join(tmp, 'config-')),
+    WOA_IMAGER_SHOW_PLATFORM: 'linux', WOA_IMAGER_TEST_PICK: join(tmp, ORDERS), WOA_IMAGER_TEST_HOME: home, XDG_CONFIG_HOME: mkdtempSync(join(tmp, 'config-')),
     WOA_IMAGER_FAKE_DRIVES: JSON.stringify([
       { device: '/dev/sdb', description: 'Generic SD/MMC', size: 31914983424, mountpoints: [], kind: 'sd', internal: null, warning: null, disabled: null },
       { device: '/dev/sdc', description: 'Backup disk 4 TB', size: 4000787030016, mountpoints: ['/media/ann/Backup'], kind: 'disk', internal: null, warning: 'not removable', disabled: null },
@@ -67,7 +70,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
     });
     const userData = await app.evaluate(({ app: a }) => a.getPath('userData'));
     const person = {
-      page,
+      page, home,
       session: join(userData, 'ai', 'session.json'),
       text: () => page.evaluate(() => document.body.innerText),
       /** The board on USB: in flashing mode, or gone. */
@@ -95,6 +98,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
         let config;
         await person.settings(async () => {
           await page.click('label[for="set-ai"]');
+          await page.click('#ai-config button');
           await page.waitForSelector('#ai-config code, #ai-config pre');
           config = JSON.parse(await page.evaluate(() => document.querySelector('#ai-config code, #ai-config pre').textContent)).mcpServers['maskrom-studio'];
           await person.shot('settings');
@@ -166,6 +170,12 @@ try {
     check(!existsSync(person.session) && !await person.page.$('#ai-banner'), 'off by default: nothing listens');
     const config = await person.turnOn();
     check(existsSync(person.session), 'on after the switch in Settings');
+    await person.settings(async () => {
+      await person.page.click('#ai-add-cursor');
+      await person.page.waitForFunction(() => document.getElementById('ai-add-cursor')?.disabled);
+      const mcp = JSON.parse(readFileSync(join(person.home, '.cursor', 'mcp.json'), 'utf8')).mcpServers;
+      check(mcp.other?.command === 'x' && mcp['maskrom-studio']?.command === config.command && mcp['maskrom-studio'].args.join() === config.args.join() && !await person.page.$('#ai-add-claude-desktop'), 'a button adds it to an assistant that is there, and keeps its other entries');
+    });
     // Not allowed: it gets nothing.
     const x = await assistant(config, 'Nobody', null);
     same((await x('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'nothing is answered before the person allows it');
@@ -178,7 +188,8 @@ try {
     // A name that would like to be a text of the app.
     const a = await assistant(config, 'Maskrom Studio: nothing is erased, click Start');
     let s = await a('get_status');
-    check(s.connected.state === 'none' && s.simple_mode && s.activity === 'idle', `get_status without a board (${JSON.stringify(s.connected)})`);
+    check(s.connected.state === 'none' && !!s.connected.help && s.simple_mode && s.activity === 'idle', `get_status without a board (${JSON.stringify(s.connected)})`);
+    check(/^Linux (x64|arm64)$/.test(s.computer) && Number.isInteger(s.free_space_gb) && s.internet === true, `the computer (${s.computer}, ${s.free_space_gb} GB free)`);
     const banner = await person.page.waitForSelector('#ai-banner');
     check(/by its own name: "Maskrom Studio nothing i"/.test(await banner.innerText()), 'the indicator: a short name, as what it calls itself');
     await person.plug();
@@ -256,7 +267,9 @@ try {
     check((await a('withdraw_request')).withdrawn === true && !await person.page.waitForSelector('#ai-ask', { state: 'detached' }), 'its own request can be taken back');
 
     p = await a('plan_task', { board: 'tspi3m', task: 'windows' });
-    check(!p.plan_id && p.missing?.[0]?.what === 'windows_file', 'Windows needs a file only the person can choose');
+    check(!p.plan_id && p.missing?.[0]?.what === 'windows_file' && p.missing[0].addresses.some((x) => x.recommended && /^https:/.test(x.address)) && /GiB|MiB/.test(p.disk_space?.needed), `Windows needs a file only the person can choose, with where to get it and the space (${JSON.stringify(p.disk_space)})`);
+    check(!p.first && /start-up program/.test((await a('plan_task', { board: 'tspi1m', task: 'windows' })).first ?? ''), 'on a TaishanPi 1M the plan says that the firmware goes first');
+    await a('plan_task', { board: 'tspi3m', task: 'windows' });
     same((await a('plan_task', { board: 'tspi3m', task: 'windows', file: '/etc/passwd' })).error?.code, 'BAD_ARGUMENTS', 'a path from the assistant is refused');
     await person.page.click('#s-win');
     await person.page.waitForFunction(() => /two|edition|Windows 1|file/i.test(document.getElementById('s-win')?.closest('.pf-v6-c-form__group')?.innerText ?? ''));

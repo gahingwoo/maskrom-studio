@@ -5,13 +5,14 @@
 // scripts/electron-ai-e2e.mjs; the acceptance tests are in test/ai-control/.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { copyFileSync, existsSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from './ai-control/client.mjs';
 import { AiServer, type AiState, type PageAnswer, type PageRequest } from '../src/main/ai-server';
 import { cliScript, launcherInfo } from '../src/main/ai-install';
+import { addToClient, clientCommands, listClients, withEntry } from '../src/main/ai-clients';
 import { AppClient, proof, type Reply } from '../src/ai/client';
 import { LISTED, McpServer } from '../src/ai/mcp';
 import { runCli } from '../src/ai/cli';
@@ -318,6 +319,40 @@ describe('the launcher, as an assistant starts it', () => {
   });
 });
 
+describe('the settings of an assistant', () => {
+  const l = launcherInfo({ dir: '/home/ann/.config/Maskrom Studio/ai', exe: "/opt/Ann's/maskrom-studio", platform: 'linux' });
+  it('get our entry at a click, and keep everything else', () => {
+    const home = mkdtempSync(join(tmp, 'home-')), p = { home, appData: join(home, 'appdata') };
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['absent', 'absent']);
+    expect(addToClient('cursor', p, l), 'no folder is made for a program that is not there').toBe(false);
+    mkdirSync(join(home, '.cursor'));
+    mkdirSync(join(home, 'appdata', 'Claude'), { recursive: true });
+    const file = join(home, '.cursor', 'mcp.json');
+    writeFileSync(file, '{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}');
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['ready', 'ready']);
+    expect([addToClient('cursor', p, l), addToClient('claude-desktop', p, l)]).toEqual([true, true]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ theme: 'dark', mcpServers: { other: { command: 'x' }, 'maskrom-studio': { command: l.command, args: l.args, env: l.env } } });
+    expect(readFileSync(`${file}.before-maskrom-studio`, 'utf8')).toContain('"theme":"dark"');
+    expect(listClients(p, l).map((c) => c.state)).toEqual(['added', 'added']);
+    expect(listClients(p, { ...l, command: '/new' })[1].state).toBe('other');
+    writeFileSync(file, '{ // mine\n "mcpServers": {} }');
+    expect(listClients(p, l)[1].state).toBe('unreadable');
+    expect(addToClient('cursor', p, l)).toBe(false);
+    expect(readFileSync(file, 'utf8')).toContain('// mine');
+    for (const id of ['../x', '__proto__', '', null]) expect(addToClient(id, p, l)).toBe(false);
+    for (const t of ['[]', '7', '{"mcpServers":[]}']) expect(withEntry(t, l)).toBeNull();
+    expect(withEntry('', l)).toContain('maskrom-studio');
+  });
+  it('or a whole command to paste', () => {
+    const [claude, code] = clientCommands(l, 'linux');
+    expect(claude.command).toBe("claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user maskrom-studio -- '/opt/Ann'\\''s/maskrom-studio' '/home/ann/.config/Maskrom Studio/ai/launcher.js' 'mcp'");
+    expect(code.command).toMatch(/^code --add-mcp '\{"name":"maskrom-studio","type":"stdio",/);
+    const win = clientCommands(launcherInfo({ dir: 'C:\\a b\\ai', exe: 'C:\\a b\\x.exe', platform: 'win32' }), 'win32');
+    expect(win[0].command).toContain('-- "C:\\a b\\x.exe" "');
+    expect(win[1].command).toMatch(/^code --add-mcp "\{\\"name\\"/);
+  });
+});
+
 describe('texts and tables', () => {
   it('cleans what comes from outside', () => {
     expect(cleanText('a\u200bb\u202ec\u{e0041}d\ufe0fe\x07f\r\ng\u2028h')).toBe('abcdef\ngh');
@@ -356,6 +391,7 @@ describe('texts and tables', () => {
       expect(argumentProblem(x, null)).toBeTruthy();
     }
     for (const w of GUIDE.match(/\b[a-z]+_[a-z]+\b/g)!) expect(tool(w) || ['untrusted_text', 'wait_seconds'].includes(w), w).toBeTruthy();
+    for (const x of TOOLS) for (const [k, p] of Object.entries(x.props)) expect(p.description, `${x.name}.${k}`).toBeTruthy();
     expect(GUIDE).not.toMatch(/[\u2013\u2014]/);
   });
 

@@ -15,6 +15,7 @@ import type { Soc, WindowsVersion } from './windows-version';
 import type { DriverRelease } from './driver-releases';
 import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
 import type { LauncherInfo } from '../main/ai-install';
+import type { ClientEntry, ClientId } from '../main/ai-clients';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -220,7 +221,22 @@ export type BoardJobRequest =
 
 /** Control by an AI assistant or the command line (docs/dev/ai-control.md). */
 export type AiInfo = AiState & { launcher: LauncherInfo };
+/** What an assistant should know of this computer before it promises anything. */
+export interface ComputerFacts {
+  /** "Windows arm64", "macOS arm64", "Linux x64": the processor's own kind, also when the app runs translated. */
+  words: string;
+  windowsOnArm: boolean;
+  /** Free space where the app keeps its downloads; null when it cannot be told. */
+  freeBytes: number | null;
+  /** The address of the app's own release lists answers. */
+  online: boolean;
+}
+
 export interface AiApi {
+  computer(): Promise<ComputerFacts>;
+  /** The assistants whose settings the app can write, and whether it has. */
+  clients(): Promise<ClientEntry[]>;
+  addToClient(id: ClientId): Promise<boolean>;
   state(): Promise<AiInfo>;
   /** Only the switch in Settings and the Stop button call these. */
   set(on: boolean): Promise<AiInfo | { error: string }>;

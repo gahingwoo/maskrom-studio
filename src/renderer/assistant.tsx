@@ -12,6 +12,7 @@ import {
 } from '@patternfly/react-core';
 import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
+import { HINTS } from '../ai/guide';
 import { asData, cleanText, type Choice, type Data } from '../ai/protocol';
 import type { AiState, Client, PageAnswer, PageRequest } from '../main/ai-server';
 import { simpleOffers } from '../woa/armbian-restore';
@@ -19,10 +20,12 @@ import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
 import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { formatBytes } from '../shared/format';
+import type { ClientEntry } from '../main/ai-clients';
 import type { AiInfo, ArmbianChoice, Releases, Served } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
+import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { api, CopyBlock } from './common';
 import { useI18n } from './i18n';
 
@@ -96,6 +99,8 @@ const ASK_MINUTES = 10;
 const REFUSALS = 2;
 /** Why a request cannot go on with what is on USB; null when the right chip is there, once. */
 const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', several: 'SEVERAL_BOARDS', other_chip: 'WRONG_BOARD', unknown_chip: 'WRONG_BOARD', no_driver: 'NO_DRIVER', wrong_driver: 'NO_DRIVER' } as Record<string, ErrorCode>)[state] ?? null);
+/** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
+const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
 const pause = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const no = (code: ErrorCode, details?: Data): PageAnswer => ({ ok: false, code, ...(details ? { details } : {}) });
 const yes = (result: Record<string, unknown>): PageAnswer => ({ ok: true, result });
@@ -109,14 +114,23 @@ async function rockchipDevices(): Promise<Array<{ pid: number; service: string |
 /** What is on USB: the chip only, never the board. */
 async function connected(chosen: WoaBoard | null): Promise<Record<string, unknown>> {
   const all = await rockchipDevices();
-  if (all.length === 0) return { state: 'none' };
-  if (all.length > 1) return { state: 'several', count: all.length };
+  if (all.length === 0) return { state: 'none', help: HINTS.connected.none };
+  if (all.length > 1) return { state: 'several', count: all.length, help: HINTS.connected.several };
   const found = chipBoards(SIMPLE_BOARDS, all[0].pid);
   if (!found) return { state: 'unknown_chip', usb_product_id: all[0].pid.toString(16).padStart(4, '0') };
   const service = all[0].service;
   const state = service === '' ? 'no_driver' : service !== null && service.toLowerCase() !== 'rockusb' ? 'wrong_driver' : chosen && chosen.maskromPid !== all[0].pid ? 'other_chip' : 'ready';
-  return { state, chip: found.chip, could_be: found.boards.map((b) => b.name) };
+  const help = state === 'ready' ? undefined : HINTS.connected[state];
+  return { state, chip: found.chip, could_be: found.boards.map((b) => b.name), ...(help ? { help } : {}) };
 }
+
+/** Where the person gets a Windows file for this chip: the app's own list, the same as on its page. */
+const windowsFile = (b: WoaBoard, lang: 'en' | 'zh-CN') => ({
+  help: HINTS.windows_file, download_size: '5 GB',
+  addresses: WINDOWS_SOURCES.filter((s) => sourceFits(s, b.soc)).map((s) => ({ address: s.url, name: s.title[lang], what: s.text[lang], recommended: !!s.recommended })),
+});
+/** Below this the computer is told to be nearly full. */
+const LOW_SPACE = 10e9;
 
 export function useAssistant(host: Host) {
   const { t, lang } = useI18n();
@@ -134,6 +148,8 @@ export function useAssistant(host: Host) {
   const loading = useRef<Download | null>(null);
   const loadingDone = useRef<Promise<void>>(Promise.resolve());
   const planning = useRef(false);
+  /** Boards that got their start-up firmware in this run of the app. */
+  const hasFirmware = useRef(new Set<string>());
   /** The id of the drive last chosen for an assistant. */
   const picked = useRef<string | null>(null);
   /** The person's last click or key on the pages (not in a dialog or the bar above them). */
@@ -203,6 +219,16 @@ export function useAssistant(host: Host) {
     return { drive, moved: !same };
   };
 
+  /** Room the app needs for its own downloads, at most: what is there already is not taken off. The Windows file is not copied. */
+  const spaceNeeded = (c: Choice): number | null => {
+    const { releases: r, image } = now.current;
+    if (!r) return null;
+    const fw = (r.boardUefi?.[c.board]?.size ?? r.firmware?.boards[c.board]?.size ?? 0) * 2;
+    // The Windows tools are unpacked beside the download (about 560 MB); OpenSSH, Chrome and firmware files are about 200 MB.
+    if (c.task === 'windows') return fw + (r.winpe?.size ?? 0) + 560e6 + 200e6 + (r.winpe?.drivers?.size ?? 0) + (r.winpe?.tools?.size ?? 0) + (r.charsiu?.size ?? 0);
+    if (c.task === 'armbian') return image?.imageBytes ? fw + image.size + image.imageBytes : null;
+    return c.task === 'factory' ? 0 : fw;
+  };
   type Plan = { digest: string | null; drive: Target | null; moved: boolean; view: Record<string, unknown> };
   const makePlan = async (c: Choice): Promise<Plan | PageAnswer> => {
     const chosen = await choose(c);
@@ -212,10 +238,13 @@ export function useAssistant(host: Host) {
     const facts = taskFacts(b, c.task)!;
     const tt = words.current.t;
     const missing = [
-      ...(facts.needs.some((n) => n !== 'drive') && !h.file ? [{ what: c.task === 'windows' ? 'windows_file' : 'factory_file', how: tt(c.task === 'windows' ? 'ai.need.windows' : 'ai.need.factory') }] : []),
+      ...(facts.needs.some((n) => n !== 'drive') && !h.file ? [{ what: c.task === 'windows' ? 'windows_file' : 'factory_file', how: tt(c.task === 'windows' ? 'ai.need.windows' : 'ai.need.factory'), ...(c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) }] : []),
       ...(facts.needs.includes('drive') && !chosen.drive ? [{ what: 'drive', how: tt('ai.need.drive') }] : []),
     ];
     const blocked = h.file?.refuse ?? (!missing.length && (!h.ready || h.why) ? h.why ?? tt('ai.notReady') : null);
+    const need = spaceNeeded(c);
+    const free = (await api.ai?.computer().catch(() => null))?.freeBytes ?? null;
+    const wipes = !chosen.drive && ['windows', 'armbian', 'uefi', 'factory'].includes(c.task);
     const digest = missing.length || blocked ? null : digestOf(JSON.stringify([c, h.rows, h.file, h.erases]));
     return {
       digest, drive: chosen.drive, moved: chosen.moved,
@@ -224,8 +253,11 @@ export function useAssistant(host: Host) {
         erases: asData('app and chosen names', h.erases),
         details: h.rows.map(([k, v]) => ({ what: k, value: asData('app and chosen names', v) })),
         storage: storageOf(b, facts.storage, chosen.drive),
+        ...(b.otherUefi && c.task === 'windows' && !hasFirmware.current.has(b.id) ? { first: HINTS.two_rounds } : {}),
+        ...(need ? { disk_space: { needed: formatBytes(need), ...(free === null ? {} : { free: formatBytes(free), enough: free > need, ...(free < need || free < LOW_SPACE ? { help: HINTS.low_space } : {}) }) } } : {}),
+        ...(digest && wipes ? { good_to_know: HINTS.erase } : {}),
         ...(missing.length ? { missing } : {}),
-        ...(blocked ? { blocked: { code: h.file?.refuse ? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked) } } : {}),
+        ...(blocked ? { blocked: { code: h.file?.refuse ? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
         connected: h.usesBoard ? await connected(b) : { state: 'not_needed' },
         next: digest ? 'Tell the person what is written and erased, then request_start.' : 'Settle what is missing or blocked, then plan_task again.',
       },
@@ -262,9 +294,9 @@ export function useAssistant(host: Host) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
       if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
       if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
-      return { state: 'running', job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), change_key: `run${at}` };
+      return { state: 'running', job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), to_stop: HINTS.stop, change_key: `run${at}` };
     }
-    if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], change_key: 'ok' };
+    if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...(h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
     const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
     return { state: code === 'REFUSED_BY_PERSON' ? 'refused' : code === 'REQUEST_ENDED' ? 'ended' : 'failed', ...why(code), message: asData('app and tools', r.result.title), ...(r.result.detail ? { detail: asData('tools', r.result.detail) } : {}),
       partly_written: !!r.result.partly, change_key: 'failed' };
@@ -317,25 +349,28 @@ export function useAssistant(host: Host) {
     switch (req.method) {
       case 'status': {
         const p = progress(req.client);
-        return yes({ app: `Maskrom Studio ${api.version}`, computer: api.platform, language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board),
+        const pc = await api.ai?.computer().catch(() => null);
+        return yes({ app: `Maskrom Studio ${api.version}`, computer: pc?.words ?? api.platform,
+          ...(pc ? { ...(pc.freeBytes === null ? {} : { free_space_gb: Math.floor(pc.freeBytes / 1e9) }), internet: pc.online, ...(pc.windowsOnArm ? { help: HINTS.windows_on_arm } : {}), ...(pc.freeBytes !== null && pc.freeBytes < LOW_SPACE ? { help_space: HINTS.low_space } : {}) } : {}), language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board),
           ...(h.board ? { board_on_the_page: h.board.name } : {}), activity: p.state });
       }
       case 'boards': {
         const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          return { id, name: b.name, chip: b.soc, tasks: simpleTasks(b).map((x) => {
+          return { id, name: b.name, chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
             const f = taskFacts(b, x)!;
             return { id: x, ...h.taskWords(b, x), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs };
           }) };
-        }) });
+        }), notes: HINTS.boards });
       }
       case 'steps': {
         const b = woaBoard(req.board as BoardId);
         if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
         return yes({ board: b.name, ...h.steps(b.id), ...(b.maskromEntry === 'pads' ? { picture: tt('ai.steps.picture') } : {}),
           driver: tt(api.platform === 'win32' ? 'noboard.windows' : api.platform === 'linux' ? 'ai.steps.linux' : 'drivers.mac'),
-          when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}. ${tt('ai.steps.dark')}` });
+          when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}. ${tt('ai.steps.dark')}`,
+          ...(b.id in HINTS.connection ? { help: HINTS.connection[b.id as keyof typeof HINTS.connection] } : {}) });
       }
       case 'releases': {
         const b = woaBoard(req.board as BoardId);
@@ -353,6 +388,7 @@ export function useAssistant(host: Host) {
             : r.firmware && own ? { project: 'edk2-rk3576', version: asData('release name', r.firmware.tier.label, 80), kind: r.firmware.tier.used, file: asData('file name', own.file, 120), size: formatBytes(own.size) } : null,
           windows_tools: r.winpe ? { project: 'woa-rockchip', version: asData('release name', r.winpe.tier.label, 80), kind: r.winpe.tier.used, size: formatBytes(r.winpe.size) } : null,
           windows_itself: tt('win.get.text'),
+          windows_file: windowsFile(b, words.current.lang),
           armbian: both.map((o) => ({ id: o.id, desktop: o.desktop ? asData('Armbian index', o.variant, 40) : null, kernel: asData('Armbian index', `${o.kernel} (${o.branch})`, 60), download: formatBytes(o.size), recommended: o.id === best })),
           ...(armbian && 'error' in armbian ? { armbian_problem: explain(codeOf(armbian.error), words.current.lang) } : {}),
           ...(r.problems.length ? { problems: r.problems.slice(0, 10).map((p) => asData('release lists', p, 300)) } : {}),
@@ -360,7 +396,7 @@ export function useAssistant(host: Host) {
       }
       case 'drives': {
         const all = namedDrives((await api.listDrives(4e9)).targets);
-        return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: formatBytes(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', in_use_by_the_desktop: x.mountpoints.length > 0 })),
+        return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: formatBytes(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', ...(lettersOf(x).length ? { drive_letters: lettersOf(x) } : {}), in_use_by_the_desktop: x.mountpoints.length > 0 })),
           note: tt('ai.drives.note') });
       }
       case 'log': return yes({ lines: (h.run?.log ?? []).slice(-req.lines).map((l) => asData('log', l, 400)) });
@@ -425,6 +461,7 @@ export function useAssistant(host: Host) {
   };
   const question = !!ask && ask.phase !== 'ask' && !!host.run?.confirm;
   useEffect(() => {
+    if (host.run?.result?.ok && host.task === 'uefi' && host.board) hasFirmware.current.add(host.board.id);
     if (host.run) starting.current = false; else if (!asked.current) endedBy.current = null;
     const q = asked.current;
     if (!q || q.phase === 'ask') return;
@@ -587,15 +624,21 @@ export function AssistantSettings({ open }: { open: boolean }) {
   const [info, setInfo] = useState<AiInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [calls, setCalls] = useState(false);
+  const [clients, setClients] = useState<ClientEntry[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [byHand, setByHand] = useState(false);
+  const look = () => { api.ai?.clients().then(setClients).catch(() => {}); };
   useEffect(() => {
     if (!open || !api.ai) return undefined;
     const ai = api.ai;
+    look();
     ai.state().then(setInfo).catch(() => {});
     return ai.onState((s) => setInfo((cur) => (cur ? { ...cur, ...s } : cur)));
   }, [open]);
   if (!api.ai || !info) return null;
   const set = async (on: boolean) => { setError(null); const r = await api.ai!.set(on); if ('error' in r) setError(r.error); else setInfo(r); };
-  const { command, args, env, cli } = info.launcher;
+  const { command, args, env, cli, commands } = info.launcher;
+  const add = async (c: ClientEntry) => { setFailed(await api.ai!.addToClient(c.id) ? null : c.id); look(); };
   return (
     <FormSection title={t('ai.settings')} titleElement="h3">
       <FormGroup fieldId="set-ai" label={t('ai.settings.label')} hasNoPaddingTop>
@@ -604,10 +647,29 @@ export function AssistantSettings({ open }: { open: boolean }) {
       </FormGroup>
       {info.on && (
         <>
-          <FormGroup fieldId="ai-config" label={t('ai.settings.config')} id="ai-config">
-            <CopyBlock text={JSON.stringify({ mcpServers: { 'maskrom-studio': { command, args, env } } }, null, 2)} />
-            <FormHelperText><HelperText><HelperTextItem>{t('ai.settings.config.help')}</HelperTextItem></HelperText></FormHelperText>
+          <FormGroup fieldId="ai-clients" label={t('ai.settings.clients')} id="ai-clients" role="group">
+            <Stack hasGutter>
+              {clients.filter((c) => c.state !== 'absent').map((c) => (
+                <div key={c.id}>
+                  <Button id={`ai-add-${c.id}`} variant="secondary" isDisabled={c.state === 'added' || c.state === 'unreadable'} onClick={() => { void add(c); }}>
+                    {t(c.state === 'added' ? 'ai.settings.added' : c.state === 'other' ? 'ai.settings.renew' : 'ai.settings.add', { name: c.name })}</Button>
+                  <HelperText><HelperTextItem variant={failed === c.id || c.state === 'unreadable' ? 'error' : 'default'}>
+                    {t(failed === c.id || c.state === 'unreadable' ? 'ai.settings.add.failed' : c.state === 'added' ? 'ai.settings.added.help' : 'ai.settings.add.help', { name: c.name })}</HelperTextItem></HelperText>
+                </div>
+              ))}
+              {clients.length > 0 && clients.every((c) => c.state === 'absent') && <Content component="p">{t('ai.settings.none', { names: clients.map((c) => c.name).join(', ') })}</Content>}
+              {commands.map((c) => (
+                <div key={c.name}>
+                  <Content component="p">{t('ai.settings.command', { name: c.name })}</Content>
+                  <CopyBlock text={c.command} />
+                </div>
+              ))}
+            </Stack>
           </FormGroup>
+          <ExpandableSection id="ai-config" toggleText={t('ai.settings.config')} isExpanded={byHand} onToggle={(_e, v) => setByHand(v)}>
+            <CopyBlock text={JSON.stringify({ mcpServers: { 'maskrom-studio': { command, args, env } } }, null, 2)} />
+            <HelperText><HelperTextItem>{t('ai.settings.config.help')}</HelperTextItem></HelperText>
+          </ExpandableSection>
           <FormGroup fieldId="ai-cli" label={t('ai.settings.cli')} hasNoPaddingTop>
             <Content component="p" className="selectable">{cli}</Content>
             <FormHelperText><HelperText><HelperTextItem>{t('ai.settings.cli.help')}</HelperTextItem></HelperText></FormHelperText>

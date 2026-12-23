@@ -5,19 +5,23 @@
 // file in the data folder does not.
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { clientCommands } from './ai-clients';
 
 export interface LauncherInfo {
   /** For an assistant's settings. */
   command: string; args: string[]; env: Record<string, string>;
   /** The script for a terminal. */
   cli: string;
+  /** For the assistants that are set up in a terminal. */
+  commands: Array<{ name: string; command: string }>;
 }
 
 export interface InstallOptions { dir: string; source: string; exe: string; platform: string }
 
 export function launcherInfo({ dir, exe, platform }: Omit<InstallOptions, 'source'>): LauncherInfo {
   // Without NODE_OPTIONS nothing else is loaded into it.
-  return { command: exe, args: [join(dir, 'launcher.js'), 'mcp'], env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' }, cli: join(dir, platform === 'win32' ? 'maskrom-studio.cmd' : 'maskrom-studio') };
+  const l = { command: exe, args: [join(dir, 'launcher.js'), 'mcp'], env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' }, cli: join(dir, platform === 'win32' ? 'maskrom-studio.cmd' : 'maskrom-studio') };
+  return { ...l, commands: clientCommands(l, platform) };
 }
 
 /** The terminal script; null for a path it could not hold safely. */

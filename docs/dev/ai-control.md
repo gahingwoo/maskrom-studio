@@ -16,7 +16,9 @@ assistant --stdio--> launcher --socket or named pipe--> main process --IPC--> pa
 | Launcher | MCP on stdin and stdout, and the command line. Passes calls on, decides nothing | `src/ai/launcher.ts`, `src/ai/mcp.ts`, `src/ai/cli.ts` |
 | Server | The socket, the proof of the secret, arguments, plan ids, limits, the log | `src/main/ai-server.ts` |
 | Page | Answers with its own state, checks and texts, and shows the window | `src/renderer/assistant.tsx` |
-| Tables | Functions, error codes, the guide for the assistant | `src/ai/tools.ts`, `src/ai/codes.ts`, `src/ai/guide.ts` |
+| Tables | Functions, error codes and their patterns | `src/ai/tools.ts`, `src/ai/codes.ts` |
+| Texts | What an assistant is told: the guide, functions, errors, hints added to answers | `ai/texts.json` |
+| Settings of assistants | The button that adds the launcher | `src/main/ai-clients.ts` |
 
 **One way to the hardware.** The page answers a call by making the choice a
 person would click, with the same setters, and reading the result: the rows of
@@ -107,7 +109,7 @@ in quotes, as what it calls itself.
 ## Error codes
 
 A code keeps its name once released. Each has a meaning and next steps in
-English and Chinese (`src/ai/codes.ts`). A message of the engine without a
+English (`ai/texts.json`) and Chinese (`src/ai/codes.ts`). A message of the engine without a
 code of its own is `FAILED`, with the message as data.
 
 ## The command line
@@ -126,6 +128,13 @@ lists.
 | 9: no drive that is mounted | Listed when only the desktop mounted it, as on the pages; the window says so | A desktop mounts every card that is put in |
 | 12: "Allow" for each connection | Once for each name and run | An assistant connects anew whenever it is restarted |
 | J1: launcher in a place for administrators | In the user's data folder | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
+
+## Texts
+
+The texts are in English with the Chinese words of the screen. They were tried
+out with beginner dialogues in `ai/`, played with `scripts/ai-play.mjs`. After
+a change, play them again: a text that reads well may still lead an assistant
+astray.
 
 ## Tests
 

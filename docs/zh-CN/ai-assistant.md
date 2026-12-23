@@ -8,40 +8,15 @@ English: [AI assistant](../ai-assistant.md)。
 ## 打开
 
 1. 在 Maskrom Studio 里使用简单模式。打开“设置”，在“AI 助手”下打开“允许 AI 助手协助”。
-2. 复制那里显示的内容，大致如下，路径以你的电脑为准：
+2. 点“添加到 Claude Desktop”或“添加到 Cursor”，然后完全退出那个程序再重新打开。
+   Claude Code 和 Visual Studio Code：复制那里显示的命令，在终端里运行。
+3. 对它说：“请用 Maskrom Studio 帮我安装开发板。”
+4. Maskrom Studio 会询问一次是否允许这个助手。如果是你刚刚启动的，点“允许”。
 
-   ```json
-   {
-     "mcpServers": {
-       "maskrom-studio": {
-         "command": "/path/to/maskrom-studio",
-         "args": ["/path/to/Maskrom Studio/ai/launcher.js", "mcp"],
-         "env": { "ELECTRON_RUN_AS_NODE": "1", "NODE_OPTIONS": "" }
-       }
-     }
-   }
-   ```
+使用时 Maskrom Studio 要保持运行，一次只能连接一个助手。
 
-3. 按下面的说明填入助手，然后重启助手。
-4. 对它说：“请用 Maskrom Studio 帮我安装开发板。”
-5. Maskrom Studio 会询问一次是否允许这个助手。如果是你刚刚启动的，点“允许”。
-
-使用时 Maskrom Studio 要保持运行，一次只能连接一个助手。这段内容里没有密码。
-
-### Claude Desktop
-
-在 Settings 的 Developer 中点 Edit Config，会打开 `claude_desktop_config.json`，把内容粘贴进去。
-如果文件里已经有 `mcpServers`，只加入 `maskrom-studio` 这一部分。
-
-### Cursor
-
-粘贴到用户文件夹下 `.cursor` 里的 `mcp.json`。
-
-### Visual Studio Code
-
-在命令面板运行“MCP: Open User Configuration”，粘贴后把 `mcpServers` 改成 `servers`。
-
-其他能启动本地 MCP 服务的助手，也使用同样的命令、参数和变量。
+添加时只改动那个程序设置里的 `maskrom-studio` 条目，并在旁边保留一份副本。其他能启动本地
+MCP 服务的助手，使用“其他助手”下面的内容，其中没有密码。
 
 ## 你会看到什么
 

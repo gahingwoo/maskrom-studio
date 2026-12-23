@@ -10,46 +10,19 @@ prepares the work in Maskrom Studio. You start it, in Maskrom Studio's window.
 
 1. In Maskrom Studio, use Simple mode. Open Settings, "AI assistant", and turn
    on "Let an AI assistant help".
-2. Copy the text shown there. It looks like this, with the paths of your
-   computer:
-
-   ```json
-   {
-     "mcpServers": {
-       "maskrom-studio": {
-         "command": "/path/to/maskrom-studio",
-         "args": ["/path/to/Maskrom Studio/ai/launcher.js", "mcp"],
-         "env": { "ELECTRON_RUN_AS_NODE": "1", "NODE_OPTIONS": "" }
-       }
-     }
-   }
-   ```
-
-3. Put it into your assistant, below, and restart the assistant.
-4. Ask: "Help me set up my board with Maskrom Studio."
-5. Maskrom Studio asks once whether to allow this assistant. Click Allow, if
+2. Click "Add to Claude Desktop" or "Add to Cursor", then quit that program
+   completely and start it again. For Claude Code and Visual Studio Code, copy
+   the command shown there and run it in a terminal.
+3. Ask: "Help me set up my board with Maskrom Studio."
+4. Maskrom Studio asks once whether to allow this assistant. Click Allow, if
    you just started it.
 
-Maskrom Studio has to be running, and takes one assistant at a time. The text
-holds no password.
+Maskrom Studio has to be running, and takes one assistant at a time.
 
-### Claude Desktop
-
-Settings, Developer, Edit Config opens `claude_desktop_config.json`. Paste the
-text. If the file already has `mcpServers`, add only the `maskrom-studio` part
-to it.
-
-### Cursor
-
-Paste it into `mcp.json` in the folder `.cursor` of your home folder.
-
-### Visual Studio Code
-
-Run "MCP: Open User Configuration" from the command palette. Paste the text
-and change `mcpServers` to `servers`.
-
-Other assistants that can start a local MCP server take the same command,
-arguments and variables.
+Adding it changes only the entry `maskrom-studio` in the settings of that
+program and keeps a copy of them beside the file. Other assistants that can
+start a local MCP server take the text under "Another assistant". There is no
+password in it.
 
 ## What you will see
 
