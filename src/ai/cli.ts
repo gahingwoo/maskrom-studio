@@ -51,6 +51,8 @@ export async function runCli(argv: string[], app: Pick<AppClient, 'call'>, io: I
   if (tool(argv[0]) && argv.length <= 2) {
     let args: unknown;
     try { args = JSON.parse(argv[1] ?? '{}'); } catch { return usage('The arguments are not JSON.'); }
+    // get_status says by itself that the person has not answered yet; the others wait for the answer.
+    if (argv[0] !== 'get_status') await allowed((name) => app.call(name, {}, 'command line'), io);
     return print(await app.call(argv[0], args, 'command line'));
   }
   const words: string[] = [];

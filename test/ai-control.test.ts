@@ -245,6 +245,19 @@ describe('the gate', () => {
     expect(await r.client().call('read_log')).toEqual({ ok: true, result: { lines: [{ untrusted_text: 'kept in ~/x', from: 'log' }], app: 'x' } });
   });
 
+  it('works through many calls at once, and never calls that a job', async () => {
+    let now = 0, most = 0;
+    const r = await rig(async () => { most = Math.max(most, ++now); await new Promise((x) => { setTimeout(x, 20); }); now--; return { ok: true, result: {} }; });
+    const c = r.client();
+    await c.call('get_status');
+    most = 0;
+    const got = await Promise.all(Array.from({ length: 40 }, () => c.call('list_boards').then(code)));
+    expect([...new Set(got)]).toEqual(['ok']);
+    expect(most).toBeLessThanOrEqual(8);
+    const flood = await Promise.all(Array.from({ length: 150 }, () => c.call('list_boards').then(code)));
+    expect(new Set(flood)).toEqual(new Set(['ok', 'TOO_MANY_CALLS']));
+  });
+
   it('limits the calls of one minute', async () => {
     const r = await rig();
     const c = r.client();
@@ -278,12 +291,21 @@ describe('the command line', () => {
       expect(JSON.parse(r.out).error.code).toBe('BAD_ARGUMENTS');
     }
   });
+  it('waits until the person has allowed it, by a command or by a function\'s name', async () => {
+    for (const args of [['boards'], ['list_boards', '{}']]) {
+      let asked = 0;
+      const r = await run(args, (n) => (n === 'get_status' ? (++asked < 3 ? { state: 'waiting_for_person_to_allow' } : { app: 'x' }) : { boards: [] }));
+      expect([r.rc, JSON.parse(r.out), asked]).toEqual([0, { boards: [] }, 3]);
+      expect(r.err).toContain('waiting_for_person_to_allow');
+    }
+  });
   it('makes the plan, asks in the app and waits for the end', async () => {
     const r = await run(['request', 'tspi3m', 'upgrade']);
     expect([r.rc, JSON.parse(r.out)]).toEqual([0, { state: 'succeeded' }]);
     expect(r.calls.map((x) => x[0])).toEqual(['get_status', 'plan_task', 'request_start', 'get_progress']);
     expect((await run(['request', 'tspi3m', 'upgrade'], (n) => (n === 'plan_task' ? { plan_id: 'p' } : { state: 'refused' }))).rc).toBe(1);
-    expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_connection_steps', { board: 'tspi3m' }]]);
+    expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_status', {}], ['get_connection_steps', { board: 'tspi3m' }]]);
+    expect((await run(['get_status'])).calls).toEqual([['get_status', {}]]);
     expect((await run(['get_status', '{'])).rc).toBe(2);
   });
 });
@@ -310,6 +332,29 @@ describe('the launcher, as an assistant starts it', () => {
     expect(await c.close()).toEqual({ code: 0, signal: null });
     expect(c.bad).toEqual([]);
     await until(() => r.server.state().clients.length === 0);
+  });
+
+  it('does not answer a cancelled call, and gives a long answer in one line', async () => {
+    let key = 'a';
+    const long = Array.from({ length: 200 }, (_, i) => asData('log', `${i} 板子 ${'x'.repeat(390)}`, 400));
+    const r = await rig((q) => ({ ok: true, result: q.method === 'progress' ? { state: 'running', change_key: key } : q.method === 'log' ? { lines: long } : {} }));
+    copyFileSync(launcher, join(r.dir, 'launcher.js'));
+    const c = new Client({ command: process.execPath, args: [join(r.dir, 'launcher.js'), 'mcp'], env: process.env }, { name: 'Long' });
+    for (let i = 0; i < 50 && (await c.call('get_status')).result.structuredContent.state === 'waiting_for_person_to_allow'; i++) await new Promise((f) => { setTimeout(f, 10); });
+    const gone = c.start('tools/call', { name: 'get_progress', arguments: { wait_seconds: 20 } }), stays = c.start('tools/call', { name: 'get_progress', arguments: { wait_seconds: 20 } }, { progressToken: 't' } as object);
+    await new Promise((f) => { setTimeout(f, 200); });
+    c.notify('notifications/cancelled', { requestId: gone.id });
+    await new Promise((f) => { setTimeout(f, 100); });
+    key = 'b';
+    expect((await stays.answer).result.structuredContent).toEqual({ state: 'running' });
+    await new Promise((f) => { setTimeout(f, 600); });
+    expect(c.answers.some((x: { id: number }) => x.id === gone.id)).toBe(false);
+    const log = await c.call('read_log', { lines: 200 });
+    expect(log.result.structuredContent.lines).toEqual(long);
+    expect(c.lines.at(-1)!.length).toBeGreaterThan(2 * 65536);
+    // Progress notifications are not sent: get_progress with wait_seconds is there for that.
+    expect([c.notes, c.bad]).toEqual([[], []]);
+    await c.close();
   });
 
   it('takes no word of the client for an answer of the person', async () => {

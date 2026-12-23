@@ -61,7 +61,9 @@ function onData(x: unknown, f: (s: string) => string): unknown {
 }
 
 const KEEP_CALLS = 500;
+/** Calls worked on at once; more wait their turn, up to MAX_QUEUED. */
 const MAX_OPEN_CALLS = 8;
+const MAX_QUEUED = 100;
 /** Connections that have not proved the secret yet. */
 const MAX_WAITING = 16;
 /** The log file is started anew above this size; one older one is kept. */
@@ -71,7 +73,7 @@ const MAX_ASKS = 3;
 /** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
 const ALLOW_MS = 120_000;
 
-interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; minute: number; count: number }
+interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -202,6 +204,7 @@ export class AiServer {
       if (!conn) return;
       const { id, name, role } = conn;
       this.conns.delete(id);
+      conn.queue.shift()?.();
       this.o.log(`assistant control: ${name} disconnected`);
       void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
       this.changed();
@@ -229,7 +232,7 @@ export class AiServer {
       socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
       return null;
     }
-    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, minute: 0, count: 0 };
+    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
       const key = `${conn.role}:${conn.name}`;
@@ -269,12 +272,14 @@ export class AiServer {
     const wait = this.notYet(c);
     if (c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
     else if (wait) r = wait === 'WAITING_FOR_ALLOW' && m.tool === 'get_status' ? { ok: true, result: { state: 'waiting_for_person_to_allow', ...explain(wait, this.o.lang()) } } : { ok: false, code: wait };
-    else if (c.open >= MAX_OPEN_CALLS) r = { ok: false, code: 'APP_BUSY' };
+    else if (c.queue.length >= MAX_QUEUED) r = { ok: false, code: 'TOO_MANY_CALLS' };
     else {
+      if (c.open >= MAX_OPEN_CALLS) await new Promise<void>((next) => { c.queue.push(next); });
+      if (c.socket.destroyed) { c.queue.shift()?.(); return; }
       c.open++;
       try { r = await this.run(c, m.tool, m.args ?? {}); } catch (e) {
         r = { ok: false, code: 'APP_NOT_READY', details: asData('app', String((e as Error)?.message ?? e), 300) };
-      } finally { c.open--; }
+      } finally { c.open--; c.queue.shift()?.(); }
     }
     if (this.o.scrub) r = onData(r, this.o.scrub) as PageAnswer;
     this.record(c, m, r);
