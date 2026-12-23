@@ -28,6 +28,8 @@
 
 ## 功能
 
+通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前支持两项，都只限 TaishanPi 3M：把 Windows 装到 eMMC，以及写入“保留 UEFI 固件”的 Armbian。写电脑上的 SD 卡和硬盘在 Windows 上也可以。
+
 | 功能 | 开发板和说明 |
 |---|---|
 | 通过 MaskROM 把 Windows 装到 eMMC（开发板从暂存的 WinPE 自行安装） | CM5 模组和 TaishanPi 3M（32、64 或 128 GB）；TaishanPi 1M 和 4M |
@@ -55,7 +57,7 @@ RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会
 
 ## 安装
 
-Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwoo/maskrom-studio/releases) 页面（标签为 `ci` 的预发布版是 main 最新的构建）。各系统的安装方法和 MaskROM 驱动：[docs/zh-CN/install.md](docs/zh-CN/install.md)。
+Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwoo/maskrom-studio/releases) 页面（标签为 `ci` 的预发布版是 main 最新的构建）。各系统的安装方法和 USB 访问：[docs/zh-CN/install.md](docs/zh-CN/install.md)。
 
 ## 文档
 

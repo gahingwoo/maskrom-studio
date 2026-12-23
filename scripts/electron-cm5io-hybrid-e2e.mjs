@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-await build({ entryPoints: ['test/electron/fake-cm5io-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
+await build({ entryPoints: ['test/electron/fake-cm5io-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-cm5io-worker.js', logLevel: 'warning' });
 const tmp = mkdtempSync(join(tmpdir(), 'cm5io-hybrid-'));
 const shots = 'shots';

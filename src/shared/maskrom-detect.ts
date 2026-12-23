@@ -38,6 +38,19 @@ export interface PnpDevice {
   service: string;
 }
 
+/**
+ * Windows: the state of the chosen board's driver. The app reaches the board through Rockchip's Rockusb
+ * driver (src/rockusb), so only a board bound to that is ready.
+ */
+export function rockusbStatus(pnp: PnpDevice[], pid: number): MaskromStatus {
+  if (pnp.length === 0) return { kind: 'none' };
+  if (pnp.length > 1) return { kind: 'several', count: pnp.length };
+  const d = pnp[0];
+  if (d.productId !== pid) return { kind: 'other-soc', pid: `${hex(ROCKCHIP_VID)}:${hex(d.productId)}` };
+  if (!d.service) return { kind: 'no-driver' };
+  return d.service.toLowerCase() === 'rockusb' ? { kind: 'ready' } : { kind: 'wrong-driver', service: d.service };
+}
+
 const isWinusb = (service: string) => service.toLowerCase() === 'winusb';
 
 export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID, pnp: PnpDevice[] = []): MaskromStatus {

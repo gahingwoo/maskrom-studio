@@ -117,15 +117,16 @@ export async function otherUefiRelease(list: GithubRelease[], o: { project: stri
  */
 export async function loadFirmwareFeatures(fw: FirmwareRelease, rel: GithubRelease, sums: Map<string, string>, fetchFn: Fetch): Promise<FirmwareRelease> {
   if (!rel.assets.some((a) => a.name === FEATURES_ASSET)) return fw;
+  const failed = { ...fw.features, ...(fw.features.from === null ? { failed: true as const } : {}) };
   const a = releaseAsset(rel, sums, FEATURES_ASSET);
-  if (typeof a === 'string') return { ...fw, problems: [...fw.problems, a] };
+  if (typeof a === 'string') return { ...fw, features: failed, problems: [...fw.problems, a] };
   try {
     const r = await fetchFn(a.url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const boards = checkedFeatures(new Uint8Array(await r.arrayBuffer()), a.sha256);
     return { ...fw, features: { from: 'release', boards } };
   } catch (e) {
-    return { ...fw, problems: [...fw.problems, `${rel.tag_name}: ${FEATURES_ASSET}: ${(e as Error).message}`] };
+    return { ...fw, features: failed, problems: [...fw.problems, `${rel.tag_name}: ${FEATURES_ASSET}: ${(e as Error).message}`] };
   }
 }
 

@@ -131,22 +131,29 @@ export function StepPage({ title, lead, notices, children }: {
   );
 }
 
+/** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
+export function MaskromOffNote({ note, reason, board, web }: { note: string; reason?: string; board: string; web: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Alert isInline variant="warning" className="maskrom-off" title={maskromOffText(t, board, note)}>
+      {reason && api.rockusb && <p className="maskrom-reason">{reason}</p>}
+      {web && <p>{t('maskrom.off.web')}</p>}
+      <p>{t('maskrom.off.text')}</p>
+    </Alert>
+  );
+}
+
+/** Why a job is off on this computer: this board on Windows, or Windows on Arm altogether. */
+export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string, note: string): string => (api.rockusb ? t(note, { board }) : t('maskrom.off.arm'));
+
+/** Windows, test mode only: says that this way is a test. */
+export function RockusbTestNote() {
+  const { t } = useI18n();
+  return api.rockusb?.test ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
+}
+
 export function DriversNote() {
   const { t } = useI18n();
-  if (api.platform === 'win32') {
-    return (
-      <>
-        <Content component="p">{t('drivers.windows')}</Content>
-        <List component="ol" type={OrderType.number}>
-          <ListItem>{t('drivers.windows.1')}</ListItem>
-          <ListItem>{t('drivers.windows.2')}{' '}
-            <Button variant="link" isInline component="a" href="https://zadig.akeo.ie/" target="_blank">zadig.akeo.ie</Button></ListItem>
-          <ListItem>{t('drivers.windows.3')}</ListItem>
-          <ListItem>{t('drivers.windows.4')}</ListItem>
-        </List>
-      </>
-    );
-  }
   if (api.platform === 'linux') {
     return (
       <>
@@ -155,6 +162,7 @@ export function DriversNote() {
       </>
     );
   }
+  if (api.platform === 'win32') return <Content component="p">{t('noboard.windows')}</Content>;
   return <Content component="p">{t('drivers.mac')}</Content>;
 }
 

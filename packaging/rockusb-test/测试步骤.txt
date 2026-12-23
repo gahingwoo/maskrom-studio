@@ -1,0 +1,37 @@
+瑞芯微 Rockusb 驱动可行性测试（x64 Windows，TaishanPi 3M / RK3576）
+
+只读测试，不写 eMMC。引导程序只放进内存运行，断电就没了。
+
+注意：这里的 rkdeveloptool.exe 只能用来运行 ld、db 和 rfi。不要用它写镜像（wl、gpt、ul 等）：
+文件超过 2 GB 时它算错大小，可能一个字节都没写就报告成功。ld 显示的 Loader 或 Maskrom
+只看 USB 序列号，不代表引导程序是否在运行；只有 rfi 有回答才算。
+
+一、换回官方驱动（装过 Zadig / WinUSB 才需要卸载）
+1. 关掉 Maskrom Studio、RKDevTool、Zadig 和打开刷写网页的浏览器。
+2. 板子进 MaskROM，接到电脑。
+3. 设备管理器里找到这块板子（USB ID 是 2207:350E，可能在“通用串行总线设备”下）。
+   右键 -> 卸载设备，勾选“尝试删除此设备的驱动程序” -> 卸载。
+4. 拔掉 USB 线，运行瑞芯微 DriverAssistant 的 DriverInstall.exe，点“驱动安装”。
+5. 板子断电再上电，重新进 MaskROM，接上 USB 线。
+   设备管理器里应出现“Rockusb Device”。如果还是 WinUSB，重复第 3 步。
+
+二、测试
+1. 解压整个文件夹，路径里不要有中文。
+2. 电脑上只接这一块瑞芯微板子。
+3. 双击 test.cmd，大约半分钟。它依次运行：
+     rkdeveloptool.exe ld
+     rkdeveloptool.exe db rk3576_spl_loader.bin
+     rkdeveloptool.exe ld
+     rkdeveloptool.exe rfi
+4. 把 result.txt 发回来，成功和失败都要。
+5. 想再测一次：板子先断电，重新进 MaskROM。
+
+三、怎么看
+- ld 显示 Vid=0x2207,Pid=0x350e 和 Maskrom：官方驱动能看到板子。
+- db 显示 Downloading bootloader succeeded：引导程序送进去了。
+- db 之后 ld 显示 Loader 还是 Maskrom 都不能说明问题，看 rfi。
+- rfi 显示 Flash Info 和 Flash Size：引导程序在运行，批量传输也通。这才算通过。
+- 没通过时，result.txt 末尾的日志里有 Windows 错误码（err=...）。
+
+这个工具来自 https://github.com/BuildSoftwareBetter/rkflash ，GPL-2.0-or-later，
+源码和许可证在同一个文件夹里。它的作者只在 RV1106 和 RV1126B 上验证过。

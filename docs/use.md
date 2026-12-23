@@ -25,8 +25,9 @@ board, a driver package without the drivers Windows starts from.
 - The board, a USB cable for its MaskROM port, a USB keyboard and a screen.
 - The board's SD slot and USB ports empty: the firmware boots them before
   the eMMC.
-- On Windows, the WinUSB driver installed once with Zadig
-  ([install](install.md#windows)).
+- For what is written over MaskROM, a Linux or macOS computer. Windows (x64)
+  does it only on the TaishanPi 3M, for Windows onto the eMMC and for Armbian
+  with the UEFI firmware kept ([install](install.md#windows)).
 
 MaskROM mode, per board (the Get ready step shows the same):
 
@@ -50,8 +51,7 @@ MaskROM mode, per board (the Get ready step shows the same):
 The Get ready page shows a live line that turns green when the board's chip
 is seen in MaskROM mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
 (2207:350a) or the TaishanPi 4M's RK3588 (2207:350b). All boards with one chip share the ID, so check it is the board
-you chose. On Windows it says when the WinUSB driver is
-missing, or when the board has another driver (Rockchip's Rockusb).
+you chose.
 
 ## Install Windows on the eMMC
 
@@ -350,7 +350,7 @@ Windows can go onto an SD card in the PC's reader or an NVMe drive in a USB
 enclosure, which then goes into the board (where the board has that slot:
 see the README's table). The board installs Windows from it on its first
 start. On a Windows PC the app can instead build the finished Windows with
-DISM (needs administrator rights). There is no USB-drive target for Windows
+DISM (needs administrator rights), except for the eMMC, which needs MaskROM. There is no USB-drive target for Windows
 itself.
 
 ## UEFI firmware
@@ -599,5 +599,5 @@ removed) and **Save full log**. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
 If no board is found, check that it is really in MaskROM mode (a picture on
-its screen means it booted normally), the cable and port, the WinUSB driver
-or udev rule, and that only one Rockchip device is connected.
+its screen means it booted normally), the cable and port, the udev rule
+on Linux, and that only one Rockchip device is connected.

@@ -13,7 +13,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
 import { formatBytes } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
-import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ListState, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
 import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, minDiskBytes, WOA_BOARDS, woaBoard, type BoardId, type DriveTarget, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -23,9 +23,10 @@ import { EHCI_NOINTERLOCKED, ehciNeeded } from '../woa/third-party-drivers';
 import type { InstallAudit } from '../woa/install-audit';
 import type { FreshInstallSummary } from '../woa/install-or-update';
 import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
+import type { JobOutcome, Lost } from '../woa/before-write';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
-import { AboutModal, api, DriversNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
+import { AboutModal, api, DriversNote, MaskromOffNote, maskromOffText, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
@@ -34,8 +35,13 @@ import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
-import { MaskromLive } from './maskrom-live';
+import { look, MaskromLive } from './maskrom-live';
+import { usbOffered, useWriteWay, WriteWayPicker } from './write-way';
+import { FALLBACK } from '../usbdisk/fallback';
+import { TIMEOUT_S } from '../usbdisk/contract';
+import type { Cause } from '../usbdisk/fallback';
 import { InstallSummary } from './install-summary';
+import { BUILT_IN_GATE, maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -53,6 +59,68 @@ type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
 const WIN_HOST = api.platform === 'win32';
 
+/**
+ * Starts a MaskROM worker's job. On Windows it gets a message port to the USB helper, which the main process
+ * runs for this job (main/rockusb-helper.ts); the helper ends when the port closes, that is with the worker.
+ * `usb`: also a port for the board's storage as a USB disk (main/usb-disk.ts), with the same life.
+ */
+function startWorker(w: Worker, m: Extract<WoaWorkerRequest, { type: 'woa-start' }>, usb: { shown: boolean } | null = null): void {
+  const ports: MessagePort[] = [];
+  const channel = (type: string) => {
+    const { port1, port2 } = new MessageChannel();
+    window.postMessage({ type }, window.location.origin, [port2]);
+    ports.push(port1);
+    return port1;
+  };
+  const request: WoaWorkerRequest = {
+    ...m,
+    ...(api.rockusb ? { rockusb: { port: channel('maskrom-rockusb'), blockSectors: api.rockusb.blockSectors } } : {}),
+    ...(usb ? { usb: { port: channel('maskrom-usbdisk'), shown: usb.shown } } : {}),
+  };
+  w.postMessage(request, ports);
+}
+
+type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
+
+/** What USB disk mode needs from the user: nothing, a look at the number, or MaskROM. */
+function UsbNote({ usb, board, steps, onCode }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; steps: string[]; onCode: (same: boolean) => void }) {
+  const { t } = useI18n();
+  if (usb.code) {
+    return (
+      <Card id="usb-code">
+        <CardTitle>{t('usb.code.title', { code: usb.code })}</CardTitle>
+        <CardBody>
+          <Stack hasGutter>
+            <Content component="p">{t('usb.code.text')}</Content>
+            <ActionList><ActionListGroup>
+              <ActionListItem><Button variant="primary" onClick={() => onCode(true)}>{t('usb.code.same')}</Button></ActionListItem>
+              <ActionListItem><Button variant="secondary" onClick={() => onCode(false)}>{t('usb.code.other')}</Button></ActionListItem>
+            </ActionListGroup></ActionList>
+          </Stack>
+        </CardBody>
+      </Card>
+    );
+  }
+  if (usb.back) {
+    const b = usb.back;
+    return (
+      <Card id="usb-back">
+        <CardTitle>{t(b.say)}</CardTitle>
+        <CardBody>
+          <Stack hasGutter>
+            <Content component="p">{t('usb.back.again')}</Content>
+            {b.boot && <Alert isInline variant="warning" id="usb-back-boot" title={t('usb.back.boot')} />}
+            <Content component="p">{t(b.ended ? 'usb.back.itself' : 'usb.back.hand', { n: Math.ceil(TIMEOUT_S / 60) })}</Content>
+            <List component="ol" type={OrderType.number}>{steps.map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
+            {board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+          </Stack>
+        </CardBody>
+      </Card>
+    );
+  }
+  return usb.tell ? <Alert isInline id="usb-tell" variant={usb.tell.endsWith('.again') ? 'warning' : 'info'} title={t(usb.tell)} /> : null;
+}
+
 const GB = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 /** The smallest drive Windows is staged on (stage-layout.ts minDiskBytes: 30 GB, a 16 GB card for board-nvme), and the smallest card listed for Armbian. */
 const diskMin = (d: Dest) => minDiskBytes(d);
@@ -65,7 +133,9 @@ interface Run {
   stages: Stage[];
   log: string[];
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
-  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; reason?: string } | null;
+  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
+  /** USB disk mode: what is said while it runs, the number to compare, and the way back to MaskROM (usbdisk/fallback.ts). */
+  usb?: { tell?: string; code?: string; back?: { say: string; boot: boolean; ended: boolean } | null };
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** A Windows install: its drivers, and what it leaves out (install-audit.ts), known before anything is written. */
@@ -75,7 +145,7 @@ interface Run {
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
   settings?: { read: SettingsRead; options: SettingOption[] | null; why: string | null; release: { tag: string | null; firmwareVersion: string | null } } | null;
 }
-interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
+interface StageSummary extends HasLost { kind: 'stage'; capacity: number; windowsBytes: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
   layout?: { windowsBytes: number; data: { fs: string; label: string; bytes: number } | null; unallocatedBytes: number }; chosen?: boolean;
   armbian?: { bytes: number; label: string } | null;
   /** The default system set in the board's UEFI settings (boot-choice.ts), or why it was not. */
@@ -83,13 +153,15 @@ interface StageSummary { kind: 'stage'; capacity: number; windowsBytes: number; 
   /** The firmware: written first (a fresh install, fresh-firmware.ts), or kept and checked. */
   firmware?: { mode: 'fresh'; next: string | null; installed: string | null; settings: 'kept' | 'default'; why: string | null; bytes: number } | { mode: 'kept'; installed: string | null } }
 /** Armbian alone with the UEFI firmware kept (woa-worker.ts armbian-keep). */
-interface KeepSummary { kind: 'armbian-keep'; capacity: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
+interface KeepSummary extends HasLost { kind: 'armbian-keep'; capacity: number; totalBytes: number; removed: Array<{ name: string; bytes: number }>;
   armbian: { bytes: number; firstLba: number; label: string; uuid: string }; boot: { variables: string[]; skipped: string | null };
   firmware: NonNullable<StageSummary['firmware']> }
-interface WholeSummary { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
-interface FactorySummary { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
+/** The partitions on the eMMC before the write (before-write.ts). */
+interface HasLost { lost?: Lost }
+interface WholeSummary extends HasLost { kind: 'whole'; label: string; capacity: number | null; bytes: number; clearsBackupGpt: boolean }
+interface FactorySummary extends HasLost { kind: 'factory'; capacity: number | null; chip: string; model: string; version: string; partitions: Array<{ name: string; lba: number; bytes: number }>; skipped: string[]; bytes: number }
 interface UpgradeSummary { kind: 'upgrade'; manufacturer: string | null; capacity: number | null; installed: string | null; next: string | null; settings: 'kept' | 'reset' | 'none'; backup: string | null; nvdataLba: number; nvdataSectors: number; lba: number; bytes: number; applied?: string[] }
-interface FirmwareSummary { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
+interface FirmwareSummary extends HasLost { kind: 'firmware'; board: string; target: string; lba: number; bytes: number; capacity: number | null; dropped: Array<{ name: string; bytes: number }>; erases: string;
   spi?: { next: string | null; installed: string | null; settings: 'kept' | 'none' | 'reset' }; applied?: string[];
   /** Another project's firmware (rk356x-uefi.ts): the saved UEFI settings kept (sectors first..last) or reset. */
   settings?: { kept: true; first: number; last: number } | { kept: false };
@@ -185,6 +257,16 @@ export function App() {
   const [theme, setThemeState] = useState<Theme>(readTheme());
   const setTheme = (th: Theme) => { setThemeState(th); applyTheme(th); };
   const [releases, setReleases] = useState<Releases | null>(null);
+  const [listsLoading, setListsLoading] = useState(false);
+  /** Reads the release lists: what is missing, or with `force` everything again. */
+  const listsAsked = useRef(0);
+  const loadLists = (force: boolean) => {
+    // A new try ends the one that runs: only the last answer counts.
+    const mine = ++listsAsked.current;
+    setListsLoading(true);
+    return api.releases(force).then((r) => { if (mine === listsAsked.current) setReleases(r); }).catch(() => {})
+      .finally(() => { if (mine === listsAsked.current) setListsLoading(false); });
+  };
   const [here, setHere] = useState<BoardHereInfo | null>(null);
   const [boardId, setBoardId] = useState<BoardId | null>(null);
   const [via, setVia] = useState<Via>('maskrom');
@@ -265,6 +347,11 @@ export function App() {
   const [updating, setUpdating] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(() => { try { return localStorage.getItem('updateDismissed'); } catch { return null; } });
   const worker = useRef<Worker | null>(null);
+  /** Ends the wait for the board to come back in MaskROM after USB disk mode failed. */
+  const backWait = useRef<(() => void) | null>(null);
+  const [way, setWay] = useWriteWay();
+  // The board shows its storage as a USB disk already, started from its own menu.
+  const [usbShown, setUsbShown] = useState(false);
   const servedTokens = useRef<string[]>([]);
   const etas = useRef(new EtaBoard());
 
@@ -276,7 +363,7 @@ export function App() {
       // Simple mode always uses the Stable firmware and WinPE.
       if (st.uiMode === 'simple' && st.firmwareChannel !== 'stable') await api.setSettings({ firmwareChannel: 'stable' });
       setModeState(st.uiMode);
-      api.releases(st.uiMode === 'simple' && st.firmwareChannel !== 'stable').then(setReleases);
+      loadLists(st.uiMode === 'simple' && st.firmwareChannel !== 'stable');
     });
   }, []);
   useEffect(() => {
@@ -359,6 +446,8 @@ export function App() {
   // What the chosen release's image for the board supports (firmware-features.ts): true, false, or null when
   // neither the release (FEATURES.json) nor the built-in table knows.
   const fwHas = (k: FeatureKey): boolean | null => (board ? hasFeature(releases?.firmware?.features, board.id, k) : null);
+  // "Not loaded" is not "not supported": while the list is missing, nothing is called unsupported, and what depends on it waits.
+  const fwUnknown = !!board && hasUefi(board) && (!releases?.firmware || !!releases.firmware.features.failed);
   const fwNoWindows = fwHas('windows') === false;
   const fwTag = releases?.firmware?.tier.label ?? '';
   // A board's UEFI firmware from another project (boards.ts otherUefi: the TaishanPi 1M's quartz64_uefi, the 4M's
@@ -366,7 +455,8 @@ export function App() {
   const otherFw = boardId ? releases?.boardUefi?.[boardId] : undefined;
   // No release of that firmware (none published yet: the TaishanPi 4M's edk2-rk3588 fork): Windows waits for one too,
   // in both modes, since the install needs the firmware on the eMMC and the release is where the app gets it.
-  const otherFwMissing = !!board?.otherUefi && !!releases && !otherFw;
+  const otherFwUnknown = !!board?.otherUefi && !otherFw && (!releases || !!releases.lists.uefi[board.id]?.failed);
+  const otherFwMissing = !!board?.otherUefi && !!releases && !otherFw && !otherFwUnknown;
   // Texts about the kept firmware partitions, by the firmware's layout (other-uefi.ts): quartz64_uefi's two, edk2-rk3588's "uboot".
   const otherKey = (k: string): string => (board?.otherUefi?.layout === 'rk3588' ? `${k}.rk3588` : k);
   // "Windows, HDMI output, ...; off until turned on in the firmware setup: ...; not in it: ...", or null.
@@ -468,7 +558,8 @@ export function App() {
   // the request on the SD card (firmware on the SPI NOR flash), and a release that has the one-shot and
   // "Default Boot Entry: Armbian" (without it the board would not start Armbian by itself).
   const keepOffered = task === 'armbian' && !!board && armbianKeepOffered(board, restoreTo) && !onBoard;
-  const keepFirmwareOk = fwHas('armbianOnce') !== false && !!bootSup?.armbian;
+  const keepUnknown = fwUnknown || settingsList === null;
+  const keepFirmwareOk = keepUnknown || (fwHas('armbianOnce') !== false && !!bootSup?.armbian);
   const armbianKeep = keepOffered && keepFirmwareOk && armbianBoot === 'keep';
   // ROCK 4D: the SPI NOR flash checked and set over MaskROM, then Armbian's whole image onto the SD card here.
   const armbianKeepSd = armbianKeep && restoreTo === 'drive';
@@ -593,6 +684,27 @@ export function App() {
   const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
   const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
+  // Whether the chosen job reads or writes the board over MaskROM, in part or whole.
+  const maskromJob = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc,
+    boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, built: method === 'host', keep: armbianKeep }) : null;
+  const needsMaskrom = maskromJob !== null;
+  const loaderJob = board && maskromJob ? { board: board.id, fn: maskromJob } : undefined;
+  // The built-in list until the catalog was read; the main process checks the same one again.
+  const gate = releases?.windowsGate ?? BUILT_IN_GATE;
+  // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
+  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test, gate.open));
+  const closed = gate.closed.find((c) => c.fn === maskromJob && c.board === board?.id);
+  // Built on this PC is off, but the board may install it itself: the note says that instead of naming other systems.
+  const offNote = closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
+  // A test build does not show what nobody may try yet.
+  const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build', gate.open));
+  // USB disk mode: what writes the whole system to the eMMC over MaskROM, where the board's firmware is known to have it.
+  const usbJob = !!board && !onBoard && needsMaskrom && !maskromOffHere && !onPc && !driveTask && (task === 'windows' || task === 'armbian')
+    && usbOffered(board.id, task === 'armbian' && !armbianKeep);
+  const usbFirst = usbJob && way === 'auto';
+  // The firmware and its settings cannot be written from there, so only what leaves them alone.
+  const shownOffered = usbJob && task === 'windows' && !hybridOn;
+  const fromShown = usbFirst && shownOffered && usbShown;
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -650,10 +762,11 @@ export function App() {
     try { return await fn(); } finally { off(); }
   };
 
-  const resultOf = (r: JobResult | RegionResult, okTitle: string, next?: string[]): Run['result'] => {
+  const resultOf = (r: JobResult | WorkerResult, okTitle: string, next?: string[]): Run['result'] => {
     if (r.ok) {
       let text: string | undefined;
-      if ('checks' in r && r.checks) {
+      if ('usb' in r && r.usb && 'speed' in r.usb) text = t('usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
+      else if ('checks' in r && r.checks) {
         const c = r.checks;
         const head = c.headBytes ? `${t('result.samples.head', { size: formatBytes(c.headBytes) })} ` : '';
         text = head + (c.samples === 0 ? '' : c.matched === c.samples
@@ -662,8 +775,8 @@ export function App() {
       }
       return { ok: true, title: okTitle, ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
-    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('detail' in r && r.detail ? { detail: r.detail } : {}),
-      ...(/^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
+    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
+      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 
@@ -675,6 +788,7 @@ export function App() {
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
+    if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
@@ -695,24 +809,54 @@ export function App() {
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
-    const loader = await api.getLoader(board!.loader);
+    const loader = await api.getLoader(board!.loader, loaderJob);
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
     const job = jobFor(served, extraFiles);
     if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'armbian-keep' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
+    const chip = board!;
+    const at = (p: string) => new URL(p, document.baseURI).href;
+    /** After USB disk mode failed: wait until the board is in MaskROM, then write everything again that way. */
+    const goBack = (usb: { cause: Cause; boot: boolean; ended: boolean; capacity: number }) => {
+      let live = true;
+      const id = setInterval(() => {
+        look(chip.maskromPid).then((s) => {
+          if (!live || s.kind !== 'ready') return;
+          backWait.current?.();
+          run_(null, usb.capacity || undefined);
+        }).catch(() => {});
+      }, 1500);
+      backWait.current = () => { live = false; clearInterval(id); backWait.current = null; };
+      etas.current.clear();
+      update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended } },
+        stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: null, note: undefined, eta: undefined } : s)) }));
+    };
+    const run_ = (usbWay: { shown: boolean } | null, confirmed?: number) => {
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
-    const at = (p: string) => new URL(p, document.baseURI).href;
+    if (!usbWay) update((r) => (r.usb ? { ...r, usb: { ...r.usb, back: null } } : r));
     w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
-      else if (m.type === 'stage') {
+      else if (m.type === 'usb-tell') { const key = m.key; update((r) => ({ ...r, usb: { ...r.usb, tell: key } })); if (key === 'usb.wait') setStage('board', { percent: 100, note: t('run.connected') }); }
+      else if (m.type === 'usb-code') { const code = m.code; update((r) => ({ ...r, usb: { ...r.usb, code } })); }
+      else if (m.type === 'usb-stage') {
+        if (m.stage === 'firmware') setStage('board', { percent: null, note: t('usb.stage.firmware') });
+        else {
+          // The disk is there: only what is worth knowing during the write stays.
+          update((r) => ({ ...r, usb: { ...(r.usb?.tell === 'usb.usb2' ? { tell: r.usb.tell } : {}) } }));
+          setStage('board', { percent: 100, note: t('run.connected') });
+          if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
+          setStage(m.stage, { note: t(`usb.stage.${m.stage}`) });
+        }
+      } else if (m.type === 'stage') {
         if (m.stage === 'write' || m.stage === 'check' || m.stage === 'reset') setStage('board', { percent: 100, note: t('run.connected') });
         if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
         const target = m.stage === 'write' ? 'write' : m.stage === 'check' || m.stage === 'reset' ? 'check' : 'board';
         setStage(target, { note: t(m.stage === 'probe' && board && !board.emmc ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
       } else if (m.type === 'progress') {
-        setStage('write', { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor('write', m.done, m.total) });
+        const bar = m.of ?? 'write';
+        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total) });
       } else if (m.type === 'backup') {
         api.saveNvdata(m.boardId as BoardId, m.data).then((r) => {
           if ('path' in r) addLog(t('upgrade.backupSaved', { path: r.path }));
@@ -733,6 +877,8 @@ export function App() {
       } else if (m.type === 'result') {
         w.terminate();
         worker.current = null;
+        const failedUsb = !m.result.ok && m.result.usb && 'cause' in m.result.usb ? m.result.usb : null;
+        if (failedUsb) { goBack(failedUsb); return; }
         // The settings write was skipped (a store the app does not write): SDIO Wi-Fi stays as it was.
         const boot = m.result.ok && job.kind !== 'armbian-keep' ? (m.result.summary as { boot?: { skipped: string | null } } | null)?.boot : undefined;
         if (wifiValues && boot?.skipped) noteWifiSetting();
@@ -757,7 +903,12 @@ export function App() {
       }
     };
     w.onerror = (e) => { finish({ ok: false, title: t('result.workerStopped'), detail: e.message }); w.terminate(); };
-    w.postMessage({ type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+    // A session from the board's menu leaves the firmware and its settings alone; the way back writes all of the job.
+    const { fresh: _fresh, boot: _boot, ...kept } = job as Extract<WoaJob, { kind: 'stage' }>;
+    startWorker(w, { type: 'woa-start', job: usbWay?.shown ? kept as WoaJob : job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url,
+      ...(confirmed !== undefined ? { confirmed } : {}) }, usbWay);
+    };
+    run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : null);
   };
 
   const answer = (ok: boolean) => {
@@ -809,6 +960,8 @@ export function App() {
   });
   const startJob = async () => {
     if (!board || !task) return;
+    // Before any download: this computer cannot do the MaskROM part (shared/maskrom-host.ts).
+    if (maskromOffHere) throw new Error(MASKROM_OFF);
     if (driveTask) {
       const isArmbian = task === 'armbian';
       setRun({ title: isArmbian ? t('run.drive.armbian') : t('run.drive.uefi'), log: [], confirm: null, result: null,
@@ -945,14 +1098,15 @@ export function App() {
    * The run's stage `stageId` shows it; the promise ends with the worker's result. With `resetAfter` false
    * the loader keeps running, so the staged install that follows needs no new MaskROM entry.
    */
-  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<RegionResult> => {
-    const loader = await api.getLoader(b.loader);
+  const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<JobOutcome> => {
+    if (maskromOffHere) return { ok: false, written: 0, reason: MASKROM_OFF };
+    const loader = await api.getLoader(b.loader, loaderJob);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
     const at = (p: string) => new URL(p, document.baseURI).href;
-    return new Promise<RegionResult>((resolve) => {
-      const done = (r: RegionResult) => { w.terminate(); worker.current = null; resolve(r); };
+    return new Promise<JobOutcome>((resolve) => {
+      const done = (r: JobOutcome) => { w.terminate(); worker.current = null; resolve(r); };
       w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
         const m = e.data;
         if (m.type === 'log') addLog(m.line);
@@ -966,8 +1120,8 @@ export function App() {
         } else if (m.type === 'result') done(m.result);
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
-      w.postMessage({ type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
-        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url } satisfies WoaWorkerRequest);
+      startWorker(w, { type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
+        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url });
     });
   };
 
@@ -1039,8 +1193,10 @@ export function App() {
   const [stopAsk, setStopAsk] = useState(false);
   const cancel = () => {
     setStopAsk(false);
-    if (worker.current) {
-      worker.current.terminate();
+    const waited = !!backWait.current;
+    backWait.current?.();
+    if (worker.current || waited) {
+      worker.current?.terminate();
       worker.current = null;
       finish({ ok: false, title: t('result.cancelled') });
     } else api.cancel();
@@ -1055,6 +1211,7 @@ export function App() {
       error: run?.result?.reason ?? run?.result?.title ?? null, detail: run?.result?.detail ?? null, log: run?.log ?? [],
     };
   };
+  const saveLog = () => { api.saveLog(reportFacts()).then((r) => { if (r && 'path' in r) addLog(t('report.saved', { path: r.path })); }).catch(() => {}); };
   const closeRun = (again = false) => {
     for (const tok of servedTokens.current) api.releaseServed(tok);
     servedTokens.current = [];
@@ -1127,11 +1284,41 @@ export function App() {
       <Content component="p">{t(releases?.firmware?.tier.used === 'ci' ? 'noWindows.ci' : 'noWindows.useCi')}</Content>
     </Alert>
   );
+  // The lists this board needs: GitHub's, a saved copy, or none. Said wherever something is chosen by them.
+  const needed = board && releases ? [hasUefi(board) ? releases.lists.firmware : null, releases.lists.uefi[board.id] ?? null, hasWindows(board) ? releases.lists.winpe : null].filter((x): x is ListState => !!x) : [];
+  const listFailed = needed.find((x) => x.failed) ?? null;
+  const listSaved = listFailed ? null : needed.find((x) => x.saved !== null) ?? null;
+  const listFault = (x: ListState) => t(`list.fault.${x.fault ?? 'offline'}`);
+  const listAlert = board && (listFailed || listSaved) && (
+    <Alert isInline variant={listFailed ? 'warning' : 'info'} id={listFailed ? 'list-failed' : 'list-saved'}
+      title={listFailed ? t('list.failed.title') : t('list.saved.title', { date: new Date(listSaved!.saved!).toLocaleDateString(lang === 'en' ? 'en-GB' : 'zh-CN') })}
+      actionLinks={<AlertActionLink id="list-retry" onClick={() => loadLists(true)}>{t('task.retry')}</AlertActionLink>}>
+      {listsLoading && <p id="list-trying" role="status"><strong>{t('list.loading')}</strong></p>}
+      <Content component="p">{listFault((listFailed ?? listSaved)!)} {t(listFailed ? 'list.failed.text' : 'list.saved.text')}</Content>
+    </Alert>
+  );
+  // By itself again: when the computer is back online, when another board or task needs a missing list, and now and then.
+  const listTries = useRef(0);
+  const listBad = !!listFailed && !run;
+  useEffect(() => {
+    if (!listBad) { listTries.current = 0; return undefined; }
+    const wait = Math.min(300, 20 * 2 ** listTries.current) * 1000;
+    const again = () => { listTries.current++; loadLists(false); };
+    const id = setTimeout(again, wait);
+    window.addEventListener('online', again);
+    return () => { clearTimeout(id); window.removeEventListener('online', again); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listBad, releases]);
+  useEffect(() => {
+    if (listBad && !listsLoading) loadLists(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId, task]);
   const taskStep = board && (
     <StepPage title={t('step.task')} lead={t('task.lead', { board: board.name })}>
-      {releases && releases.problems.length > 0 && (
+      {listAlert}
+      {releases && !listFailed && releases.problems.length > 0 && (
         <Alert isInline variant="warning" title={t('task.problems')}
-          actionLinks={<AlertActionLink onClick={() => api.releases(true).then(setReleases)}>{t('task.retry')}</AlertActionLink>}>
+          actionLinks={<AlertActionLink onClick={() => loadLists(true)}>{t('task.retry')}</AlertActionLink>}>
           <List>{releases.problems.map((p) => <ListItem key={p}>{errorText(p)}</ListItem>)}</List>
         </Alert>
       )}
@@ -1194,7 +1381,7 @@ export function App() {
             <Radio id="task-armbian" name="task" label={t('task.armbian')} isChecked={task === 'armbian'} isDisabled={onBoard}
               onChange={() => setTask('armbian')} description={onBoard ? t('task.restore.here')
                 : t(!armbianTargetList.includes('drive') ? 'task.armbian.short.emmc' : board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
-            {board.emmc && board.factoryPage && (
+            {board.emmc && board.factoryPage && factoryShown && (
               <Radio id="task-factory" name="task" label={t('task.factory')} isChecked={task === 'factory'} isDisabled={onBoard}
                 onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : t('task.factory.short')} />
             )}
@@ -1231,6 +1418,7 @@ export function App() {
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {onBoard && task === 'windows' && here?.emmcRefusal && (
         <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(here.emmcRefusal)}</Alert>
       )}
@@ -1260,6 +1448,10 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task, boardId, fwRelease]);
   const upgradeReady = typeof upgrade === 'object' && upgrade !== null;
+  // What is chosen needs a list that is not there: Next waits for it (the page tries again by itself).
+  const listWaits = !!board && !!task && ((task === 'windows' && (!releases?.winpe || fwUnknown || otherFwUnknown)) || (task === 'stick' && !releases?.winpe)
+    || (armbianKeep && keepUnknown) || (task === 'upgrade' && fwUnknown && !upgradeReady)
+    || ((task === 'uefi' || task === 'uefi-keep' || task === 'uefi-sd') && (board.otherUefi ? otherFwUnknown : fwUnknown)));
   const upgradeStep = board && (
     <StepPage title={t('step.upgrade')} lead={t('upgrade.lead')}>
       <Alert isInline variant="info" title={t('upgrade.kept.title')}>{t('upgrade.kept.text')}</Alert>
@@ -1349,7 +1541,7 @@ export function App() {
   const armbianBootGroup = keepOffered && board && (
     <FormGroup role="radiogroup" fieldId="armbian-boot" label={t('armbian.boot')} isStack>
       <Radio id="armbian-boot-keep" name="armbian-boot" label={t('armbian.boot.keep')} isChecked={armbianKeep} isDisabled={!keepFirmwareOk}
-        onChange={() => setArmbianBoot('keep')} description={keepFirmwareOk ? t(onCard ? 'armbian.boot.keep.desc.sd' : 'armbian.boot.keep.desc')
+        onChange={() => setArmbianBoot('keep')} description={keepUnknown ? t('list.wait') : keepFirmwareOk ? t(onCard ? 'armbian.boot.keep.desc.sd' : 'armbian.boot.keep.desc')
           : t('armbian.boot.keep.no', { board: board.name, tag: fwTag })} />
       <Radio id="armbian-boot-replace" name="armbian-boot" label={t(onCard ? 'armbian.boot.card' : 'armbian.boot.replace')} isChecked={!armbianKeep}
         onChange={() => setArmbianBoot('replace')} description={t(onCard ? 'armbian.boot.card.desc' : 'armbian.boot.replace.desc')} />
@@ -1567,9 +1759,9 @@ export function App() {
       <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked={hybridDefault === 'windows'} onChange={() => setHybridDefault('windows')}
         description={t(hybridSd ? 'hybrid.default.windows.sd' : 'hybrid.default.windows')} />
       <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={hybridDefault === 'armbian'} isDisabled={!bootSup?.armbian}
-        onChange={() => setHybridDefault('armbian')} description={t(bootSup?.armbian ? (hybridSd ? 'hybrid.default.armbian.on.sd' : 'hybrid.default.armbian.on') : 'hybrid.default.armbian')} />
+        onChange={() => setHybridDefault('armbian')} description={t(keepUnknown ? 'list.wait' : bootSup?.armbian ? (hybridSd ? 'hybrid.default.armbian.on.sd' : 'hybrid.default.armbian.on') : 'hybrid.default.armbian')} />
       <FormHelperText><HelperText><HelperTextItem variant={hybridDefault ? 'default' : 'warning'}>{hybridDefault
-        ? t(bootSup ? 'hybrid.default.help' : 'hybrid.default.help.none') : t('why.hybrid.default')}</HelperTextItem></HelperText></FormHelperText>
+        ? t(bootSup ? 'hybrid.default.help' : keepUnknown ? 'list.wait' : 'hybrid.default.help.none') : t('why.hybrid.default')}</HelperTextItem></HelperText></FormHelperText>
     </FormGroup>
   );
   const hybridGroup = hybridPossible && (
@@ -1676,7 +1868,7 @@ export function App() {
   const toolsGroup = (
     <FormGroup label={t('tools.label')} fieldId="rk-tools" role="group">
       <Checkbox id="rk-tools" label={t('tools.on')} isChecked={rkTools} isDisabled={!toolsThere} onChange={(_e, v) => setRkToolsOn(v)}
-        description={board && !toolsBoard ? t('tools.notBoard', { board: board.name, soc: board.soc }) : toolsThere ? t('tools.desc') : t('tools.missing')} />
+        description={board && !toolsBoard ? t('tools.notBoard', { board: board.name, soc: board.soc }) : toolsThere ? t('tools.desc') : t(releases?.winpe ? 'tools.missing' : 'list.wait')} />
       <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={charsiuDesktop} isDisabled={!charsiuThere} onChange={(_e, v) => setCharsiuOn(v)}
         description={board && !board.npu ? t('charsiu.noNpu', { board: board.name, soc: board.soc })
           : releases?.charsiu ? t('charsiu.desc', { tag: releases.charsiu.tag, size: formatBytes(releases.charsiu.size) }) : t('charsiu.missing')} />
@@ -1789,11 +1981,13 @@ export function App() {
   );
 
   // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
-  const maskromCard = board && !onBoard && task !== 'stick' && (!driveTask || armbianKeepSd) && (!onPc || hybridSd) && (
+  const maskromCard = maskromOffHere ? <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
         <Stack hasGutter>
+          <RockusbTestNote />
+          {usbJob && <WriteWayPicker way={way} onWay={setWay} shown={shownOffered ? usbShown : null} onShown={setUsbShown} />}
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
           {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
           <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
@@ -1885,7 +2079,7 @@ export function App() {
     } else if (task === 'settings') {
       reviewRows = reviewRows.concat([
         [t('review.settings.read'), t(board.spi ? 'review.settings.read.spinor' : 'review.settings.read.emmc')],
-        [t('review.settings.list'), settingsList?.options ? t('review.settings.list.value', { tag: settingsList.tag ?? '?', n: settingsList.options.length }) : msg(settingsList?.why ?? t('review.unavailable'))],
+        [t('review.settings.list'), settingsList?.options ? t('review.settings.list.value', { tag: settingsList.tag ?? '?', n: settingsList.options.length }) : releases && fwUnknown ? t('list.wait') : msg(settingsList?.why ?? t('review.unavailable'))],
         [t('review.written'), t('review.settings.written')],
         [t('review.checked'), t('review.settings.checked')],
       ]);
@@ -1972,6 +2166,8 @@ export function App() {
       if (onBoard && board.firmwareStorage === 'spinor' && !here?.mtd.length) why = t('why.mtd');
       goLabel = onBoard ? t('go.erase') : t('go.connect');
     }
+    // Whatever else is missing: without the list nothing can be said to be unsupported or ready.
+    if (listWaits) why = t('list.why');
   }
 
   const erases = task !== 'upgrade' && task !== 'settings';
@@ -2037,6 +2233,8 @@ export function App() {
       )}
     </>
   );
+  // Over any other reason: nothing else to choose would make it work here.
+  if (maskromOffHere) why = maskromOffText(t, board?.name ?? '', offNote);
   const reviewStep = (
     <StepPage title={t('step.review')}>
       <Review rows={reviewRows} />
@@ -2093,7 +2291,7 @@ export function App() {
     if (hybridId && offerList.length && !simpleArmbianIds.includes(hybridId)) setHybridId(simpleArmbian.recommended);
     setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
     const st = await api.getSettings();
-    if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); api.releases(true).then(setReleases); }
+    if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); loadLists(true); }
     await api.setSettings({ uiMode: 'simple' });
     setModeState('simple');
   };
@@ -2114,7 +2312,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simpleDrives, boardId, hybridSd]);
   const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
-  const simpleReady = task === 'windows' ? !!edition && simpleHybridReady && !otherFwMissing
+  const simpleReady = listWaits ? false : task === 'windows' ? !!edition && simpleHybridReady && !otherFwMissing
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
@@ -2212,6 +2410,7 @@ export function App() {
   const simpleEditions = windows?.editions.filter((e) => !e.refuse) ?? [];
   const simpleWhatStep = board && (
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
+      {listAlert}
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
           {/* Every board that takes Windows; behind another project's firmware (TaishanPi 1M) that firmware goes first. */}
@@ -2225,7 +2424,7 @@ export function App() {
           {/* The firmware: one update on edk2-rk3576 boards; another project's firmware (TaishanPi 1M) has Advanced mode's two writes, with its words. */}
           {board.otherUefi ? firmwareTargets(board).filter((tg) => fwTasks.includes(tg.id as Task)).map((tg) => simpleChoice(tg.id as Task, fwText(board, tg, 'label'), fwText(board, tg, 'note')))
             : hasUefi(board) && simpleChoice(fwTasks[0] ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTasks.length)}
-          {simpleTaskList.includes('factory') && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
+          {simpleTaskList.includes('factory') && factoryShown && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2314,13 +2513,13 @@ export function App() {
         {task === 'armbian' && armbianBootGroup}
         {task === 'upgrade' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
-            <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t('s.upgrade.loading')}</Content>
+            <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t(releases && fwUnknown ? 'list.wait' : 's.upgrade.loading')}</Content>
           </FormGroup>
         )}
         {/* Another project's firmware (TaishanPi 1M): the release, and the known limit Advanced mode shows. */}
         {board.otherUefi && (task === 'uefi' || task === 'uefi-keep') && (
           <FormGroup fieldId="s-upgrade" label={fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'label')}>
-            <Content component="p" id="s-fw-other">{otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : releases ? t('why.firmware.other', { project: board.otherUefi.project }) : t('s.upgrade.loading')}</Content>
+            <Content component="p" id="s-fw-other">{otherFw ? `${otherFw.project} ${otherFw.tag}, ${otherFw.file}` : !releases ? t('s.upgrade.loading') : otherFwUnknown ? t('list.wait') : t('why.firmware.other', { project: board.otherUefi.project })}</Content>
             {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
@@ -2328,10 +2527,11 @@ export function App() {
         {/* SPI NOR boards (ROCK 4D): the release's image without the saved UEFI settings, as "UEFI firmware, keep the settings". */}
         {!board.otherUefi && task === 'uefi-keep' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
-            <Content component="p">{fwRelease ? t('s.upgrade.info.spi', { version: fwTag }) : releases ? t('why.firmware') : t('s.upgrade.loading')}</Content>
+            <Content component="p">{fwRelease ? t('s.upgrade.info.spi', { version: fwTag }) : !releases ? t('s.upgrade.loading') : t(fwUnknown ? 'list.wait' : 'why.firmware')}</Content>
           </FormGroup>
         )}
       </Form>
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
@@ -2366,8 +2566,11 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {simpleMaskrom && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
-      {simpleMaskrom && (
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
+      {usbJob && <WriteWayPicker way={way} onWay={setWay} shown={shownOffered ? usbShown : null} onShown={setUsbShown} />}
+      {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+      {simpleMaskrom && !maskromOffHere && (
         <Card isPlain>
           <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
           <CardBody>
@@ -2451,6 +2654,11 @@ export function App() {
     [t('confirm.kept'), board?.otherUefi ? (f?.mode === 'kept' ? t(otherKey('confirm.kept.checked.other'), { v: f.installed || board.otherUefi.project }) : t(otherKey('confirm.kept.value.other')))
       : f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
   ]);
+  const lostText = (l: Lost): string => (l.table === 'gpt' || l.table === 'mbr'
+    ? (l.partitions.length ? l.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
+    : t(l.table === 'damaged' ? 'confirm.lost.damaged' : 'confirm.lost.none'));
+  const lostRow = (l: Lost | undefined): Array<[string, string]> => (l ? [[t('confirm.lost'), lostText(l)]] : []);
+  const usbRow: Array<[string, string]> = c && (c as { usb?: boolean }).usb ? [[t('way.label'), t('confirm.usb')]] : [];
   const confirmText = c && (c.kind === 'upgrade' ? (
     <Review rows={[
       [t('confirm.upgrade.emmc'), `${c.manufacturer ?? '?'}, ${c.capacity ? `${GB(c.capacity)} (${c.capacity / 512} ${t('confirm.sectors')})` : t('confirm.storage.unknown')}`],
@@ -2462,24 +2670,28 @@ export function App() {
   ) : c.kind === 'whole' ? (
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.whole', { label: armbianFound?.file ?? c.label, size: formatBytes(c.bytes) })],
+      ...lostRow(c.lost),
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t(erasedKey)],
+      ...usbRow,
     ]} />
   ) : c.kind === 'armbian-keep' ? (
     <Stack hasGutter>
       <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
       <Review rows={[
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.armbian'), t('confirm.keep.armbian', { size: GB(c.armbian.bytes), lba: c.armbian.firstLba, file: c.armbian.label })],
         [t('confirm.boot'), c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')],
         [t('confirm.sent'), formatBytes(c.totalBytes)],
+        ...usbRow,
       ]} />
     </Stack>
   ) : c.kind === 'factory' ? (
     <Review rows={[
       [t('confirm.write'), t('confirm.restore.factory', { n: c.partitions.length, model: c.model, version: c.version, size: formatBytes(c.bytes) })],
       [t('restore.factory.parts'), c.partitions.map((p) => `${p.name} @ ${p.lba}`).join(', ')],
+      ...lostRow(c.lost),
       [t('confirm.storage'), c.capacity ? GB(c.capacity) : t('confirm.storage.unknown')],
       [t('review.erased'), t('review.restore.erased')],
     ]} />
@@ -2488,7 +2700,7 @@ export function App() {
       <Content component="p">{t('confirm.answered', { size: GB(c.capacity) })}</Content>
       <Review rows={[
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.windowsGets'), c.chosen && c.layout ? t('confirm.windowsGets.chosen', {
           size: GB(c.windowsBytes), win: GB(c.layout.windowsBytes),
           data: c.layout.data ? t('confirm.layout.data', { size: GB(c.layout.data.bytes), fs: c.layout.data.fs === 'ntfs' ? 'NTFS' : 'exFAT', label: c.layout.data.label }) : '',
@@ -2497,6 +2709,7 @@ export function App() {
         ...(c.armbian ? [[t('confirm.armbian'), t('confirm.armbian.value', { size: GB(c.armbian.bytes), file: c.armbian.label })] as [string, string]] : []),
         ...(c.boot ? [[t('confirm.boot'), c.boot.skipped ? t('confirm.boot.skipped', { why: c.boot.skipped }) : c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')] as [string, string]] : []),
         [t('confirm.sent'), formatBytes(c.totalBytes)],
+        ...usbRow,
       ]} />
     </Stack>
   ) : (
@@ -2508,6 +2721,8 @@ export function App() {
         [t('confirm.spi.settings'), t(`confirm.spi.settings.${c.spi.settings}`)] as [string, string],
       ] : []),
       ...(c.settings ? [[t('confirm.spi.settings'), c.settings.kept ? t('confirm.uefi.settings.kept', { a: c.settings.first, b: c.settings.last }) : t('confirm.uefi.settings.reset')] as [string, string]] : []),
+      // A GPT's partitions are the ones dropped; any other table, or none, is named here.
+      ...(c.lost && c.lost.table !== 'gpt' ? lostRow(c.lost) : []),
       ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
       ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
     ]} />
@@ -2562,10 +2777,13 @@ export function App() {
                 </CardBody>
               </Card>
             )}
+            {run.usb && !run.result && <UsbNote usb={run.usb} board={board} steps={board ? maskromSteps(board) : []}
+              onCode={(same) => { update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); worker.current?.postMessage({ type: 'usb-code-answer', same } satisfies WoaWorkerRequest); }} />}
             <ProgressList stages={run.stages} waiting={t('run.waiting')} />
             {run.result && (
               <Alert isInline variant={run.result.ok ? 'success' : 'danger'} title={run.result.title}>
                 {run.result.text && <p>{run.result.text}</p>}
+                {run.result.partly && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
                 {run.result.detail && <p className="detail">{run.result.detail}</p>}
                 {run.backup && <p>{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</p>}
               </Alert>
@@ -2577,12 +2795,12 @@ export function App() {
                 <CardBody><List component="ol" type={OrderType.number}>{run.result.next.map((n) => <ListItem key={n}>{n}</ListItem>)}</List></CardBody>
               </Card>
             )}
-            {run.result?.help === 'gone' && board && (
+            {(run.result?.help === 'gone' || run.result?.help === 'stuck') && board && (
               <Card>
-                <CardTitle>{t('gone.title')}</CardTitle>
+                <CardTitle>{t(run.result.help === 'stuck' ? 'stuck.title' : 'gone.title')}</CardTitle>
                 <CardBody>
                   <Stack hasGutter>
-                    <Content component="p">{t('gone.text')}</Content>
+                    <Content component="p">{t(run.result.help === 'stuck' ? 'stuck.text' : 'gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
                     <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
                     <Content component="p">{t('gone.retry')}</Content>
@@ -2594,7 +2812,7 @@ export function App() {
               <Card>
                 <CardTitle>{t('noboard.title')}</CardTitle>
                 <CardBody>
-                  {/* On Windows this also tells a board on Rockchip's Rockusb driver apart from no board at all. */}
+                  {/* On Windows the line names the driver when that is the reason. */}
                   {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
                   <List>
                     <ListItem>{t('noboard.mode')}</ListItem>
@@ -2608,7 +2826,13 @@ export function App() {
             )}
             <StackItem>
               {!run.result ? <Button variant="secondary" onClick={() => setStopAsk(true)}>{t('cancel')}</Button>
-                : run.result.ok ? <Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button>
+                : run.result.ok ? (
+                  <ActionList>
+                    <ActionListItem><Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button></ActionListItem>
+                    {/* The test on Windows needs the log of a good run too: the speed is in it. */}
+                    {!!api.rockusb?.test && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
+                  </ActionList>
+                )
                 : (
                   <ActionList>
                     <ActionListGroup>
@@ -2617,7 +2841,7 @@ export function App() {
                     </ActionListGroup>
                     <ActionListGroup>
                       <ActionListItem><Button variant="link" id="report-problem" onClick={() => { api.reportProblem(reportFacts()).catch(() => {}); }}>{t('report.open')}</Button></ActionListItem>
-                      <ActionListItem><Button variant="link" id="save-log" onClick={() => { api.saveLog(reportFacts()).then((r) => { if (r && 'path' in r) addLog(t('report.saved', { path: r.path })); }).catch(() => {}); }}>{t('report.save')}</Button></ActionListItem>
+                      <ActionListItem><Button variant="link" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>
                     </ActionListGroup>
                   </ActionList>
                 )}
@@ -2647,7 +2871,7 @@ export function App() {
       )}
       <SettingsModal open={settings} onClose={() => setSettings(false)} theme={theme} setTheme={setTheme}
         onOffer={(o) => setOffer(o)} onUpdate={() => { setSettings(false); setUpdating(true); }} writing={!!run && !run.result}
-        onAbout={() => { setSettings(false); setAbout(true); }} onFirmwareChannel={() => api.releases(true).then(setReleases)}
+        onAbout={() => { setSettings(false); setAbout(true); }} onFirmwareChannel={() => loadLists(true)}
         mode={mode} onMode={(m) => { setSettings(false); requestMode(m); }} />
       <Modal isOpen={!!modeAsk} onClose={() => setModeAsk(null)} variant="small" aria-labelledby="mode-title">
         <ModalHeader title={t('mode.reset.title')} labelId="mode-title" />
