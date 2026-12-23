@@ -4,7 +4,7 @@
 
 import type { Region } from '../woa/stage-layout';
 import { sliceSource } from '../woa/pieces';
-import { SECTOR, type Span } from './contract';
+import { LOADER, SECTOR, type Span } from './contract';
 
 /** Sectors, first and last included. */
 export interface Range { first: number; last: number }
@@ -43,12 +43,16 @@ export function splitRegions(regions: Region[], ranges: Range[]): { inside: Regi
 
 export const PRIMARY: Range = { first: 0, last: 33 };
 
+export interface Parts { body: Region[]; tables: Region[]; boot: Region[]; loader: Region[] }
+
 /**
- * The order on the disk: data, then the partition tables, then the boot region (only for an image that brings
- * its own). A write that breaks off before the last part leaves firmware that still starts.
+ * The order on the disk: data, then the partition tables; and only for an image that brings its own boot loader,
+ * the boot region, and at the very end the start of the loader (write.ts). A write that breaks off before the boot
+ * region leaves firmware that still starts.
  */
-export function usbOrder(regions: Region[], diskSectors: number, boot: Range[]): { body: Region[]; tables: Region[]; boot: Region[] } {
+export function usbOrder(regions: Region[], diskSectors: number, boot: Range[]): Parts {
   const b = splitRegions(regions, boot);
   const t = splitRegions(b.outside, [PRIMARY, { first: diskSectors - 33, last: diskSectors - 1 }]);
-  return { body: t.outside, tables: t.inside, boot: b.inside };
+  const l = splitRegions(b.inside, [LOADER]);
+  return { body: t.outside, tables: t.inside, boot: l.outside, loader: l.inside };
 }

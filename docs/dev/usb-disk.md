@@ -8,15 +8,16 @@ says where the app's side is and what it guarantees.
 
 1. The job is planned over MaskROM as always (`src/woa/woa-worker.ts`), and
    confirmed once.
-2. `src/woa/usb-job.ts` reads the info block of the firmware that will run.
-   Without one the whole plan goes over MaskROM in the same session.
+2. `src/woa/usb-job.ts` reads the card of the firmware that will run.
+   Without a valid one the whole plan goes over MaskROM in the same session.
 3. The part of the plan in the protected regions goes over MaskROM and is
    compared. The request is written last. The board restarts.
 4. `src/main/usb-disk.ts` looks for the disk and starts the privileged helper,
    which proves the disk and opens it.
 5. `src/usbdisk/write.ts` writes the data, then the partition tables, then (only
-   for an image with its own boot loader) the boot region, reads everything
-   back and ends the session.
+   for an image with its own boot loader) the boot region, and reads everything
+   back. The start of that loader is zeroed before the boot region is touched and
+   written at the very end: until then the boot ROM ends in MaskROM by itself.
 
 ## The helpers
 

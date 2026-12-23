@@ -5,8 +5,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { Region } from '../woa/stage-layout';
-import { SECTOR } from './contract';
+import { LOADER, SECTOR } from './contract';
 import { DISK_BLOCK, type Disk } from './frames';
+import type { Parts } from './split';
 
 export interface WriteHooks {
   stage(s: 'write' | 'check'): void;
@@ -26,20 +27,19 @@ export interface WriteState {
 
 const padded = (n: number) => Math.ceil(n / SECTOR) * SECTOR;
 
-/** `state` is kept up to date, so the caller knows what a failure left behind. */
-export async function writeDisk(disk: Disk, parts: { body: Region[]; tables: Region[]; boot: Region[] }, h: WriteHooks, state: WriteState): Promise<{ bytes: number; speed: number }> {
+/**
+ * `state` is kept up to date, so the caller knows what a failure left behind.
+ *
+ * An image with its own boot loader: before the boot region is touched the start of the loader is zeroed, and it is
+ * written only when everything else has been compared. In between the boot ROM finds nothing to start and ends in
+ * MaskROM by itself, whatever breaks off (docs/USB-DISK-AUTO.md, "The order for a whole disk").
+ */
+export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: WriteState): Promise<{ bytes: number; speed: number }> {
   const now = h.now ?? (() => performance.now());
-  const all = [...parts.body, ...parts.tables, ...parts.boot];
-  const total = all.reduce((n, r) => n + padded(r.source.size), 0);
-  const sums: string[] = [];
-  h.stage('write');
-  const from = now();
-  for (const [i, r] of all.entries()) {
-    if (i === parts.body.length + parts.tables.length && parts.boot.length) {
-      // What was sent so far is on the storage before the part without which nothing starts.
-      await disk.flush();
-      state.boot = true;
-    }
+  const first = [...parts.body, ...parts.tables, ...parts.boot];
+  const total = [...first, ...parts.loader].reduce((n, r) => n + padded(r.source.size), 0);
+  const sums = new Map<Region, string>();
+  const write = async (r: Region) => {
     const sum = sha256.create();
     for (let off = 0; off < r.source.size; off += DISK_BLOCK) {
       const n = Math.min(DISK_BLOCK, r.source.size - off);
@@ -51,15 +51,10 @@ export async function writeDisk(disk: Disk, parts: { body: Region[]; tables: Reg
       state.written += d.length;
       h.progress(state.written, total);
     }
-    sums.push(bytesToHex(sum.digest()));
-  }
-  await disk.flush();
-  const speed = (state.written * 1000) / Math.max(1, now() - from);
-  h.log(`USB disk: ${(state.written / 1e6).toFixed(1)} MB written, ${(speed / 1e6).toFixed(1)} MB/s.`);
-
-  h.stage('check');
+    sums.set(r, bytesToHex(sum.digest()));
+  };
   let checked = 0;
-  for (const [i, r] of all.entries()) {
+  const check = async (r: Region) => {
     const sum = sha256.create();
     const size = padded(r.source.size);
     for (let off = 0; off < size; off += DISK_BLOCK) {
@@ -68,7 +63,32 @@ export async function writeDisk(disk: Disk, parts: { body: Region[]; tables: Reg
       checked += d.length;
       h.progress(checked, total);
     }
-    if (bytesToHex(sum.digest()) !== sums[i]) throw new CompareError(`${r.label} does not read back as written (sector ${r.lba})`);
+    if (bytesToHex(sum.digest()) !== sums.get(r)) throw new CompareError(`${r.label} does not read back as written (sector ${r.lba})`);
+  };
+
+  h.stage('write');
+  const from = now();
+  for (const [i, r] of first.entries()) {
+    if (i === parts.body.length + parts.tables.length) {
+      // What was sent so far is on the storage before the part without which nothing starts.
+      await disk.flush();
+      state.boot = true;
+      await disk.write(LOADER.first * SECTOR, new Uint8Array((LOADER.last - LOADER.first + 1) * SECTOR));
+      await disk.flush();
+    }
+    await write(r);
+  }
+  await disk.flush();
+  const speed = (state.written * 1000) / Math.max(1, now() - from);
+  h.log(`USB disk: ${(state.written / 1e6).toFixed(1)} MB written, ${(speed / 1e6).toFixed(1)} MB/s.`);
+
+  h.stage('check');
+  for (const r of first) await check(r);
+  if (parts.loader.length) {
+    state.boot = true;
+    for (const r of parts.loader) await write(r);
+    await disk.flush();
+    for (const r of parts.loader) await check(r);
   }
   h.log(`USB disk: all ${total} bytes read back and equal.`);
   return { bytes: state.written, speed };

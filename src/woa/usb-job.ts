@@ -9,7 +9,7 @@
 // writeRegions (maskrom-regions.ts) stays as it is: only its job differs.
 
 import type { Runner } from '../maskrom/sequence';
-import { PLACE, PLACE_BYTES, PLACE_LBA, requestBlock, storedInfo, type Info, type Span, type DiskRequest } from '../usbdisk/contract';
+import { PLACE_LBA, readCard, requestBlock, SECTOR, type Info, type Span, type DiskRequest } from '../usbdisk/contract';
 import { UsbFailure, type Cause } from '../usbdisk/fallback';
 import { writeOverUsb, type FlowResult, type OpenedDisk } from '../usbdisk/flow';
 import { DISK_BLOCK } from '../usbdisk/frames';
@@ -69,8 +69,9 @@ export async function writeThroughUsb(runner: Runner, job: RegionJob, hooks: Reg
   j.plan = async (p) => {
     const planned = await job.plan(p);
     if ('stop' in planned) return planned;
-    const info = await firmwareInfo(o, p);
-    if (!info || p.capacity === null) {
+    const card = await firmwareCard(o, p);
+    const info = card?.info ?? null;
+    if (!card || !info || p.capacity === null) {
       hooks.log(`USB disk mode: ${info ? 'the size of the eMMC is not known' : 'this firmware does not have it'}; everything goes over MaskROM.`);
       o.usb.tell('usb.back.noMode');
       return planned;
@@ -85,7 +86,7 @@ export async function writeThroughUsb(runner: Runner, job: RegionJob, hooks: Reg
     const first = o.wholeDisk ? [] : inside;
     hooks.log(`USB disk mode: ${first.reduce((n, r) => n + r.source.size, 0)} bytes of firmware and the request go over MaskROM, the rest over USB.`);
     return {
-      regions: [...first, { lba: PLACE_LBA, source: bytesSource(requestBlock(request)), label: 'The request for USB disk mode' }],
+      regions: [...first, { lba: PLACE_LBA, source: bytesSource(requestBlock(request, card.sectors)), label: 'The request for USB disk mode' }],
       summary: { ...(planned.summary as object), usb: true },
     };
   };
@@ -102,9 +103,11 @@ export async function writeThroughUsb(runner: Runner, job: RegionJob, hooks: Reg
   return merged(f, { capacity: rest.capacity, written: r.written, summary: r.summary });
 }
 
-async function firmwareInfo(o: UsbJob, p: Probe): Promise<Info | null> {
-  if (o.firmware) return o.firmware.size >= PLACE + PLACE_BYTES ? storedInfo(o.firmware.read(PLACE, PLACE_BYTES), o.board.id) : null;
-  return storedInfo((await p.read?.(PLACE_LBA, PLACE_BYTES / 512)) ?? null, o.board.id);
+/** The card of the firmware that will read the request: of the image written with the job, or of the board. */
+async function firmwareCard(o: UsbJob, p: Probe): ReturnType<typeof readCard> {
+  const image = o.firmware;
+  if (image) return readCard(async (lba, n) => (image.size >= (lba + n) * SECTOR ? image.read(lba * SECTOR, n * SECTOR) : null), o.board.id);
+  return p.read ? readCard(p.read, o.board.id) : null;
 }
 
 /** The board shows its storage already, started from its own menu: the firmware and its settings are kept. */

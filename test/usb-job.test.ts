@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { FakeRockusb } from './fake-rockusb';
-import { FakeDisk, infoBlock, REGIONS, S, TOKEN } from './fake-usb-disk';
+import { card, FakeDisk, S, TOKEN } from './fake-usb-disk';
 import { syntheticLoader } from './synthetic-loader';
 import { createRockusbRunner } from '../src/rockusb/runner';
 import { HelperTransport } from '../src/rockusb/transport';
@@ -28,7 +28,8 @@ const PLAN = () => [region(64, 1000, 6), region(2048, 3000, 7), region(20000, 50
 function setup(o: { stored: boolean; image?: Uint8Array | null; wholeDisk?: boolean; noDisk?: boolean; code?: string; sameCode?: boolean; plan?: Region[] }) {
   const mask = new FakeRockusb({ pid: 0x350b, storages: { 1: BYTES } });
   const store = mask.stores.get(1)!;
-  if (o.stored) store.write(PLACE, infoBlock({ board: 'tspi4m' }));
+  const CARD = card('tspi4m', 2048 * S, new Uint8Array(4096));
+  if (o.stored) store.write(60 * S, CARD);
   const log: string[] = [];
   const told: string[] = [];
   const stages: string[] = [];
@@ -65,7 +66,7 @@ describe('a job through USB disk mode', () => {
     const r = await writeThroughUsb(t.runner, t.job, t.hooks, t.usbJob);
     expect(r).toMatchObject({ ok: true, capacity: BYTES, usb: { restarts: true } });
     expect(t.mask.resets).toBe(1);
-    expect(Buffer.from(t.request()!)).toEqual(Buffer.from(requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false })));
+    expect(Buffer.from(t.request()!)).toEqual(Buffer.from(requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false }, card('tspi4m', 2048 * S, new Uint8Array(4096)))));
     // Over MaskROM: only the protected part.
     expect([t.store.read(64 * S, 1)[0], t.store.read(2048 * S, 1)[0], t.store.read(20000 * S, 1)[0], t.store.read(0, 1)[0]]).toEqual([6, 7, 0, 0]);
     // On the disk at the end: all of the plan.
@@ -76,11 +77,11 @@ describe('a job through USB disk mode', () => {
     expect(t.stages.slice(-2)).toEqual(['usb-write', 'usb-check']);
   });
   it('takes the mode from the firmware that is written, not the one on the board', async () => {
-    const image = new Uint8Array(1 << 20);
+    const image = new Uint8Array(2 << 20);
     const without = setup({ stored: true, image });
     expect(await writeThroughUsb(without.runner, without.job, without.hooks, without.usbJob)).toMatchObject({ ok: true });
     expect(without.usb.opens).toBe(0);
-    image.set(infoBlock({ board: 'tspi4m' }), PLACE);
+    image.set(card('tspi4m', 2048 * S, new Uint8Array(4096)), 60 * S);
     const withIt = setup({ stored: false, image });
     expect(await writeThroughUsb(withIt.runner, withIt.job, withIt.hooks, withIt.usbJob)).toMatchObject({ ok: true });
     expect(withIt.usb.ended).toBe('restart');
@@ -102,7 +103,7 @@ describe('a job through USB disk mode', () => {
     expect(t.request()!.slice(16, 20)).toEqual(Uint8Array.of(7, 0, 0, 0));
     expect(t.store.read(64 * S, 1)[0]).toBe(0);
     expect(t.usb.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
-    expect(t.usb.order.at(-1)).toBeGreaterThanOrEqual(2048 * S);
+    expect(t.usb.order.at(-1)).toBe(64 * S);
   });
   it('no disk: says why, and what the second write may take as confirmed', async () => {
     const t = setup({ stored: true, noDisk: true });

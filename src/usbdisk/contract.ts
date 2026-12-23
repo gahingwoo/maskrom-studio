@@ -1,6 +1,6 @@
 // What the app and the firmware agree on for a write through USB disk mode:
 // docs/USB-DISK-AUTO.md of gahingwoo/edk2-extras, version 1. The app leaves a
-// one-shot request at sectors 56 to 63 of the storage the firmware starts
+// one-shot request at sector 56 of the storage the firmware starts
 // from; the firmware then shows the storage as a USB disk, and answers one
 // read of exactly that place with a block saying which session, board and
 // regions it is. A command written there ends the session. The two C helpers
@@ -16,6 +16,11 @@ export const TOKEN_BYTES = 16;
 export const PLACE = 0x7000;
 export const PLACE_BYTES = 4096;
 export const PLACE_LBA = PLACE / SECTOR;
+/** The card of the firmware: sectors 60 to 63 of its image and of the storage it was written to. */
+export const CARD_LBA = 60;
+export const CARD_SECTORS = 4;
+/** The start of the boot loader: without it the boot ROM ends in MaskROM by itself. */
+export const LOADER = { first: 64, last: 71 };
 
 const VERSION = 1;
 export const STORAGE = { emmc: 1, sd: 2, nvme: 3 } as const;
@@ -60,9 +65,14 @@ function block(magic: string, words: number[], tokenAt: number, token: Uint8Arra
  */
 export const TIMEOUT_S = 300;
 
-/** The request, to be written last, at PLACE_LBA. At a timeout the board goes back to MaskROM by itself. */
-export function requestBlock(r: Omit<DiskRequest, 'boardId'>, timeout = TIMEOUT_S): Uint8Array {
-  return block('USBDAUTO', [VERSION, STORAGE[r.storage], 1 | (r.wholeDisk ? 2 : 0) | 4, timeout], 24, r.token);
+/**
+ * The request, to be written last, at PLACE_LBA, with the card of the firmware that will read it (sectors 60 to 63)
+ * behind it. At a timeout the board goes back to MaskROM by itself.
+ */
+export function requestBlock(r: Omit<DiskRequest, 'boardId'>, card: Uint8Array | null = null, timeout = TIMEOUT_S): Uint8Array {
+  const b = block('USBDAUTO', [VERSION, STORAGE[r.storage], 1 | (r.wholeDisk ? 2 : 0) | 4, timeout], 24, r.token);
+  if (card) b.set(card.subarray(0, CARD_SECTORS * SECTOR), (CARD_LBA - PLACE_LBA) * SECTOR);
+  return b;
 }
 
 export const END = { restart: 1, maskrom: 2 } as const;
@@ -79,7 +89,7 @@ export interface Info {
   wholeDisk: boolean;
   byRequest: boolean;
   storage: number;
-  /** Mb/s: 5000, 480 or 12; 0 in a stored block. */
+  /** Mb/s: 5000, 480 or 12; 0 in a card. */
   link: number;
   bytes: number;
   blockSize: number;
@@ -89,7 +99,11 @@ export interface Info {
   code: string;
   board: string;
   firmware: string;
+  /** In a card: the 4096 bytes at this place have this CRC-32; it ties the card to its firmware. */
+  fit: { at: number; crc: number } | null;
 }
+
+const FIT_HEAD = 4096;
 
 /** The info block, or null when the bytes are not a good one. */
 export function parseInfo(b: Uint8Array): Info | null {
@@ -107,13 +121,23 @@ export function parseInfo(b: Uint8Array): Info | null {
     running: !!(flags & 1), canWrite: !!(flags & 2), wholeDisk: !!(flags & 4), byRequest: !!(flags & 8),
     storage: v.getUint32(24, true), link: v.getUint32(28, true), bytes: Number(v.getBigUint64(32, true)), blockSize: v.getUint32(40, true),
     protect, token: b.slice(112, 128), code: ascii(144, 8), board: ascii(160, 32), firmware: ascii(192, 64),
+    fit: v.getUint32(264, true) === FIT_HEAD ? { at: Number(v.getBigUint64(256, true)), crc: v.getUint32(268, true) } : null,
   };
 }
 
-/** The stored block of a firmware image or of the board: null when that firmware does not know this contract. */
-export function storedInfo(b: Uint8Array | null, board: BoardId): Info | null {
-  const i = b && parseInfo(b);
-  return i && i.boardId === BOARD_IDS[board] && i.takes >= VERSION ? i : null;
+/** Sectors of a firmware image or of the board; null when they cannot be read. */
+export type ReadSectors = (lba: number, sectors: number) => Promise<Uint8Array | null>;
+
+/**
+ * The card of the firmware in an image or on the board, with its sectors; null when that firmware does not know
+ * this contract. A card left over beside another firmware does not match its FIT and does not count.
+ */
+export async function readCard(read: ReadSectors, board: BoardId): Promise<{ info: Info; sectors: Uint8Array } | null> {
+  const sectors = await read(CARD_LBA, CARD_SECTORS);
+  const info = sectors && sectors.length === CARD_SECTORS * SECTOR ? parseInfo(sectors) : null;
+  if (!sectors || !info || !info.fit || info.boardId !== BOARD_IDS[board] || info.takes < VERSION || info.fit.at % SECTOR) return null;
+  const head = await read(info.fit.at / SECTOR, FIT_HEAD / SECTOR);
+  return head && head.length === FIT_HEAD && crc32(head) === info.fit.crc ? { info, sectors } : null;
 }
 
 /**

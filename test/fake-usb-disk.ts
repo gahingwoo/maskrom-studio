@@ -34,6 +34,17 @@ export function infoBlock(o: { board: BoardId; bytes?: number; flags?: number; l
   return b;
 }
 
+/** The card of a firmware whose FIT starts with `head`, sectors 60 to 63. */
+export function card(board: BoardId, fitAt: number, head: Uint8Array, protect?: Span[]): Uint8Array {
+  const b = infoBlock({ board, protect }).slice(0, 2048);
+  const v = new DataView(b.buffer);
+  v.setBigUint64(256, BigInt(fitAt), true);
+  v.setUint32(264, 4096, true);
+  v.setUint32(268, crc32(head.subarray(0, 4096)), true);
+  v.setUint32(508, crc32(b.subarray(0, 508)), true);
+  return b;
+}
+
 export class FakeDisk {
   data: Uint8Array;
   ended: End | null = null;
@@ -96,6 +107,6 @@ export class FakeDisk {
   }
 
   drive(device = '/dev/sdz') {
-    return { device, description: 'UEFI eMMC USB disk', size: this.o.bytes, isUSB: true, isSystem: false, isRemovable: true, isReadOnly: false, isCard: false, isVirtual: false, mountpoints: [], busType: 'USB', raw: device, error: null };
+    return { device, description: 'Rockchip USB Disk eMMC', size: this.o.bytes, isUSB: true, isSystem: false, isRemovable: true, isReadOnly: false, isCard: false, isVirtual: false, mountpoints: [], busType: 'USB', raw: device, error: null };
   }
 }

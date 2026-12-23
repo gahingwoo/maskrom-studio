@@ -30,10 +30,10 @@ export type FlowResult =
    */
   | { ok: false; cause: Cause; detail: string; partly: boolean; boot: boolean; ended: boolean };
 
-/** `boot`: the regions the firmware lives in (of the stored info block), written last when the image brings its own. */
+/** `boot`: the regions the firmware lives in (of its card), written last when the image brings its own. */
 export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number; regions: Region[]; boot: Span[] }, d: FlowDeps): Promise<FlowResult> {
   const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), rangesOf(o.boot));
-  if (parts.boot.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
+  if (parts.boot.length + parts.loader.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
   let partly = false;
   for (let tried = 1; ; tried++) {
     const state: WriteState = { boot: false, written: 0 };
@@ -45,7 +45,7 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
       opened = await d.open({ request: o.request, bytes: o.diskBytes, again: tried > 1 });
       const { info, disk } = opened;
       d.log(`USB disk: ${info.board}, firmware "${info.firmware}", link ${info.link} Mb/s.`);
-      if (splitRegions(o.regions, rangesOf(info.protect)).inside.length) throw new UsbFailure('no-mode', 'the firmware protects more than its stored block says');
+      if (splitRegions(o.regions, rangesOf(info.protect)).inside.length) throw new UsbFailure('no-mode', 'the firmware protects more than its card says');
       if (info.link < 5000) {
         d.tell('usb.usb2');
         const speed = await readSpeed(disk, d.hooks.now);

@@ -6,7 +6,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, constants, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, requestBlock, storedInfo, USB_DISK_BOARDS } from '../src/usbdisk/contract';
+import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, readCard, requestBlock, USB_DISK_BOARDS } from '../src/usbdisk/contract';
 import { FALLBACK, nextStep, type Cause } from '../src/usbdisk/fallback';
 import { writeOverUsb, type FlowResult } from '../src/usbdisk/flow';
 import { decodeOpen, diskOver, DISK_OP, encodeOpen, openedInfo } from '../src/usbdisk/frames';
@@ -27,7 +27,7 @@ const MIB = 1 << 20;
 describe('the contract', () => {
   // The test vectors of docs/USB-DISK-AUTO.md.
   it('makes the request and the command as the document does', () => {
-    const r = requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: true }, 300);
+    const r = requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: true });
     expect(r.length).toBe(4096);
     expect(used(r)).toBe('555342444155544f0100000001000000070000002c010000101112131415161718191a1b1c1d1e1f');
     expect(crc(r)).toBe('B9D6A653');
@@ -35,18 +35,27 @@ describe('the contract', () => {
     expect(used(c)).toBe('55534244434d44000100000002000000101112131415161718191a1b1c1d1e1f');
     expect(crc(c)).toBe('47CC0AFE');
   });
-  it('reads the stored block of the TaishanPi 4M, and only for that board', () => {
-    const b = new Uint8Array(4096);
-    b.set(Buffer.from('55534244494e464f01000000010088350100000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d', 'hex'));
-    b.set([0x38, 0xdc, 0xe3, 0x55], 508);
-    const i = storedInfo(b, 'tspi4m')!;
-    expect(i.board).toBe('TaishanPi 4M');
-    expect(rangesOf(i.protect)).toEqual([{ first: 34, last: 2046 }, { first: 2048, last: 18431 }]);
-    expect(storedInfo(b, 'tspi3m')).toBeNull();
-    b[200] ^= 1;
-    expect(storedInfo(b, 'tspi4m')).toBeNull();
-    expect(storedInfo(new Uint8Array(4096), 'tspi4m')).toBeNull();
-    expect(storedInfo(null, 'tspi4m')).toBeNull();
+  it('reads the card of the TaishanPi 4M, only for that board and only beside its own firmware', async () => {
+    const image = new Uint8Array(3 * MIB);
+    image.set(Buffer.from('55534244494e464f01000000010088350100000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000010000011001cc7', 'hex'), 60 * 512);
+    image.set([0x58, 0xd4, 0x0e, 0xb1], 60 * 512 + 508);
+    const read = async (lba: number, n: number) => image.slice(lba * 512, (lba + n) * 512);
+    const c = (await readCard(read, 'tspi4m'))!;
+    expect(c.info.board).toBe('TaishanPi 4M');
+    expect(c.sectors.length).toBe(2048);
+    expect(rangesOf(c.info.protect)).toEqual([{ first: 34, last: 2046 }, { first: 2048, last: 18431 }]);
+    expect(await readCard(read, 'tspi3m')).toBeNull();
+    // The card of another build next to this firmware.
+    image[c.info.fit!.at + 100] ^= 1;
+    expect(await readCard(read, 'tspi4m')).toBeNull();
+    image[c.info.fit!.at + 100] ^= 1;
+    image[60 * 512 + 200] ^= 1;
+    expect(await readCard(read, 'tspi4m')).toBeNull();
+    expect(await readCard(async () => null, 'tspi4m')).toBeNull();
+  });
+  it('puts the card behind the request', () => {
+    const r = requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false }, new Uint8Array(2048).fill(7));
+    expect([r.length, r[2047], r[2048], r[4095]]).toEqual([4096, 0, 7, 7]);
   });
   it('refuses a token that is no token', () => {
     expect(() => requestBlock({ token: new Uint8Array(16), storage: 'emmc', wholeDisk: false })).toThrow(/not all zero/);
@@ -58,7 +67,7 @@ describe('the contract', () => {
   });
   it('looks only at USB disks of the right size, the likely ones first', () => {
     const d = (description: string, size: number, isUSB: boolean) => ({ description, size, isUSB });
-    expect(candidates([d('Stick', 5, true), d('UEFI eMMC USB disk', 5, true), d('Other', 6, true), d('SSD', 5, false)], 5).map((x) => x.description)).toEqual(['UEFI eMMC USB disk', 'Stick']);
+    expect(candidates([d('Stick', 5, true), d('Rockchip USB Disk eMMC', 5, true), d('Other', 6, true), d('SSD', 5, false)], 5).map((x) => x.description)).toEqual(['Rockchip USB Disk eMMC', 'Stick']);
   });
 });
 
@@ -81,7 +90,8 @@ describe('the split', () => {
     const o = usbOrder([region(0, 34, 1), region(64, 10, 2), region(30000, 5, 3), region(65536 - 33, 33, 4)], 65536, rangesOf(REGIONS.tspi4m!));
     expect(o.body.map((r) => r.lba)).toEqual([30000]);
     expect(o.tables.map((r) => r.lba)).toEqual([0, 65536 - 33]);
-    expect(o.boot.map((r) => r.lba)).toEqual([64]);
+    expect(o.loader.map((r) => r.lba)).toEqual([64]);
+    expect(o.boot.map((r) => r.lba)).toEqual([72]);
   });
 });
 
@@ -153,9 +163,14 @@ describe('writing over USB', () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
     const { r } = await run({ disks: () => [d], request: { wholeDisk: true }, regions: [region(0, 24000, 5, 'image')] });
     expect(r.ok).toBe(true);
-    const boot = d.order.findIndex((at) => at >= 34 * S && at < 18432 * S && at !== 2047 * S);
-    expect(d.order.slice(boot).every((at) => at >= 34 * S && at < 18432 * S)).toBe(true);
-    expect(d.flushes).toContain(boot);
+    // The loader's place: zeroed when the boot region begins, written at the very end.
+    const loader = d.order.flatMap((at, i) => (at === 64 * S ? [i] : []));
+    expect(loader.length).toBe(2);
+    expect(loader[1]).toBe(d.order.length - 1);
+    const inBoot = (at: number) => at >= 34 * S && at < 18432 * S && at !== 2047 * S;
+    expect(d.order.slice(0, loader[0]).some(inBoot)).toBe(false);
+    expect(d.order.slice(loader[0]).every(inBoot)).toBe(true);
+    expect(d.flushes).toEqual(expect.arrayContaining([loader[0], loader[0] + 1, loader[1], loader[1] + 1]));
     expect(d.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
   });
   it('a plan that writes protected regions without the flag never starts', async () => {
@@ -241,13 +256,21 @@ describe('back to MaskROM', () => {
     expect(failed(r)).toMatchObject({ cause: 'link-lost', boot: true, partly: true });
     expect(told.some((x) => x.endsWith('.again'))).toBe(false);
   });
+  it('a boot region that does not compare: the loader is not written, so the board ends in MaskROM', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
+    const h = d.helper.bind(d);
+    d.helper = () => { const x = h(); return { ...x, ask: async (q) => { const a = await x.ask(q); if (q[0] === DISK_OP.read) a[5] ^= 1; return a; } }; };
+    const { r } = await run({ disks: () => [d], request: { wholeDisk: true }, regions: [region(0, 24000, 5)] });
+    expect(failed(r)).toMatchObject({ cause: 'bad-write', boot: true, ended: true });
+    expect(d.data.subarray(64 * S, 72 * S).every((x) => x === 0)).toBe(true);
+  });
   it('USB 2 slower than MaskROM: nothing is written, the board goes to MaskROM by itself', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, link: 480 });
     const { r } = await run({ disks: () => [d], slow: ((32 * MIB) / MASKROM_SPEED) * 1000 * 2 });
     expect(failed(r)).toMatchObject({ cause: 'slow-link', partly: false, ended: true });
     expect(d.writes).toBe(0);
   });
-  it('a firmware that protects more than its stored block says is not written around', async () => {
+  it('a firmware that protects more than its card says is not written around', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, protect: [{ start: 34 * S, end: 30000 * S }] });
     expect(failed((await run({ disks: () => [d] })).r)).toMatchObject({ cause: 'no-mode', ended: true });
     expect(d.writes).toBe(0);

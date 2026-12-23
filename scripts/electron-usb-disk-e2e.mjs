@@ -20,19 +20,19 @@ for (const n of ['fake-rockusb-process', 'fake-usb-disk-process']) {
   await build({ entryPoints: [`test/${n}.ts`], bundle: true, platform: 'node', format: 'esm', outfile: join(tmp, `${n}.mjs`), logLevel: 'warning' });
 }
 await build({ stdin: { contents: "export * from './test/fake-usb-disk';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'kit.mjs'), logLevel: 'warning' });
-const { infoBlock } = await import(join(tmp, 'kit.mjs'));
+const { card } = await import(join(tmp, 'kit.mjs'));
 const BYTES = 30535680 * 512;
 const protect = [{ start: 34 * 512, end: 8192 * 512 }, { start: 20480 * 512, end: 30719 * 512 }];
-// The eMMC with a firmware that has the mode: a loader and the stored info block.
-const start = Buffer.alloc(1 << 20);
+// The eMMC with a firmware that has the mode: a loader and the card.
+const start = Buffer.alloc(11 << 20);
 start.write('EFI PART', 512);
 start.write('RKNS', 64 * 512);
-Buffer.from(infoBlock({ board: 'tspi1m', protect })).copy(start, 0x7000);
+Buffer.from(card('tspi1m', 20480 * 512, new Uint8Array(4096), protect)).copy(start, 60 * 512);
 writeFileSync(join(tmp, 'emmc.bin'), start);
 const image = Buffer.alloc((6 << 20) + 512).map((_x, i) => (i * 7 + (i >> 12)) & 255);
 image[510] = 0x55; image[511] = 0xaa;
 writeFileSync(join(tmp, 'armbian.img'), image);
-writeFileSync(join(tmp, 'drives.json'), JSON.stringify([{ device: '/dev/sdz', raw: '/dev/sdz', description: 'UEFI eMMC USB disk', size: BYTES, isUSB: true, isSystem: false, isRemovable: true, isReadOnly: false, isCard: false, isVirtual: false, mountpoints: [] }]));
+writeFileSync(join(tmp, 'drives.json'), JSON.stringify([{ device: '/dev/sdz', raw: '/dev/sdz', description: 'Rockchip USB Disk eMMC', size: BYTES, isUSB: true, isSystem: false, isRemovable: true, isReadOnly: false, isCard: false, isVirtual: false, mountpoints: [] }]));
 const saved = join(tmp, 'saved.bin');
 const report = join(tmp, 'report.json');
 
@@ -66,6 +66,7 @@ async function app(more, usb, fn) {
   } catch (e) { console.log(await body(page).catch(() => '')); await page.click('.log button').catch(() => {}); console.log(await page.evaluate(() => document.querySelector('.log')?.textContent ?? '').catch(() => '')); throw e; } finally { await a.close(); }
 }
 const go = async (page) => {
+  await page.click('label[for="review-understood"]');
   await next(page);
   // The page may ask before the job, and does once the board was read.
   await page.click('.pf-v6-c-card__body button.pf-m-danger', { timeout: 90000 });
