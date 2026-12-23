@@ -195,14 +195,32 @@ jobs:
           Get-Content C:\hb\host-build.log
           if ($rc) { throw "host-build.cmd: $rc" }
           if (Test-Path C:\hb\host-build.log.left.txt) { throw "left out: $(Get-Content C:\hb\host-build.log.left.txt -Raw)" }
+          # A copy is looked into below: the original is built again in the next step.
+          Copy-Item C:\w\emmc.vhd C:\w\check.vhd
+      # The check must be able to fail: a driver DISM did not add is named, a storage driver stops the install.
+      - name: A driver that does not go in is noticed
+        if: matrix.board == 'tspi3m'
+        run: |
+          Add-Content C:\hb\rk3576-drivers\infs.txt 'nosuch.inf'
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 8
+          if ($LASTEXITCODE) { Get-Content C:\hb\host-build.log -Tail 60; throw 'an optional driver must not stop the install' }
+          if ((Get-Content C:\hb\host-build.log.left.txt -Raw) -notmatch 'Driver nosuch\.inf') { throw 'nosuch.inf was not named' }
+          Remove-Item C:\hb\rk3576-drivers\dwcmshc\*.inf
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
+          if (-not $LASTEXITCODE) { throw 'an install without dwcmshc went on' }
+          # What DISM itself says when one package of the folder is broken (for the log, not a check).
+          Set-Content C:\hb\rk3576-drivers\dwcmshc\dwcmshc.inf 'broken'
+          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
+          Write-Host "::notice::one broken INF in the folder: host-build.cmd exit $LASTEXITCODE"
+          Get-Content C:\hb\host-build.log | Select-String -Pattern 'error|dwcmshc' | Select-Object -First 12 | Out-String | Write-Host
       - name: What is in the image
         run: |
-          $d = (Mount-DiskImage -ImagePath C:\w\emmc.vhd -PassThru | Get-Disk).Number
+          $d = (Mount-DiskImage -ImagePath C:\w\check.vhd -PassThru | Get-Disk).Number
           Start-Sleep 5
           $p = Get-Partition -DiskNumber $d | Sort-Object Size -Descending | Select-Object -First 1
           if (-not $p.DriveLetter) { $p | Set-Partition -NewDriveLetter W; $w = 'W:' } else { $w = "$($p.DriveLetter):" }
           $bad = @()
-          foreach ($i in Get-Content C:\hb\rk3576-drivers\infs.txt) {
+          foreach ($i in Get-Content C:\hb\rk3576-drivers\infs.txt | Where-Object { $_ -ne 'nosuch.inf' }) {
             if (-not (Get-ChildItem "$w\Windows\System32\DriverStore\FileRepository" -Directory -Filter "$i*")) { $bad += "driver store: $i" }
           }
           foreach ($f in Get-ChildItem C:\hb\rk3576-drivers\firmware-files -Recurse -File -ErrorAction SilentlyContinue) {
@@ -219,26 +237,10 @@ jobs:
           if (-not $run) { $bad += 'the Run value' }
           $certs = @(Get-ChildItem 'HKLM:\CHS\Microsoft\SystemCertificates\TrustedPublisher\Certificates' -ErrorAction SilentlyContinue).Count
           if (-not $certs) { $bad += 'the certificates' }
-          Write-Host "Run: $run; $certs certificates; $((Get-Content C:\hb\rk3576-drivers\infs.txt).Count) INFs"
+          Write-Host "Run: $run; $certs certificates; $((Get-Content C:\hb\rk3576-drivers\infs.txt | Where-Object { $_ -ne 'nosuch.inf' }).Count) INFs"
           [gc]::Collect(); reg unload HKLM\CHS | Out-Null
-          Dismount-DiskImage -ImagePath C:\w\emmc.vhd | Out-Null
+          Dismount-DiskImage -ImagePath C:\w\check.vhd | Out-Null
           if ($bad) { throw "missing: $($bad -join '; ')" }
-      # The check must be able to fail: a driver DISM did not add is named, a storage driver stops the install.
-      - name: A driver that does not go in is noticed
-        if: matrix.board == 'tspi3m'
-        run: |
-          Add-Content C:\hb\rk3576-drivers\infs.txt 'nosuch.inf'
-          cmd /c C:\hb\host-build.cmd | Select-Object -Last 8
-          if ($LASTEXITCODE) { throw 'an optional driver must not stop the install' }
-          if ((Get-Content C:\hb\host-build.log.left.txt -Raw) -notmatch 'Driver nosuch\.inf') { throw 'nosuch.inf was not named' }
-          Remove-Item C:\hb\rk3576-drivers\dwcmshc\*.inf
-          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
-          if (-not $LASTEXITCODE) { throw 'an install without dwcmshc went on' }
-          # What DISM itself says when one package of the folder is broken (for the log, not a check).
-          Set-Content C:\hb\rk3576-drivers\dwcmshc\dwcmshc.inf 'broken'
-          cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
-          Write-Host "::notice::one broken INF in the folder: host-build.cmd exit $LASTEXITCODE"
-          Get-Content C:\hb\host-build.log | Select-String -Pattern 'error|dwcmshc' | Select-Object -First 12 | Out-String | Write-Host
       - name: The first-boot task and the self-test in Windows PowerShell 5.1
         if: matrix.board == 'tspi3m'
         shell: powershell
