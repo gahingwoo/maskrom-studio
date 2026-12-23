@@ -59,6 +59,9 @@
 - TaishanPi 1M: a Windows image that cannot fit its 16 GB eMMC is refused
   when it is chosen, with the largest size and what to use instead, not after
   every download with the board connected.
+- TaishanPi 4M: Windows 11 26H2 (26300), the version Microsoft's ARM64 page
+  offers, can be installed. The list of sources shows only pages whose Windows
+  the chosen board takes, and a refused version names those that work there.
 
 ## 0.4.1
 

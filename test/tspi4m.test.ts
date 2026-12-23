@@ -87,15 +87,18 @@ describe('the TaishanPi 4M board', () => {
     for (const id of ['tspi1m', 'tspi3m', 'cm5io', 'rock4d']) expect(woaBoard(id)!.uncompressedWindows, id).toBeUndefined();
   });
 
-  it('takes Windows 11 23H2 and later: 24H2 and 25H2 (ARMv8.2), not Windows 10 or older Windows 11', () => {
+  it('takes Windows 11 23H2 and later: 24H2, 25H2 and 26H2 (ARMv8.2), not Windows 10 or older Windows 11', () => {
     expect(minBuild('RK3588')).toBe(22631);
     expect(maxBuild('RK3588')).toBeNull();
-    for (const b of [22631, 26100, 26200]) expect(checkEdition({ arch: 12, build: b }, 'RK3588'), String(b)).toMatchObject({ level: 'ok' });
+    for (const b of [22631, 26100, 26200, 26300]) expect(checkEdition({ arch: 12, build: b }, 'RK3588'), String(b)).toMatchObject({ level: 'ok' });
     for (const b of [19045, 22000, 22621]) {
       expect(checkEdition({ arch: 12, build: b }, 'RK3588'), String(b)).toMatchObject({ level: 'refuse', code: 'socold', vars: { soc: 'RK3588', min: '22631' } });
       expect(windowsVersion(b, 'RK3588')).toBeNull();
     }
-    expect(checkEdition({ arch: 12, build: 26300 }, 'RK3588')).toMatchObject({ level: 'refuse', code: 'preview' });
+    expect(windowsVersion(26300, 'RK3588')).toMatchObject({ release: '26H2' });
+    expect(windowsVersion(26300, 'RK3566')).toBeNull();
+    // What it names instead is what it takes, never Windows 10.
+    expect(checkEdition({ arch: 12, build: 26220 }, 'RK3588')).toMatchObject({ level: 'refuse', code: 'notlisted', text: expect.stringMatching(/Use Windows 11 23H2 \(22631\), 24H2 \(26100\), 25H2 \(26200\), 26H2 \(26300\)\.$/) });
     // Unchanged elsewhere.
     expect(checkEdition({ arch: 12, build: 19045 })).toMatchObject({ level: 'ok' });
     expect(checkEdition({ arch: 12, build: 19045 }, 'RK3566')).toMatchObject({ level: 'ok' });
