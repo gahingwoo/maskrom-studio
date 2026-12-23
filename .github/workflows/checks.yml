@@ -1,0 +1,112 @@
+name: Checks
+
+# Every pull request, in under 10 minutes: types, unit tests, and the page in
+# Electron against pretend boards, split over four machines
+# (scripts/run-e2e.mjs). The screenshots took 270 s of every run and have only
+# been looked at for the documentation: they run at night, or by hand.
+#
+# The Linux "test" job of ci.yml does the same one after the other in 20
+# minutes. It can go once no open branch changes that file.
+on:
+  pull_request:
+  push:
+    branches: [more-tests]
+  schedule:
+    - cron: '41 14 * * *'
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  unit:
+    name: Types and unit tests
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      # Without these the file system tests leave themselves out, so here they are not optional.
+      - name: File system tools
+        run: |
+          for i in 1 2 3; do
+            sudo timeout 90 apt-get -o Acquire::http::Timeout=30 update -qq && sudo timeout 90 apt-get install -y -qq dosfstools mtools exfatprogs gdisk fdisk && exit 0
+            sudo sed -i 's#http://azure.archive.ubuntu.com#http://archive.ubuntu.com#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          done
+          exit 1
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:webflash
+
+  electron:
+    name: Electron, pretend boards (${{ matrix.shard }} of 4)
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+      - run: xvfb-run -a node scripts/run-e2e.mjs --shard ${{ matrix.shard }}/4
+
+  screenshots:
+    name: Screenshots
+    if: github.event_name == 'schedule' || inputs.screenshots
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - name: A Chinese font
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: npm run build
+      - run: xvfb-run -a node scripts/shots.mjs shots
+      - run: xvfb-run -a node scripts/readme-shots.mjs doc-shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            shots/
+            doc-shots/
