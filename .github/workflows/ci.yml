@@ -190,6 +190,8 @@ jobs:
       - run: npm run build
       - name: Write, read back, refuse the system disk
         run: node test/e2e/sd-loop.mjs
+      - name: The packed writer's board and drive jobs load what they need
+        run: node test/e2e/packed-jobs.mjs
 
   browser-gpu:
     name: Browser switch cleanup script (Windows PowerShell 5.1)

@@ -53,6 +53,8 @@ const stub = {
 };
 await build({
   entryPoints: ['src/helper/write-helper.ts'], bundle: true, platform: 'node', target: 'node22', format: 'cjs',
+  // pkg cannot run import(): make it require(), or a job that loads drivelist or etcher-sdk that way fails.
+  supported: { 'dynamic-import': false },
   external: [...native, ...unused], plugins: [stub], outfile: 'build/writer/writer.js', logLevel: 'warning',
 });
 rmSync('build-res/writer', { recursive: true, force: true });
