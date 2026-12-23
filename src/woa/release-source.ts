@@ -44,6 +44,8 @@ export interface Catalog {
   lists: Record<string, GithubRelease[]>;
   /** SHA256SUMS.txt, FEATURES.json and drivers.tsv, by URL. */
   files: Record<string, string>;
+  /** catalog/windows-maskrom.json, for shared/maskrom-host.ts windowsGate. 0.4.0 does not read it. */
+  windowsMaskrom?: unknown;
 }
 
 export function readCatalog(text: string): Catalog | null {
@@ -68,6 +70,8 @@ export interface ReleaseSource {
   state(repo: string): { saved: string | null; fault: ListFault | null } | null;
   /** Ends every request now, so that the load that waits for them ends too: a new one is wanted. */
   cancel(): void;
+  /** The catalog's windowsMaskrom, however old the catalog is; undefined when it was not read or has none. */
+  windowsMaskrom(): Promise<unknown>;
 }
 
 const API = /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/releases\b/;
@@ -251,6 +255,7 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
   return {
     state: (repo) => states.get(repo) ?? null,
     cancel: () => given.abort(),
+    windowsMaskrom: async () => (await theCatalog())?.windowsMaskrom,
     fetch: async (url) => {
       let p = asked.get(url);
       if (!p) {

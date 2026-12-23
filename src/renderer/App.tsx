@@ -35,7 +35,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
-import { maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
+import { BUILT_IN_GATE, maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -618,12 +618,16 @@ export function App() {
   const maskromJob = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc,
     boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, built: method === 'host', keep: armbianKeep }) : null;
   const needsMaskrom = maskromJob !== null;
+  const loaderJob = board && maskromJob ? { board: board.id, fn: maskromJob } : undefined;
+  // The built-in list until the catalog was read; the main process checks the same one again.
+  const gate = releases?.windowsGate ?? BUILT_IN_GATE;
   // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
-  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test));
+  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test, gate.open));
+  const closed = gate.closed.find((c) => c.fn === maskromJob && c.board === board?.id);
   // Built on this PC is off, but the board may install it itself: the note says that instead of naming other systems.
-  const offNote = maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test) ? 'maskrom.off.built' : 'maskrom.off';
+  const offNote = closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
   // A test build does not show what nobody may try yet.
-  const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build'));
+  const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build', gate.open));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -720,7 +724,7 @@ export function App() {
       setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
-    const loader = await api.getLoader(board!.loader);
+    const loader = await api.getLoader(board!.loader, loaderJob);
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
     const job = jobFor(served, extraFiles);
@@ -968,7 +972,7 @@ export function App() {
    */
   const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<JobOutcome> => {
     if (maskromOffHere) return { ok: false, written: 0, reason: MASKROM_OFF };
-    const loader = await api.getLoader(b.loader);
+    const loader = await api.getLoader(b.loader, loaderJob);
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
@@ -1280,7 +1284,7 @@ export function App() {
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
-      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {onBoard && task === 'windows' && here?.emmcRefusal && (
         <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(here.emmcRefusal)}</Alert>
       )}
@@ -1843,7 +1847,7 @@ export function App() {
   );
 
   // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
-  const maskromCard = maskromOffHere ? <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
+  const maskromCard = maskromOffHere ? <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
@@ -2391,7 +2395,7 @@ export function App() {
           </FormGroup>
         )}
       </Form>
-      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
@@ -2426,7 +2430,7 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
       {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
       {simpleMaskrom && !maskromOffHere && (

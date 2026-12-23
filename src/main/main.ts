@@ -24,7 +24,7 @@ import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './im
 import { ensureLoader } from './loader-cache';
 import { keepAwake } from './keep-awake';
 import { releaseStore } from './release-store';
-import { ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
+import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
 import { migrateOldData } from './migrate';
@@ -32,7 +32,7 @@ import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
-import { MASKROM_OFF, maskromAllOff, type TestMode } from '../shared/maskrom-host';
+import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
@@ -81,8 +81,7 @@ const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_S
 const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
-const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
-  && (ROCKUSB_TEST !== null || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.id)));
+const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
 const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
@@ -230,6 +229,20 @@ if (FAKE_RELEASES) {
 }
 
 const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lists.json'));
+/** What the catalog last closed, for a start without it: a fault does not end when the network does. What it opened is not kept. */
+const GATE_KEY = `${CATALOG_URL}#windowsMaskrom`;
+let gate = (() => {
+  let raw: unknown;
+  try { raw = JSON.parse(releaseStoreFile.get(GATE_KEY)?.text ?? 'null'); } catch { /* as if there were none */ }
+  return windowsGate({ closed: (raw as { closed?: unknown } | null)?.closed }, app.getVersion());
+})();
+async function readGate(source: ReleaseSource): Promise<void> {
+  const raw = FAKE_RELEASES ? JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null') as unknown : await source.windowsMaskrom();
+  if (!raw || typeof raw !== 'object') return;
+  gate = windowsGate(raw, app.getVersion());
+  if (!FAKE_RELEASES) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+}
+
 const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
 let lists: Releases['lists'] = { firmware: NOT_ASKED, winpe: NOT_ASKED, uefi: {} };
@@ -273,6 +286,7 @@ async function readReleases(force: boolean): Promise<Releases> {
 async function loadReleases(force: boolean, source: ReleaseSource): Promise<Releases> {
   const problems: string[] = [];
   if (FAKE_RELEASES) force = false;
+  await readGate(source);
   const fetchFn = source.fetch;
   const loaded = (repo: string, failed: ListFault | null = null): ListState => {
     const s = source.state(repo);
@@ -355,6 +369,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     driverReleases: driverRels?.map((x) => x.info) ?? [],
     boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
+    windowsGate: gate,
     lists,
   };
 }
@@ -1259,10 +1274,12 @@ const rockusbCommand = (): HelperCommand => {
   return { exec: app.isPackaged ? join(process.resourcesPath, 'rockusb', 'rockusb-helper.exe') : join(appDir, 'build-res', 'rockusb', 'rockusb-helper.exe'), args: [] };
 };
 let rockusbRun: HelperRun | null = null;
+/** Whether the last loader asked for was given out: no helper starts for a job that is off. */
+let loaderGiven = false;
 ipcMain.on('maskrom:rockusb', (e) => {
   const port = e.ports[0];
   if (!port) return;
-  if (!ROCKUSB || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
+  if (!ROCKUSB || !(loaderGiven || ROCKUSB_TEST === 'dev') || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
   // The worker of a job that was stopped may still be closing its port.
   rockusbRun?.stop();
   rockusbRun = runRockusbHelper(rockusbCommand(), {
@@ -1274,12 +1291,25 @@ ipcMain.on('maskrom:rockusb', (e) => {
 });
 app.on('will-quit', () => rockusbRun?.stop());
 
-ipcMain.handle('maskrom:loader', async (_e, name: string) => {
-  // No MaskROM job can start without the loader (shared/maskrom-host.ts).
-  // Boards of one chip share it: it is given out when one of them is open, and the page keeps the others back.
-  if (shownPlatform() === 'win32' && (!ROCKUSB || !WOA_BOARDS.some((b) => b.loader === name && !maskromAllOff('win32', b.id, ROCKUSB_TEST)))) return { error: MASKROM_OFF };
+/** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
+function jobOpen(name: string, job: unknown): boolean {
+  if (shownPlatform() !== 'win32') return true;
+  if (!ROCKUSB) return false;
+  if (ROCKUSB_TEST === 'dev') return true;
+  const j = job as { board?: unknown; fn?: unknown } | undefined;
+  const board = WOA_BOARDS.find((b) => b.id === j?.board);
+  const fn = MASKROM_FUNCTIONS.find((f) => f === j?.fn);
+  return !!board && !!fn && board.loader === name && !maskromOff('win32', fn, board.id, ROCKUSB_TEST, gate.open);
+}
+
+ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
+  // No MaskROM job can start without the loader. The catalog may just be on its way.
+  loaderGiven = false;
+  if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
+  if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
+    loaderGiven = true;
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };

@@ -5,6 +5,8 @@
 //   off on the task step and on the review,
 //   Start is greyed out, no live line and no worker, and the main process
 //   gives out no loader; Armbian onto an SD card can still be started.
+//   Windows with a catalog that opens one more job and closes one: the page
+//   and the main process follow it, and the reason is shown as plain text.
 //   Linux and macOS: the same reviews show the MaskROM steps and the live line.
 // Only the platform name is changed; this is not a test on Windows.
 //   npm run build && node scripts/electron-maskrom-off-e2e.mjs
@@ -29,9 +31,9 @@ const EN = 'On Windows this is not available for the JLCLab (LCKFB) TaishanPi 3M
 const ZH = '在 Windows 上，JLCLab (LCKFB) TaishanPi 3M 暂时不能使用这项功能，请用 Linux 或 macOS。';
 const MAIN = 'This is not available over MaskROM on Windows for this board yet. Use Linux or macOS.';
 
-async function session(platform, lang, mode, fn) {
+async function session(platform, lang, mode, fn, more = {}) {
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: mode, WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
-    WOA_IMAGER_FAKE_DRIVES: JSON.stringify(drives), WOA_IMAGER_TEST_FIRMWARE: firmware, WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: platform, XDG_CONFIG_HOME: join(tmp, `config-${platform}-${lang}-${mode}`) };
+    WOA_IMAGER_FAKE_DRIVES: JSON.stringify(drives), WOA_IMAGER_TEST_FIRMWARE: firmware, WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: platform, XDG_CONFIG_HOME: join(tmp, `config-${platform}-${lang}-${mode}`), ...more };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.'], env });
   try {
@@ -100,8 +102,11 @@ try {
       }
       const card = await review(page, 'armbian', true);
       check(!card.disabled && !card.text.includes(words), `Windows, ${lang}: Armbian onto an SD card can be started`);
-      const loader = await page.evaluate(() => window.imager.getLoader('rk356x_spl_loader.bin'));
-      check(loader.error === MAIN, `Windows, ${lang}: the main process gives out no loader`);
+      for (const [name, job] of [['rk356x_spl_loader.bin', { board: 'tspi1m', fn: 'windows-emmc' }], ['rk3576_spl_loader.bin', { board: 'cm5io', fn: 'windows-emmc' }],
+        ['rk3576_spl_loader.bin', { board: 'tspi3m', fn: 'firmware' }], ['rk356x_spl_loader.bin', { board: 'tspi3m', fn: 'windows-emmc' }], ['rk3576_spl_loader.bin', undefined]]) {
+        const loader = await page.evaluate(([n, j]) => window.imager.getLoader(n, j), [name, job]);
+        check(loader.error === MAIN, `Windows, ${lang}: the main process gives out no loader for ${JSON.stringify(job)}`);
+      }
     });
     await session('win32', lang, 'simple', async (page) => {
       await page.click('#s-board-tspi3m');
@@ -130,6 +135,19 @@ try {
       if (await page.$('#s-understand')) await page.click('label[for="s-understand"]');
       check(await page.isDisabled(PRIMARY) && (await body(page)).includes(words), `Windows, ${lang}, Simple mode: Start greyed out`);
     });
+  }
+  const gate = { open: { firmware: ['tspi3m', 'tspi99'], erase: ['tspi3m'] }, closed: [{ function: 'windows-emmc', board: 'tspi3m', reason: { en: 'It stops <b>early</b>.', 'zh-CN': '写入<b>提前</b>停止。' } }] };
+  for (const [lang, words, reason] of [['en', 'On Windows this is switched off for the JLCLab (LCKFB) TaishanPi 3M for now.', 'It stops <b>early</b>.'], ['zh-CN', 'JLCLab (LCKFB) TaishanPi 3M 的这项功能暂时停用', '写入<b>提前</b>停止。']]) {
+    await session('win32', lang, 'advanced', async (page) => {
+      const w = await review(page, 'windows');
+      check([w.onTask, w.text].every((x) => x.includes(words) && x.includes(reason)) && w.disabled && !w.live, `the catalog closes Windows onto the eMMC, ${lang}: said with the reason, as plain text, and Start is off`);
+      const loader = await page.evaluate(() => window.imager.getLoader('rk3576_spl_loader.bin', { board: 'tspi3m', fn: 'windows-emmc' }));
+      check(loader.error === MAIN, `${lang}: and the main process gives out no loader for it`);
+      const f = await review(page, 'uefi');
+      check(!f.disabled && f.live, `the catalog opens the firmware, ${lang}: Start enabled`);
+      const k = await review(page, 'uefi-keep');
+      check(k.disabled && !k.text.includes(words), `${lang}: the rest stays as built in`);
+    }, { WOA_IMAGER_FAKE_GATE: JSON.stringify(gate) });
   }
   for (const platform of ['linux', 'darwin']) {
     await session(platform, 'en', 'advanced', async (page) => {

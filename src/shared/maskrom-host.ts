@@ -8,12 +8,14 @@
 // for a board in WINDOWS_OPEN, one board at a time, not for others with the
 // same chip; until then it is refused, in the
 // page before anything is downloaded and in the main process, which then
-// gives out no loader and starts no helper. A test build opens
+// gives out no loader and starts no helper. The release catalog can open more
+// and close again what is open (windowsGate). A test build opens
 // TEST_BUILD_OPEN; MASKROM_STUDIO_ROCKUSB_TEST=1, for developers, all of it.
 // What does not use MaskROM (cards, drives, downloads, Windows built onto a
 // drive) is not touched.
 
-import type { BoardId } from '../woa/boards';
+import { WOA_BOARDS, type BoardId } from '../woa/boards';
+import { compareVersions } from './update';
 
 export const MASKROM_FUNCTIONS = [
   /** Windows staged onto the eMMC; the board installs it. */
@@ -58,9 +60,69 @@ export function maskromOff(platform: string, fn: MaskromFunction, board: BoardId
   return !open[fn].includes(board) && !(test === 'build' && TEST_BUILD_OPEN[fn].includes(board));
 }
 
-/** Whether nothing at all is open for a board, for the main process, which does not know the function. */
-export const maskromAllOff = (platform: string, board: BoardId, test: TestMode = null, open: Open = WINDOWS_OPEN): boolean =>
-  MASKROM_FUNCTIONS.every((f) => maskromOff(platform, f, board, test, open));
+export interface Closed { fn: MaskromFunction; board: BoardId; /** For the page, as plain text. */ reason: { en: string; 'zh-CN': string } | null }
+/** `open`: what is open now, all in all; `closed`: what the catalog closed, and why. */
+export interface WindowsGate { open: Open; closed: Closed[] }
+
+export const BUILT_IN_GATE: WindowsGate = { open: WINDOWS_OPEN, closed: [] };
+const MAX_REASON = 160;
+
+const isFunction = (x: unknown): x is MaskromFunction => (MASKROM_FUNCTIONS as readonly unknown[]).includes(x);
+const isBoard = (x: unknown): x is BoardId => WOA_BOARDS.some((b) => b.id === x);
+const record = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {});
+const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
+
+/** One line without control or direction characters, not longer than MAX_REASON. */
+const oneLine = (x: unknown): string => (typeof x === 'string' ? [...x.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, MAX_REASON).join('') : '');
+
+/**
+ * What the catalog says (catalog/windows-maskrom.json) on top of WINDOWS_OPEN, which is the minimum:
+ *   open:   { function: [boards] }
+ *   closed: [{ function, board, reason: { en, "zh-CN" }, fixedIn? }], which wins over both; with fixedIn only
+ *           for versions of the app before that one.
+ * Functions and boards this version does not know are ignored. A closed entry counts with a bad reason too.
+ */
+export function windowsGate(raw: unknown, version: string): WindowsGate {
+  const r = record(raw);
+  const closed = list(r.closed).map(record).flatMap((c): Closed[] => {
+    if (!isFunction(c.function) || !isBoard(c.board)) return [];
+    if (typeof c.fixedIn === 'string' && VERSION.test(c.fixedIn) && compareVersions(version, c.fixedIn) >= 0) return [];
+    const en = oneLine(record(c.reason).en), zh = oneLine(record(c.reason)['zh-CN']);
+    return [{ fn: c.function, board: c.board, reason: en || zh ? { en: en || zh, 'zh-CN': zh || en } : null }];
+  });
+  const more = record(r.open);
+  const open = Object.fromEntries(MASKROM_FUNCTIONS.map((fn) => {
+    const boards = new Set<BoardId>([...WINDOWS_OPEN[fn], ...(Object.hasOwn(more, fn) ? list(more[fn]).filter(isBoard) : [])]);
+    for (const c of closed) if (c.fn === fn) boards.delete(c.board);
+    return [fn, [...boards]];
+  })) as unknown as Open;
+  return { open, closed };
+}
+
+/** What is wrong with catalog/windows-maskrom.json. The app ignores what it does not know; the one file it comes from must not have it. */
+export function gateProblems(raw: unknown): string[] {
+  const r = record(raw);
+  const out: string[] = [];
+  if (Object.keys(r).sort().join() !== 'closed,open' || !Array.isArray(r.closed)) out.push('it must have "open" (an object) and "closed" (a list), and nothing else');
+  for (const [fn, boards] of Object.entries(record(r.open))) {
+    if (!isFunction(fn)) out.push(`open: no function "${fn}"`);
+    if (!Array.isArray(boards)) out.push(`open: ${fn} is not a list of boards`);
+    for (const b of list(boards)) if (!isBoard(b)) out.push(`open: no board "${String(b)}"`);
+  }
+  list(r.closed).map(record).forEach((c, i) => {
+    const at = `closed ${i + 1}`;
+    for (const k of Object.keys(c)) if (!['function', 'board', 'reason', 'fixedIn'].includes(k)) out.push(`${at}: "${k}" is not known`);
+    if (!isFunction(c.function)) out.push(`${at}: no function "${String(c.function)}"`);
+    if (!isBoard(c.board)) out.push(`${at}: no board "${String(c.board)}"`);
+    if (c.fixedIn !== undefined && !(typeof c.fixedIn === 'string' && VERSION.test(c.fixedIn))) out.push(`${at}: fixedIn is not a version`);
+    for (const l of ['en', 'zh-CN']) {
+      const text = record(c.reason)[l];
+      if (typeof text !== 'string' || !text || oneLine(text) !== text) out.push(`${at}: the reason in ${l} must be one line of 1 to ${MAX_REASON} characters`);
+    }
+  });
+  return out;
+}
 
 export interface HostJob {
   task: string;

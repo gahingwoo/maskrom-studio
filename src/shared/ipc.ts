@@ -1,5 +1,5 @@
 // What the preload script exposes to the page as window.imager.
-import type { TestMode } from './maskrom-host';
+import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
@@ -41,6 +41,8 @@ export interface Releases {
   /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
   boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
   problems: string[];
+  /** What is open over MaskROM on Windows: the built-in list with what the catalog says. */
+  windowsGate: WindowsGate;
   /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
   lists: { firmware: ListState; winpe: ListState;
     /** UEFI firmware from other projects, by board. */
@@ -274,7 +276,8 @@ export interface ImagerApi {
   clearCache(o: { nvdata: boolean }): Promise<ClearResult>;
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
-  getLoader(name: string): Promise<{ url: string } | { error: string }>;
+  /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
+  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;

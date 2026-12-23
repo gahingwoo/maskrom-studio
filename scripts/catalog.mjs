@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-'));
 const lib = join(tmp, 'lib.mjs');
-await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop';", resolveDir: process.cwd(), loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: lib, logLevel: 'warning' });
 const app = await import(pathToFileURL(lib).href);
 rmSync(tmp, { recursive: true, force: true });
@@ -24,6 +24,10 @@ const NEWEST = 12;
 const token = process.env.GH_TOKEN;
 
 async function make() {
+  // What is open and closed over MaskROM on Windows: the reviewed file, as it is.
+  const windowsMaskrom = JSON.parse(readFileSync('catalog/windows-maskrom.json', 'utf8'));
+  const wrong = app.gateProblems(windowsMaskrom);
+  if (wrong.length) throw new Error(`catalog/windows-maskrom.json: ${wrong.join('; ')}`);
   const lists = {};
   const files = {};
   const fetchFn = async (url) => {
@@ -79,7 +83,7 @@ async function make() {
   }
   if (gone.length) throw new Error(`files that are not there:\n  ${gone.join('\n  ')}`);
   console.log(`${Object.keys(lists).length} repositories, ${Object.values(lists).flat().length} releases, ${urls.length} files, all there; ${Object.keys(files).length} small files`);
-  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files };
+  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files, windowsMaskrom };
 }
 
 /** Where two catalogs differ, without their dates. */

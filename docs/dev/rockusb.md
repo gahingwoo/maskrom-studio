@@ -5,7 +5,8 @@ board was found and opened with WinUSB, but every control transfer failed.
 The cause is not known. So on x64 Windows the app reaches the board through
 Rockchip's own Rockusb driver. Functions are opened one by one:
 `WINDOWS_OPEN` in `src/shared/maskrom-host.ts` lists what is open, by function
-and board. One board opens nothing on another one, even with the same chip.
+and board, and the release catalog can open more or close one again
+([release.md](release.md#open-or-close-a-maskrom-job-on-windows)). One board opens nothing on another one, even with the same chip.
 What a tester confirmed is in [testing.md](testing.md); Windows onto the eMMC
 of the TaishanPi 3M was opened by decision, before such a run.
 

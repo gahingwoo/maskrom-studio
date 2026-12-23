@@ -7,6 +7,10 @@
   itself. Building Windows for the eMMC on the PC is not available yet. The
   other jobs over MaskROM still need Linux or macOS, except Armbian with the
   UEFI firmware kept on the same board.
+- More jobs over MaskROM can be opened on Windows without a new version of
+  the app: it reads what is open with the release lists at the start. A job
+  in which a fault was found can be switched off the same way; the app then
+  shows the reason.
 
 ## 0.4.0
 

@@ -16,6 +16,8 @@ on:
       - src/woa/releases.ts
       - src/woa/release-source.ts
       - src/woa/boards.ts
+      - src/shared/maskrom-host.ts
+      - catalog/windows-maskrom.json
 
 concurrency:
   group: catalog

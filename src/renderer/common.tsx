@@ -132,10 +132,11 @@ export function StepPage({ title, lead, notices, children }: {
 }
 
 /** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
-export function MaskromOffNote({ note, board, web }: { note: string; board: string; web: boolean }) {
+export function MaskromOffNote({ note, reason, board, web }: { note: string; reason?: string; board: string; web: boolean }) {
   const { t } = useI18n();
   return (
     <Alert isInline variant="warning" className="maskrom-off" title={maskromOffText(t, board, note)}>
+      {reason && api.rockusb && <p className="maskrom-reason">{reason}</p>}
       {web && <p>{t('maskrom.off.web')}</p>}
       <p>{t('maskrom.off.text')}</p>
     </Alert>
