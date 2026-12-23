@@ -24,8 +24,9 @@ English: [AI assistant](../ai-assistant.md)。对话示例：[第一次更新固
 
 3. 按下面的说明填入助手，然后重启助手。
 4. 对它说：“请用 Maskrom Studio 帮我安装开发板。”
+5. Maskrom Studio 会询问一次是否允许这个助手。如果是你刚刚启动的，点“允许”。
 
-使用时 Maskrom Studio 要保持运行。这段内容里没有密码。
+使用时 Maskrom Studio 要保持运行，一次只能连接一个助手。这段内容里没有密码。
 
 ### Claude Desktop
 

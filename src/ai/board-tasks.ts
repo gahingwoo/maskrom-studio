@@ -53,8 +53,10 @@ export function digestOf(text: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
 }
 
-/** Another card in the same reader, of another name or size, is another drive. */
-export const driveId = (x: Target): string => `d${digestOf(`${x.device}\n${x.description}\n${x.size}`)}`;
+/** New at every start: an id of an earlier run names nothing. */
+const RUN = Math.random().toString(36);
+/** Another drive in the same place is another id, and so is the same one taken out and put back (shared/drive-id.ts). */
+export const driveId = (x: Target): string => `d${digestOf(JSON.stringify([RUN, x.device, x.description, x.size, x.id ?? null]))}`;
 
 /** A Rockchip device in flashing mode by its USB product ID: the chip, and the boards that have it. */
 export function chipBoards(boards: BoardId[], pid: number): { chip: string; boards: WoaBoard[] } | null {

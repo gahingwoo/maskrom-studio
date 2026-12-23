@@ -39,6 +39,8 @@ export interface Host {
   why: string | null;
   /** A release list this choice needs is not there. */
   listMissing: boolean;
+  /** The page has this choice already (a drive aside): nothing on it has to change. */
+  shows(c: Choice): boolean;
   /** The rows of Simple mode's Confirm page. */
   rows: Array<[string, string]>;
   erases: string;
@@ -85,6 +87,8 @@ type Outcome = { state: 'refused' | 'ended' | 'failed'; code: ErrorCode } | { st
 interface Download { client: Client; percent: number; stop: boolean }
 
 const PLAN_WAIT = 45_000;
+/** So long after the person's last click or key on the wizard its choices are not changed. */
+const PERSON_MS = 60_000;
 const ASK_MINUTES = 10;
 /** After this many refusals in a row the app takes no more requests until the person allows them again. */
 const REFUSALS = 2;
@@ -128,6 +132,16 @@ export function useAssistant(host: Host) {
   const loading = useRef<Download | null>(null);
   const loadingDone = useRef<Promise<void>>(Promise.resolve());
   const planning = useRef(false);
+  /** The id of the drive last chosen for an assistant. */
+  const picked = useRef<string | null>(null);
+  /** The person's last click or key on the pages (not in a dialog or the bar above them). */
+  const used = useRef(0);
+  useEffect(() => {
+    const note = (e: Event) => { if (e.isTrusted && (e.target as Element | null)?.closest?.('.pf-v6-c-wizard')) used.current = Date.now(); };
+    for (const x of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(x, note, { capture: true, passive: true });
+    return () => { for (const x of ['pointerdown', 'keydown', 'wheel']) document.removeEventListener(x, note, { capture: true }); };
+  }, []);
+  const atConfirm = () => !!document.getElementById('s-confirm-page');
   /** Why the run ended, when it was not the job's own result: taken back, or the board went away. */
   const endedBy = useRef<ErrorCode | null>(null);
   /** Between the click and the run page. */
@@ -143,7 +157,7 @@ export function useAssistant(host: Host) {
   const isBusy = () => !!asked.current || starting.current || planning.current || !!loading.current || (!!now.current.run && !now.current.run.result);
 
   /** Chooses on the page what a person would click, and waits until the page has settled. */
-  const choose = async (c: Choice): Promise<{ drive: Target | null } | PageAnswer> => {
+  const choose = async (c: Choice): Promise<{ drive: Target | null; moved: boolean } | PageAnswer> => {
     const h = () => now.current;
     if (h().mode !== 'simple') return no(h().mode ? 'ADVANCED_MODE' : 'APP_NOT_READY');
     const b = woaBoard(c.board);
@@ -153,10 +167,15 @@ export function useAssistant(host: Host) {
     if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
     if (c.image !== undefined && c.task !== 'armbian') return no('BAD_ARGUMENTS', asData('app', 'image is for the task armbian only'));
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
-    if (h().run) { h().leaveRun(); await pause(50); }
-    h().pickBoard(b.id);
-    await pause(50);
-    h().pickTask(c.task);
+    // Never under the person's hands: with other choices on the page, only when nobody used it lately. The same choices need no change.
+    const same = !h().run && h().shows(c) && (c.drive === undefined || (c.drive === picked.current && !!h().drive?.chosen));
+    if (!same && (atConfirm() || Date.now() - used.current < PERSON_MS)) return no('APP_BUSY', asData('app', 'the person is using the pages'));
+    if (!same) {
+      if (h().run) { h().leaveRun(); await pause(50); }
+      h().pickBoard(b.id);
+      await pause(50);
+      h().pickTask(c.task);
+    }
     // The effects of the choice (lists, the image, the firmware for an update) begin after the render.
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };
@@ -165,7 +184,7 @@ export function useAssistant(host: Host) {
       const id = c.image ?? h().imageIds[0];
       if (!id) return no('LISTS_NOT_LOADED');
       if (!h().imageIds.includes(id)) return no('UNKNOWN_IMAGE');
-      h().pickImage(id);
+      if (!same || c.image !== undefined) h().pickImage(id);
       await pause(300);
       if (!await settled()) return no('LISTS_NOT_LOADED');
     }
@@ -176,12 +195,13 @@ export function useAssistant(host: Host) {
       if (!drive) return no(all.some((x) => driveId(x) === c.drive) ? 'STORAGE_TOO_SMALL' : 'DRIVE_GONE');
       if (h().image?.minBytes && drive.size < h().image!.minBytes!) return no('STORAGE_TOO_SMALL');
       h().pickDrive(all.filter((x) => !x.disabled), drive.device);
+      picked.current = c.drive;
       await pause(100);
     }
-    return { drive };
+    return { drive, moved: !same };
   };
 
-  type Plan = { digest: string | null; drive: Target | null; view: Record<string, unknown> };
+  type Plan = { digest: string | null; drive: Target | null; moved: boolean; view: Record<string, unknown> };
   const makePlan = async (c: Choice): Promise<Plan | PageAnswer> => {
     const chosen = await choose(c);
     if ('ok' in chosen) return chosen;
@@ -196,7 +216,7 @@ export function useAssistant(host: Host) {
     const blocked = h.file?.refuse ?? (!missing.length && (!h.ready || h.why) ? h.why ?? tt('ai.notReady') : null);
     const digest = missing.length || blocked ? null : digestOf(JSON.stringify([c, h.rows, h.file, h.erases]));
     return {
-      digest, drive: chosen.drive,
+      digest, drive: chosen.drive, moved: chosen.moved,
       view: {
         board: b.name, task: h.taskWords(b, c.task).name,
         erases: asData('app and chosen names', h.erases),
@@ -356,13 +376,15 @@ export function useAssistant(host: Host) {
       case 'plan': case 'download': case 'request': {
         if (isBusy()) return no('APP_BUSY');
         if (req.method === 'request' && refusals.current >= REFUSALS) return no('REQUESTS_OFF');
+        // Reading the board takes the place of the page the person is about to press Start on.
+        if (req.method === 'request' && atConfirm()) return no('APP_BUSY', asData('app', 'the person is using the pages'));
         planning.current = true;
         try {
           if (req.method === 'plan') {
             const p = await makePlan(req.choice);
             if ('ok' in p) return p;
             // The page a person needs next: the one with the file button, or the one that shows how to connect the board.
-            now.current.open(p.digest ? 3 : 2);
+            if (p.moved) now.current.open(p.digest ? 3 : 2);
             return yes({ ...p.view, ...(p.digest ? { digest: p.digest } : {}) });
           }
           const p = await same(req.choice, req.digest);
@@ -385,10 +407,13 @@ export function useAssistant(host: Host) {
   const answerRef = useRef(answer);
   answerRef.current = answer;
 
+  const refused = () => { refusals.current++; if (refusals.current >= REFUSALS) setOff(true); };
   /** Ends a request the person has not answered: taken back, its client gone, no answer, or the board gone. Nothing was written. */
   const takeBack = (code: ErrorCode) => {
     const q = asked.current;
     if (!q) return;
+    // A window that came and went is one more the person had to look at: it counts like a refusal.
+    if (code === 'REQUEST_ENDED' && (q.phase === 'ask' || now.current.run?.confirm)) refused();
     if (q.phase === 'ask') { setAsk(null); ended({ state: 'ended', code }); return; }
     endedBy.current = code;
     if (now.current.run?.confirm) { setAsk(null); now.current.answer(false); return; }
@@ -459,8 +484,7 @@ export function useAssistant(host: Host) {
   const personRefuses = () => {
     const a = asked.current;
     if (!a) return;
-    refusals.current++;
-    if (refusals.current >= REFUSALS) setOff(true);
+    refused();
     setAsk(null);
     if (a.phase === 'ask') ended({ state: 'refused', code: 'REFUSED_BY_PERSON' }); else now.current.answer(false);
   };
@@ -515,6 +539,24 @@ function AskWindow({ ask, read, facts: said, onStart, onRefuse }: { ask: Request
   );
 }
 
+/** The first call of a program in this run of the app: nothing answers it before the person allows it. */
+function AllowClient({ ask }: { ask: { key: string; name: string } }) {
+  const { t } = useI18n();
+  // Not under a click that was meant for something else.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setArmed(true), 1000); return () => clearTimeout(id); }, []);
+  const say = (yes: boolean) => (e: React.MouseEvent) => { if (e.nativeEvent.isTrusted) void api.ai?.allow(ask.key, yes); };
+  return (
+    <PageSection aria-label={t('ai.settings')} className="update-notice" id="ai-allow">
+      <Alert isInline variant="warning" title={t('ai.allow.title', { name: ask.name })}
+        actionLinks={<><AlertActionLink id="ai-allow-yes" isDisabled={!armed} onClick={say(true)}>{t('ai.allow.yes', { name: ask.name })}</AlertActionLink>
+          <AlertActionLink id="ai-allow-no" onClick={say(false)}>{t('ai.allow.no')}</AlertActionLink></>}>
+        {t('ai.allow.text')}
+      </Alert>
+    </PageSection>
+  );
+}
+
 const Calls = ({ state }: { state: AiState }) => (state.calls.length === 0 ? null
   : <List isPlain className="ai-calls">{state.calls.slice(-30).reverse().map((c, i) => <ListItem key={`${c.time}-${i}`}>{`${c.time.slice(11, 19)} ${c.client}: ${c.tool} ${c.args === '{}' ? '' : c.args} ${c.outcome}`}</ListItem>)}</List>);
 
@@ -522,13 +564,14 @@ const Calls = ({ state }: { state: AiState }) => (state.calls.length === 0 ? nul
 function AssistantBanner({ state, off, onAllow }: { state: AiState | null; off: boolean; onAllow: () => void }) {
   const { t } = useI18n();
   const [calls, setCalls] = useState(false);
+  if (state?.on && state.asks) return <AllowClient key={state.asks.key} ask={state.asks} />;
   if (!state?.on || (!state.clients.length && !off)) return null;
   const names = [...new Set(state.clients.map((c) => c.name))].join(', ');
   return (
     <PageSection aria-label={t('ai.settings')} className="update-notice" id="ai-banner">
       <Alert isInline variant="info" title={state.clients.length ? t('ai.on', { names }) : t('ai.requests.off')}
         actionLinks={<><AlertActionLink id="ai-stop" onClick={() => { void api.ai?.set(false); }}>{t('ai.stop')}</AlertActionLink><AlertActionLink id="ai-calls" onClick={() => setCalls(!calls)}>{t('ai.calls')}</AlertActionLink>
-          {off && <AlertActionLink id="ai-allow" onClick={onAllow}>{t('ai.requests.allow')}</AlertActionLink>}</>}>
+          {off && <AlertActionLink id="ai-requests-on" onClick={onAllow}>{t('ai.requests.allow')}</AlertActionLink>}</>}>
         {t('ai.on.text')}{off && state.clients.length ? ` ${t('ai.requests.off')}` : ''}
         {calls && <Calls state={state} />}
       </Alert>

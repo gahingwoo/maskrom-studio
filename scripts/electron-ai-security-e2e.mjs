@@ -39,6 +39,9 @@ async function run(title, body) {
     const { command, args, env: more } = (await page.evaluate(() => window.imager.ai.set(true))).launcher;
     client = new Client({ command, args, env: { ...process.env, ...more } }, { name: 'Test' });
     const call = async (tool, a = {}) => { const r = await client.call(tool, a, { ms: 110000 }); return r.result?.structuredContent ?? { error: r.error }; };
+    await call('get_status');
+    await page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
+    await page.click('#ai-allow-yes');
     await body(page, call);
   } catch (e) { check(false, `${title}: ${e.stack ?? e}`); } finally { await client?.close().catch(() => {}); await app.close(); }
 }

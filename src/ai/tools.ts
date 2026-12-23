@@ -23,7 +23,7 @@ const board: Prop = { type: 'string', enum: SIMPLE_BOARDS, description: 'The boa
 
 export const TOOLS: Tool[] = [
   { name: 'get_status', title: 'What the app is doing', readOnly: true, props: {}, required: [],
-    description: 'Start here. The app\'s version, computer and language, whether it is in Simple mode, whether a board in flashing mode is connected, and whether a request or a job is open. Also says whether the USB chip fits a board the person named.' },
+    description: 'Start here. Until the person has allowed you in the app this is the only function that answers, and says so. Then: the app\'s version, computer and language, whether it is in Simple mode, whether a board in flashing mode is connected, and whether a request or a job is open. Also says whether the USB chip fits a board the person named.' },
   { name: 'list_boards', title: 'Boards and what can be done with them', readOnly: true, props: {}, required: [],
     description: 'Every supported board with its tasks on this computer: what each does, whether it is open here, whether the person must choose a file or a card, and what it erases. All boards with one chip look the same over USB, so ask the person for the name printed on the board.' },
   { name: 'get_connection_steps', title: 'How to connect the board', readOnly: true, props: { board }, required: ['board'],
@@ -32,12 +32,12 @@ export const TOOLS: Tool[] = [
     description: 'The releases the app would use for the board, with sizes, and the Armbian images it offers with the recommended one marked.' },
   { name: 'list_drives', title: 'SD cards and USB drives that can be written', readOnly: true, props: {}, required: [],
     description: 'Only for tasks that write a card or drive of this computer. The app leaves out this computer\'s own disks and does not say what it left out. Never pick for the person: read out name and size and let them say which one.' },
-  { name: 'plan_task', title: 'Plan a task', readOnly: true,
+  { name: 'plan_task', title: 'Plan a task', readOnly: false,
     props: { board, task: { type: 'string', enum: TASKS, description: 'The task\'s id from list_boards.' },
       image: { type: 'string', maxLength: 80, description: 'armbian only: an image id from list_releases. Left out: the recommended one.' },
       drive: { type: 'string', maxLength: 40, description: 'Tasks that write a card or drive: a drive id from list_drives, named by the person.' } },
     required: ['board', 'task'],
-    description: 'Fills in the app\'s pages as the person would, starts nothing, and returns what would be written, exactly what would be erased, and what is still missing. Small downloads may begin. If a file is needed, the app shows the page where the person chooses it: only they can. Returns plan_id when nothing is missing.' },
+    description: 'Fills in the app\'s pages as the person would, starts nothing, and returns what would be written, exactly what would be erased, and what is still missing. Small downloads may begin. If a file is needed, the app shows the page where the person chooses it: only they can. Returns plan_id when nothing is missing. APP_BUSY means that the person is using the pages: ask before you try again.' },
   { name: 'download', title: 'Download what a plan needs', readOnly: false, props: { plan_id: { type: 'string', maxLength: 40, description: 'From plan_task.' } }, required: ['plan_id'],
     description: 'Optional: downloads and checks the plan\'s files into the app\'s cache, so that the write starts sooner. Writes nothing to a board or card. Returns at once; watch it with get_progress.' },
   { name: 'request_start', title: 'Ask the person to start the plan', readOnly: false, props: { plan_id: { type: 'string', maxLength: 40, description: 'From plan_task.' } }, required: ['plan_id'],

@@ -13,6 +13,7 @@
     "enable": ["button:has-text(\"Settings\")", "#set-mode-simple", "button:has-text(\"Settings\")", "label[for=\"set-ai\"]", ".pf-v6-c-modal-box__footer button.pf-m-primary",
       "#s-board-tspi3m", ".pf-v6-c-wizard__footer button.pf-m-primary", "label[for=\"s-task-windows\"]", "#s-win", "label[for=\"s-trim\"]"],
     "disable": ["button:has-text(\"Settings\")", "label[for=\"set-ai\"]", ".pf-v6-c-modal-box__footer button.pf-m-primary"],
+    "allow": ["#ai-allow-yes"],
     "beforeConfirm": ["label[for=\"ai-ask-understood\"]"],
     "confirm": "#ai-ask-start",
     "refuse": "#ai-ask-refuse"

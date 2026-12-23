@@ -41,7 +41,7 @@ const api: ImagerApi = {
   writeBoard: (req) => ipcRenderer.invoke('woa:write-board', req),
   hostBuild: (req) => ipcRenderer.invoke('woa:host-build', req),
   listDrives: (minSize) => ipcRenderer.invoke('drives:list', minSize),
-  writeWinpeStick: (device) => ipcRenderer.invoke('woa:write-stick', device),
+  writeWinpeStick: (device, drive) => ipcRenderer.invoke('woa:write-stick', device, drive),
   cancel: () => ipcRenderer.invoke('job:cancel'),
   cacheInfo: () => ipcRenderer.invoke('cache:info'),
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
@@ -67,6 +67,7 @@ const api: ImagerApi = {
   ai: {
     state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,
     set: (v) => ipcRenderer.invoke('ai:set', v === true),
+    allow: (key, yes) => ipcRenderer.invoke('ai:allow', key, yes === true),
     onState: (cb) => on<AiState>('ai:changed', cb),
     onRequest: (cb) => on<{ n: number; req: PageRequest }>('ai:request', ({ n, req }) => cb(n, req)),
     reply: (n, answer) => ipcRenderer.send('ai:reply', n, answer),

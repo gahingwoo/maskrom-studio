@@ -13,7 +13,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { Lang } from '../shared/i18n';
 import { explain, isErrorCode, type ErrorCode } from '../ai/codes';
 import { proof, sameText } from '../ai/client';
-import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
+import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
 import { argumentProblem, tool } from '../ai/tools';
 
 export interface Client { id: number; name: string; role: Role }
@@ -28,7 +28,8 @@ export type PageRequest =
 export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
 
 export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string }
-export interface AiState { on: boolean; clients: Client[]; calls: CallRecord[] }
+/** `asks`: a program that waits for "Allow"; `key` goes back with the answer. */
+export interface AiState { on: boolean; asks: { key: string; name: string } | null; clients: Client[]; calls: CallRecord[] }
 
 export interface AiServerOptions {
   /** Where the session file, the socket and the launcher are: a folder of this user's app data. */
@@ -60,8 +61,12 @@ function onData(x: unknown, f: (s: string) => string): unknown {
 
 const KEEP_CALLS = 500;
 const MAX_OPEN_CALLS = 8;
+/** Connections that have not proved the secret yet. */
+const MAX_WAITING = 16;
 /** The log file is started anew above this size; one older one is kept. */
 const MAX_LOG_FILE = 1 << 20;
+/** So many programs may ask to be allowed in one run of the app. */
+const MAX_ASKS = 3;
 
 interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; minute: number; count: number }
 
@@ -75,15 +80,43 @@ export class AiServer {
   private calls: CallRecord[] = [];
   private nextId = 1;
 
+  /** The person's answers for this run, by role and name; nothing of it is kept. */
+  private readonly allowed = new Map<string, boolean>();
+  private readonly askedKeys = new Set<string>();
+  private asks: { key: string; name: string } | null = null;
+
   constructor(private readonly o: AiServerOptions) {}
 
   get sessionFile(): string { return join(this.o.dir, 'session.json'); }
   get logFile(): string { return join(this.o.dir, 'ai-control.log'); }
   state(): AiState {
-    return { on: !!this.server, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
+    return { on: !!this.server, asks: this.asks, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
   }
   /** The calls since the app started, for the saved log. */
   callLines(): string[] { return this.calls.map((c) => `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}`); }
+
+  /** The person's click on Allow or Refuse, for the program the page showed. */
+  allow(key: unknown, yes: boolean): void {
+    if (!this.asks || key !== this.asks.key) return;
+    this.allowed.set(this.asks.key, yes);
+    this.o.log(`assistant control: ${this.asks.name} ${yes ? 'allowed' : 'refused'} by the person`);
+    this.keep({ time: new Date().toISOString(), client: this.asks.name, tool: yes ? '(allowed by the person)' : '(refused by the person)', args: '', outcome: 'ok' });
+    this.asks = null;
+    this.changed();
+  }
+
+  /** Null when the person allowed this program; else what it is told. */
+  private notYet(c: Conn): ErrorCode | null {
+    const key = `${c.role}:${c.name}`;
+    const said = this.allowed.get(key);
+    if (said !== undefined) return said ? null : 'REFUSED_CLIENT';
+    if (!this.askedKeys.has(key)) {
+      if (this.askedKeys.size >= MAX_ASKS) return 'REQUESTS_OFF';
+      this.askedKeys.add(key);
+    }
+    if (this.asks?.key !== key) { this.asks = { key, name: c.name }; this.changed(); }
+    return 'WAITING_FOR_ALLOW';
+  }
 
   async start(): Promise<void> {
     if (this.server) return;
@@ -125,6 +158,9 @@ export class AiServer {
     // A second copy of the app may have put its own there since.
     try { if ((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).token === this.token) rmSync(this.sessionFile, { force: true }); } catch { /* gone */ }
     this.token = '';
+    this.allowed.clear();
+    this.askedKeys.clear();
+    this.asks = null;
     server.close();
     for (const s of this.waiting) s.destroy();
     for (const c of [...this.conns.values()]) c.socket.destroy();
@@ -137,7 +173,7 @@ export class AiServer {
   private changed() { this.o.onState(this.state()); }
 
   private accept(socket: Socket) {
-    if (!this.server || this.waiting.size >= MAX_CLIENTS * 2) { socket.destroy(); return; }
+    if (!this.server || this.waiting.size >= MAX_WAITING) { socket.destroy(); return; }
     this.waiting.add(socket);
     let conn: Conn | null = null;
     let nonces: [string, string] | null = null;
@@ -186,7 +222,8 @@ export class AiServer {
     if (code) {
       this.o.log(`assistant control: a connection was refused (${code})`);
       this.keep({ time: new Date().toISOString(), client: '?', tool: '(connect)', args: '', outcome: code });
-      socket.end(`${JSON.stringify({ ok: false, code })}\n`);
+      // Its end of the connection may stay open; ours does not.
+      socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
       return null;
     }
     const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, minute: 0, count: 0 };
@@ -217,7 +254,10 @@ export class AiServer {
     if (c.minute !== now) { c.minute = now; c.count = 0; }
     // What it calls itself, with its first call; it does not change under an open window.
     if (c.name === '?' && typeof m.client === 'string') { c.name = clientName(m.client); this.changed(); }
-    if (++c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
+    if (++c.count > MAX_CALLS_A_MINUTE * 2) { this.o.log(`assistant control: ${c.name} calls too often`); c.socket.destroy(); return; }
+    const wait = this.notYet(c);
+    if (c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
+    else if (wait) r = wait === 'WAITING_FOR_ALLOW' && m.tool === 'get_status' ? { ok: true, result: { state: 'waiting_for_person_to_allow', ...explain(wait, this.o.lang()) } } : { ok: false, code: wait };
     else if (c.open >= MAX_OPEN_CALLS) r = { ok: false, code: 'APP_BUSY' };
     else {
       c.open++;
@@ -235,6 +275,7 @@ export class AiServer {
       text = JSON.stringify(answer);
     }
     c.socket.write(`${text}\n`);
+    if (c.socket.writableLength > MAX_UNREAD) { this.o.log(`assistant control: ${c.name} does not read its answers`); c.socket.destroy(); }
   }
 
   private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {

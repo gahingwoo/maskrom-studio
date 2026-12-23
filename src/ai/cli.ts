@@ -33,6 +33,16 @@ interface Io { out(s: string): void; err(s: string): void }
 const ENDED = new Set(['idle', 'succeeded', 'failed', 'refused', 'ended']);
 const TAKES: Record<string, number> = { status: 0, boards: 0, drives: 0, progress: 0, log: 0, connect: 1, releases: 1, explain: 1, plan: 2, download: 2, request: 2 };
 
+/** The first time, the app asks the person whether to allow the command line: waits two minutes at most. */
+async function allowed(call: (name: string) => Promise<Reply>, io: Io): Promise<void> {
+  for (let i = 0; i < 120; i++) {
+    const r = await call('get_status');
+    if (!r.ok || r.result.state !== 'waiting_for_person_to_allow') return;
+    if (i === 0) io.err(`${JSON.stringify(r.result)}\n`);
+    await new Promise((f) => { setTimeout(f, 1000); });
+  }
+}
+
 export async function runCli(argv: string[], app: Pick<AppClient, 'call'>, io: Io, lang: Lang = 'en'): Promise<number> {
   const json = (x: unknown) => io.out(`${JSON.stringify(x, null, 2)}\n`);
   const usage = (why: string) => { json({ error: { ...explain('BAD_ARGUMENTS', lang), message: why } }); io.err(`${why}\n\n${USAGE}`); return 2; };
@@ -57,6 +67,7 @@ export async function runCli(argv: string[], app: Pick<AppClient, 'call'>, io: I
   if (!cmd || !Object.hasOwn(TAKES, cmd)) return usage(cmd ? `There is no command ${cmd}.` : 'Which command?');
   if (words.length - 1 !== TAKES[cmd]) return usage(`${cmd} takes ${TAKES[cmd]} argument(s).`);
   const call = (name: string, args: Record<string, unknown> = {}) => app.call(name, args, 'command line');
+  await allowed(call, io);
   switch (cmd) {
     case 'status': return print(await call('get_status'));
     case 'boards': return print(await call('list_boards'));

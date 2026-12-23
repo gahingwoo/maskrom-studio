@@ -27,8 +27,11 @@ prepares the work in Maskrom Studio. You start it, in Maskrom Studio's window.
 
 3. Put it into your assistant, below, and restart the assistant.
 4. Ask: "Help me set up my board with Maskrom Studio."
+5. Maskrom Studio asks once whether to allow this assistant. Click Allow, if
+   you just started it.
 
-Maskrom Studio has to be running. The text holds no password.
+Maskrom Studio has to be running, and takes one assistant at a time. The text
+holds no password.
 
 ### Claude Desktop
 

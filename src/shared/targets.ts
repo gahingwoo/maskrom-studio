@@ -14,6 +14,8 @@
 // /usr, swap and the like is never offered, built in or not. Elsewhere
 // drivelist's system disk flag decides, as before.
 
+import type { DriveId } from './drive-id';
+
 export interface DriveInfo {
   device: string;
   raw?: string;
@@ -48,6 +50,8 @@ export const INTERNAL_WORDS: Record<InternalKind, string> = {
 
 export interface Target {
   device: string;
+  /** Which drive this is, to be sent back with a write to it (main adds it; missing in lists made up for tests). */
+  id?: DriveId;
   description: string;
   size: number;
   mountpoints: string[];

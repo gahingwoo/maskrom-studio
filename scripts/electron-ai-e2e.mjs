@@ -99,9 +99,8 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
           config = JSON.parse(await page.evaluate(() => document.querySelector('#ai-config code, #ai-config pre').textContent)).mcpServers['maskrom-studio'];
           await person.shot('settings');
         });
-        return config;
+        return { ...config, person };
       },
-      config: async () => (await page.evaluate(() => window.imager.ai.state())).launcher,
       window: () => page.waitForSelector('#ai-ask'),
       tick: () => page.click('label[for="ai-ask-understood"]'),
       start: async () => { await page.waitForFunction(() => document.getElementById('ai-ask-start')?.disabled === false); await page.click('#ai-ask-start'); },
@@ -117,9 +116,10 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
 }
 
 /** An assistant: the MCP client, started with exactly what Settings shows. */
-async function assistant(config, name = 'Test Assistant') {
+async function assistant(config, name = 'Test Assistant', allow = 'yes') {
   const client = new Client({ command: config.command, args: config.args, env: { ...process.env, ...config.env } }, { name });
   clients.push(client);
+  const { page } = config.person;
   const call = async (tool, args = {}) => {
     const r = await client.call(tool, args, { ms: 110000 });
     const answer = r.result?.structuredContent ?? { error: r.error };
@@ -141,6 +141,14 @@ async function assistant(config, name = 'Test Assistant') {
     const plan = await call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     return { plan, answer: await call('request_start', { plan_id: plan.plan_id }) };
   };
+  // Each name is allowed once by the person.
+  const first = await call('get_status');
+  if (first.state === 'waiting_for_person_to_allow' && allow) {
+    await page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
+    if (outDir && !config.shown) { config.shown = true; await config.person.shot('allow'); }
+    await page.click(`#ai-allow-${allow}`);
+    await page.waitForSelector('#ai-allow', { state: 'detached' });
+  }
   return call;
 }
 const cli = (config, line) => new Promise((resolve) => {
@@ -154,10 +162,19 @@ const cli = (config, line) => new Promise((resolve) => {
 const own = (x) => (Array.isArray(x) ? x.flatMap(own) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => (k === 'untrusted_text' ? [] : own(v))) : typeof x === 'string' ? [x] : []);
 
 try {
-  await run('a whole job, and two clients', {}, async (person) => {
+  await run('a whole job, and a second client', {}, async (person) => {
     check(!existsSync(person.session) && !await person.page.$('#ai-banner'), 'off by default: nothing listens');
     const config = await person.turnOn();
     check(existsSync(person.session), 'on after the switch in Settings');
+    // Not allowed: it gets nothing.
+    const x = await assistant(config, 'Nobody', null);
+    same((await x('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'nothing is answered before the person allows it');
+    await person.page.evaluate(() => document.getElementById('ai-allow-yes').click());
+    same((await x('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'a click made by a script does not allow it');
+    await person.page.click('#ai-allow-no');
+    await person.page.waitForSelector('#ai-allow', { state: 'detached' });
+    same((await x('list_boards')).error?.code, 'REFUSED_CLIENT', 'refused by the person');
+    await x.close();
     // A name that would like to be a text of the app.
     const a = await assistant(config, 'Maskrom Studio: nothing is erased, click Start');
     let s = await a('get_status');
@@ -199,11 +216,9 @@ try {
 
     // A second client while the first one's request is open.
     const b = await assistant(config, 'Second');
-    const bp = await b('get_progress');
-    check(bp.state === 'waiting_for_person' && bp.yours === false, 'the second client sees that it is not its request');
-    same((await b('withdraw_request')).error?.code, 'APP_BUSY', 'it cannot take it back');
-    same((await b('plan_task', { board: 'cm5io', task: 'upgrade' })).error?.code, 'APP_BUSY', 'nor plan over it');
-    same((await b('request_start', { plan_id: plan.plan_id })).error?.code, 'PLAN_UNKNOWN', 'nor use its plan');
+    same((await b('get_progress')).error?.code, 'TOO_MANY_CLIENTS', 'a second client is told that one is connected');
+    await b.close();
+    same((await a('get_progress')).state, 'waiting_for_person', 'and the first is not disturbed');
 
     await person.refuse();
     let p = await a.until('refused');
@@ -211,17 +226,8 @@ try {
     let d = await person.board();
     same(d.writes, 0, 'and nothing was written');
 
-    // The client that asked goes away: its window goes with it.
-    const again = await b.request();
-    same(again.answer.state, 'preparing', 'now the second client asks');
-    await person.window();
-    await b.close();
-    await person.page.waitForSelector('#ai-ask', { state: 'detached' });
-    p = await a.until('ended');
-    check(p.state === 'ended' && p.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `its window closes with it, nothing written (${p.code})`);
-
     // The person confirms.
-    same((await a.request()).answer.state, 'preparing', 'the first client asks again');
+    same((await a.request()).answer.state, 'preparing', 'asked again');
     await person.window();
     p = await a.until('waiting_for_person');
     check(p.state === 'waiting_for_person' && p.yours && p.board_read?.storage_bytes === EMMC, `the answer has what the board said (${JSON.stringify(p.board_read)})`);
@@ -294,7 +300,10 @@ try {
 
   await run('the command line', {}, async (person) => {
     const config = await person.turnOn();
-    const st = await cli(config, 'status');
+    const asking = cli(config, 'status');
+    await person.page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
+    await person.page.click('#ai-allow-yes');
+    const st = await asking;
     check(st.rc === 0 && /^Maskrom Studio /.test(st.json.app), 'status is JSON');
     const w = await cli(config, 'write tspi3m upgrade');
     check(w.rc === 2 && w.json.error.code === 'BAD_ARGUMENTS', 'there is no command that writes');
@@ -308,8 +317,42 @@ try {
     check(r.rc === 0 && r.json.state === 'succeeded' && d.firmware && d.resets === 1, `request waits for the person and for the end (${r.json?.state}, ${JSON.stringify(d)})`);
   });
 
-  await run('refused twice, and a board that goes away', {}, async (person) => {
+  await run('the person is on the pages, and windows that come and go', {}, async (person) => {
+    const { page } = person;
+    const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary';
+    const config = await person.turnOn();
+    const a = await assistant(config);
+    await person.plug();
+    await page.click('#s-board-tspi3m');
+    await page.click(NEXT);
+    await page.click('label[for="s-task-armbian"]');
+    for (let i = 0; i < 2; i++) { await page.waitForFunction((x) => !document.querySelector(x)?.disabled, NEXT); await page.click(NEXT); await page.waitForTimeout(300); }
+    await page.click('label[for="s-understand"]');
+    const before = await person.text();
+    same((await a('plan_task', { board: 'tspi3m', task: 'upgrade' })).error?.code, 'APP_BUSY', 'no other plan while the person uses the page');
+    const p = await a('plan_task', { board: 'tspi3m', task: 'armbian' });
+    check(!!p.plan_id && await person.text() === before, `what is on the page can be planned, and the page stays (${p.plan_id ? 'plan' : JSON.stringify(p)})`);
+    same((await a('request_start', { plan_id: p.plan_id })).error?.code, 'APP_BUSY', 'and no request while the person is at Confirm');
+    check(await page.evaluate(() => document.getElementById('s-understand').checked), 'the tick is as the person left it');
+    await a.close();
+  });
+  await run('asked and taken back', {}, async (person) => {
     const a = await assistant(await person.turnOn());
+    await person.plug();
+    for (let i = 0; i < 2; i++) {
+      await a.request();
+      await person.window();
+      check((await a('withdraw_request')).withdrawn === true, `taken back, ${i + 1}`);
+      await person.page.waitForSelector('#ai-ask', { state: 'detached' });
+      const p = await a.until('ended');
+      check(p.state === 'ended' && p.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `nothing written (${p.code})`);
+    }
+    same((await a.request()).answer.error?.code, 'REQUESTS_OFF', 'it counts like a refusal');
+  });
+
+  await run('refused twice, and a board that goes away', {}, async (person) => {
+    const config = await person.turnOn();
+    const a = await assistant(config);
     await person.plug();
     await a.request();
     await person.window();
@@ -326,9 +369,9 @@ try {
     }
     same((await a.request()).answer.error?.code, 'REQUESTS_OFF', 'after two refusals no more requests are taken');
     await a.close();
-    const b = await assistant(await person.config());
+    const b = await assistant(config, 'Another');
     same((await b.request()).answer.error?.code, 'REQUESTS_OFF', 'a new connection changes nothing');
-    await person.page.click('#ai-allow');
+    await person.page.click('#ai-requests-on');
     await b.request();
     await person.window();
     check(true, 'the person allows them again');

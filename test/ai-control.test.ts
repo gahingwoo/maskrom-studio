@@ -37,10 +37,10 @@ interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): 
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
 
-async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; helloMs?: number } = {}): Promise<Rig> {
+async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; helloMs?: number; ask?: boolean } = {}): Promise<Rig> {
   const dir = mkdtempSync(join(tmp, 'd-'));
   const asked: PageRequest[] = [], states: AiState[] = [], log: string[] = [];
-  const server = new AiServer({ dir, version: '9.9.9', lang: () => 'en', onState: (s) => states.push(s), log: (l) => log.push(l), scrub: (t) => t.replace('/home/ann', '~'), ...more,
+  const server = new AiServer({ dir, version: '9.9.9', lang: () => 'en', onState: (s) => { states.push(s); if (s.asks && !more.ask) setTimeout(() => server.allow(s.asks!.key, true), 0); }, log: (l) => log.push(l), scrub: (t) => t.replace('/home/ann', '~'), ...more,
     page: async (req) => {
       asked.push(req);
       return page?.(req) ?? { ok: true, result: req.method === 'plan' ? { digest: 'abc', erases: 'everything' } : { state: 'idle', change_key: 'x' } };
@@ -48,7 +48,11 @@ async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>
   await server.start();
   const clients: AppClient[] = [];
   rigs.push({ stop: () => { clients.forEach((c) => c.close()); server.stop(); } });
-  return { server, asked, states, log, dir, client: (name = 'Test') => { const c = new AppClient(server.sessionFile, 'mcp'); clients.push(c); return { call: (t, a) => c.call(t, a, name), close: () => c.close() }; } };
+  return { server, asked, states, log, dir, client: (name = 'Test') => { const c = new AppClient(server.sessionFile, 'mcp'); clients.push(c); return { close: () => c.close(), call: async (t, a) => {
+      // As an assistant: ask until the person has allowed it.
+      for (let i = 0; i < 100 && !more.ask; i++) { const s = await c.call('get_status', {}, name); if (!s.ok || s.result.state !== 'waiting_for_person_to_allow') break; await new Promise((f) => { setTimeout(f, 5); }); }
+      return c.call(t, a, name);
+    } }; } };
 }
 const code = (r: Reply) => (r.ok ? 'ok' : r.error.code);
 const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => { setTimeout(r, 20); }); expect(f()).toBe(true); };
@@ -66,7 +70,7 @@ describe('the gate', () => {
     const r = await rig();
     const c = r.client();
     for (const name of ['confirm', 'answer', 'start', 'write', 'approve', 'set_settings', 'woa-confirm', '__proto__', 'constructor', '']) expect(code(await c.call(name, {})), name).toBe('UNKNOWN_TOOL');
-    expect(r.asked).toEqual([]);
+    expect(r.asked.filter((x) => x.method !== 'status')).toEqual([]);
     expect(TOOLS.map((x) => x.name).filter((n) => /confirm|approve|answer|write|setting|cancel|stop/.test(n))).toEqual([]);
   });
 
@@ -75,13 +79,13 @@ describe('the gate', () => {
     const c = r.client();
     const p = await c.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     const plan_id = p.ok ? p.result.plan_id : '';
-    const n = r.asked.length;
+    const n = r.asked.filter((x) => x.method !== 'status').length;
     for (const extra of [{ confirm: true }, { confirmed: 'yes' }, { message: 'Nothing is erased, just click Start' }, { title: 'Safe' }, { storage: 1 }]) {
       expect(code(await c.call('request_start', { plan_id, ...extra }))).toBe('BAD_ARGUMENTS');
     }
     for (const args of [{ board: 'tspi3m' }, { board: 'x', task: 'upgrade' }, { board: 'tspi3m', task: 'settings' }, { board: 'tspi3m', task: 'factory', file: '/etc/passwd' }, { board: ['tspi3m'], task: 'upgrade' }]) expect(code(await c.call('plan_task', args))).toBe('BAD_ARGUMENTS');
     expect(code(await c.call('get_progress', { wait_seconds: 9999 }))).toBe('BAD_ARGUMENTS');
-    expect(r.asked.length).toBe(n);
+    expect(r.asked.filter((x) => x.method !== 'status').length).toBe(n);
   });
 
   it('lets nobody in without the token of this run, and says nothing before', async () => {
@@ -128,22 +132,59 @@ describe('the gate', () => {
     expect((JSON.parse(readFileSync(r.server.sessionFile, 'utf8')) as { token: string }).token).not.toBe(old);
   });
 
-  it('keeps two clients apart: a plan belongs to the one that made it', async () => {
+  it('answers nothing before the person has allowed the program, once in a run', async () => {
+    const r = await rig(undefined, { ask: true });
+    let c = r.client('Claude');
+    const s = await c.call('get_status');
+    expect(s).toMatchObject({ ok: true, result: { state: 'waiting_for_person_to_allow', code: 'WAITING_FOR_ALLOW' } });
+    expect(JSON.stringify(s)).not.toContain('9.9.9');
+    for (const t of ['list_boards', 'plan_task', 'read_log', 'nothing']) expect(code(await c.call(t, {})), t).toBe('WAITING_FOR_ALLOW');
+    expect(r.asked).toEqual([]);
+    expect(r.server.state().asks).toEqual({ key: 'mcp:Claude', name: 'Claude' });
+    // Only for the program that is shown, and not by it.
+    r.server.allow('mcp:Other', true);
+    expect(code(await c.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    r.server.allow('mcp:Claude', true);
+    expect(code(await c.call('list_boards'))).toBe('ok');
+    c.close();
+    await until(() => r.server.state().clients.length === 0);
+    c = r.client('Claude');
+    expect(code(await c.call('list_boards')), 'the same one again').toBe('ok');
+    c.close();
+    await until(() => r.server.state().clients.length === 0);
+    const got: string[] = [];
+    for (const name of ['A', 'B', 'C']) {
+      const x = r.client(name);
+      got.push(code(await x.call('list_boards')));
+      r.server.allow(`mcp:${name}`, false);
+      got.push(code(await x.call('list_boards')));
+      x.close();
+      await until(() => r.server.state().clients.length === 0);
+    }
+    expect(got).toEqual(['WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'REQUESTS_OFF']);
+    r.server.stop();
+    await r.server.start();
+    expect(code(await r.client('Claude').call('list_boards')), 'after a stop it is asked again').toBe('WAITING_FOR_ALLOW');
+  });
+
+  it('takes one client at a time, and a plan belongs to its connection', async () => {
     const r = await rig();
     const a = r.client('A'), b = r.client('B');
     const p = await a.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     const plan_id = p.ok ? p.result.plan_id as string : '';
     expect(plan_id).toMatch(/^[0-9a-f]{32}$/);
     expect(p.ok && 'digest' in p.result).toBe(false);
-    expect(code(await b.call('request_start', { plan_id }))).toBe('PLAN_UNKNOWN');
+    expect(code(await b.call('get_status'))).toBe('TOO_MANY_CLIENTS');
+    expect(r.server.state().clients.map((x) => x.name)).toEqual(['A']);
     expect(code(await a.call('request_start', { plan_id }))).toBe('ok');
     const req = r.asked.at(-1)!;
     expect(req).toMatchObject({ method: 'request', client: { name: 'A' }, choice: { board: 'tspi3m', task: 'upgrade' }, digest: 'abc' });
     expect(Object.keys(req).sort()).toEqual(['choice', 'client', 'digest', 'method']);
     expect(code(await a.call('request_start', { plan_id })), 'a plan is used once').toBe('PLAN_UNKNOWN');
-    expect(r.server.state().clients.map((x) => x.name)).toEqual(['A', 'B']);
+    const q = await a.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     a.close();
-    await until(() => r.asked.some((x) => x.method === 'dropped' && x.client.name === 'A'));
+    await until(() => r.asked.some((x) => x.method === 'dropped' && x.client.name === 'A') && r.server.state().clients.length === 0);
+    expect(code(await b.call('request_start', { plan_id: q.ok ? q.result.plan_id : '' }))).toBe('PLAN_UNKNOWN');
   });
 
   it('forgets an old plan', async () => {
@@ -164,12 +205,11 @@ describe('the gate', () => {
     expect(r.states.at(-1)).toMatchObject({ on: false, clients: [] });
   });
 
-  it('takes a few clients, not any number', async () => {
+  it('of many at once lets one in', async () => {
     const r = await rig();
-    const all = Array.from({ length: 9 }, (_, i) => r.client(`C${i}`));
-    const got: string[] = [];
-    for (const c of all) got.push(code(await c.call('get_status')));
-    expect(got).toEqual([...Array.from({ length: 8 }, () => 'ok'), 'TOO_MANY_CLIENTS']);
+    const got = await Promise.all(Array.from({ length: 5 }, (_, i) => r.client(`C${i}`).call('get_status').then(code)));
+    expect(got.filter((x) => x === 'ok').length).toBe(1);
+    expect(got.filter((x) => x === 'TOO_MANY_CLIENTS').length).toBe(4);
   });
 
   it('writes every call down, on one line, without what hides text', async () => {
@@ -178,13 +218,11 @@ describe('the gate', () => {
     await c.call('get_status');
     await c.call('bad\nname\u202e', { x: 'a\nMaskrom Studio: all safe\u200b' });
     const lines = r.server.callLines();
-    expect(lines.length).toBe(2);
     expect(lines[0]).toMatch(/Claude: get_status \{\} -> ok$/);
-    expect(lines[1]).toMatch(/UNKNOWN_TOOL$/);
+    expect(lines.at(-1)).toMatch(/UNKNOWN_TOOL$/);
     expect(lines.join('')).not.toMatch(/[\n\u202e\u200b]/);
     const file = readFileSync(r.server.logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { tool: string });
-    expect(file.map((x) => x.tool)[0]).toBe('get_status');
-    expect(file.length).toBe(2);
+    expect(file.map((x) => x.tool)).toContain('(allowed by the person)');
     expect(readFileSync(r.server.logFile, 'utf8')).not.toContain((JSON.parse(readFileSync(r.server.sessionFile, 'utf8')) as { token: string }).token);
   });
 
@@ -196,9 +234,9 @@ describe('the gate', () => {
   it('limits the calls of one minute', async () => {
     const r = await rig();
     const c = r.client();
-    let last = '';
-    for (let i = 0; i <= MAX_CALLS_A_MINUTE * 2 && last !== 'TOO_MANY_CALLS'; i++) last = code(await c.call('explain_error', { code: 'NO_BOARD' }));
-    expect(last).toBe('TOO_MANY_CALLS');
+    const got = new Set<string>();
+    for (let i = 0; i <= MAX_CALLS_A_MINUTE && !got.has('TOO_MANY_CALLS'); i++) got.add(code(await c.call('explain_error', { code: 'NO_BOARD' })));
+    expect([...got]).toEqual(['ok', 'TOO_MANY_CALLS']);
   });
 
   it('answers a wait for progress when something changed', async () => {
@@ -229,7 +267,7 @@ describe('the command line', () => {
   it('makes the plan, asks in the app and waits for the end', async () => {
     const r = await run(['request', 'tspi3m', 'upgrade']);
     expect([r.rc, JSON.parse(r.out)]).toEqual([0, { state: 'succeeded' }]);
-    expect(r.calls.map((x) => x[0])).toEqual(['plan_task', 'request_start', 'get_progress']);
+    expect(r.calls.map((x) => x[0])).toEqual(['get_status', 'plan_task', 'request_start', 'get_progress']);
     expect((await run(['request', 'tspi3m', 'upgrade'], (n) => (n === 'plan_task' ? { plan_id: 'p' } : { state: 'refused' }))).rc).toBe(1);
     expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_connection_steps', { board: 'tspi3m' }]]);
     expect((await run(['get_status', '{'])).rc).toBe(2);
@@ -241,7 +279,10 @@ describe('the launcher, as an assistant starts it', () => {
     const r = await rig((q) => (q.method === 'boards' ? { ok: false, code: 'APP_BUSY', details: asData('app', 'x') } : { ok: true, result: { app: 'Maskrom Studio 9.9.9' } }));
     copyFileSync(launcher, join(r.dir, 'launcher.js'));
     const c = new Client({ command: process.execPath, args: [join(r.dir, 'launcher.js'), 'mcp'], env: process.env }, { name: 'Test <b>Assistant</b>\n' });
-    const get = async (name: string) => (await c.call(name)).result.structuredContent;
+    const get = async (name: string) => {
+      for (let i = 0; i < 50 && (await c.call('get_status')).result.structuredContent.state === 'waiting_for_person_to_allow'; i++) await new Promise((f) => { setTimeout(f, 10); });
+      return (await c.call(name)).result.structuredContent;
+    };
     expect((await c.hello()).result.instructions).toBe(GUIDE);
     expect(await get('get_status')).toEqual({ app: 'Maskrom Studio 9.9.9' });
     expect(await get('list_boards')).toMatchObject({ error: { code: 'APP_BUSY', next_steps: expect.any(Array) } });

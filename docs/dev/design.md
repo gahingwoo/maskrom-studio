@@ -237,7 +237,7 @@ Chosen on the Windows setup page:
   is refused. The install script adds that folder instead of the WinPE's
   `woa-drivers\`. Optional entries are installed only
   when chosen. A release without a usable package stops the install. For a
-  build not yet released:
+  build not yet released, in an unpackaged run:
   `WOA_IMAGER_RK3576_DRIVERS_URL`, `_SHA256`, `_SIZE`.
 - **What is left out.** `src/woa/install-audit.ts` compares the finished file
   list with the devices the board's firmware shows Windows
@@ -317,8 +317,8 @@ Chosen on the Windows setup page:
   runs its `offline-install.cmd W:\` in its own cmd (a failure is logged,
   the install goes on) and SetupComplete.cmd calls
   `%ProgramFiles%\RK3576\setup\firstboot.cmd` once. Interface:
-  woa-rockchip's tools/rk3576-tools/README.md. For testing,
-  `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
+  woa-rockchip's tools/rk3576-tools/README.md. For testing, in an
+  unpackaged run, `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
   build.
 - **Charsiu Desktop** (on). `src/woa/charsiu-desktop.ts`: the arm64
   `charsiu-desktop_<version>_arm64-setup.exe` of charsiu-desktop's stable

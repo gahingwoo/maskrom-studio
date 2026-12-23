@@ -10,8 +10,12 @@ export const PROTOCOL = 2;
 /** The longest line either side takes: a request is small, and an answer is cut to fit (cleanText, MAX_LOG_LINES). */
 export const MAX_REQUEST = 16 * 1024;
 export const MAX_ANSWER = 512 * 1024;
-export const MAX_CLIENTS = 8;
+/** One program at a time; another is told so and the first is not disturbed. */
+export const MAX_CLIENTS = 1;
+/** Above this a call is refused; above twice this the connection ends. */
 export const MAX_CALLS_A_MINUTE = 600;
+/** Answers a client does not take up; then its connection ends. */
+export const MAX_UNREAD = 4 << 20;
 export const MAX_LOG_LINES = 200;
 /** The longest a get_progress call waits for something new; assistants give a tool call about a minute. */
 export const MAX_WAIT_SECONDS = 25;

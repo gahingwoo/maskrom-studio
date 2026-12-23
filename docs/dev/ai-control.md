@@ -65,20 +65,28 @@ an update.img is chosen by the person, in the app's file dialog.
 4. The person ticks the box and clicks Start. The button is off for two
    seconds and never has the focus first. A click made by a script does not
    count.
-5. Before the click the request ends when the assistant takes it back or goes
+5. While the person is at the Confirm page, or clicked in the wizard within the
+   last minute, a plan for another choice gets `APP_BUSY` and the page stays.
+6. Before the click the request ends when the assistant takes it back or goes
    away, the board goes away, or nobody answers for 10 minutes. After the
    click the job is the person's: it goes on without the assistant, and only
    the person can stop it.
 
-One request at a time for the whole app. After two refusals in a row the app
-takes no more until the person allows them.
+One request at a time. After two in a row that were refused, or shown and
+taken back, the app takes no more until the person allows them.
+
+A card or drive is the one that was confirmed: size, model, serial number,
+connection and partition table are compared by the elevated writer just before
+it opens the drive (`src/shared/drive-id.ts`).
 
 ## The way to the app
 
 Off by default. The switch in Settings opens a Unix socket (folder 0700,
 socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
-network port. The launcher and the app each prove with an HMAC over two fresh
+network port. One program is connected at a time. In each run of the app the
+person allows each program once, by the name it gives itself; until then
+`get_status` says that it waits and everything else fails. The launcher and the app each prove with an HMAC over two fresh
 nonces and the address that they know the secret; it is never sent. "Stop the
 assistant" closes every connection and turns the switch off.
 
@@ -115,10 +123,8 @@ lists.
 | Rule | Now | Why |
 | --- | --- | --- |
 | 2, 8: plan and checks in the main process | In the page | That is where the app's choices and checks are today. The main process checks drives, files, loaders and closed functions again |
-| 3: drive serial number, compared by the writer | Path, name and size, looked at again at the click | The writer's job has no such field yet |
 | 9: no drive that is mounted | Listed when only the desktop mounted it, as on the pages; the window says so | A desktop mounts every card that is put in |
-| 12: "Allow" for each client | Not there | Every write needs the click; to be decided |
-| 14: one client | Several can read, one request at a time | A second client or the command line can watch |
+| 12: "Allow" for each connection | Once for each name and run | An assistant connects anew whenever it is restarted |
 | J1: launcher in a place for administrators | In the user's data folder | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
 
 ## Tests

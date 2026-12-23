@@ -8,6 +8,7 @@ browser; the app does not fetch them.
 
 | Host | When | What |
 |---|---|---|
+| github.com, the `catalog` release of gahingwoo/maskrom-studio | at start | catalog.json: the release lists below and their small files in one, made every hour; without it GitHub is asked itself |
 | GitHub API and release downloads | at start | the releases of gahingwoo/edk2-rk3576 (firmware) and gahingwoo/woa-rockchip (WinPE, RK3576 tools); files are downloaded only when a write needs them, checked against the release's SHA-256 |
 | raw.githubusercontent.com | at start | each woa-rockchip release's `tools/rk3576-drivers/drivers.tsv` (a few KB), to tell whether its driver package has Windows 10 drivers |
 | raw.githubusercontent.com | first MaskROM use | the loader pieces from rockchip-linux/rkbin at a pinned commit, checked against pinned SHA-256 values, then kept |
@@ -17,6 +18,10 @@ browser; the app does not fetch them.
 | github.com/PowerShell/Win32-OpenSSH | SSH server chosen | the pinned OpenSSH-ARM64.zip |
 | dl.google.com | Chrome chosen (in the recommended trimming) | Google's arm64 enterprise MSI |
 | GitHub | once a day, if update checks are on | the releases of gahingwoo/maskrom-studio |
+
+Downloads use https only, redirects included. A file of a release list is
+taken only from the release that lists it (src/woa/release-trust.ts): a list
+with another address in it is not used.
 
 ## Tiers: Stable, Prerelease, CI
 
@@ -47,7 +52,7 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
 - `nvdata-backups/`: UEFI settings saved before a firmware upgrade, and the
   partition table and settings copied before other eMMC writes.
 - `images/`: downloaded firmware, WinPE and Armbian images (partial
-  downloads as `.part`, resumed later).
+  downloads as `.part`, resumed later). They are checked again before each use.
 - `loaders/`: the MaskROM loader built from rkbin.
 - `ai/`, once "Let an AI assistant help" was turned on: the launcher for
   assistants, its log, and while the app runs the address and secret of the
