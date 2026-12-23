@@ -22,7 +22,7 @@ const release = (repo, tag, files) => {
 };
 // With the "Default Boot Entry: Armbian" setting, which keeping the firmware needs.
 const features = JSON.parse(readFileSync('test/fixtures/edk2-features.json', 'utf8'));
-features.boards.TaishanPi3M.settings = JSON.parse(readFileSync('test/fixtures/edk2-boot-options.json', 'utf8'));
+features.boards.TaishanPi3M.settings = { schema: 1, options: JSON.parse(readFileSync('test/fixtures/edk2-boot-options.json', 'utf8')).options };
 const pages = {
   ...release('edk2-rk3576', '0.6.2', { 'TaishanPi3M-emmc-edk2-0.6.2.img': 'a', 'CM5IO-emmc-edk2-0.6.2.img': 'b', 'ROCK4D-spi-edk2-0.6.2.img': 'c', 'FEATURES.json': JSON.stringify(features) }),
   ...release('woa-rockchip', '0.8.1', { 'woa-rockchip-winpe-0.8.1.img.xz': 'w' }),
