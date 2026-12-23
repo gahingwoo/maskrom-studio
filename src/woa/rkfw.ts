@@ -195,11 +195,15 @@ export interface FactoryPlan {
   endLba: number;
 }
 
-/** What goes where, or why the package cannot be written to this eMMC. */
-export function planFactory(img: UpdateImage, capacity: number | null): FactoryPlan | { stop: string } {
-  if (img.chipCode !== RK3576) return { stop: `This update.img is for ${img.chip}, not RK3576.` };
+/**
+ * What goes where, or why the package cannot be written to this eMMC. `chip`: the board's. A package for the
+ * RK3566 may call itself RK3568, its loader and boot ROM are the same.
+ */
+export function planFactory(img: UpdateImage, capacity: number | null, chip = 'RK3576'): FactoryPlan | { stop: string } {
+  const same = (x: string) => x === chip || (chip === 'RK3566' && x === 'RK3568');
+  if (!same(img.chip)) return { stop: `This update.img is for ${img.chip}, not ${chip}.` };
   if (!img.loader) return { stop: 'This update.img has no boot loader.' };
-  if (img.loader.chip !== 'RK3576') return { stop: `The loader in this update.img is for ${img.loader.chip}, not RK3576.` };
+  if (!same(img.loader.chip)) return { stop: `The loader in this update.img is for ${img.loader.chip}, not ${chip}.` };
   const writes: FactoryPlan['writes'] = [];
   const skipped: string[] = [];
   for (const p of img.parts) {

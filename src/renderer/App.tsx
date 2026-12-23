@@ -55,7 +55,7 @@ import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 
-type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'settings';
+type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings';
 type Via = 'maskrom' | 'here';
 type Dest = 'emmc' | 'sd' | 'nvme' | 'board-nvme';
 type Method = 'stage' | 'host';
@@ -408,7 +408,11 @@ export function App() {
   // The Armbian task's targets: the eMMC and a drive of this computer, or on a board without an eMMC (ROCK 4D) the card only.
   const armbianTargetList = board ? armbianTargets(board) : [];
   const restoreTo: ArmbianTarget = armbianTargetList.includes(restorePick) ? restorePick : armbianTargetList[0] ?? restorePick;
-  const restoreTask = task === 'armbian' || task === 'factory';
+  // An update.img is needed: written to the eMMC, or to a card that starts the maker's system.
+  const factoryTask = task === 'factory' || task === 'factory-card';
+  const restoreTask = task === 'armbian' || factoryTask;
+  // The package is checked for where it goes, so the other of the two tasks asks for it again.
+  const pickFactoryTask = (id: 'factory' | 'factory-card') => { if (task !== id) { setFactory(null); setFactoryError(null); } setTask(id); };
   // What a whole-disk write erases: Windows and the UEFI firmware, or on a board without them (TaishanPi 1M) the factory system.
   const erasedKey = board && !hasUefi(board) ? 'review.restore.erased.linux' : 'review.restore.erased';
   // What Armbian publishes for the board (its image index), then the chosen image's .sha, .asc and sizes.
@@ -739,7 +743,7 @@ export function App() {
   const onPc = task === 'windows' && dest !== 'emmc';
   const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
-  const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
+  const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd' || task === 'factory-card';
   // Whether the chosen job reads or writes the board over MaskROM, in part or whole.
   const maskromJob = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc,
     boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, built: method === 'host', keep: armbianKeep }) : null;
@@ -764,7 +768,7 @@ export function App() {
   const shownOffered = usbJob && task === 'windows' && !hybridOn;
   const fromShown = usbFirst && shownOffered && usbShown;
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
-  const cardOnly = task === 'armbian' && !!board && !board.emmc;
+  const cardOnly = (task === 'armbian' && !!board && !board.emmc) || task === 'factory-card';
   useEffect(() => {
     if (cardOnly) { setStick(null); refreshDrives(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1038,11 +1042,11 @@ export function App() {
     if (maskromOffHere) throw new Error(MASKROM_OFF);
     if (driveTask) {
       const isArmbian = task === 'armbian';
-      setRun({ title: isArmbian ? t('run.drive.armbian') : t('run.drive.uefi'), log: [], confirm: null, result: null,
+      setRun({ title: isArmbian ? t('run.drive.armbian') : t(factoryTask ? 'run.drive.factory' : 'run.drive.uefi'), log: [], confirm: null, result: null,
         stages: [
           // ROCK 4D, firmware kept: as the hybrid's first step, the SPL read and "Default Boot Entry" set to Armbian.
           ...(armbianKeepSd ? [{ id: 'board', label: t('run.hybridSd.check', { board: board.name }), percent: null }] : []),
-          { id: 'write', label: isArmbian ? t('run.drive.armbian.stage') : t('run.drive.uefi.stage'), percent: 0 },
+          { id: 'write', label: isArmbian ? t('run.drive.armbian.stage') : t(factoryTask ? 'run.drive.factory.stage' : 'run.drive.uefi.stage'), percent: 0 },
         ] });
       if (armbianKeepSd) {
         const c = await checkArmbianOnce(board, 'board', true, bootChoice, true);
@@ -1050,9 +1054,11 @@ export function App() {
         setStage('board', { percent: 100, note: t('run.keepSd.checked') });
       }
       const r = await withProgress('write', () => api.writeDrive(isArmbian
-        ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick!, drive: shownDrive(stick) } : { kind: 'uefi-sd', board: board.id, device: stick!, drive: shownDrive(stick) }));
-      finish(resultOf(r, armbianKeepSd ? t('result.keepSd') : isArmbian ? t('result.drive.armbian') : t('result.drive.uefi'),
-        armbianKeepSd ? [t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')] : [t(`next.drive.${board.sdBoot}`, { board: board.name })]));
+        ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick!, drive: shownDrive(stick) }
+        : task === 'factory-card' ? { kind: 'factory-card', board: board.id, token: factory!.token, device: stick!, drive: shownDrive(stick) } : { kind: 'uefi-sd', board: board.id, device: stick!, drive: shownDrive(stick) }));
+      finish(resultOf(r, armbianKeepSd ? t('result.keepSd') : isArmbian ? t('result.drive.armbian') : t(factoryTask ? 'result.drive.factory' : 'result.drive.uefi'),
+        armbianKeepSd ? [t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')]
+          : task === 'factory-card' ? [t('next.factoryCard.1', { board: board.name }), t('next.factoryCard.2')] : [t(`next.drive.${board.sdBoot}`, { board: board.name })]));
       return;
     }
     if (task === 'stick') {
@@ -1341,13 +1347,13 @@ export function App() {
                 if (!b.windowsTargets.includes(dest)) setDest(b.windowsTargets[0] ?? 'emmc');
                 // A board without edk2-rk3576 (TaishanPi 1M) has the Armbian task, the two firmware writes of its
                 // own UEFI firmware and Windows behind it (staged only: the PC build is edk2-rk3576's layout).
-                if (!hasUefi(b) && task !== 'armbian' && !(task === 'windows' && hasWindows(b)) && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
+                if (!hasUefi(b) && task !== 'armbian' && task !== 'factory-card' && !(task === 'windows' && hasWindows(b)) && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
                 // The image's editions were checked for the old board's SoC (24H2 and later only with ARMv8.1): choose it again.
                 if (b.soc !== board?.soc) { setWindows(null); setIndex(null); }
                 if (!hasUefi(b)) setMethod('stage');
                 if ((task === 'uefi' || task === 'uefi-keep') && !firmwareTargets(b).some((x) => x.id === task)) setTask(null);
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
-                if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage))) setTask(null);
+                if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage)) || (task === 'factory-card' && !b.factoryCard)) setTask(null);
                 setFactory(null);
                 dropUpgrade();
                 if (task === 'upgrade' && b.firmwareStorage !== 'emmc') setTask(null);
@@ -1484,7 +1490,11 @@ export function App() {
                 : t(!armbianTargetList.includes('drive') ? 'task.armbian.short.emmc' : board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
             {board.emmc && board.factoryPage && factoryShown && (
               <Radio id="task-factory" name="task" label={t('task.factory')} isChecked={task === 'factory'} isDisabled={onBoard}
-                onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : t('task.factory.short')} />
+                onChange={() => pickFactoryTask('factory')} description={onBoard ? t('task.restore.here') : t('task.factory.short')} />
+            )}
+            {board.factoryCard && (
+              <Radio id="task-factory-card" name="task" label={t('task.factoryCard')} isChecked={task === 'factory-card'} isDisabled={onBoard}
+                onChange={() => pickFactoryTask('factory-card')} description={onBoard ? t('task.restore.here') : t('task.factoryCard.short')} />
             )}
           </FormGroup>
         )}
@@ -1603,10 +1613,11 @@ export function App() {
   const armbianTooBig = !!armbianFound?.minBytes && restoreTo === 'emmc' && !!board?.emmc && board.emmc.bytes < armbianFound.minBytes;
   const offerWords = (o: { desktop: boolean; variant: string }) => (o.desktop ? t('restore.desktop', { name: variantWords(o.variant) })
     : t(o.variant === 'server' ? 'restore.server' : 'restore.minimal'));
-  const factoryLink = board?.factoryPage ? (lang === 'en' ? board.factoryPage.en : board.factoryPage.zh) : undefined;
+  const factoryPage = task === 'factory-card' ? board?.factoryCard?.page : board?.factoryPage;
+  const factoryLink = factoryPage ? (lang === 'en' ? factoryPage.en : factoryPage.zh) : undefined;
   const chooseFactory = async () => {
     setFactoryError(null);
-    const r = await api.pickFactory();
+    const r = await api.pickFactory(board!.id, task === 'factory-card' ? 'card' : 'emmc');
     if (!r) return;
     if ('error' in r) { setFactory(null); setFactoryError(errorText(r.error)); return; }
     setFactory(r);
@@ -1614,7 +1625,8 @@ export function App() {
   // The factory image: where to get it, the chooser and what was read from it (both modes).
   const factoryGroup = board && (
     <>
-      <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>
+      {task === 'factory-card' ? <Alert isInline variant="info" id="factory-card-boot" title={t('sd.factory.title', { board: board.name })}>{t(`sd.factory.${board.id}`)}</Alert>
+        : <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>}
       <Content component="p">{t(`restore.factory.${board.id}`)}{' '}
         <Button variant="link" isInline component="a" href={factoryLink} target="_blank">{t('restore.factory.where')}</Button></Content>
       <Flex><FlexItem><Button variant="secondary" onClick={chooseFactory}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
@@ -1628,12 +1640,13 @@ export function App() {
             [t('restore.factory.version'), `${factory.version}, ${factory.released}`],
             [t('restore.factory.parts'), factory.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ')],
             [t('restore.factory.md5'), factory.hasMd5 ? t('restore.factory.md5.yes') : t('restore.factory.md5.no')],
+            ...(task === 'factory-card' ? [[t('restore.factory.card'), t('restore.factory.card.value', { size: formatBytes(factory.cardBytes) })] as [string, string]] : []),
           ] as Array<[string, string]>).map(([k, v]) => (
             <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
           ))}
         </DescriptionList>
       )}
-      {factory?.refuse && <Alert isInline variant="danger" title={t('restore.factory.refused')}>{msg(factory.refuse)}</Alert>}
+      {factory?.refuse && <Alert isInline variant="danger" title={t(task === 'factory-card' ? 'restore.factory.refused.card' : 'restore.factory.refused')}>{msg(factory.refuse)}</Alert>}
     </>
   );
   // Advanced mode: the fresh install and the UEFI settings it keeps (Simple mode always uses both defaults).
@@ -1731,10 +1744,10 @@ export function App() {
           <Content component="p"><Button variant="link" isInline component="a" href={ARMBIAN_RESTORE[board.id]!.page} target="_blank">{t('restore.armbianPage')}</Button></Content>
         </>
       )}
-      {task === 'factory' && factoryGroup}
+      {factoryTask && factoryGroup}
     </StepPage>
   );
-  const restoreReady = task === 'armbian' ? !!armbianFound && !armbianTooBig : task === 'factory' ? !!factory && !factory.refuse : true;
+  const restoreReady = task === 'armbian' ? !!armbianFound && !armbianTooBig : factoryTask ? !!factory && !factory.refuse : true;
 
   // What was read from the chosen image, before anything is written.
   const windowsFound = (w: WindowsChoice) => {
@@ -2202,6 +2215,7 @@ export function App() {
       reviewRows = reviewRows.concat([
         [t('review.written'), task === 'armbian'
           ? (armbianFound ? `${t('review.restore.armbian', { what: `${offerWords(armbianFound)}, ${distroWords(armbianFound.distro)}`, version: armbianFound.version, kernel: armbianFound.kernel, branch: armbianFound.branch, file: armbianFound.file })}. ${t('review.drive.written.armbian')}` : t('review.unavailable'))
+          : task === 'factory-card' ? (factory ? `${t('review.restore.factory', { file: factory.fileName, chip: factory.chip, model: factory.model, version: factory.version })}. ${t('review.drive.written.factory')}` : t('review.notChosen'))
           : (sdRelease ? t('review.drive.written.uefi', { tag: releases!.firmware!.tier.label, file: sdRelease.file }) : t('review.unavailable'))],
         ...(keepOffered ? [[t('armbian.boot'), armbianKeep ? `${t('armbian.boot.keep')}. ${t('armbian.boot.keep.windows')}` : t('armbian.boot.card')] as [string, string]] : []),
         ...(armbianKeepSd ? [
@@ -2210,10 +2224,10 @@ export function App() {
         ] as Array<[string, string]> : []),
         [t('review.erased'), drive ? t('review.stick.erased', { drive }) : t('review.drive.choose')],
         [t('review.checked'), t('review.stick.checked')],
-        [t('review.then'), armbianKeepSd ? t('review.keepSd.then') : t(`sd.boot.${board.sdBoot}.${task === 'armbian' ? 'armbian' : 'uefi'}`, { board: board.name })],
+        [t('review.then'), armbianKeepSd ? t('review.keepSd.then') : task === 'factory-card' ? t(`sd.factory.${board.id}`) : t(`sd.boot.${board.sdBoot}.${task === 'armbian' ? 'armbian' : 'uefi'}`, { board: board.name })],
       ] as Array<[string, string]>);
       if (task === 'uefi-sd') reviewRows.splice(2, 0, ...fwFeatureRow());
-      if (task === 'armbian' && !restoreReady) why = t('why.restore.armbian');
+      if (restoreTask && !restoreReady) why = t(task === 'armbian' ? 'why.restore.armbian' : 'why.restore.factory');
       else if (armbianKeepSd && !bootChoice) why = t('why.keep.boot');
       else if (!stick) why = t('review.drive.choose');
       goLabel = armbianKeepSd ? t('go.connect') : t('go.erase');
@@ -2334,11 +2348,12 @@ export function App() {
           {drives === null ? <Content component="p">{t('review.usb.looking')}</Content>
             : drives.length === 0 ? <Content component="p">{t('review.usb.none')}</Content>
               : drives.map((x) => {
-                const small = task === 'armbian' && !!armbianFound?.minBytes && x.size < armbianFound.minBytes;
+                const need = task === 'armbian' ? armbianFound?.minBytes : task === 'factory-card' ? factory?.cardBytes : null;
+                const small = !!need && x.size < need;
                 return (
                   <Radio key={x.device} id={`stick-${x.device}`} name="stick" isChecked={stick === x.device && !small} isDisabled={small} onChange={() => setStick(x.device)}
                     label={`${x.description} (${formatBytes(x.size)})`}
-                    description={small ? t('drive.tooSmall', { device: x.device, need: formatBytes(armbianFound!.minBytes!) }) : driveNote(x)} />
+                    description={small ? t('drive.tooSmall', { device: x.device, need: formatBytes(need!) }) : driveNote(x)} />
                 );
               })}
           <Button variant="link" isInline onClick={() => refreshDrives()}>{t('refresh')}</Button>
@@ -2419,7 +2434,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, hybridOn, hybridId, offerList.length]);
   // Windows onto a drive of this computer, or Armbian onto an SD card: the drives, listed for the Confirm step.
-  const simpleDrives = mode === 'simple' && ((task === 'windows' && (onPc || hybridSd)) || (task === 'armbian' && driveTask));
+  const simpleDrives = mode === 'simple' && ((task === 'windows' && (onPc || hybridSd)) || (restoreTask && driveTask));
   useEffect(() => {
     if (simpleDrives && task === 'windows') refreshDisks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2427,7 +2442,7 @@ export function App() {
   const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
   const simpleReady = listWaits ? false : task === 'windows' ? !!edition && !imageTooBig && simpleHybridReady && !otherFwMissing
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
-    : task === 'factory' ? !!factory && !factory.refuse
+    : factoryTask ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
     : task === 'uefi' || task === 'uefi-keep' ? (board?.otherUefi ? !!otherFw : !!fwRelease) : false;
   const [understood2, setUnderstood2] = useState(false);
@@ -2443,7 +2458,7 @@ export function App() {
   const simpleChoice = (id: Task, title: string, desc: string, disabled = false) => (
     <Radio key={id} id={`s-task-${id}`} name="s-task" label={title} description={desc} isChecked={task === id} isDisabled={disabled}
       onChange={() => {
-        setTask(id);
+        if (id === 'factory' || id === 'factory-card') pickFactoryTask(id); else setTask(id);
         if (id === 'windows' && dest !== simpleTarget) { setDest(simpleTarget); setDisk(null); }
         if (id === 'armbian') { setRestoreTo('emmc'); if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); }
       }} />
@@ -2539,6 +2554,7 @@ export function App() {
           {board.otherUefi ? firmwareTargets(board).filter((tg) => fwTasks.includes(tg.id as Task)).map((tg) => simpleChoice(tg.id as Task, fwText(board, tg, 'label'), fwText(board, tg, 'note')))
             : hasUefi(board) && simpleChoice(fwTasks[0] ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTasks.length)}
           {simpleTaskList.includes('factory') && factoryShown && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
+          {simpleTaskList.includes('factory-card') && simpleChoice('factory-card', t('s.what.factory-card'), t('task.factoryCard.short'))}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2640,7 +2656,7 @@ export function App() {
             {board.otherUefi.layout === 'rk356x' && <FormHelperText><HelperText><HelperTextItem variant="warning">{t('fw.other.limit')}</HelperTextItem></HelperText></FormHelperText>}
           </FormGroup>
         )}
-        {task === 'factory' && <FormGroup fieldId="s-factory" label={t('s.what.factory')}>{factoryGroup}</FormGroup>}
+        {factoryTask && <FormGroup fieldId="s-factory" label={t(`s.what.${task}`)}>{factoryGroup}</FormGroup>}
         {/* SPI NOR boards (ROCK 4D): the release's image without the saved UEFI settings, as "UEFI firmware, keep the settings". */}
         {!board.otherUefi && task === 'uefi-keep' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
@@ -2656,7 +2672,7 @@ export function App() {
     ? [onPc ? t(dest === 'board-nvme' ? 's.erase.installer' : 's.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
       ...(dest === 'board-nvme' && board ? [t('s.erase.boardNvme', { board: board.name })] : []),
       ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? t('s.erase.card.later') })] : [])].join(' ')
-    : driveTask ? t('s.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
+    : driveTask ? t(factoryTask ? 's.erase.card.factory' : 's.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
     : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'erases')
     : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t(board && !hasUefi(board) ? 's.erase.all.linux' : 's.erase.all');
   // s.ready.<board>.1, .2, ... as many as messages.ts has.
@@ -2676,7 +2692,7 @@ export function App() {
           <CardBody>
             <List component="ol" type={OrderType.number}>
               {onPc && <ListItem>{t(`s.ready.drive.${dest}`)}</ListItem>}
-              {(hybridSd || driveTask) && <ListItem>{t('s.ready.drive.card')}</ListItem>}
+              {(hybridSd || driveTask) && <ListItem>{t(factoryTask ? 's.ready.drive.card.factory' : 's.ready.drive.card')}</ListItem>}
               <ListItem>{t('s.ready.drive.pick')}</ListItem>
             </List>
           </CardBody>
@@ -2704,7 +2720,7 @@ export function App() {
       <Alert isInline variant={erases || installsOrUpdates ? 'warning' : 'info'} title={t(installsOrUpdates ? 's.erase.depends.title' : erases ? 's.erase.title' : 's.erase.none.title')}>{eraseText}</Alert>
     </StepPage>
   );
-  const simpleFrom = task === 'windows' ? windows?.fileName : task === 'factory' ? factory?.fileName
+  const simpleFrom = task === 'windows' ? windows?.fileName : factoryTask ? factory?.fileName
     : task === 'armbian' ? armbianFound?.file : task === 'upgrade' && upgradeReady ? `edk2-rk3576 ${upgrade.version ?? upgrade.origin}`
     : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? (otherFw ? `${otherFw.project} ${otherFw.tag} (${otherFw.file})` : '')
     : task === 'uefi-keep' && fwRelease ? `edk2-rk3576 ${fwTag} (${fwRelease.file})` : '';
@@ -2730,7 +2746,7 @@ export function App() {
         ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
           : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
         [t('s.confirm.after'), [otherTarget ? fwText(board, otherTarget, 'done') : t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeepSd ? 's.after.armbianKeepSd' : armbianKeep ? 's.after.armbianKeep'
-          : driveTask ? 's.after.armbianCard' : `s.after.${simpleWhat}`, { board: board.name }),
+          : driveTask && !factoryTask ? 's.after.armbianCard' : `s.after.${simpleWhat}`, { board: board.name }),
           ...(hybridOn ? [t(hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])].join(' ')],
       ]} />
       {/* The drives are picked here, by name, as in Advanced mode's review: nothing is chosen for the user. */}

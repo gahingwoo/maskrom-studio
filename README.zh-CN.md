@@ -49,7 +49,8 @@
 | TaishanPi 4M：UEFI 固件（edk2-rk3588） | 需要 edk2-rk3588 v1.1-tspi4m.1 或更新 |
 | TaishanPi 4M：Windows | 需要 woa-rockchip 0.8.0 或更新 |
 | Armbian 写到 eMMC、SD 卡或 U 盘 | TaishanPi 4M：等 Armbian 的映像列表收录之后 |
-| 出厂 `update.img` | |
+| 出厂 `update.img` 写到 eMMC | TaishanPi 3M 和 CM5-IO |
+| 用 `update.img` 制作启动出厂系统的 SD 卡 | TaishanPi 1M（Linux）、4M 和 CM5-IO；eMMC 上没有系统时从卡启动 |
 | 在开发板上的 Linux 里直接写入本机 | |
 | WinPE 启动 U 盘 | |
 

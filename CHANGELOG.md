@@ -37,6 +37,12 @@
   When that does not work the app goes back to MaskROM by itself and writes
   everything again. "How to write" has the choice, in both modes. It appears
   for a board once its firmware has the USB disk mode.
+- A factory `update.img` can be made into an SD card that starts the maker's
+  system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO, in
+  both modes and on all three systems. The eMMC is not touched; the board
+  starts the card when its eMMC holds no boot loader.
+- Armbian can be written to an SD card for the TaishanPi 1M and 4M too
+  (Advanced mode).
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pickLang, translateMessage, translator } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
 import { FALLBACK } from '../src/usbdisk/fallback';
+import { simpleTasks } from '../src/woa/simple-mode';
 import { firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS } from '../src/woa/boards';
 
 const src = (f: string) => readFileSync(join(__dirname, '..', 'src', 'renderer', f), 'utf8');
@@ -50,6 +51,9 @@ describe('i18n', () => {
       m.steps.forEach((_s, i) => keys.push(`maskrom.${b.id}.${i + 1}`));
       if (m.note) keys.push(`maskrom.${b.id}.note`);
       if (b.factoryPage) keys.push(`restore.factory.${b.id}`, `sd.boot.${b.sdBoot}.title`, `sd.boot.${b.sdBoot}.armbian`, `sd.boot.${b.sdBoot}.uefi`, `next.drive.${b.sdBoot}`);
+      if (b.factoryCard) keys.push(`restore.factory.${b.id}`, `sd.factory.${b.id}`);
+      if (b.sdBoot) keys.push(`sd.boot.${b.sdBoot}.title`, `sd.boot.${b.sdBoot}.armbian`, `next.drive.${b.sdBoot}`);
+      for (const x of simpleTasks(b)) if (!x.startsWith('uefi')) keys.push(`s.what.${x}`, `s.after.${x}`);
       keys.push(`s.ready.${b.id}.1`);
       // The firmware choices' Chinese, for edk2-webflash's and the app's own (ROCK 4D "keep the settings").
       for (const tg of firmwareTargets(b)) keys.push(...['note', 'erases', 'done'].map((f) => `fw.${b.id}.${tg.id}.${f}`));

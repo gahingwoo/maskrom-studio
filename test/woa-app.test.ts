@@ -37,7 +37,7 @@ describe('boards (edk2-webflash data)', () => {
     });
     for (const b of WOA_BOARDS.filter(hasUefi)) expect(b.windowsTargets.includes('emmc')).toBe(!!b.emmc);
     expect(WOA_BOARDS.map((b) => [b.id, b.maskromEntry, b.sdBoot])).toEqual([
-      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', null], ['tspi4m', 'button', null],
+      ['tspi3m', 'pads', 'spl-on-emmc'], ['cm5io', 'button', 'bootrom-emmc-first'], ['rock4d', 'button', 'spi-firmware'], ['tspi1m', 'pads', 'emmc-empty'], ['tspi4m', 'button', 'emmc-empty'],
     ]);
   });
 

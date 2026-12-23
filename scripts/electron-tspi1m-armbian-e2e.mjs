@@ -64,7 +64,7 @@ try {
   expect(tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'Windows, but no USB stick, upgrade, settings or factory task');
   expect(tasks.uefi && tasks.keep && /UEFI firmware, whole image/.test(tasks.uefiText ?? '') && /keep the partitions/.test(tasks.keepText ?? ''), 'the two UEFI firmware writes are offered');
   expect(/3\.1in DSI screen/.test(tasks.limit ?? ''), 'the firmware\'s known limit is said');
-  expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC, replacing everything/.test(tasks.armbian ?? ''),
+  expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC \(replacing everything\), an SD card/.test(tasks.armbian ?? ''),
     'the page says why the eMMC holds UEFI or Armbian, and the Armbian task goes onto the eMMC');
   // Windows: onto the eMMC only, behind the firmware (started on the board), staged over MaskROM.
   await page.click('label[for="task-windows"]');

@@ -60,7 +60,8 @@ SD cards and drives in the PC can be written on Windows too.
 | TaishanPi 4M: UEFI firmware (edk2-rk3588) | needs edk2-rk3588 v1.1-tspi4m.1 or later |
 | TaishanPi 4M: Windows | needs woa-rockchip 0.8.0 or later |
 | Armbian onto the eMMC, an SD card or a USB drive | TaishanPi 4M: once Armbian's image list has it |
-| Factory `update.img` | |
+| Factory `update.img` onto the eMMC | TaishanPi 3M and CM5-IO |
+| Factory system on an SD card, from an `update.img` | TaishanPi 1M (Linux) and 4M, CM5-IO; starts with nothing on the eMMC |
 | Writing the board from Linux running on it | |
 | WinPE USB stick | |
 

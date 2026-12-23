@@ -55,12 +55,12 @@ export type ArmbianTarget = 'emmc' | 'drive';
 
 /**
  * The Armbian task's targets on this board, the default first; none when Armbian publishes nothing for it.
- * A board without the UEFI firmware (TaishanPi 1M) takes the eMMC only: its BootROM starts the eMMC
- * before the SD card, and nothing there would start a card while the eMMC holds a system.
+ * A board whose BootROM starts a card only with an empty eMMC (TaishanPi 1M and 4M, sdBoot 'emmc-empty')
+ * has the card too: for a board without an eMMC or with an erased one, and the page says so.
  */
 export function armbianTargets(b: WoaBoard): ArmbianTarget[] {
   if (!ARMBIAN_RESTORE[b.id]) return [];
-  if (!hasUefi(b)) return b.emmc ? ['emmc'] : [];
+  if (!hasUefi(b) && !b.sdBoot) return b.emmc ? ['emmc'] : [];
   return b.emmc ? ['emmc', 'drive'] : ['drive'];
 }
 

@@ -145,7 +145,9 @@ export interface ArmbianChoice {
 /** Writing to an SD card or USB drive of this computer instead of the board's eMMC. `drive`, here and below: which one the page showed (Target.id). */
 export type DriveWriteRequest =
   | { kind: 'armbian'; board: BoardId; id: string; device: string; drive: DriveId | null }
-  | { kind: 'uefi-sd'; board: BoardId; device: string; drive: DriveId | null };
+  | { kind: 'uefi-sd'; board: BoardId; device: string; drive: DriveId | null }
+  /** A chosen update.img (pickFactory's token) as a card that starts the maker's system. */
+  | { kind: 'factory-card'; board: BoardId; token: string; device: string; drive: DriveId | null };
 
 /** A factory update.img the user chose, as read on this computer. */
 export interface FactoryChoice {
@@ -160,8 +162,10 @@ export interface FactoryChoice {
   released: string;
   hasMd5: boolean;
   partitions: Array<{ name: string; lba: number | null; bytes: number; sparse: boolean }>;
-  /** Why it cannot be written to this board, or null. */
+  /** Why it cannot be written to this board (or to a card for it), or null. */
   refuse: string | null;
+  /** The smallest SD card it fits on. */
+  cardBytes: number;
 }
 
 /** A firmware image ready for an upgrade: served to the worker, with what it says it is. */
@@ -250,8 +254,8 @@ export interface ImagerApi {
   prepareArmbian(board: BoardId, id: string): Promise<Served | { error: string }>;
   /** Write Armbian or the SD card firmware to a drive of this computer (download, check, write, read back). */
   writeDrive(req: DriveWriteRequest): Promise<JobResult>;
-  /** Choose a factory update.img (dialog) and read it. */
-  pickFactory(): Promise<FactoryChoice | { error: string } | null>;
+  /** Choose a factory update.img (dialog) and read it, checked for the board's eMMC or for a card. */
+  pickFactory(board: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null>;
   /** Check its MD5 and serve it. */
   prepareFactory(token: string): Promise<Served | { error: string }>;
   /** The firmware for an upgrade: the latest release's eMMC image (downloaded, checked) or a file chosen here; read and checked for this board. */
