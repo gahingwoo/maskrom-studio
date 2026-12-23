@@ -1,0 +1,25 @@
+// The question mark beside a word a beginner may not know: one small popover, the same in Simple and Advanced mode.
+// Its last line opens the page for an AI assistant (App.tsx keeps every choice behind it).
+import { createContext, useContext, type ReactNode } from 'react';
+import { Button, Popover } from '@patternfly/react-core';
+import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
+import { useI18n } from './i18n';
+import type { HelpId } from './messages-help';
+
+/** Opens the page for an AI assistant; null where there is none. */
+export const AssistantPageContext = createContext<(() => void) | null>(null);
+
+export function Help({ id }: { id: HelpId }) {
+  const { t } = useI18n();
+  const openPage = useContext(AssistantPageContext);
+  const word = t(`help.${id}`);
+  return (
+    <Popover aria-label={word} headerContent={word} bodyContent={t(`help.${id}.text`)} closeBtnAriaLabel={t('help.close')} maxWidth="24rem"
+      {...(openPage ? { footerContent: (hide: () => void) => <Button variant="link" isInline className="help-ai" onClick={() => { hide(); openPage(); }}>{t('help.ai')}</Button> } : {})}>
+      <Button variant="plain" isInline className="help" data-help={id} aria-label={t('help.what', { word })} icon={<OutlinedQuestionCircleIcon />} />
+    </Popover>
+  );
+}
+
+/** A text with its question mark. */
+export const withHelp = (text: ReactNode, id: HelpId): ReactNode => <>{text} <Help id={id} /></>;

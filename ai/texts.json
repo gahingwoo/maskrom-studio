@@ -21,7 +21,7 @@
    }
   },
   "list_drives": {
-   "description": "SD cards and USB drives that could be erased and written. Only for the ROCK 4D. A person may use a wrong drive letter or name: say name and size of each, and let them choose. Never choose for them, also not when there is only one.",
+   "description": "SD cards and USB drives that could be erased and written. Only for the ROCK 4D. A person may mean another one than they say: tell name and size of each, and let them choose. Never choose for them, also not when there is only one.",
    "input": {}
   },
   "plan_task": {

@@ -7,8 +7,8 @@
 // assistant are never shown; its name is, as what it calls itself.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert, AlertActionLink, Button, Checkbox, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection,
-  FormGroup, FormHelperText, FormSection, HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, Stack, Switch,
+  Alert, AlertActionLink, Button, Checkbox, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm,
+  List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, Stack,
 } from '@patternfly/react-core';
 import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
@@ -20,13 +20,12 @@ import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
 import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { formatBytes } from '../shared/format';
-import type { ClientEntry } from '../main/ai-clients';
-import type { AiInfo, ArmbianChoice, Releases, Served } from '../shared/ipc';
+import type { ArmbianChoice, Releases, Served } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
-import { api, CopyBlock } from './common';
+import { api } from './common';
 import { useI18n } from './i18n';
 
 /** What the page is and can do right now; made anew on every render (App.tsx). */
@@ -380,7 +379,7 @@ export function useAssistant(host: Host) {
         const b = woaBoard(req.board as BoardId);
         if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
         return yes({ board: b.name, ...h.steps(b.id), ...(b.maskromEntry === 'pads' ? { picture: tt('ai.steps.picture') } : {}),
-          driver: tt(api.platform === 'win32' ? 'noboard.windows' : api.platform === 'linux' ? 'ai.steps.linux' : 'drivers.mac'),
+          driver: tt('ai.steps.driver'),
           when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}${words.current.lang === 'en' ? '. ' : '。'}${tt('ai.steps.dark')}`,
           ...(b.id in HINTS.connection ? { help: HINTS.connection[b.id as keyof typeof HINTS.connection] } : {}) });
       }
@@ -615,7 +614,7 @@ function AllowClient({ ask }: { ask: { key: string; name: string } }) {
   );
 }
 
-const Calls = ({ state }: { state: AiState }) => (state.calls.length === 0 ? null
+export const Calls = ({ state }: { state: AiState }) => (state.calls.length === 0 ? null
   : <List isPlain className="ai-calls">{state.calls.slice(-30).reverse().map((c, i) => <ListItem key={`${c.time}-${i}`}>{`${c.time.slice(11, 19)} ${c.client}: ${c.tool} ${c.args === '{}' ? '' : c.args} ${c.outcome}`}</ListItem>)}</List>);
 
 /** On every page while something is connected: who, what it did, and Stop. */
@@ -634,68 +633,5 @@ function AssistantBanner({ state, off, onAllow }: { state: AiState | null; off: 
         {calls && <Calls state={state} />}
       </Alert>
     </PageSection>
-  );
-}
-
-/** The section in Settings: the switch, what to give the assistant, and where the command line is. */
-export function AssistantSettings({ open }: { open: boolean }) {
-  const { t } = useI18n();
-  const [info, setInfo] = useState<AiInfo | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [calls, setCalls] = useState(false);
-  const [clients, setClients] = useState<ClientEntry[]>([]);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [byHand, setByHand] = useState(false);
-  const look = () => { api.ai?.clients().then(setClients).catch(() => {}); };
-  useEffect(() => {
-    if (!open || !api.ai) return undefined;
-    const ai = api.ai;
-    look();
-    ai.state().then(setInfo).catch(() => {});
-    return ai.onState((s) => setInfo((cur) => (cur ? { ...cur, ...s } : cur)));
-  }, [open]);
-  if (!api.ai || !info) return null;
-  const set = async (on: boolean) => { setError(null); const r = await api.ai!.set(on); if ('error' in r) setError(r.error); else setInfo(r); };
-  const { command, args, env, cli, commands } = info.launcher;
-  const add = async (c: ClientEntry) => { setFailed(await api.ai!.addToClient(c.id) ? null : c.id); look(); };
-  return (
-    <FormSection title={t('ai.settings')} titleElement="h3">
-      <FormGroup fieldId="set-ai" label={t('ai.settings.label')} hasNoPaddingTop>
-        <Switch id="set-ai" label={t('ai.settings.switch')} isChecked={info.on} onChange={(_e, v) => { void set(v); }} />
-        <FormHelperText><HelperText><HelperTextItem variant={error ? 'error' : 'default'}>{error ?? t('ai.settings.help')}</HelperTextItem></HelperText></FormHelperText>
-      </FormGroup>
-      {info.on && (
-        <>
-          <FormGroup fieldId="ai-clients" label={t('ai.settings.clients')} id="ai-clients" role="group">
-            <Stack hasGutter>
-              {clients.filter((c) => c.state !== 'absent').map((c) => (
-                <div key={c.id}>
-                  <Button id={`ai-add-${c.id}`} variant="secondary" isDisabled={c.state === 'added' || c.state === 'unreadable'} onClick={() => { void add(c); }}>
-                    {t(c.state === 'added' ? 'ai.settings.added' : c.state === 'other' ? 'ai.settings.renew' : 'ai.settings.add', { name: c.name })}</Button>
-                  <HelperText><HelperTextItem variant={failed === c.id || c.state === 'unreadable' ? 'error' : 'default'}>
-                    {t(failed === c.id || c.state === 'unreadable' ? 'ai.settings.add.failed' : c.id === 'chatgpt' ? (c.state === 'added' ? 'ai.settings.chatgpt.added' : 'ai.settings.chatgpt') : c.id === 'cursor' && c.state !== 'added' ? 'ai.settings.cursor' : c.state === 'added' ? 'ai.settings.added.help' : 'ai.settings.add.help', { name: c.name })}</HelperTextItem></HelperText>
-                </div>
-              ))}
-              {clients.length > 0 && clients.every((c) => c.state === 'absent') && <Content component="p">{t('ai.settings.none', { names: clients.map((c) => c.name).join(', ') })}</Content>}
-              {commands.map((c) => (
-                <div key={c.name}>
-                  <Content component="p">{t('ai.settings.command', { name: c.name })}</Content>
-                  <CopyBlock text={c.command} />
-                </div>
-              ))}
-            </Stack>
-          </FormGroup>
-          <ExpandableSection id="ai-config" toggleText={t('ai.settings.config')} isExpanded={byHand} onToggle={(_e, v) => setByHand(v)}>
-            <CopyBlock text={JSON.stringify({ mcpServers: { 'maskrom-studio': { command, args, env } } }, null, 2)} />
-            <HelperText><HelperTextItem>{t('ai.settings.config.help')}</HelperTextItem></HelperText>
-          </ExpandableSection>
-          <FormGroup fieldId="ai-cli" label={t('ai.settings.cli')} hasNoPaddingTop>
-            <Content component="p" className="selectable">{cli}</Content>
-            <FormHelperText><HelperText><HelperTextItem>{t('ai.settings.cli.help')}</HelperTextItem></HelperText></FormHelperText>
-          </FormGroup>
-          {info.calls.length > 0 && <ExpandableSection toggleText={t('ai.calls')} isExpanded={calls} onToggle={(_e, v) => setCalls(v)}><Calls state={info} /></ExpandableSection>}
-        </>
-      )}
-    </FormSection>
   );
 }

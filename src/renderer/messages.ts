@@ -3,12 +3,14 @@
 // SPI NOR, MaskROM, WinPE, OOBE, SSH, UEFI, GPT. Chinese follows the terms
 // edk2-rk3576's own menus use where they meet: 固件, 启动管理器, 平台配置.
 import type { Dict, Lang } from '../shared/i18n';
+import { HELP_MESSAGES } from './messages-help';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
 const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh });
 
 export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
+  ...HELP_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),
@@ -76,9 +78,7 @@ export const MESSAGES: Dict = {
   's.upgrade.info': d('The newest boot firmware is {version}.', '最新的启动固件是 {version}。'),
   's.upgrade.loading': d('Getting the newest boot firmware.', '正在获取最新的启动固件。'),
   's.ready.lead': d('Put the board in flashing mode and connect it to this computer.', '让开发板进入刷机模式，并连接到这台电脑。'),
-  's.ready.term': d('flashing mode', '刷机模式'),
   's.ready.title': d('Flashing mode', '刷机模式'),
-  's.ready.term.help': d('Flashing mode (MaskROM) is built into the board\'s chip: in it, this computer can write the board\'s storage over USB.', '刷机模式（MaskROM）是开发板芯片自带的模式，在这个模式下，这台电脑可以通过 USB 写入开发板的存储。'),
   's.ready.cable': d('You need a USB-C data cable (a charging-only cable will not work).', '需要一根 USB-C 数据线（只能充电的线不行）。'),
   's.ready.tspi3m.1': d('Unplug the board\'s power.', '拔掉开发板的电源。'),
   's.ready.tspi3m.2': d('Connect the middle USB-C port, marked OTG+DP, to this computer.', '用数据线把中间那个标有 OTG+DP 的 USB-C 口接到这台电脑。'),
@@ -130,7 +130,6 @@ export const MESSAGES: Dict = {
   's.after.upgrade': d('The board restarts with the new boot firmware. A system that was kept starts after it.', '开发板用新的启动固件重启，保留下来的系统随后启动。'),
   's.understand': d('I understand that this is erased', '我知道这些内容会被清除'),
   's.start': d('Start', '开始'),
-  's.help': d('what this means', '这是什么意思'),
   's.more': d('More choices are in Advanced mode.', '更多选项请使用高级模式。'),
   // Simple mode on a board without an eMMC (ROCK 4D), Armbian's branch, Windows and Armbian together
   's.what.windows.desc.nvme': d('Puts Windows on an NVMe drive you connect to this computer; then you fit it in the {board}. You need a Windows file for ARM (an ISO).',
@@ -449,9 +448,12 @@ export const MESSAGES: Dict = {
   'maskrom.test': d('Test: MaskROM through Rockchip\'s Rockusb driver', '测试：通过瑞芯微 Rockusb 驱动使用 MaskROM'),
   'maskrom.test.text': d('This way of writing is being tested on Windows. Follow the test steps and save the full log at the end.', '这种写入方式正在 Windows 上测试。请按测试步骤操作，结束后保存完整日志。'),
   'maskrom.off.text': d('What this app writes to an SD card or a drive of this computer still works on Windows.', '写到这台电脑的 SD 卡、U 盘或硬盘的功能在 Windows 上仍然可用。'),
-  'drivers.linux': d('The .deb and .rpm packages install a udev rule that lets you use the board without root. With the AppImage, add the rule once:',
-    '.deb 和 .rpm 安装包自带 udev 规则，不用 root 就能访问开发板。用 AppImage 的话，先添加一次这条规则：'),
-  'drivers.mac': d('macOS needs no driver.', 'macOS 不需要驱动。'),
+  'drivers.linux': d('Installed from a .deb or .rpm package, this computer is ready. With the AppImage, run this in a terminal once:',
+    '用 .deb 或 .rpm 安装的，不用再设置。用 AppImage 时，请在终端里运行一次：'),
+  'drivers.linux.package': d('This computer is ready: the package you installed lets you use the board.', '这台电脑已经可以访问开发板，安装包已设置好。'),
+  'drivers.linux.appimage': d('With the AppImage, let this computer use the board. Run this in a terminal once:', '用 AppImage 时，需要允许这台电脑访问开发板。请在终端里运行一次：'),
+  'drivers.note@darwin': d('A Mac needs no driver for the board.', 'Mac 连接开发板不需要驱动。'),
+  'drivers.note@win32': d('Windows needs Rockchip\'s driver: run DriverInstall.exe from DriverAssistant once. Close RKDevTool if it is open.', 'Windows 需要瑞芯微的驱动：运行一次 DriverAssistant 里的 DriverInstall.exe。如果打开了 RKDevTool，请关闭。'),
   'copy': d('Copy', '复制'),
   'copied': d('Copied', '已复制'),
 
@@ -695,8 +697,8 @@ export const MESSAGES: Dict = {
   'task.factoryCard': d('Factory system on an SD card (update.img)', '把出厂系统写到 SD 卡（update.img）'),
   'task.factoryCard.short': d('A card that starts the maker\'s system; the eMMC is not touched. From an update.img you downloaded.', '用你下载的 update.img 制作 SD 启动卡，从卡启动厂商系统，不动 eMMC。'),
   'task.factory': d('Factory image you downloaded (update.img)', '你下载的出厂映像（update.img）'),
-  'task.factory.desc': d('A Rockchip update.img from the board maker, written as RKDevTool\'s "Upgrade Firmware" does. The app does not download it.',
-    '开发板厂商提供的 Rockchip update.img，按 RKDevTool“升级固件”的方式写入。本程序不会下载它。'),
+  'task.factory.desc': d('A Rockchip update.img from the board maker, which replaces the whole eMMC. The app does not download it.',
+    '开发板厂商提供的 Rockchip update.img，会替换整个 eMMC。本程序不会下载它。'),
   'task.restore.here': d('Not from the board itself: these replace the system it is running. Use another computer over MaskROM.', '不能在开发板自身上操作：这会替换它正在运行的系统。请在另一台电脑上通过 MaskROM 写入。'),
   'restore.lead': d('The system to write, and where it goes.', '要写入的系统，以及写到哪里。'),
   'restore.list': d('Armbian images for this board', '这块板的 Armbian 映像'),
@@ -1085,8 +1087,8 @@ export const MESSAGES: Dict = {
     '屏幕提示时取出 SD 卡。开发板重启进入 Windows，Windows 完成设置后会再重启一次。如果出错，日志会留在屏幕上；插着卡重启会再次运行安装。'),
   'method.label': d('How it is installed', '安装方式'),
   'method.stage': d('On the board (WinPE), the default', '在开发板上安装（WinPE，默认）'),
-  'method.stage.desc': d('This computer writes WinPE and the image; the board then installs Windows by itself with DISM and adds the board\'s drivers and any you added, 20 to 40 minutes on eMMC. Works from Windows, Linux and macOS.',
-    '本电脑只写入 WinPE 和映像，开发板随后用 DISM 自行安装 Windows，并加入开发板驱动和你添加的驱动（装到 eMMC 时 20 到 40 分钟）。Windows、Linux、macOS 都可以用。'),
+  'method.stage.desc': d('This computer writes WinPE and the image; the board then installs Windows by itself with DISM and adds the board\'s drivers and any you added, 20 to 40 minutes on eMMC. ',
+    '本电脑只写入 WinPE 和映像，开发板随后用 DISM 自行安装 Windows，并加入开发板驱动和你添加的驱动（装到 eMMC 时 20 到 40 分钟）。'),
   'method.stage.only': d('On the board: this computer writes WinPE and the image, then the board installs Windows by itself with DISM and adds the board\'s drivers and any you added. On eMMC this takes 20 to 40 minutes.',
     '在开发板上安装：本电脑写入 WinPE 和映像，然后开发板用 DISM 自行安装 Windows，并加入开发板驱动和你添加的驱动。装到 eMMC 时需要 20 到 40 分钟。'),
   'method.host': d('Finished here, with this PC\'s DISM', '在本电脑上装好（用本机的 DISM）'),
@@ -1592,9 +1594,8 @@ export const MESSAGES: Dict = {
     '开发板处于刷机模式（MaskROM）。如果开发板正常启动了系统或屏幕有画面，就说明没有进入：拔掉电源，重新按步骤操作。'),
   'noboard.cable': d('The cable carries data (a charging-only cable does not) and is in the port the steps name. Try another USB port of this computer, not a hub.',
     '数据线能传数据（只能充电的线不行），并且接在步骤里说的那个口上。换一个电脑上的 USB 口试试，不要接在集线器上。'),
-  'noboard.windows': d('Windows: the board uses Rockchip\'s Rockusb driver, installed with DriverAssistant, and RKDevTool is closed.', 'Windows：开发板用的是 DriverAssistant 装的瑞芯微 Rockusb 驱动，并且 RKDevTool 已关闭。'),
-  'noboard.linux': d('Linux: the udev rule is in place (the .deb and .rpm packages add it; with the AppImage, Get ready shows it).',
-    'Linux：udev 规则已经添加（.deb 和 .rpm 安装包会自动添加；用 AppImage 的话，“准备”页里有这条规则）。'),
+  'noboard.driver@win32': d('Rockchip\'s driver is installed (DriverInstall.exe from DriverAssistant), and RKDevTool is closed.', '已经安装瑞芯微的驱动（DriverAssistant 里的 DriverInstall.exe），并且 RKDevTool 已关闭。'),
+  'noboard.driver@linux': d('With the AppImage: the command shown on the page "Get ready" was run once.', '用 AppImage 时：已经运行过“准备”页上的命令。'),
   'noboard.one': d('Only this board is connected over USB in MaskROM mode, no other Rockchip device.', '只连接了这一块 MaskROM 模式的开发板，没有其他 Rockchip 设备。'),
   // UEFI settings over MaskROM (uefi-settings-view.tsx)
   'task.group.settings': d('UEFI settings', 'UEFI 设置'),
@@ -1703,7 +1704,6 @@ export const MESSAGES: Dict = {
   'ai.settings.switch': d('Let an AI assistant help', '允许 AI 助手协助'),
   'ai.settings.help': d('An assistant on this computer can then look, plan, download and ask. It cannot start or confirm a write: you do that in this window. Nothing is opened to the network.',
     '打开后，这台电脑上的助手可以查看、制定计划、下载和提出请求。它不能开始或确认写入：这只能由你在这个窗口里操作。不会对网络开放任何端口。'),
-  'ai.settings.clients': d('Your assistant', '你的助手'),
   'ai.settings.add': d('Add to {name}', '添加到 {name}'),
   'ai.settings.renew': d('Renew the entry in {name}', '更新 {name} 里的条目'),
   'ai.settings.added': d('Added to {name}', '已添加到 {name}'),
@@ -1713,11 +1713,7 @@ export const MESSAGES: Dict = {
   'ai.settings.chatgpt': d('For the ChatGPT desktop app and Codex, which share these settings. Everything else in them stays, and a copy is kept beside them. ChatGPT in the browser cannot use programs on your computer.',
     '用于 ChatGPT 桌面版和 Codex，它们共用这份设置。其他内容不变，并在旁边保留一份副本。浏览器里的 ChatGPT 不能使用你电脑上的程序。'),
   'ai.settings.chatgpt.added': d('Now quit the ChatGPT desktop app or Codex completely and start it again. Use a chat that runs on this computer, not in the cloud.', '现在请完全退出 ChatGPT 桌面版或 Codex，再重新打开。请使用在这台电脑上运行的对话，不要用云端的。'),
-  'ai.settings.add.failed': d('The settings of {name} could not be read or written, so nothing in them was changed. Use the text under "Another assistant".', '无法读取或写入 {name} 的设置，没有做任何改动。请使用“其他助手”下的内容。'),
-  'ai.settings.none': d('{names}: not found on this computer.', '这台电脑上没有找到：{names}。'),
-  'ai.settings.command': d('{name}: paste this into a terminal (on Windows, the Command Prompt)', '{name}：粘贴到终端运行（Windows 上用“命令提示符”）'),
-  'ai.settings.config': d('Another assistant', '其他助手'),
-  'ai.settings.config.help': d('For the assistant\'s MCP settings; restart it afterwards. It has no password in it.', '填入助手的 MCP 设置，然后重启助手。其中不含密码。'),
+  'ai.settings.add.failed': d('The settings of {name} could not be read or written, so nothing in them was changed. Use the text under "Another assistant, or by hand".', '无法读取或写入 {name} 的设置，没有做任何改动。请使用“其他助手，或手动设置”下的内容。'),
   'ai.settings.cli': d('Command line', '命令行'),
   'ai.on': d('Connected, by its own name: "{names}"', '已连接，对方自称“{names}”'),
   'ai.on.text': d('It can prepare work here, but only your click starts a write. Stop disconnects it and turns this off; a write that is running goes on.',
@@ -1758,7 +1754,9 @@ export const MESSAGES: Dict = {
   'ai.drives.note': d('Only cards and USB drives the app can write. The person says which one it is.', '只列出应用可以写入的卡和 USB 硬盘。由使用者说明是哪一个。'),
   'ai.steps.dark': d('The board\'s own screen stays dark in this mode; that is normal.', '在这个模式下，开发板自己的屏幕不亮，这是正常的。'),
   'ai.steps.picture': d('The app shows a picture of the pads on the page "Get ready", which plan_task opens.', '应用的“准备”页面上有焊盘位置的照片，plan_task 会打开这一页。'),
-  'ai.steps.linux': d('Linux: without the .deb or .rpm package a USB permission rule is needed once; the page "Get ready" shows the command to copy.', 'Linux：如果没有用 .deb 或 .rpm 安装，需要添加一次 USB 权限规则；“准备”页面上有可复制的命令。'),
+  'ai.steps.driver@win32': d('Windows needs Rockchip\'s driver once: DriverInstall.exe from DriverAssistant. RKDevTool must be closed.', 'Windows 需要安装一次瑞芯微的驱动：DriverAssistant 里的 DriverInstall.exe。RKDevTool 要关闭。'),
+  'ai.steps.driver@darwin': d('A Mac needs no driver and no command.', 'Mac 不需要驱动，也不需要运行命令。'),
+  'ai.steps.driver@linux': d('Nothing to install. Only with the AppImage a command is needed once; the page "Get ready" shows it to copy.', '不需要安装任何东西。只有 AppImage 需要运行一次命令，“准备”页面上可以复制。'),
 };
 
 /**

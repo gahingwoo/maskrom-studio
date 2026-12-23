@@ -20,6 +20,7 @@ import { parameterProblem, toParameter } from '../partitions/table';
 import type { WoaBoard } from '../woa/boards';
 import { SECTOR } from '../woa/gpt';
 import { api } from './common';
+import { withHelp } from './help';
 import { useI18n } from './i18n';
 import { MaskromLive } from './maskrom-live';
 import { runParts, type PartsRun } from './partitions-client';
@@ -294,7 +295,7 @@ export function PartitionsView({ board, steps, mode, onBusy, onClose }: {
   return (
     <Stack hasGutter className="step">
       <StackItem>
-        <Title headingLevel="h2">{t('parts.title')}</Title>
+        <Title headingLevel="h2">{withHelp(t('parts.title'), 'partitions')}</Title>
         <Content component="p" className="step-lead">{busy ? (busy.plan ? t('parts.lead.confirm') : t('run.keep')) : t('parts.lead', { board: board.name })}</Content>
       </StackItem>
       {busy && (
