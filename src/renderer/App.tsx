@@ -33,6 +33,7 @@ import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version'
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
+import { largestImage } from '../woa/image-room';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
@@ -636,6 +637,10 @@ export function App() {
     return () => { live = false; };
   }, [hybridOn, boardId, hybridId, armbianTry]);
 
+  // An image no eMMC of this board holds while it is installed (TaishanPi 1M), said when it is chosen.
+  const imageLimit = board && task === 'windows' && method === 'stage' ? largestImage(board, dest) : null;
+  const imageTooBig = windows && imageLimit && windows.imageSize > imageLimit.bytes
+    ? t('win.tooBig', { board: board!.name, have: formatBytes(windows.imageSize), max: formatBytes(imageLimit.bytes), emmc: imageLimit.emmcGB }) : null;
   const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : diskMin(dest));
   const listedDrives = useRef<Target[]>([]);
   const refreshDrives = (min = 600e6) => {
@@ -1692,6 +1697,7 @@ export function App() {
           {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}
         </Alert>
       )}
+      {imageTooBig && <Alert isInline variant="danger" id="win-too-big" title={imageTooBig}>{t('win.tooBig.text')}</Alert>}
       {/* What this version still lacks on the board (Windows 10: NVMe and Wi-Fi drivers; 21H2: run less). */}
       {board && edition && noteTexts(board, edition, board.windowsTargets).length > 0 && (
         <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: versionText(edition) })}>
@@ -2042,6 +2048,7 @@ export function App() {
         ] as Array<[string, string]>),
       ] as Array<[string, string]>));
       if (!edition) why = t('why.windows');
+      else if (imageTooBig) why = imageTooBig;
       else if (hybridOn && !hybridId) why = t('why.hybrid.pick');
       else if (hybridOn && !hybridDefault) why = t('why.hybrid.default');
       else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
@@ -2302,7 +2309,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simpleDrives, boardId, hybridSd]);
   const simpleHybridReady = !hybridOn || (!!hybridChoice && !hybridErr && !!hybridDefault);
-  const simpleReady = listWaits ? false : task === 'windows' ? !!edition && simpleHybridReady && !otherFwMissing
+  const simpleReady = listWaits ? false : task === 'windows' ? !!edition && !imageTooBig && simpleHybridReady && !otherFwMissing
     : task === 'armbian' ? !!armbianFound && !armbianTooBig
     : task === 'factory' ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
@@ -2425,6 +2432,7 @@ export function App() {
                 : windows && !edition ? <HelperTextItem variant="error">{t('s.windows.bad')} {windows.refuse ? msg(windows.refuse) : checkText(windows.editions[0])}</HelperTextItem>
                 : edition ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: edition.name, version: versionText(edition) })}</HelperTextItem>
                 : edition ? null : <HelperTextItem>{soc === 'RK3588' ? t('s.windows.which.rk3588') : t(armv81 ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
+              {imageTooBig && <HelperTextItem variant="error" id="s-win-too-big">{imageTooBig} {t('win.tooBig.text')}</HelperTextItem>}
               {/* Only what the version lacks on the place Simple mode writes. */}
               {edition && noteTexts(board, edition, [simpleTarget]).map((x) => <HelperTextItem key={x} id="s-ver-note">{x}</HelperTextItem>)}
             </HelperText></FormHelperText>
@@ -2847,8 +2855,8 @@ export function App() {
           {mode === 'simple' ? simpleWizard : mode === 'advanced' && <Wizard navAriaLabel={t('steps')} isVisitRequired startIndex={wizardStart}>
             <WizardStep name={t('step.board')} id="board" footer={{ isNextDisabled: !board, isCancelHidden: true, isBackHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{boardStep}</WizardStep>
             <WizardStep name={t('step.task')} id="task" isDisabled={!board} footer={{ isNextDisabled: !task, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{taskStep}</WizardStep>
-            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
-            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.windows')} id="windows" footer={{ isNextDisabled: !edition || !!imageTooBig, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{windowsStep}</WizardStep>)}
+            {windowsNeeded && (<WizardStep name={t('step.setup')} id="setup" isDisabled={!edition || !!imageTooBig} footer={{ isNextDisabled: !setupOk, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{setupStep}</WizardStep>)}
             {task === 'upgrade' && (<WizardStep name={t('step.upgrade')} id="upgrade" footer={{ isNextDisabled: !upgradeReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{upgradeStep}</WizardStep>)}
             {restoreTask && (<WizardStep name={t('step.restore')} id="restore" footer={{ isNextDisabled: !restoreReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{restoreStep}</WizardStep>)}
             <WizardStep name={t('step.review')} id="review" isDisabled={!task || (windowsNeeded && (!edition || !setupOk)) || (restoreTask && !restoreReady) || (task === 'upgrade' && !upgradeReady)}

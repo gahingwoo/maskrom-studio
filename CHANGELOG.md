@@ -56,6 +56,9 @@
 - Windows with Armbian on an SD card: Armbian is downloaded and checked before
   anything is erased. A failed download used to end the run after Windows
   was written.
+- TaishanPi 1M: a Windows image that cannot fit its 16 GB eMMC is refused
+  when it is chosen, with the largest size and what to use instead, not after
+  every download with the board connected.
 
 ## 0.4.1
 
