@@ -43,7 +43,7 @@ const body = (page) => page.evaluate(() => document.body.innerText);
 async function app(more, usb, fn) {
   for (const f of [saved, report, `${report}.starts`]) rmSync(f, { force: true });
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
-    WOA_IMAGER_TEST_SERVE: join(tmp, 'armbian.img'), WOA_IMAGER_SHOW_PLATFORM: 'win32', MASKROM_STUDIO_ROCKUSB_TEST: '1',
+    WOA_IMAGER_TEST_ARMBIAN: join(tmp, 'armbian.img'), WOA_IMAGER_SHOW_PLATFORM: 'win32', MASKROM_STUDIO_ROCKUSB_TEST: '1',
     WOA_IMAGER_ROCKUSB_HELPER: JSON.stringify([process.execPath, join(tmp, 'fake-rockusb-process.mjs')]),
     FAKE_ROCKUSB: JSON.stringify({ pid: 0x350a, storages: { 1: BYTES }, image: join(tmp, 'emmc.bin'), saveTo: saved, saveAtReset: true }),
     WOA_IMAGER_FAKE_USB_DISK: JSON.stringify({ drives: join(tmp, 'drives.json'), helper: [process.execPath, join(tmp, 'fake-usb-disk-process.mjs')] }),
