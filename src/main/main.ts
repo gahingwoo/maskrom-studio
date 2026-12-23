@@ -14,6 +14,7 @@ import { withDiskFacts } from './linux-disks';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
+import { factoryCardMinBytes, factoryCardProblem } from '../woa/factory-card';
 import { checkNewImage } from '../woa/upgrade-plan';
 import type { UpgradeImage } from '../shared/ipc';
 import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer } from '../woa/armbian-restore';
@@ -49,7 +50,7 @@ import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, c
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
 import type { SettingsSchema } from '../shared/ipc';
-import { fileSource, planDiskStage, type BoardJob } from '../helper/board-write';
+import { driveJobMinBytes, fileSource, planDriveJob, type BoardJob, type DriveJob } from '../helper/board-write';
 import { hostBuildFiles } from '../woa/host-build';
 import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout';
 import { backupFileProblem } from '../woa/pre-write-backup';
@@ -723,9 +724,16 @@ async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { pa
   return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
 }
 
-/** Armbian, or the SD card variant of the firmware, onto an SD card or USB drive of this computer. */
+/** Armbian, the SD card variant of the firmware, or a factory system, onto an SD card or USB drive of this computer. */
 ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(async (signal): Promise<JobResult> => {
   try {
+    if (req.kind === 'factory-card') {
+      const f = factoryImages.get(req.token);
+      if (!f) return { ok: false, reason: 'Choose the update.img again. Nothing was written.' };
+      const bad = await factoryMd5Problem(e.sender, f, signal);
+      if (bad) return { ok: false, reason: bad };
+      return await runDriveJob(e.sender, signal, { kind: 'factory-card', device: req.device, boardId: req.board, image: f.path }, f.size, 'the system');
+    }
     let img: { path: string; size: number; sha256: string };
     if (req.kind === 'armbian') {
       const a = await armbianFile(e.sender, req.board, req.id, signal);
@@ -762,7 +770,15 @@ ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exc
 
 const factoryImages = new Map<string, FactoryImage & { md5Checked?: boolean }>();
 
-ipcMain.handle('restore:pick-factory', async (): Promise<FactoryChoice | { error: string } | null> => {
+/** The MD5 inside the package, once per chosen file: what is wrong, or null. */
+async function factoryMd5Problem(wc: WebContents, f: FactoryImage & { md5Checked?: boolean }, signal: AbortSignal): Promise<string | null> {
+  if (f.md5Checked) return null;
+  const bad = await checkFactoryMd5(f, (bytes, total) => sendProgress(wc, { stage: 'check', bytes, total }), signal);
+  if (!bad) f.md5Checked = true;
+  return bad;
+}
+
+ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null> => {
   const pick = !app.isPackaged ? process.env.WOA_IMAGER_TEST_FACTORY : undefined;
   let path = pick;
   if (!path) {
@@ -778,12 +794,15 @@ ipcMain.handle('restore:pick-factory', async (): Promise<FactoryChoice | { error
     const f = inspectFactory(path);
     const token = randomBytes(16).toString('hex');
     factoryImages.set(token, f);
-    const plan = planFactory(f.info, null);
+    const board = woaBoard(boardId);
+    if (!board) return { error: 'Unknown board.' };
+    const plan = planFactory(f.info, null, board.soc);
     return {
       token, fileName: f.fileName, size: f.size, chip: f.info.chip, loaderChip: f.info.loader?.chip ?? null,
       model: f.info.model, manufacturer: f.info.manufacturer, version: f.info.version, released: f.info.released, hasMd5: !!f.info.md5,
       partitions: f.info.parts.map((p) => ({ name: p.name, lba: p.lba, bytes: p.size, sparse: p.sparse })),
-      refuse: 'stop' in plan ? plan.stop : null,
+      refuse: to === 'card' ? factoryCardProblem(board, f.info) : 'stop' in plan ? plan.stop : null,
+      cardBytes: factoryCardMinBytes(f.info),
     };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -794,11 +813,8 @@ ipcMain.handle('restore:prepare-factory', (e, token: string) => exclusive(async 
   const f = factoryImages.get(token);
   if (!f) return { error: 'Choose the update.img again.' };
   try {
-    if (!f.md5Checked) {
-      const bad = await checkFactoryMd5(f, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
-      if (bad) return { error: bad };
-      f.md5Checked = true;
-    }
+    const bad = await factoryMd5Problem(e.sender, f, signal);
+    if (bad) return { error: bad };
     return serve(f.path, f.fileName);
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
@@ -1156,29 +1172,46 @@ function runElevated(wc: WebContents, signal: AbortSignal, args: (socket: string
 }
 
 /**
- * macOS: the staged layout on an SD card or NVMe drive, planned here (it is
+ * macOS: the staged layout (or a factory system) on an SD card or NVMe drive, planned here (it is
  * plain TypeScript) and written through maskrom-studio-rawdisk --regions,
  * which macOS lets open the disk after the password dialog.
  */
-async function stageDiskMac(wc: WebContents, signal: AbortSignal, job: Extract<BoardJob, { kind: 'stage-disk' }>): Promise<JobResult> {
+async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, what?: string): Promise<JobResult> {
   const size = await driveSize(job.device);
   if (size === null) return { ok: false, reason: `${job.device} is no longer connected. Nothing was written.` };
-  let planned: ReturnType<typeof planDiskStage>;
+  let planned: ReturnType<typeof planDriveJob>;
   try {
-    planned = planDiskStage(job, size);
+    planned = planDriveJob(job, size);
   } catch (err) {
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, regions: planned.regions, minSize: minDiskBytes(job.target), helperPath: writerPath(RAWDISK),
+      signal, device: job.device, regions: planned.regions, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
     });
     return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
   } finally {
     planned.close();
   }
+}
+
+/** Write a job through the elevated writer, from a job file only this user can read. */
+async function runJobFile(wc: WebContents, signal: AbortSignal, job: BoardJob, total: number): Promise<JobResult> {
+  const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
+  const jobFile = join(dir, 'job.json');
+  writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
+  try {
+    return await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A card or drive of this computer, written in regions: the elevated writer, or on macOS the raw disk helper. */
+function runDriveJob(wc: WebContents, signal: AbortSignal, job: DriveJob, total: number, what: string): Promise<JobResult> {
+  return process.platform === 'darwin' ? driveJobMac(wc, signal, job, what) : runJobFile(wc, signal, job, total);
 }
 
 ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (signal): Promise<JobResult> => {
@@ -1230,15 +1263,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
-  const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
-  const jobFile = join(dir, 'job.json');
-  writeFileSync(jobFile, JSON.stringify(bj), { mode: 0o600 });
-  try {
-    return withAudit(await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await driveJobMac(wc, signal, bj));
+  return withAudit(await runJobFile(wc, signal, bj, total));
 }, { ok: false, reason: 'Another write is running.' }));
 
 // --- the fallback: the WinPE image on a USB drive ----------------------------------

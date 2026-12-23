@@ -512,12 +512,14 @@ Both replace everything on the eMMC, Windows and the firmware included.
   table below).
 - **Factory image** (both modes): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
-  "Upgrade Firmware" does.
+  "Upgrade Firmware" does. TaishanPi 3M and CM5-IO; on the other boards, and
+  to keep the eMMC, an [SD card](#the-factory-system-on-an-sd-card).
 - **TaishanPi 1M** (RK3566, both modes): Armbian's image for
   `lckfb-taishanpi` goes over the whole eMMC with its own U-Boot, replacing
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
-  The eMMC only: the board starts its eMMC before an SD card.
+  Advanced mode can write it to an SD card too: the board starts a card
+  only without a boot loader on its eMMC, or without an eMMC.
 - **TaishanPi 4M** (RK3588, both modes): the
   same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Armbian
   lists no image for it yet; the page says so until it does.
@@ -533,6 +535,24 @@ Both replace everything on the eMMC, Windows and the firmware included.
   partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
   package names the 4M (0.8.0 or later).
+
+### The factory system on an SD card
+
+TaishanPi 1M, TaishanPi 4M and CM5-IO, both modes, on Linux, macOS and
+Windows: a card that starts the maker's system. The eMMC is not touched, and
+no MaskROM mode is needed.
+
+1. Download the board's complete `update.img` from its maker and put the
+   card into a card reader. On the TaishanPi 1M take a Linux image: its
+   Android does not start from a card.
+2. Choose "Factory system on an SD card", then the `update.img`. The page
+   shows the chip, the partitions and the smallest card.
+3. Choose the card. It is erased, written and read back.
+4. Put it into the board and power on.
+
+The boards try the eMMC first. The card starts only on a board without an
+eMMC, or when the eMMC holds no boot loader. The TaishanPi 3M does not start
+such a card by itself.
 
 ## Running on the board itself
 

@@ -224,11 +224,22 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 两者都会替换 eMMC 上的全部内容，包括 Windows 和固件。
 
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
-- **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
+- **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。支持 TaishanPi 3M 和 CM5-IO；其他板子，或者不想动 eMMC 时，用 [SD 卡](#把出厂系统写到-sd-卡)。
 - **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。
 - **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
-- **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
+- **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。高级模式也可以写到 SD 卡：只有 eMMC 上没有引导程序或者没有 eMMC 时，这块板才从卡启动。
 - **TaishanPi 4M**（RK3588，两种模式）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。Armbian 目前还没有为它发布映像，发布之前页面会说明。
+
+### 把出厂系统写到 SD 卡
+
+TaishanPi 1M、TaishanPi 4M 和 CM5-IO，两种模式，Linux、macOS、Windows 都可以：制作一张启动厂商系统的卡。不动 eMMC，也不需要进入 MaskROM 模式。
+
+1. 从厂商处下载这块板的完整 `update.img`，把 SD 卡插进读卡器。TaishanPi 1M 请选 Linux 映像：它的 Android 不能从卡启动。
+2. 选择“把出厂系统写到 SD 卡”，再选 `update.img`。页面会显示芯片、分区和最小的卡容量。
+3. 选择 SD 卡。卡会被清空、写入并读回校验。
+4. 把卡插到板子上，通电。
+
+这些板子都先试 eMMC：只有没有 eMMC，或者 eMMC 上没有引导程序时才从卡启动。TaishanPi 3M 自己不会从这种卡启动。
 
 ## 在开发板上直接运行
 

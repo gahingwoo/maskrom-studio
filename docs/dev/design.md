@@ -476,7 +476,8 @@ starts the eMMC first whenever it holds a bootloader, so the card starts
 only once that is erased, or through the firmware's "Armbian (U-Boot)"
 entry (on edk2-rk3576 main for the TaishanPi 3M only). The TaishanPi 3M's
 BootROM never boots SD (eMMC, then USB), so a card needs a bootloader on
-the eMMC that loads it.
+the eMMC that loads it. A factory `update.img` as a card, which boards start
+cards, and the design of an upgrade card: [SD cards](sd-cards.md).
 
 ## Upgrading the firmware, keeping Windows and the settings
 
