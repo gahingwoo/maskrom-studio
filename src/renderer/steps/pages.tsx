@@ -14,7 +14,7 @@ import { ConfirmStep, ErasedNote, StartNote } from './confirm';
 import { ConnectStep } from './connect';
 import { Controls, FileStep } from './file';
 import { OptionsStep, UefiSettings } from './options';
-import { OffHere, type Amount, type StepProps } from './parts';
+import { HiddenChoices, OffHere, type Amount, type StepProps } from './parts';
 import { DrivesStep, PlaceStep } from './storage';
 import { TaskStep } from './task';
 
@@ -31,9 +31,9 @@ const board = (J: JobView) => J.j.facts.board as WoaBoard;
 /** By the pages' ids in src/job/steps.ts. */
 const PAGES: Record<string, PageOf> = {
   's-board': { name: 's.step.board', lead: (_J, t) => t('s.board.lead'), steps: [BoardStep] },
-  's-what': { name: 's.step.what', lead: (J, t) => t('s.what.lead', { board: board(J).name }), steps: [TaskStep, Choices, OffHere, More] },
+  's-what': { name: 's.step.what', lead: (J, t) => t('s.what.lead', { board: board(J).name }), steps: [HiddenChoices, TaskStep, Choices, OffHere, More] },
   's-ready': { name: 's.step.ready', lead: ({ j: { facts: f } }, t) => t(f.fn === null ? 's.ready.lead.drive' : f.listFrom !== null ? 's.ready.lead.both' : 's.ready.lead'), steps: [DrivesStep, ConnectStep, ErasedNote] },
-  's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [ConfirmStep] },
+  's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [HiddenChoices, ConfirmStep] },
   board: { name: 'step.board', lead: (_J, t) => t('board.lead'), steps: [BoardStep] },
   task: { name: 'step.task', lead: (J, t) => t('task.lead', { board: board(J).name }), steps: [TaskStep, ({ amount }) => (useJobView().c.task === 'windows' ? <PlaceStep amount={amount} /> : null), OffHere] },
   windows: { name: 'step.windows', lead: (J, t) => { const { soc } = board(J); return withHelp(t(soc === 'RK3588' ? 'win.lead.rk3588' : maxBuild(soc) === null ? 'win.lead.armv81' : 'win.lead'), 'windowsVersion'); }, steps: [FileStep] },
@@ -75,7 +75,7 @@ export function JobWizard({ startAt, onPage, onStart }: { /** 1 is the first. */
         const page = PAGES[p.id], last = i === j.pages.length - 1;
         return (
           <WizardStep key={p.id} name={t(page.name)} id={p.id} isDisabled={!p.open} footer={last ? <StartFooter onStart={() => { J.change({ understood: false }); onStart(); }} /> : { ...buttons, isNextDisabled: !p.next, ...(i === 0 ? { isBackHidden: true } : {}) }}>
-            {(i === 0 || j.facts.board) && <StepPage title={t(page.name)} {...(page.lead ? { lead: page.lead(J, t) } : {})}>{page.steps.map((Step, n) => <Step key={n} amount={amount} />)}</StepPage>}
+            {(i === 0 || j.facts.board) && <StepPage title={t(page.name)} {...(page.lead ? { lead: page.lead(J, t) } : {})}><div className="step-parts">{page.steps.map((Step, n) => <div key={n} className="step-part"><Step amount={amount} /></div>)}</div></StepPage>}
           </WizardStep>
         );
       })}

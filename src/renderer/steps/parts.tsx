@@ -1,7 +1,8 @@
 // Small pieces several steps use.
 import type { ReactNode } from 'react';
-import { Alert, AlertActionLink, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, FormHelperText, HelperText, HelperTextItem } from '@patternfly/react-core';
+import { Alert, AlertActionLink, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, FormHelperText, HelperText, HelperTextItem, List, ListItem } from '@patternfly/react-core';
 import type { Target } from '../../shared/targets';
+import { hiddenChoices, recommend } from '../../job';
 import { offNote } from '../../job/missing';
 import { MaskromOffNote } from '../common';
 import { useI18n } from '../i18n';
@@ -69,4 +70,17 @@ export function DriveNote({ x, nvme = false }: { x: Target; nvme?: boolean }) {
       {x.warning && !(nvme && /^This drive is larger/.test(x.warning)) && <HelperText><HelperTextItem variant="warning" className="drive-warning">{msg(x.warning)}</HelperTextItem></HelperText>}
     </>
   );
+}
+
+/** Choices that are in force and have no control where only the needed ones are shown: named, never applied in silence. */
+export function HiddenChoices() {
+  const { t } = useI18n();
+  const { c, w, change, setMode } = useJobView();
+  const list = hiddenChoices(c, w);
+  return list.length ? (
+    <Alert isInline variant="warning" id="hidden-choices" title={t('hidden.title')}
+      actionLinks={<><AlertActionLink id="hidden-back" onClick={() => change(recommend(c, w))}>{t('hidden.back')}</AlertActionLink><AlertActionLink id="hidden-show" onClick={() => setMode('advanced')}>{t('hidden.show')}</AlertActionLink></>}>
+      <List>{list.map((x) => <ListItem key={x.id}>{t(`hidden.${x.id}`)}</ListItem>)}</List>
+    </Alert>
+  ) : null;
 }

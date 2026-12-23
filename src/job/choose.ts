@@ -91,7 +91,7 @@ export function hiddenChoices(c: Choices, w: World): Array<{ id: HiddenId; step:
   const windows = task === 'windows', on = (id: HiddenId, step: StepId, yes: unknown) => (yes ? [{ id, step }] : []);
   const someTrim = anyTrim(c.trim) && TRIM_KEYS.some((k) => c.trim[k] !== RECOMMENDED_TRIM[k]);
   return [
-    ...on('task', 'task', !hasTask({ ...c, mode: 'simple' }, w, board, task)),
+    ...on('task', 'task', !hasTask({ ...c, mode: 'simple', via: 'maskrom' }, w, board, task)),
     ...on('here', 'board', f.onBoard),
     ...on('place', 'storage', (windows && c.dest !== place(board, c.withArmbian)) || (task === 'armbian' && f.armbianTo !== armbianTargets(board)[0])),
     ...on('method', 'options', windows && f.method === 'host'),
@@ -103,4 +103,14 @@ export function hiddenChoices(c: Choices, w: World): Array<{ id: HiddenId; step:
     ...on('fresh-firmware', 'options', f.freshPossible && !c.freshFirmware), ...on('fresh-settings', 'options', f.fresh && !c.freshKeepSettings),
     ...on('keep-settings', 'options', task === 'upgrade' && !c.keepSettings), ...on('settings', 'options', f.flash), ...on('upgrade-file', 'file', task === 'upgrade' && c.upgradeFrom === 'file'),
   ];
+}
+
+/** Everything hiddenChoices() names at what the app recommends again; the rest stays. */
+export function recommend(c: Choices, w: World): Choices {
+  const d = start('simple', c.account.timeZone), b = c.board ? woaBoard(c.board)! : null;
+  const task = b && c.task && hasTask({ ...c, mode: 'simple' }, w, b, c.task) ? c.task : null;
+  const dest = b ? place(b, c.withArmbian) : c.dest;
+  return { ...c, task, via: 'maskrom', dest, ...(dest === c.dest ? {} : { disk: null }), armbianTo: b ? armbianTargets(b)[0] ?? 'emmc' : c.armbianTo, method: d.method, skipSetup: d.skipSetup, account: { ...d.account, locale: c.account.locale }, password2: '',
+    ssh: d.ssh, sshKey: '', layout: d.layout, trim: anyTrim(c.trim) ? d.trim : c.trim, drivers: null, driverRelease: null, optionalDrivers: [], pickerSecs: d.pickerSecs, freshFirmware: true, freshKeepSettings: true, keepSettings: true, settings: {},
+    ...(c.upgradeFrom === 'file' ? { upgradeFrom: 'release' as const, upgrade: null } : {}), understood: false };
 }
