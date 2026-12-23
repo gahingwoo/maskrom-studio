@@ -54,7 +54,7 @@
 | 在开发板上的 Linux 里直接写入本机 | |
 | WinPE 启动 U 盘 | |
 
-RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2 及更新版本。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
+RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2、24H2 和 25H2。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
 
 ## 安装
 
@@ -63,6 +63,7 @@ Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwo
 ## 文档
 
 - [使用说明](docs/zh-CN/use.md)
+- [故障排除](docs/zh-CN/troubleshooting.md)
 - [获取 Windows 11 23H2 ARM64 映像](docs/zh-CN/windows-image.md)
 - [应用访问哪些网站、保存什么](docs/network.md)（英文）
 - [截图](docs/screenshots.md)

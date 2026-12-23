@@ -10,7 +10,7 @@
 
 ## 开始之前
 
-- 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO；TaishanPi 1M 和 4M 也可以用 24H2 及以后（见 [Windows 映像](#windows-映像)）。
+- 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO；TaishanPi 1M 和 4M 也可以用 24H2 和 25H2（见 [Windows 映像](#windows-映像)）。
 - 开发板、一根接 MaskROM 口的 USB 线、USB 键盘和显示器。
 - 开发板的 SD 卡槽和 USB 口保持空着：固件会先从它们启动，再轮到 eMMC。
 - 通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前只支持 TaishanPi 3M：把 Windows 装到 eMMC，或写入“保留 UEFI 固件”的 Armbian（见[安装](install.md#windows)）。
@@ -295,4 +295,4 @@ Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any
 
 任何失败都不会让你从头再来。结果页提供**重试**（同样的任务和选择；重新寻找开发板，下载好的或下到一半的文件从缓存取）、**返回步骤**、**报告问题**（GitHub issue，带版本、系统、失败的步骤和日志的最后几行；主目录、用户名、地址和序列号会被去掉）和**保存完整日志**。成功之后也可以**保存完整日志**。开发板从 USB 上掉了时，页面显示"开发板已断开"，并再次给出 MaskROM 步骤。
 
-找不到开发板时，检查：是否真的进了 MaskROM 或 Loader 模式（屏幕有画面就说明正常启动了）、数据线和接口、Linux 上的 udev 规则、是否只连了一个 Rockchip 设备。
+找不到开发板、没有画面、没有 Wi-Fi 等已知问题，见[故障排除](troubleshooting.md)。

@@ -23,7 +23,7 @@ board, a driver package without the drivers Windows starts from.
 ## Before you start
 
 - For Windows, a Windows 11 23H2 ARM64 ISO; the TaishanPi 1M and 4M also
-  take 24H2 and later ([Windows images](#windows-images)).
+  take 24H2 and 25H2 ([Windows images](#windows-images)).
 - The board, a USB cable for its MaskROM port, a USB keyboard and a screen.
 - The board's SD slot and USB ports empty: the firmware boots them before
   the eMMC.
@@ -663,6 +663,5 @@ removed) and **Save full log**. After a good
 run **Save full log** is there too. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
-If no board is found, check that it is really in MaskROM or Loader mode (a
-picture on its screen means it booted normally), the cable and port, the udev rule
-on Linux, and that only one Rockchip device is connected.
+No board found, no picture, no Wi-Fi and other known faults:
+[troubleshooting](troubleshooting.md).

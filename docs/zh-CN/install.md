@@ -25,11 +25,16 @@ curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/insta
 
 应用通过瑞芯微自己的驱动连接开发板。先用瑞芯微的 DriverAssistant（`DriverInstall.exe`）安装驱动，再让开发板进入 MaskROM 模式并接上电脑。写入时请关闭 RKDevTool。
 
-如果为旧版本应用用 Zadig 换过开发板的驱动，请换回瑞芯微的驱动：
+### 删除 WinUSB 驱动
 
-1. 让开发板进入 MaskROM 模式并连上电脑。
-2. 在设备管理器里右键点开发板对应的设备，选**卸载设备**，并勾选删除驱动程序的选项。
-3. 运行瑞芯微的 DriverAssistant 安装驱动，再重新连接开发板。
+适用于驱动被换成 WinUSB 的开发板，例如用 Zadig 换过（0.3.1 及更早的版本要求这样做）。这时应用会提示开发板用的是 WinUSB 驱动。
+
+1. 关闭 Maskrom Studio、RKDevTool、Zadig 和所有刷写开发板的网页。
+2. 让开发板进入 MaskROM 模式并连上电脑。
+3. 在设备管理器里找到开发板，多半在**通用串行总线设备**下，硬件 ID 以 `USB\VID_2207` 开头。
+4. 右键点它，选**卸载设备**，勾选删除驱动程序的选项，然后确定。
+5. 拔掉开发板，运行 DriverAssistant 的 `DriverInstall.exe`，安装驱动。
+6. 让开发板重新进入 MaskROM 模式并接上。设备管理器里应出现 **Rockusb Device**。如果还是 WinUSB 设备，重复第 3 到 6 步。
 
 ## macOS
 
