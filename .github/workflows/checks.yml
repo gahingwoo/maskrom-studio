@@ -2,8 +2,8 @@ name: Checks
 
 # Every pull request, in under 10 minutes: types, unit tests, and the page in
 # Electron against pretend boards, split over four machines
-# (scripts/run-e2e.mjs). The screenshots took 270 s of every run and have only
-# been looked at for the documentation: they run at night, or by hand.
+# (scripts/run-e2e.mjs). The screenshots took 270 s of every run; they show
+# pages the Electron tests go through too, so they run at night or by hand.
 #
 # The Linux "test" job of ci.yml does the same one after the other in 20
 # minutes. It can go once no open branch changes that file.
