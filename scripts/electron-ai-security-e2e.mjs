@@ -86,6 +86,7 @@ try {
     let shown = 0, last = '';
     for (let i = 0; i < 5; i++) {
       const plan = await call('plan_task', { board: 'tspi3m', task: 'upgrade' });
+      if (!plan.plan_id) { last = `no plan: ${JSON.stringify(plan.error ?? plan.blocked ?? plan.missing)}`; break; }
       const r = await call('request_start', { plan_id: plan.plan_id });
       if (r.error) { last = r.error.code; break; }
       await page.waitForSelector('#ai-ask');
@@ -93,7 +94,8 @@ try {
       await call('withdraw_request');
       await page.waitForSelector('#ai-ask', { state: 'detached' });
     }
-    check(shown <= 3, `the window came ${shown} times without an answer of the person (${last || 'no limit'})`);
+    // Only that code: any other error would end the loop as well and prove nothing.
+    check(shown === 2 && last === 'REQUESTS_OFF', `the window came ${shown} times without an answer of the person (${last || 'no limit'})`);
   });
 } finally {
   rmSync('build/renderer/fake-firmware-worker.js', { force: true });
