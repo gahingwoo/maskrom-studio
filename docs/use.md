@@ -339,7 +339,8 @@ rights. To bring the folder back, run as administrator:
 The recommended set (on by default; one switch in Simple mode, a list in
 Advanced mode) removes background apps, OneDrive setup, Copilot and
 Widgets, turns off suggested apps, Edge's background mode and SysMain,
-delays the search indexer, sets diagnostic data to Required, brings back
+delays the search indexer, lets services share processes on a 4 GB board,
+sets diagnostic data to Required, brings back
 the classic right-click menu, stops Windows Update from installing drivers
 and installs Chrome arm64 as the default browser. Edge stays: it is the
 browser with hardware video decode. Removing Edge and removing the Store are

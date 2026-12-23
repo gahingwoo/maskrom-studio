@@ -47,6 +47,8 @@
   board and what each partition holds, backs up, writes and erases one
   partition or a range of sectors, and saves and imports the table (GPT or
   `parameter.txt`). Linux and macOS; on Windows it is not available yet.
+- Trimming, in the recommended set: on a 4 GB board Windows' services share
+  processes, as Windows does by itself with less memory.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
