@@ -254,16 +254,30 @@ jobs:
         run: |
           node scripts/fetch-driver-packages.mjs C:\p ci
           if ($LASTEXITCODE) { throw 'packages' }
-          gh release download ci -R gahingwoo/woa-rockchip -p 'woa-*-winpe-*.img.xz' -D C:\w
-          if ($LASTEXITCODE) { throw 'WinPE' }
-          $xz = (Get-ChildItem C:\w\*.img.xz | Select-Object -First 1).FullName
-          7z x $xz -oC:\w | Out-Null
-          $img = (Get-ChildItem C:\w\*.img).FullName
-          7z x $img -oC:\w\gpt | Out-Null
-          # 7-Zip goes through the partition table to the files of the one FAT32 partition.
           New-Item -ItemType Directory -Force C:\w\wim | Out-Null
-          Move-Item C:\w\gpt\sources\boot.wim C:\w\wim\boot.wim
-          Move-Item $img C:\w\winpe.img
+          gh release download ci -R gahingwoo/woa-rockchip -p 'rockchip-winpe-kit-*.zip' -D C:\w
+          if ($LASTEXITCODE -eq 0) {
+            # The kit has no WinPE: Microsoft's, as it is in the ISO of 23H2.
+            Move-Item (Get-ChildItem C:\w\rockchip-winpe-kit-*.zip | Select-Object -First 1).FullName C:\w\winpe.zip
+            "WINPE=C:\w\winpe.zip" >> $env:GITHUB_ENV
+            Invoke-WebRequest https://raw.githubusercontent.com/gahingwoo/woa-rockchip/main/tools/winpe-kit/fetch-pe.py -OutFile C:\w\fetch-pe.py
+            python C:\w\fetch-pe.py 22631 C:\w\pe.esd
+            if ($LASTEXITCODE) { throw 'fetch-pe.py' }
+            dism /English /Export-Image /SourceImageFile:C:\w\pe.esd /SourceIndex:2 /DestinationImageFile:C:\w\wim\boot.wim /Compress:fast | Select-Object -Last 1
+            Remove-Item C:\w\pe.esd
+          } else {
+            # A release from before the kit has the finished image.
+            gh release download ci -R gahingwoo/woa-rockchip -p 'woa-*-winpe-*.img.xz' -D C:\w
+            if ($LASTEXITCODE) { throw 'WinPE' }
+            $xz = (Get-ChildItem C:\w\*.img.xz | Select-Object -First 1).FullName
+            7z x $xz -oC:\w | Out-Null
+            $img = (Get-ChildItem C:\w\*.img).FullName
+            7z x $img -oC:\w\gpt | Out-Null
+            # 7-Zip goes through the partition table to the files of the one FAT32 partition.
+            Move-Item C:\w\gpt\sources\boot.wim C:\w\wim\boot.wim
+            Move-Item $img C:\w\winpe.img
+            "WINPE=C:\w\winpe.img" >> $env:GITHUB_ENV
+          }
           if (-not (Test-Path C:\w\wim\boot.wim)) { throw 'no boot.wim' }
           # WinPE has no BCD template and may lack boot files, which bcdboot takes from the image: the runner's.
           New-Item -ItemType Directory -Force C:\m | Out-Null
@@ -280,7 +294,7 @@ jobs:
           npx esbuild --bundle --platform=node --format=cjs scripts/host-build-ci.ts --outfile=C:\w\hb.cjs
       - name: host-build.cmd
         run: |
-          node C:\w\hb.cjs ${{ matrix.board }} 22631 C:\p ci C:\w\winpe.img C:\w\wim\boot.wim C:\hb C:\w\emmc.vhd
+          node C:\w\hb.cjs ${{ matrix.board }} 22631 C:\p ci $env:WINPE C:\w\wim\boot.wim C:\hb C:\w\emmc.vhd
           if ($LASTEXITCODE) { throw 'staging' }
           $d11 = 'C:\hb\rk3576-drivers\rk3xnvme11'
           if ('${{ matrix.board }}' -eq 'tspi4m' -and -not (Test-Path $d11)) {

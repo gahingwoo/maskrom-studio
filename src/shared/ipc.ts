@@ -18,7 +18,7 @@ import type { LauncherInfo } from '../main/ai-install';
 import type { ClientEntry, ClientId } from '../main/ai-clients';
 
 export type JobProgress = {
-  stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
+  stage: 'download' | 'check' | 'decompress' | 'winpe' | 'write' | 'verify';
   bytes: number;
   total: number;
   speed?: number;
@@ -37,7 +37,8 @@ export interface Releases {
   firmware: { tag: string; url: string | null; boards: Partial<Record<BoardId, { file: string; size: number }>>; sdcard: Partial<Record<BoardId, { file: string; size: number }>>;
     /** What each board's image supports (firmware-features.ts), without the settings section. */
     features: ReleaseFeatures; tier: ReleaseTier } | null;
-  winpe: { tag: string; url: string | null; file: string; size: number; tier: ReleaseTier; tools: { file: string; size: number } | null;
+  /** fromIso: `file` is the kit, and WinPE is made with it from the user's ISO (winpe-local.ts). */
+  winpe: { tag: string; url: string | null; file: string; size: number; fromIso?: boolean; tier: ReleaseTier; tools: { file: string; size: number } | null;
     /** The RK3576 Windows driver package of the release; null: the release has none, the WinPE's drivers are installed. */
     drivers?: { file: string; size: number } | null } | null;
   /** Charsiu Desktop's Windows installer (charsiu-desktop.ts: its stable release's, else the pin); null: not offered. */
@@ -287,8 +288,11 @@ export interface ImagerApi {
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
-  /** Download and decompress the WinPE image from the release, and serve it. */
-  prepareWinpe(): Promise<Served | { error: string }>;
+  /**
+   * The WinPE the board starts, served: made here from the chosen Windows ISO and the release's kit, or a
+   * release's finished image. `ehci`: the TaishanPi 1M's USB driver, when the user agreed to its download.
+   */
+  prepareWinpe(windowsToken: string | null, board: BoardId, ehci?: boolean): Promise<Served | { error: string }>;
   /** Choose the Windows ISO, WIM or ESD (dialog), and read its editions. */
   pickWindows(soc?: Soc): Promise<WindowsChoice | { error: string } | null>;
   /** The same for a file dropped onto the window. */
@@ -344,8 +348,8 @@ export interface ImagerApi {
   /** Write this board's own eMMC or SPI NOR, or a staged install onto a drive attached here (elevated helper). */
   writeBoard(req: BoardJobRequest): Promise<JobResult>;
   listDrives(minSize: number): Promise<{ targets: Target[]; hidden: HiddenDrive[] }>;
-  /** Write the WinPE image to a USB drive (the fallback install stick). */
-  writeWinpeStick(device: string, drive: DriveId | null): Promise<JobResult>;
+  /** Write WinPE to a USB drive (the fallback install stick); asks for the Windows ISO when the release has the kit. */
+  writeWinpeStick(device: string, drive: DriveId | null, board: BoardId): Promise<JobResult>;
   /** What the downloads cache, the loader pieces and the UEFI settings copies hold. */
   cacheInfo(): Promise<CacheInfo>;
   /** Delete the downloads and loader pieces (and the UEFI settings copies when asked); refused while a write runs. */

@@ -23,6 +23,8 @@ export interface IsoFile {
   path: string;
   size: number;
   extents: Extent[];
+  /** A very small file stands in its own entry: its bytes, and no extents (files() only). */
+  inline?: Uint8Array;
 }
 
 const le16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
@@ -168,6 +170,27 @@ export class UdfVolume {
       lbn = hit.lbn;
     }
     return this.list(lbn).map((e) => e.name);
+  }
+
+  /** Every file under a folder ("efi/microsoft/boot"), as paths from there, with where its bytes are. */
+  files(path: string): IsoFile[] {
+    let lbn = this.root.lbn;
+    for (const name of path.split(/[\\/]/).filter(Boolean)) {
+      const hit = this.list(lbn).find((e) => e.name.toLowerCase() === name.toLowerCase());
+      if (!hit || !hit.dir) return [];
+      lbn = hit.lbn;
+    }
+    const out: IsoFile[] = [];
+    const walk = (at: number, prefix: string, depth: number) => {
+      if (depth > 16) throw new Error('UDF: folders too deep');
+      for (const e of this.list(at)) {
+        if (e.dir) { walk(e.lbn, `${prefix}${e.name}/`, depth + 1); continue; }
+        const f = this.entry(e.lbn);
+        out.push({ path: `${prefix}${e.name}`, size: f.size, extents: f.extents, ...(f.inline ? { inline: f.inline } : {}) });
+      }
+    };
+    walk(lbn, '', 0);
+    return out;
   }
 
   /** A file by path, case-insensitive ("sources/install.wim"), or null. */

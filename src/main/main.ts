@@ -31,6 +31,8 @@ import { ensureLoader } from './loader-cache';
 import { httpsOnly } from './https-fetch';
 import { keepAwake } from './keep-awake';
 import { noteKept, readKept } from './kept';
+import { writeLocalWinpe } from './winpe-file';
+import { readKit, type WinpeKit } from '../woa/winpe-local';
 import { releaseStore } from './release-store';
 import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
@@ -394,7 +396,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
         .map(([k, v]) => [k, { features: v!.features, firmwareVersion: v!.firmwareVersion }])) },
       tier: firmwareTier!,
     } : null,
-    winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!,
+    winpe: winpe && (winpe.kit ?? winpe.image) ? { tag: winpe.tag, url: winpe.url, file: (winpe.kit ?? winpe.image)!.file, size: (winpe.kit ?? winpe.image)!.size, fromIso: !!winpe.kit, tier: winpeTier!,
       tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size } : null,
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
@@ -473,15 +475,50 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (s
 /** An older unpacked image. Tried again while Windows says that a file in it is in use. */
 const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
-/** The WinPE image, decompressed once into the cache (about 540 MB). */
+/** WinPE as the board starts it, once in the cache (about 700 MB): `download` says what it was made from. */
 let winpeImg: { download: string; path: string; size: number; sha256: string } | null = null;
-async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
-  if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
+
+/** The kit of the woa-rockchip release (winpe-local.ts), downloaded and checked. */
+async function winpeKit(wc: WebContents, signal: AbortSignal): Promise<WinpeKit> {
+  const zip = await fetchListed(() => winpe?.kit, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
+  return readKit(unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d))));
+}
+
+/**
+ * The WinPE image for a board. With a release that has the kit it is made here, from the user's own ISO;
+ * an older release has it finished.
+ */
+async function winpeFile(wc: WebContents, signal: AbortSignal, from: { img: WindowsImage | null; board: BoardId; ehci?: boolean }): Promise<typeof winpeImg & object> {
+  const dir = join(cacheDir(), 'winpe');
+  if (winpe?.kit) {
+    const { img } = from;
+    const soc = woaBoard(from.board)?.soc;
+    if (!img || !soc) throw new Error('Choose the Windows image again. Nothing was written.');
+    if (img.container !== 'iso') throw new Error('The board is started with the WinPE inside a Windows ISO, and a .wim or .esd file has none. Choose the ISO. Nothing was written.');
+    const changed = pickedProblem(img.path, img.mark);
+    if (changed) throw new Error(changed);
+    const kit = await winpeKit(wc, signal);
+    const inside = from.ehci ? (await ehciFiles(wc, signal)).filter((f) => /\.(inf|sys|cat)$/i.test(f.path)).map((f) => ({ path: `woa-boot/usbehci/${f.path.split('/').pop()}`, data: f.data })) : [];
+    // One per ISO, kit and SoC: the file of the ISO is known by its place, size and time (FileMark).
+    const download = createHash('sha256').update(JSON.stringify([winpe.kit.sha256, img.path, img.mark, soc, inside.length > 0, app.getVersion()])).digest('hex');
+    const keep = join(dir, `winpe-${soc.toLowerCase()}.img`);
+    const kept = winpeImg?.download === download && existsSync(keep) ? winpeImg : await readKept(keep, download, (p) => sendProgress(wc, p));
+    if (kept) return (winpeImg = { download, path: keep, size: kept.size, sha256: kept.sha256 });
+    removeDir(dir);
+    mkdirSync(dir, { recursive: true });
+    const iso = fileSource(img.path, img.mark);
+    try {
+      const out = await writeLocalWinpe({ iso, kit, soc, inside, out: keep }, (bytes, total) => sendProgress(wc, { stage: 'winpe', bytes, total }), signal);
+      noteKept(keep, out, download);
+      winpeImg = { download, path: keep, size: out.size, sha256: out.sha256 };
+    } finally { iso.close(); }
+    return winpeImg;
+  }
+  if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE kit (or it could not be read).');
   if (winpeImg && winpeImg.download === winpe.image.sha256) return winpeImg;
   const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
     || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
-  const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
   const keep = join(dir, name);
   const download = winpe.image.sha256;
@@ -495,11 +532,18 @@ async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof w
   return winpeImg;
 }
 
-ipcMain.handle('woa:prepare-winpe', (e) => exclusive(async (signal) => {
+ipcMain.handle('woa:prepare-winpe', (e, token: string | null, board: BoardId, ehci?: boolean) => exclusive(async (signal) => {
   try {
-    const w = await winpeFile(e.sender, signal);
-    return serve(w.path, winpe!.image!.file.replace(/\.xz$/, ''));
+    const img = token ? windowsImages.get(token) ?? null : null;
+    // Before the ISO is chosen there is only the kit to fetch.
+    if (winpe?.kit && !img) {
+      const zip = await fetchListed(() => winpe?.kit, 'The woa-rockchip release could not be read again.', (p) => sendProgress(e.sender, p), signal);
+      return serve(zip, winpe.kit.file);
+    }
+    const w = await winpeFile(e.sender, signal, { img, board, ehci: ehci === true });
+    return serve(w.path, basename(w.path));
   } catch (err) {
+    if (signal.aborted) return { error: 'Cancelled. Nothing was written.' };
     return { error: String((err as Error).message ?? err) };
   }
 }, { error: 'Another job is running.' }));
@@ -1250,7 +1294,8 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       const other = await otherDrive(req.device, diskBytes ?? null, req.drive);
       if (other) return { ok: false, reason: other };
     }
-    const pe = await winpeFile(wc, signal);
+    const kit = winpe?.kit ? await winpeKit(wc, signal) : null;
+    const pe = kit ? null : await winpeFile(wc, signal, { img, board: req.boardId });
     const { files: extras, audit } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
@@ -1258,18 +1303,18 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     const board = woaBoard(req.boardId);
     if (!board) return { ok: false, reason: `There is no board ${req.boardId}.` };
     if (!board.windowsTargets.includes(req.target)) return { ok: false, reason: targetRefusal(board, req.target) };
-    const winpeSrc = fileSource(pe.path);
+    const winpeSrc = pe ? fileSource(pe.path) : null;
     let files;
     try {
       files = hostBuildFiles({
         target: req.target, mode: req.target === 'emmc' ? 'vhd' : 'disk',
         ...(req.target === 'emmc' ? { vhdPath, vhdBytes: board.emmc!.bytes } : { diskNumber, diskBytes, drive: req.drive! }),
         source: img.container === 'iso' ? { path: img.path, kind: 'iso', inner: `sources\\${img.imageName}` } : { path: img.path, kind: 'wim', inner: '' },
-        index: ed.index, edition: ed.name, build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
+        index: ed.index, edition: ed.name, build: ed.build ?? 0, winpe: kit ?? winpeSrc!, setup: req.setup, extras, appVersion: app.getVersion(),
         compact: !board.uncompressedWindows,
       });
     } finally {
-      winpeSrc.close();
+      winpeSrc?.close();
     }
     // Before the files: the answer file among them may hold the password.
     const other = req.target !== 'emmc' ? await otherDrive(req.device!, await driveSize(req.device!), req.drive) : null;
@@ -1411,7 +1456,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const changed = pickedProblem(img.path, img.mark);
       if (changed) return { ok: false, reason: changed };
-      const pe = await winpeFile(wc, signal);
+      const pe = await winpeFile(wc, signal, { img, board: req.boardId });
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
       audit = left;
@@ -1428,7 +1473,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const changed = pickedProblem(img.path, img.mark);
       if (changed) return { ok: false, reason: changed };
-      const pe = await winpeFile(wc, signal);
+      const pe = await winpeFile(wc, signal, { img, board: req.boardId });
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
       audit = left;
@@ -1472,10 +1517,18 @@ ipcMain.handle('drives:list', async (_e, minSize: number) => {
   return { ...listed, targets: listed.targets.map((t) => ({ ...t, id: ids[t.device] })) };
 });
 
-ipcMain.handle('woa:write-stick', (e, device: string, drive: DriveId | null) => exclusive(async (signal): Promise<JobResult> => {
+ipcMain.handle('woa:write-stick', (e, device: string, drive: DriveId | null, board: BoardId) => exclusive(async (signal): Promise<JobResult> => {
   const wc = e.sender;
   try {
-    const w = await winpeFile(wc, signal);
+    let img: WindowsImage | null = null;
+    if (winpe?.kit) {
+      const r = await dialog.showOpenDialog(win!, { title: 'Choose the Windows ISO the USB drive is made from', properties: ['openFile'], filters: [{ name: 'Windows ISO', extensions: ['iso'] }] });
+      if (r.canceled || !r.filePaths[0]) return { ok: false, reason: 'Cancelled.' };
+      img = inspectWindowsImage(r.filePaths[0], woaBoard(board)?.soc);
+      const no = img.refuse ?? (img.editions.every((x) => x.refuse) ? img.editions[0].refuse : null);
+      if (no) return { ok: false, reason: `${no} Nothing was written.` };
+    }
+    const w = await winpeFile(wc, signal, { img, board });
     return await writeImageToDrive(wc, signal, w, device, drive);
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };

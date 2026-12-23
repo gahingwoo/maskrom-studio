@@ -4,6 +4,11 @@
 
 New:
 
+- WinPE, which starts the board and installs Windows, is made on your computer
+  from the Windows ISO you choose, on Windows, macOS and Linux and without
+  administrator rights. For an install on the board choose an ISO: a .wim or
+  .esd file has no WinPE in it. The WinPE USB stick is there for the TaishanPi
+  1M and 4M too.
 - An AI assistant can guide you: it sees which board is connected, explains,
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:

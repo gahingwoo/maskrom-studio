@@ -9,6 +9,7 @@ import { FatVolume } from './fat32';
 import { sameDriveScript, type DriveId } from '../shared/drive-id';
 import { versionIni } from '../shared/windows-version';
 import type { ByteSource } from './pieces';
+import type { WinpeKit } from './winpe-local';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { stageIni, StageError, winpeVolume, type DiskTarget } from './stage-layout';
@@ -35,7 +36,8 @@ export interface HostBuildInput {
   index: number;
   edition: string;
   build: number;
-  winpe: ByteSource;
+  /** The release's WinPE image, or its kit: only our drivers are taken out of it. */
+  winpe: ByteSource | WinpeKit;
   setup: SetupOptions;
   extras: Array<{ path: string; data: Uint8Array }>;
   appVersion: string;
@@ -44,11 +46,13 @@ export interface HostBuildInput {
 }
 
 export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: Uint8Array }> {
-  const fat = new FatVolume(winpeVolume(o.winpe));
-  const drivers = fat.listFiles('woa-drivers');
+  const kit = 'manifest' in o.winpe ? o.winpe : null;
+  const fat = 'manifest' in o.winpe ? null : new FatVolume(winpeVolume(o.winpe));
+  const list = (dir: string) => (fat ? fat.listFiles(dir) : [...kit!.files.keys()].filter((p) => p.startsWith(`media/${dir}/`)).map((p) => p.slice(6)));
+  const drivers = list('woa-drivers');
   if (!drivers.some((p) => /dwcsdhc\.inf$/i.test(p))) throw new StageError('The WinPE image has no woa-drivers\\dwcsdhc. Use woa-rockchip release 0.1.1 or later.');
   // woa-audio: the WinPE image's audio drivers, added when the release has no driver package.
-  const out: Array<{ path: string; data: Uint8Array }> = [...drivers, ...fat.listFiles('woa-audio')].map((p) => ({ path: p, data: fat.readFile(p) }));
+  const out: Array<{ path: string; data: Uint8Array }> = [...drivers, ...list('woa-audio')].map((p) => ({ path: p, data: fat ? fat.readFile(p) : kit!.files.get(`media/${p}`)! }));
   const catalogs = [
     ...out.filter((f) => /\.cat$/i.test(f.path)).map((f) => f.data),
     ...o.extras.filter((e) => /^(extra-drivers|rk3576-drivers|third-party)\/.*\.cat$/i.test(e.path)).map((e) => e.data),

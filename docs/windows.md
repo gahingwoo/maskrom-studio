@@ -101,7 +101,8 @@ Advanced mode has more:
 - **Erase the eMMC first:** turn it off to keep the firmware on the board.
 - **Driver package release**, **Also install optional drivers** and **Add a
   driver folder**.
-- **WinPE USB stick:** installs Windows without this app.
+- **WinPE USB stick:** installs Windows without this app. The app makes it from
+  the Windows ISO you choose.
 
 ## After the install
 

@@ -16,7 +16,7 @@ const api: ImagerApi = {
   ...info,
   releases: (force) => ipcRenderer.invoke('woa:releases', force === true),
   prepareFirmware: (board) => ipcRenderer.invoke('woa:prepare-firmware', board),
-  prepareWinpe: () => ipcRenderer.invoke('woa:prepare-winpe'),
+  prepareWinpe: (windowsToken, board, ehci) => ipcRenderer.invoke('woa:prepare-winpe', windowsToken, board, ehci),
   pickWindows: (soc) => ipcRenderer.invoke('woa:pick-windows', soc),
   // Only the preload script can tell where a dropped file is.
   dropWindows: (file, soc) => ipcRenderer.invoke('woa:drop-windows', webUtils.getPathForFile(file), soc),
@@ -48,7 +48,7 @@ const api: ImagerApi = {
   writeBoard: (req) => ipcRenderer.invoke('woa:write-board', req),
   hostBuild: (req) => ipcRenderer.invoke('woa:host-build', req),
   listDrives: (minSize) => ipcRenderer.invoke('drives:list', minSize),
-  writeWinpeStick: (device, drive) => ipcRenderer.invoke('woa:write-stick', device, drive),
+  writeWinpeStick: (device, drive, board) => ipcRenderer.invoke('woa:write-stick', device, drive, board),
   cancel: () => ipcRenderer.invoke('job:cancel'),
   cacheInfo: () => ipcRenderer.invoke('cache:info'),
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
