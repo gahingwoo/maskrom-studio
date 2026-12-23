@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: The macOS job too (its runners are scarce)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -324,6 +329,7 @@ jobs:
 
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
+    if: github.event_name != 'workflow_dispatch' || inputs.macos
     runs-on: macos-15
     timeout-minutes: 20
     steps:
