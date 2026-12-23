@@ -139,7 +139,7 @@ const RELEASES: Record<number, string> = {
   26100: 'Windows 11 24H2', 26200: 'Windows 11 25H2', 26300: 'Windows 11 26H2',
 };
 
-/** The Windows release a build number is, as Microsoft names it, or null for a preview build. */
+/** The Windows release a build number is (releaseOfImage's, not the XML's), as Microsoft names it, or null for a preview build. */
 export function releaseName(build: number | null): string | null {
   if (build === null) return null;
   return windowsVersion(build)?.name ?? RELEASES[build] ?? (build >= 26100 ? 'Windows 11 24H2 or later' : null);
@@ -156,17 +156,18 @@ const USE = 'Use Windows 10 2004 to 22H2 (builds 19041 to 19045) or Windows 11 2
  * - "refuse": not ARM64; no build number; older than 19041 (tooold); 24H2
  *   (26100) and later on RK3576, which need ARMv8.1 atomics (new; a SoC
  *   with them takes those in windows-version.ts, and names them for any other build: notlisted); any other build,
- *   a preview or a server build (preview).
+ *   a preview or a server build (preview); 22621 that could be 22H2 or 23H2 (`sure` is false) on a SoC
+ *   that takes only the second (unsure: another file can be told apart, this one cannot).
  * `code` and `vars` let the page show the same sentence in its own language.
  */
 export interface EditionCheck {
   level: 'ok' | 'refuse';
-  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'socold' | 'notlisted' | 'preview';
+  code: 'ok' | 'arch' | 'nobuild' | 'new' | 'tooold' | 'socold' | 'unsure' | 'notlisted' | 'preview';
   vars: Record<string, string>;
   text: string | null;
 }
 
-export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }, soc: Soc = 'RK3576'): EditionCheck {
+export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null; sure?: boolean }, soc: Soc = 'RK3576'): EditionCheck {
   const r = (level: EditionCheck['level'], code: EditionCheck['code'], text: string | null, vars: Record<string, string> = {}): EditionCheck => ({ level, code, vars, text });
   if (img.arch !== ARCH_ARM64) {
     const a = archName(img.arch);
@@ -183,7 +184,11 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
   }
   // A SoC whose drivers need a newer Windows (RK3588: Windows 11 23H2 and later).
   if (b < minBuild(soc)) {
-    return r('refuse', 'socold', `Build ${b} is older than build ${minBuild(soc)}, the oldest Windows the ${soc} drivers are built and tried for. Use Windows 11 23H2 (build 22631) or later.`, { build, soc, min: String(minBuild(soc)) });
+    if (b === 22621 && img.sure === false) {
+      return r('refuse', 'unsure', `The ${soc} needs Windows 11 23H2 or later. This file has build 22621, which can be 22H2 or 23H2, and what is inside does not tell which. Choose an ISO that can be told apart.`, { build, soc });
+    }
+    const name = windowsVersion(b)?.name ?? 'Windows';
+    return r('refuse', 'socold', `This is ${name} (build ${b}). The ${soc} drivers need Windows 11 23H2 (build ${minBuild(soc)}) or later.`, { build, soc, name, min: String(minBuild(soc)) });
   }
   if (windowsVersion(b, soc)) return r('ok', 'ok', null, { build });
   // Its own words where newer Windows is taken: "use Windows 10" or "23H2 at most" would be wrong there.
@@ -195,7 +200,7 @@ export function checkEdition(img: Pick<WimImage, 'arch' | 'build'> & { major?: n
 }
 
 /** Why this edition cannot go on a board with this SoC (default RK3576), or null when it can. */
-export function refuseReason(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null }, soc: Soc = 'RK3576'): string | null {
+export function refuseReason(img: Pick<WimImage, 'arch' | 'build'> & { major?: number | null; sure?: boolean }, soc: Soc = 'RK3576'): string | null {
   const c = checkEdition(img, soc);
   return c.level === 'refuse' ? c.text : null;
 }

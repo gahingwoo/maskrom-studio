@@ -29,7 +29,7 @@ import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from 
 import { AboutModal, api, DriversNote, MaskromOffNote, maskromOffText, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
-import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
+import { maxBuild, UNSURE_RELEASES, versionLabel, versionNotes } from '../shared/windows-version';
 import { defaultLanguage, imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices, windowsZoneFor } from '../shared/windows-intl';
 import { Picker } from './picker';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../woa/armbian-restore';
@@ -535,7 +535,11 @@ export function App() {
   }));
   const checkText = (e: EditionInfo): string | null => (e.check.level === 'ok' ? null : t(`win.check.${e.check.code}`, e.check.vars));
   // "Windows 10 22H2 (19045)": the release the image's build is (shared/windows-version.ts).
-  const versionText = (e: EditionInfo): string => (e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
+  const unsure = (e: EditionInfo): string | null => {
+    const r = e.sure || e.build === null ? undefined : UNSURE_RELEASES[e.build];
+    return r ? t(e.build === 22621 ? 'win.unsure.two' : 'win.unsure', { windows: e.build! < 22000 ? '10' : '11', from: r[0], to: r[1] }) : null;
+  };
+  const versionText = (e: EditionInfo): string => (unsure(e) ? `${unsure(e)} (${e.build})` : e.version ? versionLabel(e.version) : `${e.release ?? t('win.preview')} (${e.build ?? '?'})`);
   // What this version still lacks on the board (versionNotes), as sentences; the NVMe one only where the board takes NVMe.
   const noteTexts = (b: WoaBoard, e: EditionInfo, targets: WindowsTarget[]): string[] =>
     versionNotes(e.version, targets).map((k) => t(k, { version: versionText(e), board: b.name, where: whereText(b.windowsTargets) }));
@@ -1812,7 +1816,7 @@ export function App() {
           <Tr key={e.index}>
             <Td select={{ rowIndex: e.index, isSelected: index === e.index, onSelect: () => setIndex(e.index), isDisabled: !!e.refuse, variant: 'radio' }} />
             <Td dataLabel={t('win.col.edition')}>{e.name}{!windows?.refuse && checkText(e) && <div className="muted">{checkText(e)}</div>}</Td>
-            <Td dataLabel={t('win.col.version')}>{e.version ? e.version.name : (e.release ?? t('win.preview'))}</Td>
+            <Td dataLabel={t('win.col.version')}>{unsure(e) ?? (e.version ? e.version.name : (e.release ?? t('win.preview')))}</Td>
             <Td dataLabel={t('win.col.build')}>{e.build ?? '?'}{e.spBuild ? `.${e.spBuild}` : ''}</Td>
             <Td dataLabel={t('win.col.installed')}>{e.totalBytes > 1e6 ? formatBytes(e.totalBytes) : ''}</Td>
           </Tr>
@@ -2923,7 +2927,8 @@ export function App() {
     rows: simpleRows.filter(([k]) => k !== t('s.confirm.erased')).map(([k, v]) => [k, v]),
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
     usesBoard: needsMaskrom,
-    file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad') }
+    file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad'),
+        ...(!edition && !windows.refuse && windows.editions[0]?.check.code === 'unsure' ? { code: 'WINDOWS_UNSURE' as const } : {}) }
       : factoryTask && factory ? { name: factory.fileName, refuse: factory.refuse ? msg(factory.refuse) : null } : null,
     imageIds: [...(simpleArmbian.recommended ? [simpleArmbian.recommended] : []), ...simpleArmbianIds.filter((x) => x !== simpleArmbian.recommended)],
     image: armbianFound,

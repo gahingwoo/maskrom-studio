@@ -136,6 +136,12 @@
     "In one message: what is wrong with the file (for normal PCs, or too new), which one is needed, and the address where to get it."
    ]
   },
+  "WINDOWS_UNSURE": {
+   "meaning": "This board needs Windows 11 23H2 or later. The chosen file could be 22H2 or 23H2, and the app cannot tell which, so it does not go on with it. The file is not broken.",
+   "next_steps": [
+    "Say that in one sentence and ask for another ISO: an ARM64 one of 23H2 or later from the addresses in the plan. The button to choose a file is still there."
+   ]
+  },
   "REFUSED_BY_PERSON": {
    "meaning": "The person clicked 不开始 (Do not start). Nothing was written.",
    "next_steps": [

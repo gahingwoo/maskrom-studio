@@ -13,14 +13,18 @@ import { fileSource } from '../helper/board-write';
 import { checkFile, differs, FileChanged, markOf, type FileMark } from '../helper/file-mark';
 import { changedText } from '../shared/file-changed';
 import type { ByteSource } from '../woa/pieces';
-import { windowsVersion, type Soc, type WindowsVersion } from '../shared/windows-version';
+import { releaseOfImage, sharesBase, windowsVersion, type Soc, type WindowsVersion } from '../shared/windows-version';
 import { UdfVolume, extentSource, type Extent } from '../woa/udf';
 import { archName, bootFilesFrom, bootFilesProblem, checkEdition, installable, readWimInfo, releaseName, whyNotWholeImage, type BootFiles, type EditionCheck, type WimImage } from '../woa/wim';
+import { wimNames } from '../woa/wim-files';
 
 export interface Edition {
   index: number;
   name: string;
+  /** The build it is once installed (shared/windows-version.ts releaseOfImage): 22631 for a 23H2 image whose XML says 22621. */
   build: number | null;
+  /** False when the image could be another release of the same base than `build` says. */
+  sure: boolean;
   spBuild: number | null;
   arch: number | null;
   archName: string;
@@ -54,6 +58,12 @@ export interface WindowsImage {
   mark: FileMark;
   /** The SoC the editions were checked for (24H2 and later only on one with ARMv8.1). */
   soc: Soc;
+}
+
+/** The packages of an edition, read only for a build that several releases share; null when they cannot be read. */
+function packagesOf(src: ByteSource, i: WimImage): string[] | null {
+  if (!sharesBase(i.build)) return null;
+  try { return wimNames(src, i.index, ['Windows', 'servicing', 'Packages']); } catch { return null; }
 }
 
 export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsImage {
@@ -90,10 +100,11 @@ export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsI
     if (found.length === 0) throw new Error('The image lists no Windows editions to install.');
     const refuse = bootFilesProblem(boot, found);
     const editions = found.map((i: WimImage): Edition => {
-      const check = checkEdition(i, soc);
+      const { build, sure } = releaseOfImage(i.build, packagesOf(src, i));
+      const check = checkEdition({ ...i, build, sure }, soc);
       return {
-        index: i.index, name: i.displayName || i.name, build: i.build, spBuild: i.spBuild, arch: i.arch,
-        archName: archName(i.arch), release: releaseName(i.build), version: check.level === 'ok' ? windowsVersion(i.build, soc) : null, languages: i.languages,
+        index: i.index, name: i.displayName || i.name, build, sure, spBuild: i.spBuild, arch: i.arch,
+        archName: archName(i.arch), release: releaseName(build), version: check.level === 'ok' ? windowsVersion(build, soc) : null, languages: i.languages,
         refuse: refuse ?? (check.level === 'refuse' ? check.text : null),
         check, totalBytes: i.totalBytes,
       };

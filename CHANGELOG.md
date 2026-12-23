@@ -44,6 +44,9 @@ Safer:
 
 Fixed:
 
+- Microsoft's Windows 11 23H2 ARM64 ISO was taken for 22H2 and refused on the
+  TaishanPi 4M. The app now looks inside the image for the version you get;
+  Windows 10 22H2 ISOs are named correctly too.
 - TaishanPi 1M: Windows did not start with the board's default settings. The
   install now turns on ACPI and sets the CPU clock to 1416 MHz, which needs no
   fan. A clock you chose stays.

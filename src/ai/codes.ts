@@ -33,6 +33,7 @@ const CODES = {
   FILE_NEEDED: { zh: ['需要使用者在应用里选择一个文件。', ['页面已经打开。告诉使用者点哪个按钮，然后重新调用 plan_task。']] },
   FILE_REFUSED: { zh: ['这个文件不适合这块开发板，没有设置可以改变这一点。', ['用一条消息说清：文件哪里不对（是给普通电脑的，或者太新）、需要哪一种、在哪个地址下载。']],
     match: /^(This ISO|The file is not a|The image is incomplete|This is one part of a split image|This update\.img|The update\.img|This firmware is for)/ },
+  WINDOWS_UNSURE: { zh: ['这块开发板需要 Windows 11 23H2 或更新版本。选的文件可能是 22H2，也可能是 23H2，应用无法分辨，所以不用它继续。文件没有坏。', ['用一句话说明，然后请使用者换一个 ISO：从计划里的地址下载 ARM64 版 23H2 或更新版本。选择文件的按钮还在页面上。']] },
   LISTS_NOT_LOADED: { zh: ['应用没能加载列表，通常是没有连上网络。', ['问浏览器能不能打开网页，然后再试。']],
     match: /^(GitHub answered|Armbian answered|Armbian's image index)/ },
   PLAN_BLOCKED: { zh: ['现在这样做不了，原因在计划的 blocked 里。', ['用一句日常的话说明原因，以及怎样可以解决。']] },

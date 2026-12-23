@@ -91,7 +91,9 @@ export interface Served {
 export interface EditionInfo {
   index: number;
   name: string;
+  /** The build it is once installed; `sure` is false when it could be another release of the same base (main/windows-image.ts). */
   build: number | null;
+  sure: boolean;
   spBuild: number | null;
   /** "ARM64", "x64", "x86". */
   archName: string;

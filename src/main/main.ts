@@ -547,7 +547,7 @@ function describeWindows(path: string, soc: Soc): WindowsChoice | { error: strin
       token, fileName: img.fileName, container: img.container, imageName: img.imageName, imageSize: img.imageSize,
       fileSize: img.fileSize, extents: img.extents, boot: img.boot, refuse: img.refuse, soc: img.soc,
       editions: img.editions.map((x) => ({
-        index: x.index, name: x.name, build: x.build, spBuild: x.spBuild, archName: x.archName, release: x.release, version: x.version, languages: x.languages,
+        index: x.index, name: x.name, build: x.build, sure: x.sure, spBuild: x.spBuild, archName: x.archName, release: x.release, version: x.version, languages: x.languages,
         refuse: x.refuse, check: { level: x.check.level, code: x.check.code, vars: x.check.vars }, totalBytes: x.totalBytes,
       })),
     };

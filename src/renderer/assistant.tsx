@@ -57,7 +57,7 @@ export interface Host {
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
-  file: { name: string; refuse: string | null } | null;
+  file: { name: string; refuse: string | null; code?: ErrorCode } | null;
   imageIds: string[];
   image: ArmbianChoice | null;
   usesFresh: boolean;
@@ -266,7 +266,7 @@ export function useAssistant(host: Host) {
         ...(need ? { disk_space: { needed: formatBytes(need), ...(free === null ? {} : { free: formatBytes(free), enough: free > need, ...(free < need || free < LOW_SPACE ? { help: HINTS.low_space } : {}) }) } } : {}),
         ...(digest && wipes ? { good_to_know: HINTS.erase } : {}),
         ...(missing.length ? { missing } : {}),
-        ...(blocked ? { blocked: { code: h.file?.refuse ? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
+        ...(blocked ? { blocked: { code: h.file?.refuse ? h.file.code ?? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
         connected: usb,
         next: digest && usb.state !== 'ready' && usb.state !== 'not_needed' ? 'Connect the board first (get_connection_steps, then get_status until it is ready). Then tell the person what is written and erased, and request_start.'
           : digest ? 'Tell the person what is written and erased, then request_start.' : 'Settle what is missing or blocked, then plan_task again.',
