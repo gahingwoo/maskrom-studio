@@ -85,7 +85,8 @@ including access to the board over USB: [docs/install.md](docs/install.md).
 - Developers: [building](docs/dev/building.md), [design](docs/dev/design.md),
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
-  [releasing](docs/dev/release.md)
+  [releasing](docs/dev/release.md),
+  [AI assistants, security](docs/dev/ai-control-security.md)
 
 A fork of [Roxora Imager](https://github.com/roxora-os/imager), keeping its
 history; the `upstream` remote points there. The board list and firmware
