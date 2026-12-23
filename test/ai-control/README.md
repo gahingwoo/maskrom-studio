@@ -8,7 +8,7 @@ Written from the rules below and from the MCP specification 2026-07-28, not from
 | Writing is only prepared; a person confirms in the app's own window | W00 to W05, A00 to A05, T06 |
 | Errors have a stable code and next steps | E10 to E71, C02, R04, Q04 |
 | Closed functions stay closed | E40, E41 |
-| Off by default, turned on by a person, off again at once | R01 to R08 |
+| Off by default, turned on by a person, off again at once | R01 to R08, C03 |
 | This computer only, a new token each start | L01 to L07 |
 | One client at a time; the person allows each client once per run | T01 to T10, N01 to N08, L08 |
 | A program can take back an open question; a running write is ended only by the person's Cancel in the window | S01 to S15 |

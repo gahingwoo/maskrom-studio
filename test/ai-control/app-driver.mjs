@@ -89,7 +89,11 @@ export async function app() {
         alive: () => !gone, pids: () => [...family([main.pid])],
         person: {
           enable: async (on) => {
-            if (ui.enable) { await steps(on ? ui.enable : ui.disable); return; }
+            if (ui.enable) {
+              // The setting outlives a restart: a switch that is as it should be is not clicked again.
+              for (const x of on ? ui.enable : ui.disable) if (x !== ui.switchLabel || await page.isChecked(ui.switch) !== on) await page.click(x, { timeout: 10000 });
+              return;
+            }
             await page.click('button[aria-label*="ettings"], button:has-text("Settings")', { timeout: 10000 });
             const box = page.locator('label, .pf-v6-c-switch, .pf-v6-c-check', { hasText: AI }).first();
             await box.waitFor({ timeout: 10000 });

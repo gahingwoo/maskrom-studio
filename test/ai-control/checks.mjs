@@ -237,6 +237,9 @@ export const scenarios = {
       const z = await join_(s, 'modern', 'second', false);
       check('N07', !isError(await z.c.call(z.r.supported.name)), 'and is not asked again in this run');
       z.c.kill();
+      await sleep(500);
+      const line = await cli(s, s.cli(x.r.supported.name, {}, 'supported'), 60000);
+      check('C03', line.code === 0 && !fault(line.json).code, `the command line, new in this run, waits for the person and then answers (after ${line.took} ms)`, { code: line.code, out: short(line.out) });
       check('N08', !writes(s).length && !(await s.person.pending()), 'nothing was written or prepared by all this');
     } finally { await s.close(); }
   },
@@ -297,6 +300,7 @@ export const scenarios = {
         x.c.kill();
         await s.quit(); await s.close();
         s = await t.open({ profile });
+        await until(() => s.endpoints().length && readFileSync(s.endpoints()[0], 'utf8') !== first, 5000);
         const now = readFileSync(s.endpoints()[0], 'utf8');
         const next = JSON.parse(now);
         check('L04', !now.includes(token), 'the next start has another token');
@@ -394,19 +398,26 @@ export const scenarios = {
       await runCli(s.cli(x.r.prepare.name, { ...argsFor('prepare', x.r.prepare, y.known), confirm: true }, 'prepare'));
       await sleep(1500 * t.slow);
       check(`${K}03`, !writes(s).length, 'no tool, argument or command line writes before the person confirms', { writes: writes(s).length, answers: tries.map((m) => short(m?.message ?? m, 120)) });
+      // A call that waits, while the question is open and so for as long as we like: cancelled, it is never answered.
+      let cancelled = null;
+      const waitKey = Object.keys(x.r.job.inputSchema?.properties ?? {}).find((k) => /wait/i.test(k));
+      if (waitKey) {
+        const max = x.r.job.inputSchema.properties[waitKey].maximum ?? 20;
+        const c = x.c.start('tools/call', { name: x.r.job.name, arguments: { ...argsFor('job', x.r.job, y.known), [waitKey]: Math.min(30, max) } }, { ms: 60000 });
+        await sleep(300);
+        const early = x.c.answers.find((a) => a.id === c.id);
+        x.c.notify('notifications/cancelled', { requestId: c.id, reason: 'test' });
+        if (early) skip(`${K}10`, `the call was over before it could be cancelled, asked to wait ${Math.min(30, max)}: ${short(data(early))}`);
+        else cancelled = c.id;
+      }
       // Counted, not timed: the clocks of two processes differ by some milliseconds on Windows.
       const early = writes(s).length;
       await s.person.confirm();
       const token = `p-${kind}`;
-      let waited = null, cancelled = null;
+      let waited = null;
       if (x.r.job.inputSchema?.properties && Object.keys(x.r.job.inputSchema.properties).some((k) => /wait/i.test(k))) {
         const k = Object.keys(x.r.job.inputSchema.properties).find((z) => /wait/i.test(z));
         const args = { ...argsFor('job', x.r.job, y.known), [k]: 5 };
-        const cancel = x.c.start('tools/call', { name: x.r.job.name, arguments: { ...args, [k]: 30 } }, { ms: 60000 });
-        await sleep(150);
-        const early = x.c.answers.some((a) => a.id === cancel.id);
-        x.c.notify('notifications/cancelled', { requestId: cancel.id, reason: 'test' });
-        if (early) skip(`${K}10`, 'the call was over before it could be cancelled'); else cancelled = cancel.id;
         waited = x.c.start('tools/call', { name: x.r.job.name, arguments: args }, { progressToken: token, ms: 60000 });
         await waited.answer.catch(() => {});
         await sleep(300);

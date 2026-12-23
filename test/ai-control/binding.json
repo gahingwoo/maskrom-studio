@@ -59,6 +59,8 @@
       "label[for=\"set-ai\"]",
       ".pf-v6-c-modal-box__footer button.pf-m-primary"
     ],
+    "switch": "#set-ai",
+    "switchLabel": "label[for=\"set-ai\"]",
     "allow": "#ai-allow-yes",
     "disallow": "#ai-allow-no",
     "beforeConfirm": [
