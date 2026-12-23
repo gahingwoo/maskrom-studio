@@ -20,7 +20,7 @@ import type { ByteSource } from './pieces';
 import { withFlashSettings, type FlashSettings } from './settings-board';
 import { readSpiBoard } from './spi-image';
 import type { Region } from './stage-layout';
-import { checkNewImage } from './upgrade-plan';
+import { checkNewImage, interrupted } from './upgrade-plan';
 
 /** What a fresh install would erase, for its confirmation. */
 export interface Found {
@@ -88,8 +88,11 @@ export function tableOn(head: Uint8Array): Pick<Found, 'table' | 'partitions'> {
 const describe = (head: Uint8Array, spl: Uint8Array): Found =>
   ({ ...tableOn(head), loader: isSplHeader(spl), data: !blank(head) || !blank(spl), other: null, badSettings: false });
 
-/** Is this board's edk2-rk3576 firmware there, where an update expects it? For the boards edk2-rk3576 builds for. */
-export async function checkInstalled(board: WoaBoard, p: Probe): Promise<Installed> {
+/**
+ * Is this board's edk2-rk3576 firmware there, where an update expects it? For the boards edk2-rk3576 builds for.
+ * `image`: the new one. Firmware whose write was interrupted counts as there: an update repairs it and keeps the rest.
+ */
+export async function checkInstalled(board: WoaBoard, p: Probe, image?: ByteSource): Promise<Installed> {
   const where = board.spi ? 'SPI NOR flash' : 'eMMC';
   const w = watched(p, where);
   const { read, failed } = w;
@@ -106,7 +109,7 @@ export async function checkInstalled(board: WoaBoard, p: Probe): Promise<Install
     const fw = typeof s.installed === 'string' ? null : s.installed;
     other = fw?.board && fw.board !== board.id ? fw.board : null;
     badSettings = !!fw && !other && s.settings === 'other';
-    usable = !!fw && !other && !badSettings;
+    usable = (!!fw && !other && !badSettings) || (!fw && s.settings === 'store' && s.loader);
   } else {
     let layout = false;
     try { layout = typeof findFirmwarePartition(parsePrimaryGpt(head)) !== 'string'; } catch { /* no table */ }
@@ -114,6 +117,10 @@ export async function checkInstalled(board: WoaBoard, p: Probe): Promise<Install
     if (failed()) return { stop: failed()! };
     other = typeof fw !== 'string' && fw.board && fw.board !== board.id ? fw.board : null;
     usable = layout && typeof fw !== 'string' && !other;
+    if (layout && typeof fw === 'string' && image) {
+      const next = await checkNewImage(image, board.id);
+      usable = typeof next !== 'string' && await interrupted(read, next.nvdata);
+    }
   }
   if (usable) return { state: 'ours', probe };
 

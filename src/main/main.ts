@@ -12,7 +12,7 @@ import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
 import { withDiskFacts } from './linux-disks';
 import { packDriveId, type DriveId } from '../shared/drive-id';
-import { otherDrive, readDriveIds } from './drive-ids';
+import { driveLeft, otherDrive, readDriveIds } from './drive-ids';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
@@ -853,6 +853,13 @@ async function driveSize(device: string): Promise<number | null> {
   return drives.find((d) => d.device === device)?.size ?? null;
 }
 
+/** The end of a write to a drive of this computer, which may have been pulled out. */
+async function ended(r: { ok: true; sha256?: string } | { ok: false; reason: string; detail?: string }, device: string): Promise<JobResult> {
+  if (r.ok) return { ok: true, sha256: r.sha256 ?? '' };
+  const { reason, detail } = driveLeft(r, await driveSize(device).catch(() => 0));
+  return { ok: false, reason, ...(detail ? { detail } : {}) };
+}
+
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
 async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string, drive: DriveId | null): Promise<JobResult> {
   // Before the password is asked for; the writer looks again.
@@ -871,7 +878,7 @@ async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { pa
       onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed }); },
       elevate: sudoPromptElevate,
     });
-  return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
+  return ended(out, device);
 }
 
 /** Armbian, the SD card variant of the firmware, or a factory system, onto an SD card or USB drive of this computer. */
@@ -1372,7 +1379,7 @@ async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, 
       signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
     });
-    return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
+    return await ended(out, job.device);
   } finally {
     planned.close();
   }
@@ -1384,7 +1391,8 @@ async function runJobFile(wc: WebContents, signal: AbortSignal, job: BoardJob, t
   const jobFile = join(dir, 'job.json');
   writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
   try {
-    return await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+    const r = await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+    return job.kind === 'stage-disk' || job.kind === 'factory-card' ? await ended(r, job.device) : r;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

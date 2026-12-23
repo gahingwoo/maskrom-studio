@@ -137,7 +137,12 @@ export async function planRk356xFirmware(board: WoaBoard, targetId: string, imag
   if (targetId !== 'uefi-keep') return { stop: `Unknown firmware choice ${targetId}. Nothing was written.` };
   if (!probe.head || !probe.read) return { stop: 'The partition table could not be read, so "keep the partitions" cannot be checked. Nothing was written.' };
   const read = probe.read;
-  const now = await readRk356xLayout((lba, n) => (lba === 0 && n === 34 ? probe.head : read(lba, n)));
+  let now = await readRk356xLayout((lba, n) => (lba === 0 && n === 34 ? probe.head : read(lba, n)));
+  if (typeof now === 'string') {
+    // The power went while the firmware was written: the table and the settings are the board's, the rest is written again.
+    const again = await readRk356xLayout((lba, n) => (lba === 0 && n === 34 ? probe.head : lba === RK356X_VARS_LBA ? read(lba, n) : image.read(lba * SECTOR, n * SECTOR)));
+    if (typeof again !== 'string' && again.store) now = again;
+  }
   if (typeof now === 'string' || now.firstLba !== img.firstLba || now.lastLba !== img.lastLba || now.fitLba !== img.fitLba) {
     return { stop: `This eMMC does not have this firmware's partitions (${typeof now === 'string' ? now : `firmware at sectors ${now.firstLba} to ${now.lastLba}`}), so writing only the firmware would leave the board unable to start. Choose "UEFI firmware, whole image". Nothing was written.` };
   }

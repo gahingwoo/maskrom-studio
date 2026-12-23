@@ -14,7 +14,7 @@
 // sector 16384 on the eMMC, at the board's SPI FIT sector on the ROCK 4D).
 // Without it the board comes back in MaskROM at every power-on.
 
-import { checkNewImage } from './upgrade-plan';
+import { checkNewImage, interrupted } from './upgrade-plan';
 import { FIRST_LBA, isVariableStore, readFirmware, SECTOR, type FirmwareInfo } from './edk2-image';
 import { readSpiFirmware } from './spi-image';
 import { findFirmwarePartition, parsePrimaryGpt, type GptPartition } from './gpt';
@@ -105,6 +105,8 @@ export async function planFreshFirmware(o: {
   if (o.read) {
     const read = o.read;
     installed = await readFirmware(async (off, n) => read(off / SECTOR, Math.ceil(n / SECTOR)));
+    // An install that was interrupted in the firmware: the settings behind it are still the board's.
+    if (typeof installed === 'string' && await interrupted(read, next.nvdata)) installed = { ...next, version: null, stampBoard: null };
   }
   const ours = typeof installed !== 'string' && installed.board === board.id ? installed : null;
   log(`Firmware on the eMMC now: ${ours ? `${ours.version ?? 'version not found'} (${ours.dt})` : typeof installed === 'string' ? `none (${installed})` : `not this board's (${installed.dt})`}; written: ${next.version ?? 'version not found'}.`);

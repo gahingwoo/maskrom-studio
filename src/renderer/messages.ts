@@ -3,6 +3,7 @@
 // SPI NOR, MaskROM, WinPE, OOBE, SSH, UEFI, GPT. Chinese follows the terms
 // edk2-rk3576's own menus use where they meet: 固件, 启动管理器, 平台配置.
 import type { Dict, Lang } from '../shared/i18n';
+import { FAULT_PATTERNS } from './messages-faults';
 import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
@@ -1742,6 +1743,8 @@ export const MESSAGES: Dict = {
  * (src/woa, src/main), shown in Chinese where a pattern knows them.
  */
 export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
+  // First: some start like a more general sentence below.
+  ...FAULT_PATTERNS,
   [/^This drive is larger than most SD cards and USB sticks\./, d('', '这块盘比常见的 SD 卡和 U 盘都大，请确认它就是你要写的那块。')],
   [/^This drive is not removable\./, d('', '这块盘不是可移动磁盘，请确认它不是你正在使用的磁盘。')],
   [/^Google Chrome could not be downloaded from dl\.google\.com \((.*?)\)\. Try again/, d('', '无法从 dl.google.com 下载 Google Chrome（$1）。请重试，或者不装它：关闭“推荐精简”，或在高级模式里只取消 Chrome。没有写入任何内容。')],

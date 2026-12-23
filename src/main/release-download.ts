@@ -8,7 +8,9 @@
 // next one goes on from there with an HTTP Range request (UX audit D4); a
 // server that answers the whole file instead is read from the start of the
 // part again. Short network failures are tried again a few times, waiting
-// longer each time, before the error is shown. Whatever was resumed, the
+// longer each time, before the error is shown; a try that brought data
+// starts that count again, and a connection that says nothing for a while is
+// a failure like the others. Whatever was resumed, the
 // joined file is checked against the release's SHA-256 at the end; a
 // mismatch deletes it, and a resumed one is then downloaded once more from
 // nothing.
@@ -29,10 +31,12 @@ export type FetchFn = (url: string, init?: { signal?: AbortSignal; headers?: Rec
 export type ReleaseFile = Pick<CatalogImage, 'file' | 'url' | 'size' | 'sha256' | 'sample'> & Partial<Pick<CatalogImage, 'parts'>>;
 
 export interface RetryOptions {
-  /** Further tries after a network failure, per part. Default 3. */
+  /** Further tries after a network failure without new data, per part. Default 5: half a minute in all. */
   retries?: number;
   /** The first wait; doubled each time. Default 1000 ms. */
   backoffMs?: number;
+  /** A connection without data for this long is given up. Default 60 s. */
+  stallMs?: number;
 }
 
 export async function sha256File(path: string, total: number, progress: Progress, start = 0, end?: number): Promise<string> {
@@ -96,8 +100,9 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
     ? img.parts.map((p, i) => ({ url: p.url, size: p.size, sha256: p.sha256, name: `part ${i + 1} of ${img.parts!.length}` }))
     : [{ url: img.url, size: img.size, sha256: img.sha256, name: '' }]).map((x) => { const o = { ...x, start: at }; at += x.size; return o; });
   const part = `${dest}.part`;
-  const retries = retry.retries ?? 3;
+  const retries = retry.retries ?? 5;
   const backoff = retry.backoffMs ?? 1000;
+  const stallMs = retry.stallMs ?? 60_000;
 
   for (let fresh = false; ; fresh = true) {
     if (fresh || sizeOf(part) > img.size) rmSync(part, { force: true });
@@ -106,13 +111,19 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
       for (const src of sources) {
         const end = src.start + src.size;
         const h = createHash('sha256');
+        let best = sizeOf(part);
         for (let attempt = 0; ; attempt++) {
           let have = Math.min(sizeOf(part), end);
           if (have < src.start) throw new Mismatch(`The partly downloaded file is shorter than ${src.name || 'expected'}.`);
           if (have === end) break;
+          const stalled = new AbortController();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const alive = () => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(), stallMs); };
+          const either = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
+          alive();
           try {
             const from = have - src.start;
-            const r = await fetchFn(src.url, { signal, ...(from > 0 ? { headers: { Range: `bytes=${from}-` } } : {}) });
+            const r = await fetchFn(src.url, { signal: either, ...(from > 0 ? { headers: { Range: `bytes=${from}-` } } : {}) });
             const range = /^bytes (\d+)-/.exec(r.headers.get('content-range') ?? '');
             if (r.status === 206 && range && Number(range[1]) === from) { /* goes on from `have` */ }
             else if (r.status === 206) {
@@ -123,7 +134,7 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
             } else if (r.ok) {
               // The whole file again (no Range support): this source starts over.
               if (from > 0) { truncateSync(part, src.start); have = src.start; }
-            } else if (r.status >= 500 || r.status === 429) {
+            } else if (r.status >= 500 || r.status === 429 || r.status === 408) {
               throw new Error(`Download failed: HTTP ${r.status}${src.name ? ` for ${src.name}` : ''}`);
             } else {
               throw new Refused(`Download failed: HTTP ${r.status}${src.name ? ` for ${src.name}` : ''}`);
@@ -133,20 +144,25 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
             let done = have;
             const count = new Transform({
               transform(chunk: Buffer, _enc, cb) {
+                alive();
                 done += chunk.length;
                 if (done > end) { cb(new Mismatch(`The download${src.name ? ` of ${src.name}` : ''} is longer than the release states.`)); return; }
                 progress({ stage: 'download', bytes: done, total: img.size });
                 cb(null, chunk);
               },
             });
-            await pipeline(Readable.fromWeb(r.body as never), count, createWriteStream(part, { flags: 'a' }), { signal });
+            await pipeline(Readable.fromWeb(r.body as never), count, createWriteStream(part, { flags: 'a' }), { signal: either });
             if (sizeOf(part) !== end) throw new Error(`The download${src.name ? ` of ${src.name}` : ''} ended early.`);
             break;
           } catch (e) {
             if ((e as NodeJS.ErrnoException)?.code === 'ENOSPC') throw diskFull(e, cacheDir);
-            if (signal?.aborted || e instanceof Mismatch || e instanceof Refused || attempt >= retries) throw e;
+            // Further than ever: a long download may break off more often than a server that is not there is asked.
+            if (sizeOf(part) > best) { best = sizeOf(part); attempt = 0; }
+            if (signal?.aborted || e instanceof Mismatch || e instanceof Refused || attempt >= retries) {
+              throw stalled.signal.aborted && !signal?.aborted ? new Error(`ETIMEDOUT: the download server sent nothing for ${Math.round(stallMs / 1000)} seconds.`) : e;
+            }
             await wait(backoff * 2 ** attempt, signal);
-          }
+          } finally { clearTimeout(timer); }
         }
         if (sources.length > 1) {
           await hashInto(h, part, src.start, end);

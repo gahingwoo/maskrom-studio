@@ -17,6 +17,9 @@ export interface Runner {
   writeFile(name: string, data: Uint8Array): string;
 }
 
+/** The board, its loader or its driver is left in a state only unplugging ends; the page shows how (messages.ts stuck.*). */
+export const STUCK = 'The board does not answer over USB any more. Unplug it from power and from this computer, put it into MaskROM mode again, connect it and try again.';
+
 export type Stage = 'detect' | 'loader' | 'reconnect' | 'storage' | 'write' | 'verify' | 'reset';
 
 export interface Hooks {
