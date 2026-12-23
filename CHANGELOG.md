@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- macOS: a new version is offered once its DMG is there. Linux and Windows
+  files can now come out earlier, and `install.sh` takes the release before
+  it until then.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
