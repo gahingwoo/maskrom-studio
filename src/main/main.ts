@@ -22,7 +22,9 @@ import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResu
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
+import { httpsOnly } from './https-fetch';
 import { keepAwake } from './keep-awake';
+import { noteKept, readKept } from './kept';
 import { releaseStore } from './release-store';
 import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
@@ -71,6 +73,8 @@ migrateOldData(app.getPath('appData'), app.getPath('userData'));
 const HIDDEN = process.env.WOA_IMAGER_HIDDEN === '1';
 // Unpackaged builds only: a pretend board for the screenshots (a folder laid out like / with proc and sys).
 const FAKE_ROOT = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_ROOT : undefined;
+
+const fetchHttps = httpsOnly((url, init) => net.fetch(url, init));
 
 const appDir = app.getAppPath();
 const resourcesDir = join(appDir, 'resources');
@@ -279,7 +283,7 @@ async function readReleases(force: boolean): Promise<Releases> {
     loadingReleases.cancel();
     await loadingReleases.done.catch(() => {});
   }
-  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile, { catalog: useCatalog });
+  const source = releaseSource(fetchHttps, releaseStoreFile, { catalog: useCatalog });
   const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
   loadingReleases = { done, cancel: () => source.cancel() };
   return done;
@@ -396,16 +400,16 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
   const name = rel.asset.file.replace(/\.gz$/, '');
   const dir = join(cacheDir(), `uefi-${board}`);
   const keep = join(dir, `${rel.tag.replace(/[^\w.-]/g, '_')}-${name}`);
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
-  } catch { /* not there yet */ }
+  if (await readKept(keep, rel.asset.sha256)) return { path: keep, name };
   const gz = await fetchListed(() => otherUefi?.[board]?.asset, 'The firmware release could not be read again.', (p) => sendProgress(wc, p), signal);
+  // The lists may have been read again for this download: then it is another release's file, not to be kept as this one's.
+  const now = otherUefi?.[board]?.asset ?? rel.asset;
+  if (now.sha256 !== rel.asset.sha256) return otherFirmwareFile(wc, board, signal);
   const raw = /\.gz$/i.test(rel.asset.file) ? gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 }) : readFileSync(gz);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(keep, raw);
-  writeFileSync(`${keep}.sha256`, `${createHash('sha256').update(raw).digest('hex')} ${raw.length}\n`);
+  noteKept(keep, { sha256: createHash('sha256').update(raw).digest('hex'), size: raw.length }, rel.asset.sha256);
   return { path: keep, name };
 }
 
@@ -429,28 +433,24 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (s
 }, { error: 'Another job is running.' }));
 
 /** The WinPE image, decompressed once into the cache (about 540 MB). */
-let winpeImg: { tag: string; path: string; size: number; sha256: string } | null = null;
+let winpeImg: { download: string; path: string; size: number; sha256: string } | null = null;
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
   if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
-  if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
+  if (winpeImg && winpeImg.download === winpe.image.sha256) return winpeImg;
   const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
     || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
   const keep = join(dir, name);
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) {
-      winpeImg = { tag: winpe.tag, path: keep, size: Number(size), sha256: sum };
-      return winpeImg;
-    }
-  } catch { /* not there yet */ }
+  const download = winpe.image.sha256;
+  const kept = await readKept(keep, download, (p) => sendProgress(wc, p));
+  if (kept) return (winpeImg = { download, path: keep, ...kept });
   rmSync(dir, { recursive: true, force: true });
   const out = await decompress(xz, dir, (p) => sendProgress(wc, p), signal);
   renameSync(out.path, keep);
-  writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
-  winpeImg = { tag: winpe.tag, path: keep, size: out.size, sha256: out.sha256 };
+  noteKept(keep, out, download);
+  winpeImg = { download, path: keep, size: out.size, sha256: out.sha256 };
   return winpeImg;
 }
 
@@ -648,7 +648,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
 
 ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }> => {
   try {
-    const offers = FAKE_RELEASES ? fakeArmbianOffers(board) : await listArmbian(board, (url, init) => net.fetch(url, init));
+    const offers = FAKE_RELEASES ? fakeArmbianOffers(board) : await listArmbian(board, fetchHttps);
     for (const o of offers) armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id));
     return { offers };
   } catch (err) {
@@ -667,7 +667,7 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
       a = { board, id, branch: o.branch, file: `Armbian_community_${o.version}_${slugName}_${o.distro}_${o.branch}_${o.kernel}_${o.variant}${o.desktop ? '_desktop' : ''}.img.xz`,
         url: 'https://example.invalid/a.img.xz', size: o.size, sha256: '0'.repeat(64), asc: '', version: o.version, kernel: o.kernel, distro: o.distro,
         variant: o.variant, signed: o.date, desktop: o.desktop, imageBytes, minBytes: minimumDiskBytes(imageBytes, o.desktop) };
-    } else a = await findArmbian(board, id, (url, init) => net.fetch(url, init), undefined, armbianNightly.has(armbianKey(board, id)));
+    } else a = await findArmbian(board, id, fetchHttps, undefined, armbianNightly.has(armbianKey(board, id)));
     armbianFound.set(armbianKey(board, id), a);
     return { id, branch: a.branch, file: a.file, size: a.size, version: a.version, kernel: a.kernel, distro: a.distro, variant: a.variant,
       signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes };
@@ -688,14 +688,12 @@ async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: 
   const name = a.file.replace(/\.xz$/, '');
   const keep = join(dir, name);
   const done = (size: number, sha256: string) => ({ path: keep, name, size, sha256, minBytes: minimumDiskBytes(size, a.desktop) });
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return done(Number(size), sum);
-  } catch { /* not there yet */ }
+  const kept = await readKept(keep, a.sha256, progress);
+  if (kept) return done(kept.size, kept.sha256);
   rmSync(dir, { recursive: true, force: true });
   const out = await decompress(xz, dir, progress, signal);
   renameSync(out.path, keep);
-  writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
+  noteKept(keep, out, a.sha256);
   return done(out.size, out.sha256);
 }
 
@@ -950,7 +948,7 @@ async function packageAsset(tag?: string): Promise<{ asset: { file: string; url:
   }
   const x = driverRels?.find((r) => r.info.tag === tag);
   if (!x) throw new Error(`woa-rockchip ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
-  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => net.fetch(u)), x.info.file);
+  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => fetchHttps(u)), x.info.file);
   if (typeof a === 'string') throw new Error(`${a}. Nothing was written.`);
   return { asset: a, label: x.info.label, commit: x.info.commit };
 }
@@ -967,7 +965,7 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
   const fresh = (() => { try { return Date.now() - statSync(dest).mtimeMs < 7 * 86400e3; } catch { return false; } })();
   if (!fresh) {
     mkdirSync(cacheDir(), { recursive: true });
-    const r = await net.fetch(CHROME_MSI.url, { signal } as RequestInit);
+    const r = await fetchHttps(CHROME_MSI.url, { signal });
     if (!r.ok || !r.body) throw new Error(`Downloading Google Chrome failed: HTTP ${r.status}`);
     const total = Number(r.headers.get('content-length')) || 0;
     let done = 0;
@@ -1345,7 +1343,7 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
   if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
   if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
-    await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
+    await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
     loaderGiven = true;
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
   } catch (err) {

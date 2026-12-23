@@ -91,5 +91,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     ...(o.setup.ssh && o.setup.sshKey.trim() ? [{ path: 'ssh-key/administrators_authorized_keys', data: crlf(`${o.setup.sshKey.trim()}\n`) }] : []),
     ...o.extras.filter((e) => o.setup.ssh || !e.path.startsWith('openssh/')),
   );
+  // These become files of this PC: none of them outside the build's folder, whatever a package or a volume calls them.
+  for (const f of out) if (f.path.split('/').some((x) => x === '' || x === '..' || x === '.' || /[\\:]/.test(x))) throw new StageError(`${f.path} cannot go into the build's folder.`);
   return out;
 }

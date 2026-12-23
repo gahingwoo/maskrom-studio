@@ -166,5 +166,9 @@ describe('eMMC sizes', () => {
     expect(sc(vhd)).toMatch(/^:step_grow-windows\r$/m);
     const disk = hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9 });
     expect(sc(disk)).not.toContain('grow-windows');
+    // What a package or a volume calls a file does not put it outside the build's folder.
+    for (const path of ['rk3576-tools/../../x.cmd', 'rk3576-tools/..\\..\\x.cmd', 'rk3576-tools//x.cmd', 'C:/x.cmd']) {
+      expect(() => hostBuildFiles({ ...base, target: 'nvme', mode: 'disk', diskNumber: 2, diskBytes: 256e9, extras: [{ path, data: new Uint8Array(1) }] }), path).toThrow(/cannot go into the build's folder/);
+    }
   }, 60000);
 });

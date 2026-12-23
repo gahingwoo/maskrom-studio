@@ -14,8 +14,6 @@ import type { AppRelease, InstallKind } from '../shared/update';
 export const APP_REPO = 'gahingwoo/maskrom-studio';
 /** Ten is enough to find the newest normal release behind a few betas. */
 export const RELEASES_API = `https://api.github.com/repos/${APP_REPO}/releases?per_page=10`;
-/** Release files are only ever downloaded from here. */
-export const DOWNLOAD_PREFIX = `https://github.com/${APP_REPO}/releases/download/`;
 
 /** Prefix of the folder an update downloads into (Windows installer, .deb, .rpm). */
 export const UPDATE_TMP_PREFIX = 'maskrom-studio-update-';

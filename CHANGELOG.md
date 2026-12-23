@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Downloads: a file is taken only from the release that lists it and only
+  over https, and a kept decompressed image is checked again before each use.
+  The WinPE and Armbian images kept by 0.4.1 are decompressed once more.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
