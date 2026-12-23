@@ -65,6 +65,7 @@
       "!**/node_modules/node-raspberrypi-usbboot{,/**/*}",
       "!**/node_modules/@balena/node-beaglebone-usbboot{,/**/*}",
       "!**/node_modules/usb{,/**/*}",
+      "!**/node_modules/winusb-driver-generator{,/**/*}",
       "package.json"
     ],
     "asar": true,
@@ -114,6 +115,18 @@
       {
         "from": "build-res/writer",
         "to": "writer"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "THIRD_PARTY.md",
+        "to": "THIRD_PARTY.md"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
       }
     ]
   }
