@@ -6,7 +6,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, constants, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS, USB_DISK_IN_DOCS, usbMayWrite } from '../src/usbdisk/contract';
+import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, personRequestBlock, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS, USB_DISK_IN_DOCS, usbMayWrite } from '../src/usbdisk/contract';
 import { FALLBACK, nextStep, type Cause } from '../src/usbdisk/fallback';
 import { writeOverUsb, type FlowResult } from '../src/usbdisk/flow';
 import { decodeOpen, diskOver, DISK_OP, encodeOpen, openedInfo } from '../src/usbdisk/frames';
@@ -55,6 +55,12 @@ describe('the contract', () => {
     image[60 * 512 + 200] ^= 1;
     expect(await readCard(read, 'tspi4m')).toBeNull();
     expect(await readCard(async () => null, 'tspi4m')).toBeNull();
+  });
+  it('makes the request for a person as the document does', () => {
+    const r = personRequestBlock({ token: TOKEN, storage: 'emmc', write: false }, new Uint8Array(2048).fill(7));
+    expect(used(r)).toBe('555342444155544f02000000010000000800000058020000101112131415161718191a1b1c1d1e1f');
+    expect(crc(r)).toBe('CD944343');
+    expect([r[16], personRequestBlock({ token: TOKEN, storage: 'nvme', write: true }, new Uint8Array(2048))[16], r[2048]]).toEqual([8, 9, 7]);
   });
   it('puts the card behind the request', () => {
     const r = requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false }, new Uint8Array(2048).fill(7));

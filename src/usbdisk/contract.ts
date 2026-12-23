@@ -85,6 +85,19 @@ export function requestBlock(r: Omit<DiskRequest, 'boardId'>, card: Uint8Array |
   return b;
 }
 
+/**
+ * A request for a person who uses the disk with the computer's own tools (version 2, "A session for a person"): the
+ * app never opens that disk, an eject ends it, and at a timeout the board restarts. Only for a firmware whose card
+ * says that it takes version 2 (Info.takes).
+ */
+export const PERSON_REQUEST = 2;
+export const PERSON_TIMEOUT_S = 600;
+export function personRequestBlock(r: { token: Uint8Array; storage: StorageKind; write: boolean }, card: Uint8Array): Uint8Array {
+  const b = block('USBDAUTO', [PERSON_REQUEST, STORAGE[r.storage], 8 | (r.write ? 1 : 0), PERSON_TIMEOUT_S], 24, r.token);
+  b.set(card.subarray(0, CARD_SECTORS * SECTOR), (CARD_LBA - PLACE_LBA) * SECTOR);
+  return b;
+}
+
 export const END = { restart: 1, maskrom: 2 } as const;
 export type End = keyof typeof END;
 
