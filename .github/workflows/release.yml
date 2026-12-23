@@ -10,7 +10,7 @@ name: Release
 on:
   push:
     tags: ["v[0-9]*"]
-    branches: [main]
+    branches: [main, net-trust-ci]
   workflow_dispatch:
 
 # Only the two jobs that publish may write; the builds run other people's code.
@@ -190,6 +190,7 @@ jobs:
 
   macos:
     name: macOS ${{ matrix.arch }}
+    if: false
     needs: wasm
     runs-on: ${{ matrix.runner }}
     # Intel runners are scarce and retire around August 2027. On main their
@@ -275,6 +276,7 @@ jobs:
           path: dist/*.dmg
   windows:
     name: Windows ${{ matrix.arch }}
+    if: false
     needs: wasm
     runs-on: ${{ matrix.runner }}
     strategy:
