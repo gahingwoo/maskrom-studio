@@ -166,10 +166,11 @@ await session('upgrade', { env: { WOA_IMAGER_TEST_WORKER: 'fake-board-worker.js'
   await page.waitForSelector('text=rk3576-lckfb-tspi-3m');
   await next(page);
   await page.click('.pf-v6-c-wizard__footer button:has-text("Connect and write")');
-  await page.waitForSelector('text=Upgrade the firmware?', { timeout: 120000 });
+  await page.waitForSelector('#confirm-window', { timeout: 120000 });
   await page.waitForTimeout(500);
   await shot('upgrade-confirm');
-  await page.click('.pf-v6-c-card button:has-text("Upgrade")');
+  await page.click('label[for="confirm-tick"]');
+  await page.click('#confirm-go');
   await page.waitForSelector('text=The firmware is upgraded', { timeout: 180000 });
   await shot('upgrade-done');
 });
@@ -197,6 +198,23 @@ const simpleEnv = { env: { WOA_IMAGER_UI_MODE: 'simple' } };
 await session('simple', simpleEnv, simple('tspi3m'));
 await session('simple cm5io', simpleEnv, simple('cm5io'));
 for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`simple ${JSON.stringify(o)}`, { ...o, ...simpleEnv }, simple('tspi3m'));
+// The page for an AI assistant from the Help menu, and a question mark's text.
+const assistant = async (page, shot) => {
+  await page.click('#s-board-tspi3m');
+  await next(page);
+  await page.click('label[for="s-task-windows"]');
+  await page.click('button[data-help="windowsVersion"]');
+  await page.waitForSelector('.help-ai');
+  await page.waitForTimeout(400);
+  await shot('help-popover');
+  await page.click('.help-ai');
+  await page.waitForSelector('#set-ai');
+  await page.click('label[for="set-ai"]');
+  await page.waitForSelector('.ai-command code, .ai-command pre');
+  await page.waitForTimeout(400);
+  await shot('ai-assistant');
+};
+for (const o of [{}, { theme: 'dark' }, { lang: 'zh-CN' }, { lang: 'zh-CN', theme: 'dark' }]) await session(`assistant ${JSON.stringify(o)}`, { ...o, ...simpleEnv }, assistant);
 // Simple mode's Armbian choice: a card per desktop Armbian publishes, and one without a desktop.
 const simpleArmbian = async (page, shot) => {
   await page.click('#s-board-tspi3m');

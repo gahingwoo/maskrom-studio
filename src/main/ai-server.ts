@@ -23,6 +23,7 @@ export type PageRequest =
   | { method: 'status' | 'boards' | 'drives' | 'withdraw' | 'progress' | 'dropped'; client: Client }
   | { method: 'steps' | 'releases'; client: Client; board: string }
   | { method: 'log'; client: Client; lines: number }
+  | { method: 'show'; client: Client; step: 'board' | 'task' | 'file' | 'drive' | 'connect' }
   | { method: 'plan'; client: Client; choice: Choice }
   | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
 export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
@@ -73,7 +74,10 @@ const MAX_ASKS = 3;
 /** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
 const ALLOW_MS = 120_000;
 
-interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; queue: Array<() => void>; minute: number; count: number }
+/** A plan is good for so long after it was made, or after its files were there. */
+export const PLAN_MINUTES = 10;
+
+interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -232,7 +236,7 @@ export class AiServer {
       socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
       return null;
     }
-    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, queue: [], minute: 0, count: 0 };
+    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
       const key = `${conn.role}:${conn.name}`;
@@ -271,7 +275,8 @@ export class AiServer {
     if (++c.count > MAX_CALLS_A_MINUTE * 2) { this.o.log(`assistant control: ${c.name} calls too often`); c.socket.destroy(); return; }
     const wait = this.notYet(c);
     if (c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
-    else if (wait) r = wait === 'WAITING_FOR_ALLOW' && m.tool === 'get_status' ? { ok: true, result: { state: 'waiting_for_person_to_allow', ...explain(wait, this.o.lang()) } } : { ok: false, code: wait };
+    else if (wait === 'WAITING_FOR_ALLOW' && (m.tool === 'get_status' || m.tool === 'get_progress')) r = await this.untilAllowed(c, m.tool, m.args ?? {});
+    else if (wait) r = { ok: false, code: wait };
     else if (c.queue.length >= MAX_QUEUED) r = { ok: false, code: 'TOO_MANY_CALLS' };
     else {
       if (c.open >= MAX_OPEN_CALLS) await new Promise<void>((next) => { c.queue.push(next); });
@@ -294,6 +299,21 @@ export class AiServer {
     if (c.socket.writableLength > MAX_UNREAD) { this.o.log(`assistant control: ${c.name} does not read its answers`); c.socket.destroy(); }
   }
 
+  /** What get_status and get_progress say while the person has not answered: a state, no error. The second one waits, as it does for everything. */
+  private async untilAllowed(c: Conn, name: string, args: unknown): Promise<PageAnswer> {
+    const bad = argumentProblem(tool(name)!, args);
+    if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
+    const end = Date.now() + ((args as { wait_seconds?: number }).wait_seconds ?? 0) * 1000;
+    let wait = this.notYet(c);
+    while (wait === 'WAITING_FOR_ALLOW' && Date.now() < end && !c.socket.destroyed && this.server) {
+      await new Promise((res) => { setTimeout(res, 200); });
+      wait = this.notYet(c);
+    }
+    if (wait && wait !== 'WAITING_FOR_ALLOW') return { ok: false, code: wait };
+    if (wait) return { ok: true, result: { state: 'waiting_for_person_to_allow', ...explain(wait, this.o.lang()) } };
+    return this.run(c, name, name === 'get_progress' ? {} : args);
+  }
+
   private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {
     const one = (x: unknown, max: number) => cleanText(typeof x === 'string' ? x : JSON.stringify(x) ?? '', max).replace(/\n/g, ' ');
     const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one(m.args ?? {}, 200), outcome: r.ok ? 'ok' : r.code };
@@ -312,13 +332,14 @@ export class AiServer {
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);
     if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
-    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string } & Choice;
+    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'drive' | 'connect' } & Choice;
     switch (def.name) {
       case 'get_status': return this.o.page({ method: 'status', client });
       case 'list_boards': return this.o.page({ method: 'boards', client });
       case 'list_drives': return this.o.page({ method: 'drives', client });
       case 'get_connection_steps': return this.o.page({ method: 'steps', client, board: a.board });
       case 'list_releases': return this.o.page({ method: 'releases', client, board: a.board });
+      case 'show_step': return this.o.page({ method: 'show', client, step: a.step });
       case 'read_log': return this.o.page({ method: 'log', client, lines: a.lines ?? 60 });
       case 'withdraw_request': return this.o.page({ method: 'withdraw', client });
       case 'explain_error': return isErrorCode(a.code) ? { ok: true, result: { ...explain(a.code, this.o.lang()) } } : { ok: false, code: 'BAD_ARGUMENTS' };
@@ -332,25 +353,27 @@ export class AiServer {
         const id = randomBytes(16).toString('hex');
         c.plans.set(id, { choice, digest, at: Date.now() });
         if (c.plans.size > 20) c.plans.delete(c.plans.keys().next().value!);
-        return { ok: true, result: { plan_id: id, ...result } };
+        return { ok: true, result: { plan_id: id, plan_valid_minutes: PLAN_MINUTES, ...result } };
       }
       case 'download': case 'request_start': {
         const p = this.plan(c, a.plan_id);
-        if (!p) return { ok: false, code: 'PLAN_UNKNOWN' };
+        if (typeof p === 'string') return { ok: false, code: p };
         if (def.name === 'download') return this.o.page({ method: 'download', client, choice: p.choice, digest: p.digest });
         const r = await this.o.page({ method: 'request', client, choice: p.choice, digest: p.digest });
         // Used once: whatever comes of it, another request needs another plan.
-        if (r.ok) c.plans.delete(a.plan_id);
+        if (r.ok) { c.plans.delete(a.plan_id); c.used.add(a.plan_id); if (c.used.size > 50) c.used.delete(c.used.values().next().value!); }
         return r;
       }
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
     }
   }
 
-  /** A plan of this client; another client's is unknown to it. */
-  private plan(c: Conn, id: string): { choice: Choice; digest: string } | null {
+  /** A plan of this client, or why not; another client's is unknown to it. */
+  private plan(c: Conn, id: string): { choice: Choice; digest: string } | ErrorCode {
+    if (c.used.has(id)) return 'PLAN_USED';
     const p = c.plans.get(id);
-    return p && Date.now() - p.at < (this.o.planMs ?? 10 * 60_000) ? p : null;
+    if (!p) return 'PLAN_UNKNOWN';
+    return Date.now() - p.at < (this.o.planMs ?? PLAN_MINUTES * 60_000) ? p : 'PLAN_TOO_OLD';
   }
 
   /** The page's answer, at once, or when its state is another one than now, or after `seconds`. */
@@ -361,6 +384,8 @@ export class AiServer {
       const r = await this.o.page({ method: 'progress', client });
       if (!r.ok) return r;
       const { change_key: key, ...result } = r.result;
+      // The time begins when the files are there: a slow connection does not use up the plan.
+      if (result.state === 'downloading' && result.yours) for (const p of c.plans.values()) p.at = Date.now();
       if (i === 0) first = key;
       if (key !== first || Date.now() >= end || c.socket.destroyed) return { ok: true, result };
       await new Promise((res) => { setTimeout(res, 400); });

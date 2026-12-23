@@ -89,10 +89,10 @@ try {
       if (!plan.plan_id) { last = `no plan: ${JSON.stringify(plan.error ?? plan.blocked ?? plan.missing)}`; break; }
       const r = await call('request_start', { plan_id: plan.plan_id });
       if (r.error) { last = r.error.code; break; }
-      await page.waitForSelector('#ai-ask');
+      await page.waitForSelector('#confirm-window');
       shown++;
       await call('withdraw_request');
-      await page.waitForSelector('#ai-ask', { state: 'detached' });
+      await page.waitForSelector('#confirm-window', { state: 'detached' });
     }
     // Only that code: any other error would end the loop as well and prove nothing.
     check(shown === 2 && last === 'REQUESTS_OFF', `the window came ${shown} times without an answer of the person (${last || 'no limit'})`);

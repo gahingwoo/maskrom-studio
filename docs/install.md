@@ -70,7 +70,7 @@ If it then offers to initialise or eject the drive, choose Ignore or Eject.
   sudo udevadm control --reload-rules && sudo udevadm trigger
   ```
 
-This script picks the package for Linux or macOS and installs it:
+Or let this script pick the package and install it:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/install.sh | sh

@@ -6,29 +6,69 @@
 
 ## 打开
 
-1. 在简单模式里打开**设置**，在 **AI 助手**下打开**允许 AI 助手协助**。
-2. 点**添加到 Claude Desktop**、**添加到 ChatGPT** 或**添加到 Cursor**，然后完全退出那个程序，再重新打开。用其他助手时，复制那里显示的命令或内容。
+1. 点**帮助**，**AI 助手**，打开**允许 AI 助手协助**。
+2. 点**添加到 Claude Desktop**、**添加到 ChatGPT** 或**添加到 Cursor**，然后完全退出那个程序，再重新打开。用 Claude Code 或 VS Code 时，复制那里显示的命令，在终端里运行。
 3. 对它说：“请用 Maskrom Studio 帮我安装开发板。”（[对话示例](ai-dialogue.md)）
-4. Maskrom Studio 会询问是否允许这个助手。如果是你刚刚启动的，点**允许**。在关闭 Maskrom Studio 之前，这个名称的助手不用再次允许。
+4. 如果是你刚刚启动的助手，在 Maskrom Studio 顶部点**允许**。在关闭 Maskrom Studio 之前都有效。
 
-使用时不要关闭 Maskrom Studio，一次只能连接一个助手。
+使用时不要关闭 Maskrom Studio，并保持在简单模式。一次只能连接一个助手。
 
-ChatGPT 指桌面版和 Codex，请使用在这台电脑上运行的对话。浏览器里的 ChatGPT 只能连接互联网上的服务，而 Maskrom Studio 不对网络开放。
+ChatGPT 指桌面版和 Codex，请使用在这台电脑上运行的对话。浏览器里的 ChatGPT 不能使用你电脑上的程序。
+
+## 一起操作
+
+顶部的提示总会说明在等谁：“现在请选择 Windows 文件”，旁边就是对应的按钮；或者“这里不用操作”。
+
+你选好的内容会保留。助手想改成别的时，会有一个窗口问你：**改成这个**，还是**保留我的**。
 
 ## 开始写入
 
-1. Maskrom Studio 会显示一个窗口：开发板、存储和会清除的内容。
+1. 窗口会显示：开发板、会清除的内容、要安装的内容和需要多久。
 2. 看清楚。以这个窗口为准，不要只信聊天里的话。
 3. 勾选方框，点**开始**；不想写就点**不开始**。
 
 顶部的**停止助手**可以断开它。正在进行的写入会继续。
 
-## 它永远做不到的事
+## 限制
 
-- 开始、确认或停止写入。
-- 替你选择文件，或看到你的文件夹。
+助手永远做不到：
+
+- 开始、确认或停止写入；
+- 替你选择文件，或看到你的文件夹；
 - 修改应用的设置。
 
-这些限制只管它和 Maskrom Studio 之间的连接。不要让助手控制你的屏幕或鼠标，否则它可以替你点击。
+如果助手能运行命令（如 Claude Code），不要批准它运行 rkdeveloptool、dd 等写盘命令。写入只在 Maskrom Studio 里点“开始”。
 
-助手读到的内容会发给提供它的公司：开发板、版本、文件和硬盘的名称、日志。应用会先去掉它认得出的用户名、文件夹和序列号。
+不要让助手控制你的屏幕或鼠标，否则它可以替你点击。
+
+## 助手会读到什么
+
+助手读到的内容会发给提供该助手的公司：开发板、版本、文件和硬盘的名称、日志。应用会先去掉它认得出的用户名、文件夹和序列号。
+
+## 手动添加
+
+在 **AI 助手**页面打开**其他助手，或手动设置**，把那里的内容复制到助手的设置文件里。文件在这里：
+
+### Windows
+
+| 助手 | 文件 |
+|---|---|
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
+| ChatGPT、Codex | `%USERPROFILE%\.codex\config.toml` |
+| Cursor | `%USERPROFILE%\.cursor\mcp.json` |
+
+### macOS
+
+| 助手 | 文件 |
+|---|---|
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| ChatGPT、Codex | `~/.codex/config.toml` |
+| Cursor | `~/.cursor/mcp.json` |
+
+### Linux
+
+| 助手 | 文件 |
+|---|---|
+| Claude Desktop | `~/.config/Claude/claude_desktop_config.json` |
+| ChatGPT、Codex | `~/.codex/config.toml` |
+| Cursor | `~/.cursor/mcp.json` |

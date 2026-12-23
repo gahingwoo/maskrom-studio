@@ -50,7 +50,8 @@ The board needs UEFI firmware 0.5.0 or later
 
 1. Put the SD card in your computer.
 2. Choose the ROCK 4D, **Install Windows** and the ISO.
-3. On the last page choose the card, tick the box and click **Start**.
+3. On the page **Get ready** choose the card. On the last page tick the box and
+   click **Start**.
 4. Put the card in the board, with the NVMe drive and a keyboard connected.
    Power on.
 5. The screen shows the NVMe drive. Type `ERASE` and press Enter.

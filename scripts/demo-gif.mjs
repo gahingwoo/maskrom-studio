@@ -122,9 +122,12 @@ async function record(lang) {
     const understand = page.locator('#s-understand');
     if (await understand.count()) { await click(page.locator('label[for="s-understand"]')); await page.waitForTimeout(500); }
     await next();
-    const go = page.locator('.pf-v6-c-card button.pf-m-primary', { hasText: lang === 'en' ? 'Upgrade' : '升级' });
+    const go = page.locator('#confirm-go');
     await go.waitFor({ timeout: 120000 });
     await page.waitForTimeout(1800);
+    await click(page.locator('label[for="confirm-tick"]'));
+    await page.waitForFunction(() => !document.getElementById('confirm-go')?.disabled);
+    await page.waitForTimeout(500);
     // The write: shown sped up, so the GIF stays short.
     const before = virtual;
     const started = Date.now();

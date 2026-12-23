@@ -551,7 +551,7 @@ export function AboutModal({ open, onClose }: { open: boolean; onClose: () => vo
   const rows: Array<[string, React.ReactNode]> = [
     [t('about.version'), t('about.version.value', { version: api.version, commit: BUILD.commit, date: BUILD.date })],
     [t('about.design'), `PatternFly ${BUILD.patternfly}`],
-    [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/network.md`, t('about.details'))}</>],
+    [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/${lang === 'en' ? '' : 'zh-CN/'}network.md`, t('about.network.list'))}</>],
     [t('about.kept'), <span className="selectable">{t('about.kept.value', { path: api.dataDir })}</span>],
     [t('about.images'), t('about.images.value')],
     [t('about.boards'), WOA_BOARDS.map((b) => b.name).join(lang === 'en' ? ', ' : '、')],

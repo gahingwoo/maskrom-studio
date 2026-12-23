@@ -119,10 +119,10 @@ async function toReview(page, o = {}) {
 async function runIt(page, end) {
   await page.waitForSelector('#maskrom-live');
   await page.click(PRIMARY);
-  const erase = page.locator('.pf-v6-c-card__body button.pf-m-danger');
+  const erase = page.locator('#confirm-go');
   await erase.or(page.locator('button:has-text("Try again"), button:has-text("重试")')).first().waitFor({ timeout: 600000 });
   let asked = '';
-  if (await erase.count() === 1) { asked = await body(page); note('the board answered'); await erase.click(); }
+  if (await erase.count() === 1) { asked = await page.evaluate(() => document.getElementById('confirm-window').textContent); note('the board answered'); await page.click('label[for="confirm-tick"]'); await erase.click(); }
   await page.waitForSelector('button:has-text("Done"), button:has-text("完成"), button:has-text("Try again"), button:has-text("重试")', { timeout: end });
   note('the run ended');
   await page.click('.log button').catch(() => {});

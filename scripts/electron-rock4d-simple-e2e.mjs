@@ -75,12 +75,13 @@ try {
   await page.waitForSelector('#s-ready-drives');
   expect(!/Flashing mode/.test(await body(page)), 'Get ready asks for no MaskROM: the board is not connected');
   expect(/SD card of at least 16 GB/.test(await text(page, '#s-ready-drives')) && !/USB enclosure/.test(await text(page, '#s-ready-drives')), 'Get ready asks for an SD card, not an enclosure');
-  await next(page);
   await page.waitForSelector('#disk-\\/dev\\/sdy');
   expect(await page.$('#sd-drive') === null, 'no second (Armbian) card asked for with Windows only');
-  expect(await disabled(page) === true && /Choose the drive below/.test(await body(page)), 'Start is off until a card is chosen, and says so');
+  expect(await disabled(page) === true, 'Next is off until a card is chosen');
   expect(await page.evaluate(() => [...document.querySelectorAll('input[name="disk"]')].every((x) => !x.checked)), 'no drive is preselected');
   await page.click('label[for="disk-/dev/sdy"]');
+  await next(page);
+  await page.waitForSelector('#s-confirm-page');
   expect(/Everything on SD card reader \([\d.]+ GiB, \/dev\/sdy\): it becomes the installer card/.test(await body(page)), 'Confirm names the chosen card as erased');
   expect(/everything on the NVMe drive is erased too/.test(await body(page)) && /type ERASE/.test(await body(page)), 'Confirm says the board\'s NVMe drive is erased, after ERASE on the board');
   expect(await disabled(page) === true, 'Start is still off until the box is ticked');
@@ -118,15 +119,14 @@ try {
   await next(page);
   await page.waitForSelector('#s-ready-drives');
   expect(/Flashing mode/.test(await body(page)) && /SD card for Armbian/.test(await text(page, '#s-ready-drives')), 'Get ready asks for MaskROM and the SD card too');
-  await next(page);
   await page.waitForSelector('#sd-\\/dev\\/sdy');
   await page.click('label[for="disk-/dev/sdx"]');
   expect(await page.evaluate(() => document.getElementById('sd-/dev/sdx')?.disabled) === true, 'the NVMe drive cannot also be the Armbian card');
-  await page.click('label[for="s-understand"]');
-  expect(await disabled(page) === true, 'Start is off until the SD card is chosen');
+  expect(await disabled(page) === true, 'Next is off until the SD card is chosen');
   await page.click('label[for="sd-/dev/sdy"]');
-  // A new drive choice clears the box: ticked again for what is now named.
-  if (await page.evaluate(() => !document.getElementById('s-understand')?.checked)) await page.click('label[for="s-understand"]');
+  await next(page);
+  await page.waitForSelector('#s-confirm-page');
+  await page.click('label[for="s-understand"]');
   expect(/Everything on SD card reader \([\d.]+ GiB, \/dev\/sdy\): it gets Armbian/.test(await body(page)), 'Confirm names the card as erased');
   expect(await disabled(page) === false, 'then Start is on');
   await app.close();

@@ -87,16 +87,19 @@ async function run(board, has, steps, { lang = 'en', theme = 'light', here = nul
   }
 }
 const body = (page) => page.evaluate(() => document.body.innerText);
-const go = (page) => page.evaluate(() => document.getElementById('fresh-go')?.disabled);
+/** All the question says, its closed "Details" too. */
+const asked = (page) => page.evaluate(() => document.getElementById('confirm-window')?.textContent ?? '');
+const go = (page) => page.evaluate(() => document.getElementById('confirm-go')?.disabled);
 const WAIT = { timeout: 180000 };
 
 try {
   await run('tspi3m', 'ours', async (page, dump, _shot, before, app) => {
     check(/Install or update the boot firmware/.test(before[0]) && !/[Uu]pdate the boot firmware\n/.test(before[0].replace(/Install or update the boot firmware/g, '')), 'one firmware choice, install or update');
     check(before.slice(1).every((x) => /If not: everything on the built-in storage/.test(x)) && !before.some((x) => /Nothing is erased/.test(x)), 'the pages before the start say both outcomes');
-    await page.waitForSelector('text=Upgrade the firmware?', WAIT);
-    check(await page.$('#fresh-confirm') === null && /installed 0\.4\.1, new 0\.4\.2/.test(await body(page)), 'firmware there: the update\'s own confirmation, without a fresh install');
-    await page.click('.pf-v6-c-card button:has-text("Upgrade")');
+    await page.waitForSelector('#confirm-window', WAIT);
+    check(/Your files stay: eMMC/.test(await body(page)) && /installed 0\.4\.1, new 0\.4\.2/.test(await asked(page)), 'firmware there: an update that keeps the files, without a fresh install');
+    await page.click('label[for="confirm-tick"]');
+    await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is upgraded', WAIT);
     const d = await dump();
     check(d.firmware && d.tableKept && d.settingsKept && d.resets === 1, `updated, the partition table and the settings kept (${JSON.stringify(d)})`);
@@ -112,37 +115,37 @@ try {
   });
 
   await run('tspi3m', 'linux', async (page, dump, _shot) => {
-    await page.waitForSelector('#fresh-confirm', WAIT);
+    await page.waitForSelector('#confirm-window', WAIT);
     const text = await body(page);
-    check(/A partition table with 3 partitions: uboot \(4\.0 MiB\), boot \(64\.0 MiB\), rootfs/.test(text) && /Everything on the eMMC will be lost/.test(text), 'another system: says what was found and that it is lost');
+    check(/Erased: eMMC, [\d.]+ GB/.test(text) && /rootfs and all files on it/.test(text) && /not on the eMMC, so there is nothing to update/.test(text), 'another system: says what is on it and that it is erased');
     check(await go(page) === true, 'the button is off until the box is ticked');
-    await page.click('#fresh-cancel');
+    await page.click('#confirm-stop');
     await page.waitForSelector('text=Nothing was written', WAIT);
     const d = await dump();
     check(d.loader && d.writes === 0 && d.resets === 0, `Cancel there: nothing written (${JSON.stringify(d)})`);
     // Try again asks again, with the box clear.
     await page.click('button:has-text("Try again")');
-    await page.waitForSelector('#fresh-confirm', WAIT);
+    await page.waitForSelector('#confirm-window', WAIT);
     check(await go(page) === true, 'Try again asks again, the box clear');
-    await page.click('label[for="fresh-understand"]');
-    await page.click('#fresh-go');
+    await page.click('label[for="confirm-tick"]');
+    await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d2 = await dump();
     check(d2.whole && d2.resets === 1, `then the whole image is written (${JSON.stringify(d2)})`);
   });
 
   await run('tspi3m', 'empty', async (page, dump) => {
-    await page.waitForSelector('#fresh-confirm', WAIT);
-    check(/Nothing: no partition table and no boot loader/.test(await body(page)), 'an empty eMMC: says nothing was found');
-    await page.click('label[for="fresh-understand"]');
-    await page.click('#fresh-go');
+    await page.waitForSelector('#confirm-window', WAIT);
+    check(/Nothing was found on it/.test(await body(page)), 'an empty eMMC: says nothing was found');
+    await page.click('label[for="confirm-tick"]');
+    await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d = await dump();
     check(d.whole && d.resets === 1, `the whole image is written in the same run (${JSON.stringify(d)})`);
   });
 
   await run('tspi3m', 'cm5io', async (page, dump) => {
-    await page.waitForSelector('#fresh-confirm', WAIT);
+    await page.waitForSelector('#confirm-window', WAIT);
     check(/The firmware on the eMMC is for the ArmSoM CM5-IO, not the JLCLab \(LCKFB\) TaishanPi 3M/.test(await body(page)), 'another board\'s firmware is named');
     check((await dump()).writes === 0, 'and nothing is written before the answer');
   });
@@ -151,25 +154,26 @@ try {
     await run(board, 'unreadable', async (page, dump) => {
       await page.waitForSelector('text=/Reading the (eMMC|SPI NOR flash) failed|could not be read/', WAIT);
       const d = await dump();
-      check(await page.$('#fresh-confirm') === null && d.writes === 0 && d.resets === 0, `${board}: a failed read stops, without a fresh install (${JSON.stringify(d)})`);
+      check(await page.$('#confirm-window') === null && d.writes === 0 && d.resets === 0, `${board}: a failed read stops, without a fresh install (${JSON.stringify(d)})`);
     });
   }
 
   await run('rock4d', 'ours', async (page, dump) => {
-    await page.waitForSelector('text=Erase and write?', WAIT);
-    check(await page.$('#fresh-confirm') === null, 'ROCK 4D with the firmware: the update\'s confirmation');
-    await page.click('.pf-v6-c-card button:has-text("Erase and write")');
+    await page.waitForSelector('#confirm-window', WAIT);
+    check(/Your files stay: SPI NOR flash/.test(await body(page)), 'ROCK 4D with the firmware: an update that keeps the files');
+    await page.click('label[for="confirm-tick"]');
+    await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d = await dump();
     check(d.firmware && d.settingsKept && !d.whole && d.resets === 1, `ROCK 4D: updated, the settings kept (${JSON.stringify(d)})`);
     // This computer is a ROCK 4D itself: Simple mode still writes the one on the cable.
   }, { here: 'radxa,rock-4d\0rockchip,rk3576\0' });
   await run('rock4d', 'empty', async (page, dump, shot) => {
-    await page.waitForSelector('#fresh-confirm', WAIT);
-    check(/Everything on the SPI NOR flash will be lost/.test(await body(page)) && /Your disks stay/.test(await body(page)), 'ROCK 4D without it: the SPI NOR flash is named, the disks stay');
+    await page.waitForSelector('#confirm-window', WAIT);
+    check(/Erased: SPI NOR flash/.test(await body(page)) && /Your disks stay/.test(await body(page)), 'ROCK 4D without it: the SPI NOR flash is named, the disks stay');
     await shot('rock4d-fresh');
-    await page.click('label[for="fresh-understand"]');
-    await page.click('#fresh-go');
+    await page.click('label[for="confirm-tick"]');
+    await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d = await dump();
     check(d.whole && d.resets === 1, `ROCK 4D: the whole flash is written (${JSON.stringify(d)})`);
@@ -177,9 +181,9 @@ try {
 
   if (shots) {
     for (const lang of ['en', 'zh-CN']) for (const theme of ['light', 'dark']) {
-      await run('tspi3m', 'linux', async (page, _dump, shot) => { await page.waitForSelector('#fresh-confirm', WAIT); await shot('fresh'); }, { lang, theme });
+      await run('tspi3m', 'linux', async (page, _dump, shot) => { await page.waitForSelector('#confirm-window', WAIT); await shot('fresh'); }, { lang, theme });
     }
-    await run('tspi3m', 'cm5io', async (page, _dump, shot) => { await page.waitForSelector('#fresh-confirm', WAIT); await page.click('label[for="fresh-understand"]'); await shot('fresh-other'); }, { lang: 'zh-CN' });
+    await run('tspi3m', 'cm5io', async (page, _dump, shot) => { await page.waitForSelector('#confirm-window', WAIT); await page.click('label[for="confirm-tick"]'); await shot('fresh-other'); }, { lang: 'zh-CN' });
   }
 } finally {
   rmSync('build/renderer/fake-firmware-worker.js', { force: true });
