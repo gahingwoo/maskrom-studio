@@ -18,9 +18,10 @@
   was off, and replacing the firmware was chosen instead). It now says that
   the list is missing and why, tries again by itself, and chooses nothing in
   its place.
-- The release lists no longer depend on GitHub's API alone: the app also
-  reads them from github.com, and starts with the lists it saved last when
-  neither can be reached.
+- The app reads one small file with all release lists at the start, instead
+  of asking GitHub's API several times, which GitHub limits by internet
+  address. If that file cannot be read it asks the API, then github.com, and
+  last it uses the lists it saved before. The checksums are checked as ever.
 - Restoring the factory system on an RK3576 board wrote a boot loader that
   the board does not start, from 0.2.0 to 0.3.1: a part of it was missing.
   The restore reported success and the board came back in MaskROM mode. The

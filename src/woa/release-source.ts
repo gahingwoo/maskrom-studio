@@ -5,14 +5,17 @@
 // API is slow or blocked for many users in China, and it answers 403 when
 // too many requests came from one address. So, for a list of releases:
 //
-//   1. api.github.com, asked with the ETag of the saved copy: "not changed"
+//   1. catalog.json, one file with all of them, made every hour by
+//      .github/workflows/catalog.yml: a release asset, which GitHub does not
+//      limit. One older than MAX_AGE_H is only used where a saved copy is;
+//   2. api.github.com, asked with the ETag of the saved copy: "not changed"
 //      does not count against the limit;
-//   2. github.com without the API: the releases feed (releases.atom), the
+//   3. github.com without the API: the releases feed (releases.atom), the
 //      "latest" redirect, and each release's SHA256SUMS.txt, which names its
 //      files; their sizes come from HEAD requests;
-//   3. the copy saved when it last worked.
+//   4. the copy saved when it last worked.
 //
-// The other small files: the network, else the saved copy. Nothing is less
+// The other small files: the catalog, the network, else the saved copy. Nothing is less
 // checked this way: images and FEATURES.json are compared with SHA256SUMS.txt
 // as always. One object serves one load: a way that failed for one
 // repository is not waited for again for the next.
@@ -29,7 +32,30 @@ export class ListError extends Error {
 export interface Saved { text: string; etag?: string; time: string }
 export interface Store { get(url: string): Saved | null; set(url: string, s: Saved): void }
 
+export const CATALOG_URL = 'https://github.com/gahingwoo/maskrom-studio/releases/download/catalog/catalog.json';
+export const CATALOG_FORMAT = 1;
+const MAX_AGE_H = 48;
+
+/** scripts/catalog.mjs makes it with the readers of releases.ts, so it holds what they ask for. */
+export interface Catalog {
+  format: number;
+  made: string;
+  /** By repository, as the API lists them, without what the app does not read. */
+  lists: Record<string, GithubRelease[]>;
+  /** SHA256SUMS.txt, FEATURES.json and drivers.tsv, by URL. */
+  files: Record<string, string>;
+}
+
+export function readCatalog(text: string): Catalog | null {
+  try {
+    const c = JSON.parse(text) as Catalog;
+    return c.format === CATALOG_FORMAT && !Number.isNaN(Date.parse(c.made)) && !!c.lists && typeof c.lists === 'object' && !!c.files && typeof c.files === 'object' ? c : null;
+  } catch { return null; }
+}
+
 export interface SourceOptions {
+  /** Read the catalog first; false after it named something that is not there. */
+  catalog?: boolean;
   /** For one request, its body included. */
   timeoutMs?: number;
   now?(): Date;
@@ -78,6 +104,20 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
   const given = new AbortController();
   const givenUp = () => new ListError('slow', 'given up for a new try');
 
+  let catalog: Promise<(Catalog & { old: boolean }) | null> | null = null;
+  const theCatalog = () => (catalog ??= (async () => {
+    if (!o.catalog) return null;
+    try {
+      const r = await ask(CATALOG_URL);
+      const c = r.status === 200 ? readCatalog(r.text) : null;
+      return c && { ...c, old: Math.abs(now().getTime() - Date.parse(c.made)) > MAX_AGE_H * 3_600_000 };
+    } catch (e) {
+      // The same host the way without the API needs: not waited for twice.
+      webDown = e as ListError;
+      return null;
+    }
+  })());
+
   /** One request with its body, within the time. Throws ListError; any HTTP status is an answer. */
   async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; text: string; etag: string | null; url: string; length: number | null }> {
     if (given.signal.aborted) throw givenUp();
@@ -105,7 +145,11 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
 
   /** A small file, from the network or as saved. 404 is an answer: the file is not there. */
   async function file(url: string): Promise<{ status: number; text: string }> {
-    const saved = store.get(url);
+    const c = await theCatalog();
+    if (c && !c.old && typeof c.files[url] === 'string') { store.set(url, { text: c.files[url], time: c.made }); return { status: 200, text: c.files[url] }; }
+    const own = store.get(url);
+    const old = typeof c?.files[url] === 'string' ? { text: c.files[url], time: c.made } : null;
+    const saved: Saved | null = old && (!own || own.time < old.time) ? old : own;
     const repo = OWNER.exec(url)?.[1];
     let fault = webDown;
     if (!fault) {
@@ -178,10 +222,19 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
   }
 
   async function releases(repo: string, url: string): Promise<{ status: number; text: string }> {
-    const saved = store.get(url);
+    const c = await theCatalog();
+    const listed = Array.isArray(c?.lists[repo]) && c!.lists[repo].length ? { text: JSON.stringify(c!.lists[repo]), time: c!.made } : null;
+    if (listed && !c!.old) {
+      states.set(repo, { saved: null, fault: null });
+      store.set(url, listed);
+      return { status: 200, text: listed.text };
+    }
+    const own = store.get(url);
+    // An old catalog counts as a saved copy; the newer one of the two.
+    const saved = listed && (!own || own.time < listed.time) ? listed : own;
     let first: ListError;
     try {
-      const text = await fromApi(repo, url, saved);
+      const text = await fromApi(repo, url, own);
       states.set(repo, { saved: null, fault: null });
       return { status: 200, text };
     } catch (e) { first = e as ListError; }

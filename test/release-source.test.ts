@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { releaseStore } from '../src/main/release-store';
-import { ListError, parseReleaseFeed, releaseSource, type Saved, type Store } from '../src/woa/release-source';
+import { CATALOG_FORMAT, CATALOG_URL, ListError, parseReleaseFeed, releaseSource, type Saved, type Store } from '../src/woa/release-source';
 import { firmwareRelease, loadFirmwareFeatures, tierRelease, winpeRelease } from '../src/woa/releases';
 
 const REPO = 'gahingwoo/edk2-rk3576';
@@ -114,12 +114,51 @@ describe('the release lists', () => {
     const g = github({ api: 'slow', web: 'slow' });
     const s = releaseSource(g.net, memory(), { timeoutMs: 60_000 });
     const load1 = tierRelease(REPO, 'stable', s.fetch).catch((e: unknown) => e);
+    await new Promise((r) => setTimeout(r, 5));
     const from = Date.now();
     s.cancel();
     expect(await load1).toBeInstanceOf(ListError);
     expect(await tierRelease('gahingwoo/woa-rockchip', 'stable', s.fetch).catch((e: unknown) => e)).toBeInstanceOf(ListError);
     expect(Date.now() - from).toBeLessThan(1000);
     expect(g.calls.length).toBe(1);
+  });
+  const catalog = (made = '2026-12-23T11:30:00.000Z', format = CATALOG_FORMAT) => JSON.stringify({ format, made, lists: { [REPO]: apiList },
+    files: { [`${DOWNLOAD}/0.6.2/SHA256SUMS.txt`]: SUMS, [`${DOWNLOAD}/0.6.2/FEATURES.json`]: FEATURES } });
+  const withCatalog = (g: ReturnType<typeof github>, text: string | null) => ({ ...g, net: async (url: string, init?: RequestInit) => {
+    if (url !== CATALOG_URL) return g.net(url, init);
+    g.calls.push(`GET ${url}`);
+    return text === null ? new Response('', { status: 404 }) : new Response(text);
+  } });
+  const loadCat = async (g: ReturnType<typeof github>, store: Store = memory()) => {
+    const s = releaseSource(g.net, store, { catalog: true, timeoutMs: 40, now: () => new Date('2026-12-23T12:00:00Z') });
+    const { rel, sums } = await tierRelease(REPO, 'stable', s.fetch);
+    return { fw: await loadFirmwareFeatures(firmwareRelease(rel, sums), rel, sums, s.fetch), s };
+  };
+  it('from the catalog with one request, and nothing else', async () => {
+    const g = withCatalog(github({ api: 'limit', web: 'offline' }), catalog());
+    const store = memory();
+    const { fw, s } = await loadCat(g, store);
+    good(fw);
+    expect(g.calls).toEqual([`GET ${CATALOG_URL}`]);
+    expect(s.state(REPO)).toEqual({ saved: null, fault: null });
+    // And it is what the app starts with when nothing answers after that.
+    good((await load(github({ api: 'offline', web: 'offline' }), store)).fw);
+  });
+  it.each([['no catalog', null], ['another format', catalog(undefined, CATALOG_FORMAT + 1)], ['not a catalog', '<html>'], ['an old one', catalog('2026-12-20T00:00:00.000Z')]])('%s: the API is asked', async (_n, text) => {
+    const g = withCatalog(github({ api: 'ok', web: 'ok' }), text);
+    const { fw, s } = await loadCat(g);
+    good(fw);
+    expect(g.calls.some((c) => c.includes('api.github.com'))).toBe(true);
+    expect(s.state(REPO)).toEqual({ saved: null, fault: null });
+  });
+  it('an old catalog, when nothing else answers: used, with its date', async () => {
+    const { fw, s } = await loadCat(withCatalog(github({ api: 'limit', web: 'error' }), catalog('2026-12-20T00:00:00.000Z')));
+    good({ ...fw, features: { from: 'release', boards: { tspi3m: { firmwareVersion: null, features: { armbianOnce: { built: true } } } } } });
+    expect(s.state(REPO)).toEqual({ saved: '2026-12-20T00:00:00.000Z', fault: 'limit' });
+  });
+  it('a repository the catalog does not have comes from GitHub', async () => {
+    const g = withCatalog(github({ api: 'ok', web: 'ok' }), JSON.stringify({ format: CATALOG_FORMAT, made: '2026-12-23T11:30:00.000Z', lists: {}, files: {} }));
+    good((await loadCat(g)).fw);
   });
   it('a FEATURES.json that does not load makes the features unknown, not absent', async () => {
     const g = github({ api: 'ok', web: 'offline' });

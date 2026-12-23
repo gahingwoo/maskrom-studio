@@ -67,6 +67,10 @@ jobs:
           sh scripts/varstore/check-all.sh /tmp/edk2 /tmp/varstores
       - name: Maskrom loader built from rkbin matches its pin
         run: node scripts/check-loader.mjs
+      - name: The release catalog, made and compared with GitHub's API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/catalog.mjs /tmp/catalog.json && node scripts/catalog.mjs --check /tmp/catalog.json
       - name: Tests of the modules copied from edk2-webflash (xz, image source)
         run: node --test test/webflash/*.test.js
       - run: npm run build

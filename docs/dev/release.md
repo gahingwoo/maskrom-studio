@@ -34,6 +34,17 @@ for the `maskrom-studio@nightly` cask, whose URL never changes. The app's
 CI tier and that cask both use it. The app does not offer a ci build that
 lacks the file for its own platform.
 
+## The release catalog
+
+`.github/workflows/catalog.yml` makes `catalog.json` every hour and puts it on
+the release `catalog`: the lists of every repository the app offers something
+from, with SHA256SUMS.txt, FEATURES.json and the driver tables. The app reads
+it first (`src/woa/release-source.ts`). `scripts/catalog.mjs` makes it with the
+app's own readers, refuses to list a file that is not there, and with `--check`
+compares it with GitHub. After a release in one of those repositories, start
+the workflow by hand or wait for the hour. Without the workflow:
+`GH_TOKEN=$(gh auth token) sh scripts/catalog-publish.sh`.
+
 ## Retries
 
 `retry.yml` runs the failed jobs of a failed Release or CI run of main or a version tag again, up to

@@ -233,21 +233,42 @@ const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lis
 const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
 let lists: Releases['lists'] = { firmware: NOT_ASKED, winpe: NOT_ASKED, uefi: {} };
+/** False once the catalog named a file that is not there, or another one: from then on the lists come from GitHub itself. */
+let useCatalog = true;
+
+/**
+ * Downloads a file of the lists. The catalog is up to an hour old, and the ci releases are replaced all the time:
+ * when the file is gone or is another one, the lists are read again without it, and the download is tried once more.
+ */
+type Listed = { file: string; url: string; size: number; sha256: string } | null | undefined;
+async function fetchListed(asset: () => Listed | Promise<Listed>, missing: string, progress: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const get = async () => { const a = await asset(); if (!a) throw new Error(missing); return fetchImage({ ...a, sample: false }, cacheDir(), progress, signal); };
+  try { return await get(); } catch (e) {
+    if (!useCatalog || FAKE_RELEASES || signal.aborted || !/HTTP 404|does not match|longer than the release|shorter than/.test(String((e as Error)?.message))) throw e;
+    console.log(`The release lists are read again without the catalog: ${(e as Error).message}`);
+    useCatalog = false;
+    await readReleases(true);
+    return get();
+  }
+}
+
 /** One load at a time: the page may ask again while one runs. */
 let loadingReleases: { done: Promise<Releases>; cancel(): void } | null = null;
 
-ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => {
+ipcMain.handle('woa:releases', (_e, force: boolean) => readReleases(force));
+
+async function readReleases(force: boolean): Promise<Releases> {
   // A forced one is for a new channel or a new try: the one that runs ends at once instead of being waited for.
   while (loadingReleases) {
     if (!force) return loadingReleases.done;
     loadingReleases.cancel();
     await loadingReleases.done.catch(() => {});
   }
-  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile);
+  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile, { catalog: useCatalog });
   const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
   loadingReleases = { done, cancel: () => source.cancel() };
   return done;
-});
+}
 
 async function loadReleases(force: boolean, source: ReleaseSource): Promise<Releases> {
   const problems: string[] = [];
@@ -361,7 +382,7 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
     const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
     if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
   } catch { /* not there yet */ }
-  const gz = await fetchImage(rel.asset, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const gz = await fetchListed(() => otherUefi?.[board]?.asset, 'The firmware release could not be read again.', (p) => sendProgress(wc, p), signal);
   const raw = /\.gz$/i.test(rel.asset.file) ? gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 }) : readFileSync(gz);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -373,9 +394,7 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
 async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<string> {
   // Tests: the made-up releases have no file; a test image stands in.
   if (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_FIRMWARE) return process.env.WOA_IMAGER_TEST_FIRMWARE;
-  const img = firmware?.images[board];
-  if (!img) throw new Error('The edk2-rk3576 release has no firmware image for this board (or it could not be read).');
-  return fetchImage(img, cacheDir(), (p) => sendProgress(wc, p), signal);
+  return fetchListed(() => firmware?.images[board], 'The edk2-rk3576 release has no firmware image for this board (or it could not be read).', (p) => sendProgress(wc, p), signal);
 }
 
 ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (signal) => {
@@ -396,7 +415,7 @@ let winpeImg: { tag: string; path: string; size: number; sha256: string } | null
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
   if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
   if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
-  const xz = await fetchImage(winpe.image, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const xz = await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
@@ -700,7 +719,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
     else {
       const a = firmware?.sdcard[req.board];
       if (!a) return { ok: false, reason: 'The edk2-rk3576 release has no SD card image for this board.' };
-      const path = await fetchImage(a, cacheDir(), (p) => sendProgress(e.sender, p), signal);
+      const path = await fetchListed(() => firmware?.sdcard[req.board], 'The edk2-rk3576 release has no SD card image for this board.', (p) => sendProgress(e.sender, p), signal);
       img = { path, size: a.size, sha256: a.sha256 };
     }
     return await writeImageToDrive(e.sender, signal, img, req.device);
@@ -835,7 +854,7 @@ function toolsAsset(): { file: string; url: string; size: number; sha256: string
 async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = toolsAsset();
   if (!a) throw new Error('The woa-rockchip release has no RK3576 tools bundle. Turn the RK3576 tools off, or try again later.');
-  const zip = await fetchImage({ ...a, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const zip = await fetchListed(toolsAsset, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
   if (!marker) throw new Error('The RK3576 tools bundle has no offline-install.cmd.');
@@ -867,7 +886,7 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
 async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string, opts: SelectOptions = {}): Promise<Array<{ path: string; data: Uint8Array }>> {
   const p = await packageAsset(tag);
   if (!p) return [];
-  const zip = await fetchImage({ ...p.asset, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
+  const zip = await fetchListed(async () => (await packageAsset(tag))?.asset, 'The woa-rockchip release could not be read again.', (x) => sendProgress(wc, x), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const selection = selectPackage(entries, board, build, opts);
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
@@ -932,7 +951,7 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
 /** Charsiu Desktop's installer (charsiu-desktop.ts: the release's, else the pin), downloaded once and checked against its SHA-256. */
 async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const c = charsiuInstaller ?? CHARSIU_PINNED;
-  const file = await fetchImage({ file: c.file, url: c.url, size: c.size, sha256: c.sha256, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const file = await fetchListed(() => charsiuInstaller ?? CHARSIU_PINNED, '', (p) => sendProgress(wc, p), signal);
   return [{ path: CHARSIU_SETUP_PATH, data: new Uint8Array(readFileSync(file)) }];
 }
 
