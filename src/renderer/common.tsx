@@ -132,10 +132,18 @@ export function StepPage({ title, lead, notices, children }: {
 }
 
 /** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
-export function MaskromOffNote() {
+export function MaskromOffNote({ board, web }: { board: string; web: boolean }) {
   const { t } = useI18n();
-  return <Alert isInline variant="warning" className="maskrom-off" title={t('maskrom.off')}>{t('maskrom.off.text')}</Alert>;
+  return (
+    <Alert isInline variant="warning" className="maskrom-off" title={maskromOffText(t, board)}>
+      {web && <p>{t('maskrom.off.web')}</p>}
+      <p>{t('maskrom.off.text')}</p>
+    </Alert>
+  );
 }
+
+/** Why a job is off on this computer: this board on Windows, or Windows on Arm altogether. */
+export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string): string => (api.rockusb ? t('maskrom.off', { board }) : t('maskrom.off.arm'));
 
 /** Windows, test mode only: says that this way is a test. */
 export function RockusbTestNote() {

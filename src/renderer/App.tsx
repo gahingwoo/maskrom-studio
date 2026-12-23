@@ -25,7 +25,7 @@ import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import type { JobOutcome, Lost } from '../woa/before-write';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
-import { AboutModal, api, DriversNote, MaskromOffNote, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
+import { AboutModal, api, DriversNote, MaskromOffNote, maskromOffText, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
@@ -35,7 +35,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { MaskromLive } from './maskrom-live';
-import { maskromOff, MASKROM_OFF, maskromFunction } from '../shared/maskrom-host';
+import { maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../woa/driver-package';
@@ -1273,7 +1273,7 @@ export function App() {
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
-      {maskromOffHere && <MaskromOffNote />}
+      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {onBoard && task === 'windows' && here?.emmcRefusal && (
         <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(here.emmcRefusal)}</Alert>
       )}
@@ -1836,7 +1836,7 @@ export function App() {
   );
 
   // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
-  const maskromCard = maskromOffHere ? <MaskromOffNote /> : board && needsMaskrom && (
+  const maskromCard = maskromOffHere ? <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
@@ -2087,7 +2087,7 @@ export function App() {
     </>
   );
   // Over any other reason: nothing else to choose would make it work here.
-  if (maskromOffHere) why = t('maskrom.off');
+  if (maskromOffHere) why = maskromOffText(t, board?.name ?? '');
   const reviewStep = (
     <StepPage title={t('step.review')}>
       <Review rows={reviewRows} />
@@ -2384,7 +2384,7 @@ export function App() {
           </FormGroup>
         )}
       </Form>
-      {maskromOffHere && <MaskromOffNote />}
+      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
@@ -2419,7 +2419,7 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {maskromOffHere && <MaskromOffNote />}
+      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
       {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
       {simpleMaskrom && !maskromOffHere && (

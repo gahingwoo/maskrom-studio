@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromAllOff, maskromFunction, maskromOff, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
+import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromAllOff, maskromFunction, maskromOff, onWebflash, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
 import { WOA_BOARDS } from '../src/woa/boards';
 import { translateMessage } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
@@ -53,9 +53,13 @@ describe('MaskROM by system', () => {
     expect(maskromFunction(job('uefi', { onBoard: true }))).toBeNull();
   });
   it('says so in both languages, in the page and in the log', () => {
-    expect(MESSAGES['maskrom.off'].en).toBe(MASKROM_OFF);
-    expect(MESSAGES['maskrom.off']['zh-CN']).toBe('Windows 上暂不支持通过 MaskROM 写入，请用 Linux 或 macOS');
-    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'zh-CN')).toBe(MESSAGES['maskrom.off']['zh-CN']);
+    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'en')).toBe(MASKROM_OFF);
+    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'zh-CN')).toMatch(/这块开发板暂时不能.*Linux 或 macOS/);
+    expect(MESSAGES['maskrom.off'].en).toMatch(/\{board\}.*Linux or macOS/);
+    // The web version is named only for what it has, and never for Windows, where it cannot reach a board either.
+    expect(MASKROM_FUNCTIONS.filter((f) => onWebflash(f, true))).toEqual(['firmware', 'firmware-keep']);
+    expect(MASKROM_FUNCTIONS.some((f) => onWebflash(f, false))).toBe(false);
+    expect(MESSAGES['maskrom.off.web'].en).toMatch(/^On Linux or macOS/);
   });
   it('is checked wherever a MaskROM worker starts, before it starts', () => {
     const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8');

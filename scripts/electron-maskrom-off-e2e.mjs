@@ -23,8 +23,9 @@ writeFileSync(iso, execFileSync('xz', ['-dc', 'test/fixtures/udf-small.iso.xz'])
 const drives = [{ device: '/dev/sdy', description: 'SD card reader', size: 32e9, mountpoints: [], kind: 'sd', internal: null, warning: null, disabled: null }];
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
-const EN = 'Writing over MaskROM is not supported on Windows for now. Use Linux or macOS.';
-const ZH = 'Windows 上暂不支持通过 MaskROM 写入，请用 Linux 或 macOS';
+const EN = 'On Windows this is not available for the JLCLab (LCKFB) TaishanPi 3M yet. Use Linux or macOS.';
+const ZH = '在 Windows 上，JLCLab (LCKFB) TaishanPi 3M 暂时不能使用这项功能，请用 Linux 或 macOS。';
+const MAIN = 'This is not available over MaskROM on Windows for this board yet. Use Linux or macOS.';
 
 async function session(platform, lang, mode, fn) {
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: mode, WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
@@ -88,8 +89,8 @@ try {
       }
       const card = await review(page, 'armbian', true);
       check(!card.disabled && !card.text.includes(words), `Windows, ${lang}: Armbian onto an SD card can be started`);
-      const loader = await page.evaluate(() => window.imager.getLoader('rk3576_spl_loader.bin'));
-      check(loader.error === EN, `Windows, ${lang}: the main process gives out no loader`);
+      const loader = await page.evaluate(() => window.imager.getLoader('rk356x_spl_loader.bin'));
+      check(loader.error === MAIN, `Windows, ${lang}: the main process gives out no loader`);
     });
     await session('win32', lang, 'simple', async (page) => {
       await page.click('#s-board-tspi3m');

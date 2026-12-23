@@ -86,5 +86,8 @@ export function maskromFunction(j: HostJob): MaskromFunction | null {
   }
 }
 
-/** For the main process and the log; the page shows the key maskrom.off in its language. */
-export const MASKROM_OFF = 'Writing over MaskROM is not supported on Windows for now. Use Linux or macOS.';
+/** For the main process and the log; the page names the board (maskrom.off). */
+export const MASKROM_OFF = 'This is not available over MaskROM on Windows for this board yet. Use Linux or macOS.';
+
+/** The firmware writes that edk2-webflash (flash.gahingwoo.com) has too, in Chrome or Edge on Linux and macOS. */
+export const onWebflash = (fn: MaskromFunction, webflash: boolean): boolean => webflash && (fn === 'firmware' || fn === 'firmware-keep');
