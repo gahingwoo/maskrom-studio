@@ -191,7 +191,7 @@ try {
   const vars = Object.fromEntries(lib.parseVarStore(new Uint8Array(at(43648, 0x30000))).live.map((v) => [v.name, v.data[0]]));
   check(vars.DefaultBootOs === 5 && vars.OsPickerTimeout === 7, `the UEFI settings: ${JSON.stringify(vars)}`);
   const ini = at(by['WOA-STAGE-DATA'].first, 64 << 20).toString('latin1');
-  check(ini.includes(`\r\nlinux_offset=${a.first * 512}\r\n`) && ini.includes('\r\nos_setup_pending=1\r\n'), 'the install on the board knows Armbian\'s partition, and holds Armbian back until Windows is set up');
+  check(ini.includes(`\r\nlinux_offset=${a.first * 512}\r\n`) && ini.includes('\r\nos_setup_pending=auto\r\n'), 'the install on the board knows Armbian\'s partition, and holds Armbian back until Windows is set up');
 
   // A board with 32 GB: refused with the reason, in both languages, nothing written.
   for (const [lang, words] of [['en', /The eMMC on this board has 31\.3 GB .*too small for Windows and Armbian together.*64 GB or more.*Nothing was written/s], ['zh-CN', /eMMC 只有 31\.3 GB.*装不下 Windows 加 Armbian.*64 GB.*没有写入任何内容/s]]) {
