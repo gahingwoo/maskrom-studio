@@ -1,0 +1,42 @@
+name: AI control, security
+
+# The cases of docs/dev/ai-control-security.md that the other two workflows do not have.
+on:
+  push:
+    branches: [ai-control-review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-control-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  security:
+    name: Limits, filter, the person's page
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run typecheck
+      - run: npx vitest run test/ai-control-security.test.ts
+      - if: ${{ !cancelled() }}
+        run: npm run build
+      - if: ${{ !cancelled() }}
+        run: xvfb-run -a node scripts/electron-ai-security-e2e.mjs
