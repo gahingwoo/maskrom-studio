@@ -17,6 +17,8 @@ interface Extra {
   image?: string;
   /** Where the first 512 MiB of the storage go when the helper ends, holes and all. */
   saveTo?: string;
+  /** The same for all of it: every 64 KiB page that was written, each with its number (8 bytes) in front. */
+  savePages?: string;
 }
 const o = JSON.parse(process.env.FAKE_ROCKUSB ?? '{}') as FakeRockusbOptions & Extra;
 if (process.env.PID_FILE) appendFileSync(process.env.PID_FILE, `${process.pid}\n`);
@@ -33,6 +35,11 @@ process.stdin.on('end', () => {
   if (o.saveTo) {
     const f = openSync(o.saveTo, 'w');
     for (const [page, d] of board.store.pages) if (page < 8192) writeSync(f, d, 0, d.length, page * 65536);
+    closeSync(f);
+  }
+  if (o.savePages) {
+    const f = openSync(o.savePages, 'w');
+    for (const [page, d] of board.store.pages) { const n = Buffer.alloc(8); n.writeDoubleLE(page); writeSync(f, n); writeSync(f, d); }
     closeSync(f);
   }
   if (!o.stubborn) process.exit(0);

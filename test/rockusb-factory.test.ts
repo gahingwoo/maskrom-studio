@@ -3,7 +3,6 @@
 // pretend board, and the storages must be the same.
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { FakeBoard } from './fake-rockchip';
 import { FakeRockusb } from './fake-rockusb';
 import { createRunner } from '../src/maskrom/runner';
@@ -27,7 +26,7 @@ uuid:rootfs=614e0000-0000-4b53-8000-1d28000054a9
 async function wasmBoard(): Promise<{ board: FakeBoard; runner: Runner }> {
   const board = new FakeBoard({ storages: { 1: SIZE }, defaultStorage: 1, loaderAlreadyRunning: true });
   Object.defineProperty(globalThis.navigator, 'usb', { value: board.usb(), configurable: true });
-  const mod = await import(pathToFileURL(new URL('rkdeveloptool.js', WASM_DIR).pathname).href);
+  const mod = await import(new URL('rkdeveloptool.js', WASM_DIR).href);
   return { board, runner: await createRunner(mod.default, { log: () => {}, wasmBinary: readFileSync(new URL('rkdeveloptool.wasm', WASM_DIR)) }) };
 }
 async function windowsBoard() {

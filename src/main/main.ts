@@ -430,7 +430,8 @@ let winpeImg: { tag: string; path: string; size: number; sha256: string } | null
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
   if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
   if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
-  const xz = await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
+  const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
+    || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
