@@ -1,0 +1,77 @@
+name: AI control, acceptance
+
+# test/ai-control: the harness against its mock with every fault, then the
+# simulated board in the real app, then, where the app has AI control
+# (test/ai-control/binding.json), all checks against it.
+on:
+  push:
+    branches: [ai-control-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-control-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: Harness, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test/ai-control/self-test.mjs
+
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  app:
+    name: The app, ${{ matrix.os }}
+    needs: wasm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, x: xvfb-run -a }
+          - { os: windows-2022, x: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+      - name: The simulated board and the window
+        run: ${{ matrix.x }} node test/ai-control/app-oracle.mjs
+      - name: AI control
+        env:
+          AI_CONTROL_REPORT: report.json
+        run: |
+          if [ ! -f test/ai-control/binding.json ]; then echo "::notice::no AI control in this branch yet: only the harness was tested"; exit 0; fi
+          ${{ matrix.x }} node test/ai-control/run.mjs app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-control-report-${{ matrix.os }}
+          path: report.json
+          if-no-files-found: ignore
