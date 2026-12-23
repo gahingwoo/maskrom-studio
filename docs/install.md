@@ -33,12 +33,19 @@ the first time.
 2. SmartScreen says "Windows protected your PC": click **More info**, then
    **Run anyway**.
 
-Writing over MaskROM is not supported on Windows for now: use Linux or
-macOS for that. Writing SD cards, USB drives and NVMe drives in the PC works
-on Windows.
+Writing SD cards, USB drives and NVMe drives in the PC works on Windows.
+
+Over MaskROM, Windows (x64) can write Armbian with the UEFI firmware kept
+to the eMMC of the TaishanPi 3M. Every other job over MaskROM needs Linux or
+macOS for now; the app says so before anything is downloaded. Windows on Arm
+cannot write over MaskROM: Rockchip has no driver for it.
+
+The app reaches the board through Rockchip's own driver. Install it with
+Rockchip's DriverAssistant (`DriverInstall.exe`), then connect the board in
+MaskROM mode. Close RKDevTool while the app writes.
 
 If you replaced the board's driver with Zadig for an earlier version of
-this app and want Rockchip's driver back (for RKDevTool):
+this app, go back to Rockchip's driver:
 
 1. Connect the board in MaskROM mode.
 2. In Device Manager, right-click the board's device, choose **Uninstall

@@ -31,9 +31,11 @@ export type MaskromFunction = typeof MASKROM_FUNCTIONS[number];
 
 type Open = Record<MaskromFunction, readonly BoardId[]>;
 
-/** What was run from a Windows PC on this very board. A board with the same chip is another board. Nothing yet. */
+/** What was run from a Windows PC on this very board. A board with the same chip is another board. */
 export const WINDOWS_OPEN: Open = {
-  'windows-emmc': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], 'armbian-keep': [], factory: [],
+  'windows-emmc': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], factory: [],
+  // TaishanPi 3M, 2026-12-23: Armbian vendor 6.1.172 behind edk2-rk3576 0.6.2.
+  'armbian-keep': ['tspi3m'],
 };
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];

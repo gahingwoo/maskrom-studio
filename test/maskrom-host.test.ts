@@ -11,16 +11,15 @@ const job = (task: string, more: Partial<HostJob> = {}): HostJob => ({ task, onB
 
 describe('MaskROM by system', () => {
   const boards = WOA_BOARDS.map((b) => b.id);
-  it('is off on Windows only', () => {
-    for (const f of MASKROM_FUNCTIONS) for (const b of boards) {
-      expect(maskromOff('win32', f, b), `${f} ${b}`).toBe(true);
-      for (const p of ['linux', 'darwin']) expect(maskromOff(p, f, b), p).toBe(false);
-    }
-    expect(maskromAllOff('win32', 'tspi3m')).toBe(true);
-    expect(maskromAllOff('linux', 'tspi3m')).toBe(false);
+  it('on Windows only what ran on that very board is open; elsewhere everything', () => {
+    const open = MASKROM_FUNCTIONS.flatMap((f) => boards.filter((b) => !maskromOff('win32', f, b)).map((b) => `${f} ${b}`));
+    expect(open).toEqual(['armbian-keep tspi3m']);
+    for (const f of MASKROM_FUNCTIONS) for (const b of boards) for (const p of ['linux', 'darwin']) expect(maskromOff(p, f, b), `${p} ${f} ${b}`).toBe(false);
+    expect(boards.filter((b) => !maskromAllOff('win32', b))).toEqual(['tspi3m']);
+    expect(maskromAllOff('linux', 'cm5io')).toBe(false);
   });
   it('is opened one function on one board at a time: the same chip on another board stays off', () => {
-    const open = { ...WINDOWS_OPEN, armbian: ['tspi3m'] as const };
+    const open = { ...WINDOWS_OPEN, 'armbian-keep': [], armbian: ['tspi3m'] as const };
     expect(maskromOff('win32', 'armbian', 'tspi3m', null, open)).toBe(false);
     for (const b of boards.filter((x) => x !== 'tspi3m')) {
       expect(maskromOff('win32', 'armbian', b, null, open), b).toBe(true);

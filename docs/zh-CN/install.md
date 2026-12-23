@@ -19,9 +19,13 @@ curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/insta
 1. 运行 `maskrom-studio-<版本>-windows-x64-setup.exe`（zip 包里是同样的应用，没有安装程序）。
 2. SmartScreen 提示"Windows 已保护你的电脑"：点**更多信息**，再点**仍要运行**。
 
-Windows 上暂不支持通过 MaskROM 写入，请用 Linux 或 macOS。写电脑上的 SD 卡、U 盘和 NVMe 硬盘在 Windows 上可以使用。
+写电脑上的 SD 卡、U 盘和 NVMe 硬盘在 Windows 上可以使用。
 
-如果为旧版本应用用 Zadig 换过开发板的驱动，想换回瑞芯微的驱动（给 RKDevTool 用）：
+通过 MaskROM，Windows（x64）目前只能给 TaishanPi 3M 的 eMMC 写入“保留 UEFI 固件”的 Armbian。其他通过 MaskROM 的功能暂时需要 Linux 或 macOS，应用会在下载之前说明。ARM 版 Windows 不能通过 MaskROM 写入：瑞芯微没有对应的驱动。
+
+应用通过瑞芯微自己的驱动连接开发板。先用瑞芯微的 DriverAssistant（`DriverInstall.exe`）安装驱动，再让开发板进入 MaskROM 模式并接上电脑。写入时请关闭 RKDevTool。
+
+如果为旧版本应用用 Zadig 换过开发板的驱动，请换回瑞芯微的驱动：
 
 1. 让开发板进入 MaskROM 模式并连上电脑。
 2. 在设备管理器里右键点开发板对应的设备，选**卸载设备**，并勾选删除驱动程序的选项。

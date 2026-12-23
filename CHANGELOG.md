@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Windows (x64): the first job over MaskROM works, Armbian with the UEFI
+  firmware kept onto the eMMC of the TaishanPi 3M. The app uses Rockchip's
+  own driver (DriverAssistant), no longer WinUSB. The other jobs and boards
+  are opened one by one, each after it ran on that board from a Windows PC;
+  until then the app says before any download that they need Linux or macOS.
+  In 0.3.1 and before they could be started on Windows, but on the PCs tried
+  no data reached the board.
+- Windows onto an SD card or an NVMe drive in the PC never worked from the
+  Linux and Windows packages, from 0.2.0 to 0.3.1: the writer stopped with
+  "Cannot find package 'drivelist'" before anything was written. Fixed;
+  macOS was not affected.
 - When the list of releases could not be loaded, the app said that the
   firmware does not support something ("keep the UEFI firmware" for Armbian
   was off, and replacing the firmware was chosen instead). It now says that
@@ -10,16 +21,16 @@
 - The release lists no longer depend on GitHub's API alone: the app also
   reads them from github.com, and starts with the lists it saved last when
   neither can be reached.
-- Restoring the factory system on an RK3576 board wrote a boot loader the
-  board does not start: a part of it was missing. The restore reported
-  success and the board came back in MaskROM mode. The loader is now written
-  whole, checked against its own checksums before anything is written, and
-  read back. A board this happened to is not damaged: put it in MaskROM mode
-  and restore the factory system again with this version, or write any other
-  image.
-- Factory packages (update.img) over 4 GiB were misread: the wrong data could
-  be written to a partition. They are read right now, and one that does not
-  say clearly where its parts are is refused.
+- Restoring the factory system on an RK3576 board wrote a boot loader that
+  the board does not start, from 0.2.0 to 0.3.1: a part of it was missing.
+  The restore reported success and the board came back in MaskROM mode. The
+  loader is now written whole, checked against its own checksums before
+  anything is written, and read back. A board this happened to is not
+  damaged: put it in MaskROM mode and restore the factory system again with
+  this version, or write any other image.
+- Factory packages (update.img) over 4 GiB were misread, from 0.2.0 to 0.3.1:
+  the wrong data could be written to a partition. They are read right now,
+  and one that does not say clearly where its parts are is refused.
 - Writes over MaskROM are safer:
   - Only the chosen board is written. Before, the page warned about a board
     with another chip, but the write could be started. Right before the
@@ -36,11 +47,6 @@
     until it is written again.
 - The computer does not go to sleep while a write runs, to a board, a card
   or a drive.
-- Windows: writing over MaskROM is off for now, in both modes; use Linux or
-  macOS. On the Windows PCs tried the board was found, but no data could be
-  sent to it, and the cause is not known. SD cards, USB drives, NVMe drives
-  and downloads work as before. The steps for installing WinUSB with Zadig
-  are gone; docs/install.md says how to go back to Rockchip's driver.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI

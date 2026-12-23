@@ -25,8 +25,9 @@ board, a driver package without the drivers Windows starts from.
 - The board, a USB cable for its MaskROM port, a USB keyboard and a screen.
 - The board's SD slot and USB ports empty: the firmware boots them before
   the eMMC.
-- For everything written over MaskROM, a Linux or macOS computer: this is
-  not supported on Windows for now ([install](install.md#windows)).
+- For what is written over MaskROM, a Linux or macOS computer. Windows (x64)
+  does it only for Armbian with the UEFI firmware kept, on the TaishanPi 3M
+  ([install](install.md#windows)).
 
 MaskROM mode, per board (the Get ready step shows the same):
 
