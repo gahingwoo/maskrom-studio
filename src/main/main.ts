@@ -990,7 +990,8 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
     try {
       const r = await net.fetch(CHROME_MSI.url, { signal } as RequestInit);
       if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
-      const total = Number(r.headers.get('content-length')) || 0;
+      // Google sends it gzipped: content-length is the size on the way, not the file's, which has a header of its own.
+      const total = Number(r.headers.get('x-identity-content-length') ?? (r.headers.get('content-encoding') ? 0 : r.headers.get('content-length'))) || 0;
       let done = 0;
       const count = new Transform({ transform(c: Buffer, _enc, cb) { done += c.length; sendProgress(wc, { stage: 'download', bytes: done, total: total || done }); cb(null, c); } });
       // pipeline: a full disk ends it with an error instead of a run that waits for ever.
