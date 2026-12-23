@@ -9,6 +9,9 @@
   read back. A board this happened to is not damaged: put it in MaskROM mode
   and restore the factory system again with this version, or write any other
   image.
+- Factory packages (update.img) over 4 GiB were misread: the wrong data could
+  be written to a partition. They are read right now, and one that does not
+  say clearly where its parts are is refused.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI
