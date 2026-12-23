@@ -14,6 +14,10 @@ New:
   board, what is erased, what is installed and how long it takes.
 - TaishanPi 3M: with our firmware 0.6.3 or later, hold the RECOVERY key while
   you power on instead of touching the pads.
+- TaishanPi 3M and 4M, with a firmware that has USB disk mode: Windows and
+  Armbian are written over USB 3. The board restarts and shows its eMMC as a USB
+  disk; everything is written there, read back and compared. When that does not
+  work the app goes back to MaskROM by itself. "How to write" has the choice.
 - Partitions (Advanced mode, "Rockchip tools"): see the partition table of a
   board, back up, write or erase one partition or a range of sectors, and save
   or import the table. Linux and macOS.
@@ -45,6 +49,8 @@ Safer:
   image that does not fit the TaishanPi 1M, are refused with the reason
   before anything is written.
 - Stop works at any time, and the page says whether anything was written.
+- TaishanPi 3M and CM5-IO: an install on the eMMC also takes the old system out
+  of the firmware's settings, so the board no longer tries to start it.
 - "Report a problem" also removes network names, passwords, product keys and
   access tokens.
 

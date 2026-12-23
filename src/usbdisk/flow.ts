@@ -45,7 +45,7 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
     try {
       opened = await d.open({ request: o.request, bytes: o.diskBytes, again: tried > 1 });
       const { info, disk } = opened;
-      d.log(`USB disk: ${info.board}, firmware "${info.firmware}", link ${info.link} Mb/s.`);
+      d.log(`USB disk: ${info.board}, firmware "${info.firmware}", link ${info.link} Mb/s, number on the screen ${info.code || 'none'}.`);
       if (splitRegions(o.regions, rangesOf(info.protect)).inside.length) throw new UsbFailure('no-mode', 'the firmware protects more than its card says');
       if (info.link < 5000) {
         d.tell('usb.usb2');

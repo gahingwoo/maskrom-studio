@@ -19,7 +19,7 @@ Linux.
 
 | Board | Firmware on | Windows on | MaskROM | Windows and Armbian |
 |---|---|---|---|---|
-| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | hold RECOVERY while powering on (firmware 0.6.3 or later), else short the MSK pads | both on the eMMC |
+| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC, SD card | short the MSK pads, or F4 in the firmware | both on the eMMC |
 | ArmSoM CM5-IO | eMMC | eMMC, SD card, NVMe | button | Windows on the eMMC or NVMe, Armbian on an SD card |
 | Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |

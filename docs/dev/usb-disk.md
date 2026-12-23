@@ -52,6 +52,25 @@ cable gets a second try over USB, also for such an image: the firmware runs
 from memory and still shows the disk. There is none after the rest of the boot
 region was touched.
 
+## Whose disk it is, and who else can reach it
+
+The token of the request is in the disk's serial number and in the info block,
+and the helper compares it on the handle it writes to. So nobody has to compare
+the number on the screen, except in a session from the board's own menu.
+
+The firmware refuses every write until the info block was read. What the
+desktop, or the host of a virtual machine, does with the disk before that
+changes nothing. After it, Linux holds the disk with `O_EXCL`, Windows with a
+lock on every volume, and macOS with the unmounted disk and authopen.
+
+All systems want administrator rights for this, also for a USB stick; the
+"removable" the firmware reports does not change it. The app asks once per job
+on Windows and Linux, once per disk on macOS.
+
+In a virtual machine (`src/main/virtual.ts`) the page says when to hand the
+board over: once as "Rockchip USB Disk eMMC", and once more if it goes back to
+MaskROM. The app waits longer there.
+
 ## Switching a board on
 
 `USB_DISK_BOARDS` in `src/usbdisk/contract.ts`, per board: `on` for Windows and
@@ -59,10 +78,12 @@ for Armbian with the firmware kept, `wholeDisk` for images that replace the
 firmware. The choice is hidden without it. `MASKROM_STUDIO_USB_DISK_TEST=1`
 shows it for every board.
 
+The TaishanPi 3M and 4M are on, without `wholeDisk`. A firmware without the
+mode has no card, and the job goes over MaskROM in the same session.
+
 Then run `scripts/gen-docs`: the sections "Writing over USB 3" of the user
 pages come from `docs/dev/usb-disk/` and appear once a board is on. The
-changelog of 0.5.0 does not name the mode, because no board has it there. For
-the release that switches the first board on:
+changelog has:
 
 > Writing Windows or Armbian to the eMMC can go over USB 3: the app writes the
 > firmware over MaskROM, the board restarts and shows its storage as a USB

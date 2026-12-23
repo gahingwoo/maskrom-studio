@@ -98,6 +98,7 @@ function UsbNote({ usb, board, steps, onCode }: { usb: NonNullable<Run['usb']>; 
             <Content component="p">{t('usb.back.again')}</Content>
             {b.boot && <Alert isInline variant="warning" id="usb-back-boot" title={t('usb.back.boot')} />}
             <Content component="p">{t(b.ended ? 'usb.back.itself' : 'usb.back.hand', { n: Math.ceil(TIMEOUT_S / 60) })}</Content>
+            {b.vm && <Content component="p" id="usb-back-vm">{t('usb.back.vm')}</Content>}
             <List component="ol" type={OrderType.number}>{steps.map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
             {board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
           </Stack>
@@ -122,7 +123,7 @@ interface Run {
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
   result: { ok: boolean; /** Most of what was written could not be read back. */ few?: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
   /** USB disk mode: what is said while it runs, the number to compare, and the way back to MaskROM (usbdisk/fallback.ts). */
-  usb?: { tell?: string; code?: string; back?: { say: string; boot: boolean; ended: boolean } | null };
+  usb?: { tell?: string; code?: string; back?: { say: string; boot: boolean; ended: boolean; vm?: boolean } | null };
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** A Windows install: its drivers, and what it leaves out (install-audit.ts), known before anything is written. */
@@ -859,6 +860,7 @@ export function App() {
     if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'armbian-keep' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
     const chip = board!;
     const at = (p: string) => new URL(p, document.baseURI).href;
+    let vmTold = false;
     /** After USB disk mode failed: wait until the board is in MaskROM, then write everything again that way. */
     const goBack = (usb: { cause: Cause; boot: boolean; ended: boolean; capacity: number; heads: string[] }) => {
       let live = true;
@@ -871,7 +873,7 @@ export function App() {
       }, 1500);
       backWait.current = () => { live = false; clearInterval(id); backWait.current = null; };
       etas.current.clear();
-      update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended } },
+      update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended, vm: vmTold } },
         stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: null, note: undefined, eta: undefined } : s)) }));
     };
     const run_ = (usbWay: { shown: boolean } | null, confirmed?: { capacity: number; heads: string[] }) => {
@@ -881,7 +883,7 @@ export function App() {
     w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
-      else if (m.type === 'usb-tell') { const key = m.key; update((r) => ({ ...r, usb: { ...r.usb, tell: key } })); if (key === 'usb.wait') setStage('board', { percent: 100, note: t('run.connected') }); }
+      else if (m.type === 'usb-tell') { const key = m.key; vmTold ||= key === 'usb.wait.vm'; update((r) => ({ ...r, usb: { ...r.usb, tell: key } })); if (key.startsWith('usb.wait')) setStage('board', { percent: 100, note: t('run.connected') }); }
       else if (m.type === 'usb-code') { const code = m.code; update((r) => ({ ...r, usb: { ...r.usb, code } })); }
       else if (m.type === 'usb-stage') {
         writing.current = true;

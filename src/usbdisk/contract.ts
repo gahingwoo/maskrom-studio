@@ -171,10 +171,19 @@ export interface BoardUsb {
 }
 const OFF: BoardUsb = { on: false, wholeDisk: false };
 
-/** Switched on for a board when a firmware with the mode is published and its board test has passed. */
-export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {};
+/**
+ * Switched on for a board when its board test has passed. A firmware without the mode has no card, and everything
+ * goes over MaskROM then, so this may be on before such a firmware is published.
+ */
+export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {
+  tspi3m: { on: true, wholeDisk: false },
+  tspi4m: { on: true, wholeDisk: false },
+};
 
 export const boardUsb = (id: BoardId, all = false): BoardUsb => (all ? { on: true, wholeDisk: true } : USB_DISK_BOARDS[id] ?? OFF);
 
-/** Where MaskROM's own speed lies (about this many bytes a second): a USB 2 link below it is not worth staying on. */
-export const MASKROM_SPEED = 25e6;
+/**
+ * A USB 2 link below this many bytes a second is not worth staying on. MaskROM wrote about 12 MB/s to a TaishanPi 3M;
+ * a USB 2 disk comes to 30 and more.
+ */
+export const MASKROM_SPEED = 15e6;
