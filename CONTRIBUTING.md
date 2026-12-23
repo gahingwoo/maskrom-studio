@@ -17,13 +17,12 @@
 
 ```sh
 npm ci
-npm run typecheck
-npx vitest run
+npm run check
 ```
 
-Some tests need rkdeveloptool as WebAssembly, see
-[building](docs/dev/building.md); the check on your pull request leaves them
-out.
+That is the check your pull request gets: types and the unit tests, without
+those that need rkdeveloptool as WebAssembly. `npm test` runs them all, see
+[building](docs/dev/building.md).
 
 `contributor / check` runs by itself and takes a few minutes. If it is red,
 the summary of its run says what to do. For your first pull request a
