@@ -38,12 +38,15 @@ const STOPS: Record<MissingId, { simple: 'next' | 'start'; advanced: 'next' | 's
 };
 export const stopsNext = (x: Missing, mode: Choices['mode']): boolean => STOPS[x.id][mode] === 'next';
 
-/** Why the MaskROM part is off on this computer. */
-export function offText(f: Facts, w: World): Msg {
+/** Which words say why the MaskROM part is off on this computer. */
+export function offNote(f: Facts, w: World): string {
   // Built on this computer is off, but the board may install it itself: said instead of naming other systems.
   const stagedOpen = !!f.board && !maskromOff(w.platform, 'windows-emmc', f.board.id, w.rockusb?.test, f.gate.open);
   // The ROCK 4D's Armbian card: only the part on the board is off, the card alone can be written.
-  const note = !f.closed && f.keepSd ? 'maskrom.off.card' : f.closed ? 'maskrom.closed' : f.fn === 'windows-built' && stagedOpen ? 'maskrom.off.built' : 'maskrom.off';
+  return !f.closed && f.keepSd ? 'maskrom.off.card' : f.closed ? 'maskrom.closed' : f.fn === 'windows-built' && stagedOpen ? 'maskrom.off.built' : 'maskrom.off';
+}
+export function offText(f: Facts, w: World): Msg {
+  const note = offNote(f, w);
   return w.rockusb || note === 'maskrom.off.card' ? m(note, { board: f.board?.name ?? '' }) : m('maskrom.off.arm');
 }
 

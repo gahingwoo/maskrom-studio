@@ -5,6 +5,7 @@
 
 import type { WindowsChoice } from '../shared/ipc';
 import { armbianTargets } from '../woa/armbian-alone';
+import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import { PICKER_TIMEOUT_DEFAULT } from '../woa/boot-choice';
 import { DEFAULT_SETUP } from '../woa/setup-files';
@@ -58,6 +59,13 @@ export function pickTask(c: Choices, task: Task): Choices {
     factory: null,
     ...(task === 'windows' && b && !b.windowsTargets.includes(c.dest) ? { dest: place(b, c.withArmbian), disk: null } : {}),
   };
+}
+
+/** Armbian's images are there: one that is not among them is no choice, and Armbian's own recommendation stands in for it (beside Windows in Simple mode only). */
+export function choicesFor(c: Choices, offers: ArmbianOffer[]): Choices {
+  const there = (id: string | null) => (id && offers.some((o) => o.id === id) ? id : null);
+  const best = simpleOffers(offers).recommended;
+  return { ...c, armbian: there(c.armbian) ?? best, hybridImage: there(c.hybridImage) ?? (c.mode === 'simple' ? best : null) };
 }
 
 /** The edition preselected: Pro of a release that has run on these boards, else the first that can be installed. */

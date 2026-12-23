@@ -5,11 +5,12 @@
 
 import { defaultDriverRelease, optionalFor, releasesForBoard, win10Notice } from '../shared/driver-releases';
 import { BUILT_IN_GATE, maskromFunction, maskromOff } from '../shared/maskrom-host';
+import type { ListState } from '../shared/ipc';
 import { boardUsb } from '../usbdisk/contract';
 import { minArmbianBytes, MIN_ARMBIAN_BYTES } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { ARMBIAN_RESTORE } from '../woa/armbian-restore';
-import { hasUefi, hybridOnSd, minDiskBytes, woaBoard } from '../woa/boards';
+import { hasUefi, hasWindows, hybridOnSd, minDiskBytes, woaBoard } from '../woa/boards';
 import { bootEdits, bootSupport, parseTimeout } from '../woa/boot-choice';
 import { hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { largestImage } from '../woa/image-room';
@@ -22,6 +23,8 @@ import type { Choices, World } from './types';
 
 /** The smallest card or drive a whole image goes onto, when the image does not say. */
 export const MIN_CARD_BYTES = 4e9;
+/** WinPE, or the firmware for a card. */
+export const MIN_STICK_BYTES = 600e6;
 
 /** "24" or "1.5" GB as typed, in bytes; NaN for anything else. */
 export const typedBytes = (v: string): number => (/^\d+(\.\d+)?$/.test(v.trim()) ? Math.round(Number(v) * 1024) * MiB : NaN);
@@ -59,6 +62,9 @@ export function facts(c: Choices, w: World) {
   const driveTask = (task === 'armbian' && armbianTo === 'drive') || task === 'uefi-sd' || task === 'factory-card';
   /** Windows goes onto a drive of this computer. */
   const windowsToDrive = task === 'windows' && dest !== 'emmc';
+
+  /** The release lists the board needs. */
+  const lists: ListState[] = board && releases ? [hasUefi(board) ? releases.lists.firmware : null, releases.lists.uefi[board.id] ?? null, hasWindows(board) ? releases.lists.winpe : null].filter((x) => x !== null) : [];
 
   // The Windows image.
   // Only for the chip the file was checked for: what a TaishanPi 4M starts, a 3M may not.
@@ -109,6 +115,7 @@ export function facts(c: Choices, w: World) {
   const installsOrUpdates = !advanced && !board?.otherUefi && (task === 'upgrade' || task === 'uefi-keep');
 
   // The disk after the install.
+  const oneDrive = driveTask || task === 'stick';
   const custom = staged && c.layout === 'custom' && !hybridEmmc && dest !== 'board-nvme';
   const layout: LayoutChoice | null = custom
     ? { windowsBytes: typedBytes(c.winGb), rest: c.rest, dataLabel: c.dataLabel, linuxReserveBytes: c.linuxGb.trim() === '' ? 0 : typedBytes(c.linuxGb) } : null;
@@ -121,6 +128,9 @@ export function facts(c: Choices, w: World) {
   // Untouched, Simple mode's 24 GB grow to what the image needs.
   const armbianBytes = !advanced && c.armbianGb === String(SIMPLE_ARMBIAN_GB) ? simpleArmbianShare(armbianMin) : typedBytes(c.armbianGb);
   const armbianMax = freeBytes ? Math.floor((freeBytes - (ESP_MIB + MSR_MIB + 2) * MiB - MIN_WINDOWS_CHOSEN) / GiB) * GiB : null;
+  /** The most Windows can get, and whether a second size makes sense at all. */
+  const windowsMax = freeBytes ? Math.floor((freeBytes - (ESP_MIB + MSR_MIB + 2) * MiB) / MiB) * MiB : null;
+  const customPossible = dest !== 'board-nvme' && (windowsMax === null || windowsMax >= MIN_WINDOWS_CHOSEN);
   const armbianSizeWrong = hybridEmmc && !(armbianBytes >= armbianMin && (armbianMax === null || armbianBytes <= armbianMax));
 
   // Drivers, tools and the first start.
@@ -130,6 +140,9 @@ export function facts(c: Choices, w: World) {
   const driverRelease = driverList.find((r) => r.tag === driverTag) ?? null;
   const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers;
   const noPackage = !!releases?.driversNeeded && !packageThere;
+  const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
+  const toolsThere = !!releases?.winpe?.tools && board?.soc === 'RK3576';
+  const charsiuThere = !!releases?.charsiu && !!board?.npu;
   const skipSetup = c.skipSetup && advanced;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
 
@@ -149,17 +162,16 @@ export function facts(c: Choices, w: World) {
     advanced, board, task, dest, releases, onBoard, method, staged,
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, noWindows, other, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, restoreTask, driveTask, windowsToDrive,
-    edition, win10, imageTooBig,
+    lists, edition, win10, imageTooBig,
     kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && has('armbianOnce') === false, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
     boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig,
     bootValues, wifiValues, settingsWritten, flashPossible, flash, freshPossible, fresh, freshKeep, installsOrUpdates,
-    layout, diskBytes, freeBytes, layoutNaN, layoutPlan, layoutWrong, armbianMin, armbianBytes, armbianMax, armbianSizeWrong,
+    oneDrive, windowsMax, customPossible, layout, diskBytes, freeBytes, layoutNaN, layoutPlan, layoutWrong, armbianMin, armbianBytes, armbianMax, armbianSizeWrong,
     trim: win10 ? { ...c.trim, classicMenu: false } : c.trim,
-    driverList, driverAuto, driverRelease, packageThere, noPackage,
+    driverList, driverAuto, driverTag, driverRelease, packageThere, noPackage,
     driverNotice: win10Notice(driverRelease, edition?.build, c.board),
-    optionalDrivers: advanced && task === 'windows' && packageThere ? c.optionalDrivers.filter((d) => optionalFor(driverRelease, c.board, edition?.build).some((x) => x.dir === d)) : [],
-    tools: c.tools && !!releases?.winpe?.tools && board?.soc === 'RK3576',
-    charsiu: c.charsiu && !!releases?.charsiu && !!board?.npu,
+    driversOffered, optionalDrivers: c.optionalDrivers.filter((d) => driversOffered.some((x) => x.dir === d)),
+    toolsThere, tools: c.tools && toolsThere, charsiuThere, charsiu: c.charsiu && charsiuThere,
     ehciAsked, ehci: ehciAsked && c.ehci,
     skipSetup, accountWrong: skipSetup ? accountProblem(c.account) : null, passwordsDiffer: skipSetup && c.account.password !== c.password2, sshKeyWrong: c.ssh ? sshKeyProblem(c.sshKey) : null,
     /** The MaskROM function of the job, in part or whole; null: the board is not needed. */
@@ -168,7 +180,9 @@ export function facts(c: Choices, w: World) {
     driveMin: windowsToDrive ? minDiskBytes(dest)
       : task === 'armbian' && driveTask ? armbian?.minBytes ?? MIN_CARD_BYTES
         : task === 'factory-card' ? c.factory?.cardBytes ?? MIN_CARD_BYTES
-          : driveTask || task === 'stick' ? MIN_CARD_BYTES : null,
+          : oneDrive ? MIN_STICK_BYTES : null,
+    /** From which size on drives are listed; one that is too small for the image is shown, but cannot be chosen. */
+    listFrom: oneDrive ? (task === 'stick' || task === 'uefi-sd' ? MIN_STICK_BYTES : MIN_CARD_BYTES) : hybridSd ? MIN_CARD_BYTES : windowsToDrive ? minDiskBytes(dest) : null,
     /** Something is erased that a person has to say yes to on the last page. */
     erases: !!task && task !== 'upgrade' && task !== 'settings' && task !== 'partitions',
   };

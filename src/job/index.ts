@@ -16,6 +16,7 @@ import { pages, startLabel } from './steps';
 import { fullSummary, shortSummary } from './summary';
 import type { Choices, World } from './types';
 
+export type Job = ReturnType<typeof job>;
 export function job(c: Choices, w: World) {
   const f = facts(c, w);
   const todo = missing(c, w, f);

@@ -110,7 +110,7 @@ export class Page {
       } });
     // The page reads the computer once, as it is loaded: loaded anew for another one only.
     const computer = JSON.stringify([w.platform, w.rockusb]);
-    if (!loaded.has(computer)) { vi.resetModules(); loaded.set(computer, (await import('../../src/renderer/App')).App as () => unknown); }
+    if (!loaded.has(computer)) { vi.resetModules(); loaded.set(computer, (await (process.env.APP_NEXT ? import('../../src/renderer/app-next') : import('../../src/renderer/App'))).App as () => unknown); }
     this.App = loaded.get(computer)!;
     this.draw();
     await this.rest();
