@@ -11,7 +11,7 @@ import {
   Radio, Slider, Stack, StackItem, Switch, TextArea, TextInput, Title, Wizard, WizardFooterWrapper, WizardStep, useWizardContext,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
-import { formatBytes } from '../shared/format';
+import { formatBytes, sizeWords } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
 import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ListState, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
@@ -36,6 +36,7 @@ import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, typ
 import { largestImage } from '../woa/image-room';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
+import { ReadySteps, readyWords } from './ready-steps';
 import { look, MaskromLive } from './maskrom-live';
 import { usbOffered, useWriteWay, WriteWayPicker } from './write-way';
 import { FALLBACK } from '../usbdisk/fallback';
@@ -70,7 +71,7 @@ const WIN_HOST = api.platform === 'win32';
 type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
 
 /** What USB disk mode needs from the user: nothing, a look at the number, or MaskROM. */
-function UsbNote({ usb, board, steps, onCode }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; steps: string[]; onCode: (same: boolean) => void }) {
+function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; onCode: (same: boolean) => void }) {
   const { t } = useI18n();
   if (usb.code) {
     return (
@@ -98,7 +99,7 @@ function UsbNote({ usb, board, steps, onCode }: { usb: NonNullable<Run['usb']>; 
             <Content component="p">{t('usb.back.again')}</Content>
             {b.boot && <Alert isInline variant="warning" id="usb-back-boot" title={t('usb.back.boot')} />}
             <Content component="p">{t(b.ended ? 'usb.back.itself' : 'usb.back.hand', { n: Math.ceil(TIMEOUT_S / 60) })}</Content>
-            <List component="ol" type={OrderType.number}>{steps.map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
+            {board && <ReadySteps board={board} />}
             {board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
           </Stack>
         </CardBody>
@@ -179,6 +180,25 @@ function ProgressList({ stages, waiting }: { stages: Stage[]; waiting: string })
         </FlexItem>
       ))}
     </Flex>
+  );
+}
+
+/** A step's footer: while Next is grey, it says what is missing. */
+function StepFooter({ disabled, why, first }: { disabled: boolean; why: string | null; first?: boolean }) {
+  const { goToNextStep, goToPrevStep } = useWizardContext();
+  const { t } = useI18n();
+  return (
+    <WizardFooterWrapper>
+      <Stack hasGutter>
+        {disabled && why && <Content component="p" className="footer-note" id="s-next-why">{why}</Content>}
+        <ActionList>
+          <ActionListGroup>
+            {!first && <ActionListItem><Button variant="secondary" onClick={goToPrevStep}>{t('back')}</Button></ActionListItem>}
+            <ActionListItem><Button variant="primary" onClick={goToNextStep} isDisabled={disabled}>{t('next')}</Button></ActionListItem>
+          </ActionListGroup>
+        </ActionList>
+      </Stack>
+    </WizardFooterWrapper>
   );
 }
 
@@ -684,7 +704,7 @@ export function App() {
   /** A drive by its name, size and device: two readers of one maker have the same name. */
   const driveName = (dev: string | null): string | null => {
     const x = drives?.find((y) => y.device === dev);
-    return x ? `${x.description} (${formatBytes(x.size)}, ${x.device})` : dev;
+    return x ? `${x.description} (${sizeWords(x.size)}, ${x.device})` : dev;
   };
   /** Under a drive's name: its device, the volumes the computer has open on it, and what to look out for. */
   const driveNote = (x: Target, nvme = false): React.ReactNode => (
@@ -1041,8 +1061,8 @@ export function App() {
         ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick!, drive: shownDrive(stick) }
         : task === 'factory-card' ? { kind: 'factory-card', board: board.id, token: factory!.token, device: stick!, drive: shownDrive(stick) } : { kind: 'uefi-sd', board: board.id, device: stick!, drive: shownDrive(stick) }));
       finish(resultOf(r, armbianKeepSd ? t('result.keepSd') : isArmbian ? t('result.drive.armbian') : t(factoryTask ? 'result.drive.factory' : 'result.drive.uefi'),
-        armbianKeepSd ? [t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')]
-          : task === 'factory-card' ? [t('next.factoryCard.1', { board: board.name }), t('next.factoryCard.2')] : [t(`next.drive.${board.sdBoot}`, { board: board.name })]));
+        armbianKeepSd ? [t('next.drive.format'), t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')]
+          : task === 'factory-card' ? [t('next.factoryCard.1', { board: board.name }), t('next.drive.format')] : [t('next.drive.format'), t(`next.drive.${board.sdBoot}`, { board: board.name })]));
       return;
     }
     if (task === 'stick') {
@@ -2324,7 +2344,7 @@ export function App() {
             : diskChoices.length === 0 ? <Content component="p">{t(dest === 'board-nvme' ? 'review.drive.none.card' : 'review.drive.none')}</Content>
               : diskChoices.map((x) => (
                 <Radio key={x.device} id={`disk-${x.device}`} name="disk" isChecked={disk === x.device} isDisabled={hybridSd && sdDrive === x.device}
-                  onChange={() => setDisk(x.device)} label={`${x.description} (${formatBytes(x.size)})`} description={driveNote(x, dest === 'nvme')} />
+                  onChange={() => setDisk(x.device)} label={`${x.description} (${sizeWords(x.size)})`} description={driveNote(x, dest === 'nvme')} />
               ))}
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
         </FormGroup>
@@ -2339,8 +2359,8 @@ export function App() {
                 const taken = x.device === disk;
                 return (
                   <Radio key={x.device} id={`sd-${x.device}`} name="sd-drive" isChecked={sdDrive === x.device && !small && !taken} isDisabled={small || taken}
-                    onChange={() => setSdDrive(x.device)} label={`${x.description} (${formatBytes(x.size)})`}
-                    description={taken ? t('drive.forWindows', { device: x.device }) : small ? t('drive.tooSmall', { device: x.device, need: formatBytes(hybridChoice!.minBytes!) }) : driveNote(x)} />
+                    onChange={() => setSdDrive(x.device)} label={`${x.description} (${sizeWords(x.size)})`}
+                    description={taken ? t('drive.forWindows', { device: x.device }) : small ? t('drive.tooSmall', { device: x.device, need: sizeWords(hybridChoice!.minBytes!) }) : driveNote(x)} />
                 );
               })}
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
@@ -2356,8 +2376,8 @@ export function App() {
                 const small = !!need && x.size < need;
                 return (
                   <Radio key={x.device} id={`stick-${x.device}`} name="stick" isChecked={stick === x.device && !small} isDisabled={small} onChange={() => setStick(x.device)}
-                    label={`${x.description} (${formatBytes(x.size)})`}
-                    description={small ? t('drive.tooSmall', { device: x.device, need: formatBytes(need!) }) : driveNote(x)} />
+                    label={`${x.description} (${sizeWords(x.size)})`}
+                    description={small ? t('drive.tooSmall', { device: x.device, need: sizeWords(need!) }) : driveNote(x)} />
                 );
               })}
           <Button variant="link" isInline onClick={() => refreshDrives()}>{t('refresh')}</Button>
@@ -2455,6 +2475,10 @@ export function App() {
     : factoryTask ? !!factory && !factory.refuse
     : task === 'upgrade' ? upgradeReady
     : task === 'uefi' || task === 'uefi-keep' ? (board?.otherUefi ? !!otherFw : !!fwRelease) : false;
+  const [sourcesOpen, setSourcesOpen] = useState<boolean | null>(null);
+  /** What the page "What to do" still waits for; null where the page itself says it. */
+  const whatMissing = !task || !simpleTaskList.includes(task) ? t('s.why.task') : listWaits ? t('list.why')
+    : task === 'windows' && !edition ? t('s.why.windows') : factoryTask && !factory ? t('s.why.factory') : null;
   const [understood2, setUnderstood2] = useState(false);
   useEffect(() => { setUnderstood2(false); setUnderstood(false); }, [task, boardId, dest, disk, stick, method, restoreTo, sdDrive, withArmbian, armbianId, armbianBoot, hybridId, windows, index, factory]);
   const pickSimpleTask = (id: Task) => {
@@ -2507,7 +2531,7 @@ export function App() {
                 {pic ? <img src={`resources/desktops/${pic}`} alt={t('s.armbian.picture', { name: variantWords(o.variant) })} className="desktop-picture" />
                   : <div className={`desktop-picture desktop-plain${o.desktop ? '' : ' desktop-cli'}`} aria-hidden="true">{o.desktop ? variantWords(o.variant) : '$ _'}</div>}
                 <Content component="small">{line}</Content>
-                <Content component="small" className="muted">{t('s.armbian.size', { size: formatBytes(o.size) })}</Content>
+                <Content component="small" className="muted">{t('s.armbian.size', { size: sizeWords(o.size) })}</Content>
               </Stack>
             </CardBody>
           </Card>
@@ -2578,7 +2602,8 @@ export function App() {
             {/* The edition: Pro is preselected (chooseWindows); the same table as Advanced mode, when the image has others it can install. */}
             {simpleEditions.length > 1 && editionTable(simpleEditions)}
             {windowsReadyAlert}
-            <ExpandableSection toggleText={t('win.get')} className="sources">
+            {/* Open until a file is there: without one, this is what the person needs next. */}
+            <ExpandableSection toggleText={t('win.get')} className="sources" isExpanded={sourcesOpen ?? !edition} onToggle={(_e, v) => setSourcesOpen(v)}>
               <Content component="p">{t('win.get.text')}</Content>
               <DescriptionList isCompact>
                 {WINDOWS_SOURCES.filter((src) => sourceFits(src, soc)).map((src) => (
@@ -2629,7 +2654,8 @@ export function App() {
         {task === 'windows' && (
           <FormGroup fieldId="s-trim" label={t('trim.label')} labelHelp={<Help id="trim" />} isStack>
             <Switch id="s-trim" label={t('trim.simple')} isChecked={trimSimple} onChange={(_e, v) => setTrimSimple(v)} />
-            <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
+            <FormHelperText><HelperText><HelperTextItem>{t('trim.simple.short')}</HelperTextItem></HelperText></FormHelperText>
+            <ExpandableSection toggleText={t('trim.simple.all')}><Content component="p">{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</Content></ExpandableSection>
             {toolsGroup}
             {ehciGroup}
             <Para id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')} <Help id="driverPackage" /></Para>
@@ -2643,7 +2669,7 @@ export function App() {
             {offerList.length > 0 && armbianCards(armbianId, (id) => setArmbianId(id))}
             <FormHelperText><HelperText><HelperTextItem>
               {armbianFound ? t('s.armbian.info', { version: armbianFound.version, kernel: armbianFound.kernel, branch: branchWords(armbianFound.branch), distro: distroWords(armbianFound.distro),
-                need: armbianFound.minBytes ? formatBytes(armbianFound.minBytes) : '?' })
+                need: armbianFound.minBytes ? sizeWords(armbianFound.minBytes) : '?' })
                 : armbian && typeof armbian === 'object' && 'error' in armbian ? <>{errorText(armbian.error)} {armbianAgainLink}</> : armbian === 'looking' ? t('s.armbian.checking') : ''}
             </HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
@@ -2682,12 +2708,6 @@ export function App() {
     : driveTask ? t(factoryTask ? 's.erase.card.factory' : 's.erase.card', { card: driveName(stick) ?? t('s.erase.card.later') })
     : board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? fwText(board, firmwareTargets(board).find((x) => x.id === task)!, 'erases')
     : task === 'upgrade' ? t('s.erase.upgrade') : task === 'uefi-keep' ? t('s.erase.upgrade.spi') : armbianKeep ? t('s.erase.armbianKeep') : t(board && !hasUefi(board) ? 's.erase.all.linux' : 's.erase.all');
-  // s.ready.<board>.1, .2, ... as many as messages.ts has.
-  const readySteps = (id: BoardId): string[] => {
-    const out: string[] = [];
-    for (let n = 1; ; n++) { const k = `s.ready.${id}.${n}`; const v = t(k); if (v === k) return out; out.push(v); }
-  };
-  const cableText = (id: BoardId) => { const k = `s.ready.cable.${id}`; const v = t(k); return v === k ? t('s.ready.cable') : v; };
   // Windows onto a drive of this computer needs no MaskROM; Armbian on an SD card beside it does (the firmware is read first).
   // The ROCK 4D's Armbian card with the firmware kept reads and sets the board first; a plain card does not.
   const simpleMaskrom = !(task === 'windows' && onPc && !hybridSd) && !(driveTask && !armbianKeepSd);
@@ -2718,11 +2738,7 @@ export function App() {
           <CardTitle>{withHelp(t('s.ready.title'), 'maskrom')}</CardTitle>
           <CardBody>
             <Stack hasGutter>
-              <List component="ol" type={OrderType.number}>
-                {readySteps(board.id).map((text) => <ListItem key={text}>{text}</ListItem>)}
-              </List>
-              <Content component="p">{cableText(board.id)}</Content>
-              {board.maskromEntry === 'pads' && <img src={`resources/boards/${board.id}-maskrom.jpg`} alt={t('s.ready.photo')} className="maskrom-photo" />}
+              <ReadySteps board={board} />
               <DriversNote />
             </Stack>
           </CardBody>
@@ -2758,7 +2774,7 @@ export function App() {
       [t('s.confirm.erased'), eraseText],
       [t('s.confirm.checked'), checkedText()],
       ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
-        : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
+        : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: sizeWords(armbianFound.size) })] as [string, string]] : []),
       [t('s.confirm.after'), [otherTarget ? fwText(board, otherTarget, 'done') : t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeepSd ? 's.after.armbianKeepSd' : armbianKeep ? 's.after.armbianKeep'
         : driveTask && !factoryTask ? 's.after.armbianCard' : `s.after.${simpleWhat}`, { board: board.name }),
         ...(hybridOn ? [t(hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])].join(' ')],
@@ -2771,9 +2787,9 @@ export function App() {
   );
   const simpleWizard = () => (
     <Wizard key={wizardKey} navAriaLabel={t('steps')} isVisitRequired startIndex={wizardStart} onStepChange={(_e, to) => setSimplePage(to.index)}>
-      <WizardStep name={t('s.step.board')} id="s-board" footer={{ isNextDisabled: !board || !SIMPLE_BOARDS.includes(board.id), isCancelHidden: true, isBackHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleBoardStep}</WizardStep>
-      <WizardStep name={t('s.step.what')} id="s-what" isDisabled={!board} footer={{ isNextDisabled: !task || !simpleTaskList.includes(task) || !simpleReady, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleWhatStep}</WizardStep>
-      <WizardStep name={t('s.step.ready')} id="s-ready" isDisabled={!simpleReady} footer={{ isNextDisabled: driveMissing, isCancelHidden: true, nextButtonText: t('next'), backButtonText: t('back') }}>{simpleReadyStep}</WizardStep>
+      <WizardStep name={t('s.step.board')} id="s-board" footer={<StepFooter first disabled={!board || !SIMPLE_BOARDS.includes(board.id)} why={t('s.why.board')} />}>{simpleBoardStep}</WizardStep>
+      <WizardStep name={t('s.step.what')} id="s-what" isDisabled={!board} footer={<StepFooter disabled={!task || !simpleTaskList.includes(task) || !simpleReady} why={whatMissing} />}>{simpleWhatStep}</WizardStep>
+      <WizardStep name={t('s.step.ready')} id="s-ready" isDisabled={!simpleReady} footer={<StepFooter disabled={driveMissing} why={t('s.why.drive')} />}>{simpleReadyStep}</WizardStep>
       <WizardStep name={t('s.step.confirm')} id="s-confirm" isDisabled={!simpleReady || driveMissing}
         footer={<ReviewFooter label={t('s.start')} disabled={!simpleReady || !!why || (erases && !understood2)} why={why}
           tick={erases && facts ? { id: 's-understand', label: facts.tick, on: understood2, set: setUnderstood2 } : null} onGo={() => { setUnderstood2(false); start(); }} />}>
@@ -2783,6 +2799,8 @@ export function App() {
   );
 
   const windowsNeeded = task === 'windows';
+  /** The board installs Windows after this computer is done: "Done" alone made people switch it off. */
+  const boardGoesOn = task === 'windows' && dest === 'emmc' && method === 'stage' && via !== 'here' && !hybridSd;
   const lastStep = mode === 'simple' ? 4 : 3 + (windowsNeeded ? 2 : 0) + (task === 'upgrade' ? 1 : 0) + (restoreTask ? 1 : 0);
   // Opened at the last step once; afterwards the wizard starts at the first step as before.
   useEffect(() => {
@@ -2863,7 +2881,8 @@ export function App() {
   const audit = run?.audit ?? null;
   const factsNow = (): ConfirmFacts | null => {
     if (!board || !task || task === 'settings' || task === 'partitions') return null;
-    const storage = storageWord(board, task);
+    const word = storageWord(board, task);
+    const storage = word === t('storage.emmc') ? t('storage.board') : word;
     const cards = [...(onPc ? [driveName(disk) ?? t(`s.erase.drive.${dest}`)] : []), ...(hybridSd ? [driveName(sdDrive) ?? t('s.erase.card.later')] : []),
       ...(driveTask || task === 'stick' ? [driveName(stick) ?? t('s.erase.card.later')] : [])];
     const size = c?.capacity ? (c.kind === 'firmware' && c.spi ? formatBytes(c.capacity) : GB(c.capacity)) : null;
@@ -2881,7 +2900,7 @@ export function App() {
     const bytes = c && 'totalBytes' in c ? c.totalBytes : c && 'bytes' in c ? c.bytes : null;
     const time = fwTask ? t(task === 'uefi-sd' ? 'cf.time.bar' : 'cf.time.short')
       : task === 'windows' ? `${needsMaskrom && !onPc && windows ? minutes(bytes ?? windows.imageSize + 560e6) : t('cf.time.bar')}${method === 'host' && onPc ? '' : ` ${t('cf.time.windows')}`}`
-      : task === 'armbian' && armbianFound ? `${c ? '' : `${t('cf.time.download', { size: formatBytes(armbianFound.size) })} `}${!driveTask && (bytes ?? armbianFound.imageBytes) ? minutes(bytes ?? armbianFound.imageBytes!) : t('cf.time.bar')}`
+      : task === 'armbian' && armbianFound ? `${c ? '' : `${t('cf.time.download', { size: sizeWords(armbianFound.size) })} `}${!driveTask && (bytes ?? armbianFound.imageBytes) ? minutes(bytes ?? armbianFound.imageBytes!) : t('cf.time.bar')}`
       : bytes && !driveTask ? minutes(bytes) : t('cf.time.bar');
     const from = (what: string, file: string | undefined) => (file ? t('cf.from', { what, file }) : what);
     const linux = (x: ArmbianChoice) => `Armbian ${x.version}, ${offerWords(x)}`;
@@ -2956,7 +2975,7 @@ export function App() {
       : factoryTask && factory ? { name: factory.fileName, refuse: factory.refuse ? msg(factory.refuse) : null } : null,
     imageIds: [...(simpleArmbian.recommended ? [simpleArmbian.recommended] : []), ...simpleArmbianIds.filter((x) => x !== simpleArmbian.recommended)],
     image: armbianFound,
-    steps: (id) => ({ steps: readySteps(id), cable: cableText(id) }),
+    steps: (id) => { const w = readyWords(t, id); return { steps: [...w.steps, ...(w.others.length ? [`${w.lead} ${w.others.join(' ')}`] : [])], cable: w.cable }; },
     pickBoard: (id) => pickSimpleBoard(woaBoard(id)!),
     // Windows alone, and the card or drive named anew: what was picked for another task does not count.
     pickTask: (id) => { setWithArmbian(false); setDisk(null); setStick(null); setArmbianBoot('keep'); setUsbShown(false); pickSimpleTask(id); if (id === 'upgrade' && upgradeError) loadUpgrade('release'); },
@@ -3025,7 +3044,7 @@ export function App() {
       ) : run ? (
         <PageSection isFilled aria-label={run.title}>
           <Stack hasGutter className="step">
-            <Title headingLevel="h2">{run.result ? (run.result.ok ? t('run.done') : t('run.stopped')) : run.title}</Title>
+            <Title headingLevel="h2">{run.result ? (run.result.ok ? t(boardGoesOn ? 'run.done.board' : 'run.done') : t('run.stopped')) : run.title}</Title>
             {!run.result && !run.confirm && !run.settings && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
             {run.settings && !run.result && (
               <SettingsEditor options={run.settings.options} why={run.settings.why} read={run.settings.read} release={run.settings.release}
@@ -3041,11 +3060,11 @@ export function App() {
                   update((r) => ({ ...r, settings: null }));
                 }} />
             )}
-            {run.usb && !run.result && <UsbNote usb={run.usb} board={board} steps={board ? maskromSteps(board) : []}
+            {run.usb && !run.result && <UsbNote usb={run.usb} board={board}
               onCode={(same) => { update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); worker.current?.postMessage({ type: 'usb-code-answer', same } satisfies WoaWorkerRequest); }} />}
             <ProgressList stages={run.stages} waiting={t('run.waiting')} />
             {run.result && (
-              <Alert isInline variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
+              <Alert isInline isLiveRegion variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
                 {run.result.few && <p><strong>{t('result.few')}</strong></p>}
                 {run.result.text && <p>{run.result.text}</p>}
                 {run.result.partly && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
@@ -3066,8 +3085,7 @@ export function App() {
                 <CardBody>
                   <Stack hasGutter>
                     <Content component="p">{t(run.result.help === 'stuck' ? 'stuck.text' : 'gone.text')}</Content>
-                    <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
-                    {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
+                    <ReadySteps board={board} />
                     <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />
                     <Content component="p">{t('gone.retry')}</Content>
                   </Stack>
@@ -3085,6 +3103,7 @@ export function App() {
                     <ListItem>{t('noboard.cable')}</ListItem>
                     {api.platform !== 'darwin' && <ListItem>{t('noboard.driver')}</ListItem>}
                     <ListItem>{t('noboard.one')}</ListItem>
+                    <ListItem>{t('noboard.vm')}</ListItem>
                   </List>
                 </CardBody>
               </Card>

@@ -221,7 +221,7 @@ export function bootFilesProblem(boot: BootFiles | null, editions: Array<Pick<Wi
   if (!boot) return null;
   const pc = boot.x64 || boot.x86;
   if (pc && !boot.arm64) {
-    return 'This ISO starts PCs (its efi\\boot folder has bootx64.efi, not bootaa64.efi): it is an x64 Windows ISO. Use an ARM64 Windows ISO.';
+    return 'This is an x64 Windows ISO, for normal PCs (its efi\\boot folder has bootx64.efi, not bootaa64.efi). The board needs an ISO for ARM64; its name usually has Arm64 in it.';
   }
   if (boot.arm64 && editions.length > 0 && editions.every((e) => e.arch !== null && e.arch !== ARCH_ARM64)) {
     return 'This ISO starts ARM64 computers but its install image holds no ARM64 edition. It was put together by hand; use an ISO from Microsoft or UUP dump.';

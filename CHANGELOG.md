@@ -12,6 +12,9 @@ New:
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the
   board, what is erased, what is installed and how long it takes.
+- "Next" says what is still missing while it is grey, the steps to flashing
+  mode start with what is on your board, and after a pulled cable the same
+  steps and the photo are shown again.
 - TaishanPi 3M: with our firmware 0.6.3 or later, hold the RECOVERY key while
   you power on instead of touching the pads.
 - Partitions (Advanced mode, "Rockchip tools"): see the partition table of a

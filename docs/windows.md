@@ -87,7 +87,7 @@ drive out, or Windows freezes at the start.
 
 ## Choices for the installed Windows
 
-**Recommended trimming** is on. It removes background apps, Copilot and
+**Lighter Windows (recommended)** is on. It removes background apps, Copilot and
 Widgets, and installs Chrome. Windows Update keeps working.
 [The full list, and how to undo it](dev/design.md#trimming-windows).
 

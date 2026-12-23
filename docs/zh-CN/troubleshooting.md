@@ -6,12 +6,13 @@
 
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
-| 显示“还没有检测到 MaskROM 模式的开发板”，开发板屏幕有画面 | 开发板正常启动了系统 | 断电，按[你那块板的 MaskROM 步骤](use.md#maskrom-模式)重做一次 |
+| 显示“还没有检测到刷机模式的开发板”，开发板屏幕有画面 | 开发板正常启动了系统 | 断电，按[你那块板的 MaskROM 步骤](use.md#maskrom-模式)重做一次 |
 | 同上，屏幕没有画面 | 接错了口、线只能充电，或者接在集线器上 | 用能传数据的线，直接接电脑。板上的口：TaishanPi 3M 是 `OTG+DP`（不是 `PWR`），TaishanPi 4M 是 `OTG`，TaishanPi 1M 和 CM5-IO 是 USB-C 口，ROCK 4D 是上方的 USB 3.0 口，用 USB-A 对 USB-A 线（它的 USB-C 口不传数据） |
 | 同上，Linux 上用 AppImage | 没有访问 USB 设备的权限 | 添加 udev 规则（见[安装](install.md#linux)） |
+| 应用在虚拟机里运行 | 开发板连到了另一个系统 | 在 Parallels 或 VMware 的 USB 菜单里把开发板连接到虚拟机，开发板每次重启后都要再连一次。也可以直接在电脑本机上运行应用 |
 | “Windows 没有它的驱动” | 没有装瑞芯微的驱动 | 安装 [DriverAssistant](install.md#windows)（`DriverInstall.exe`），然后拔掉开发板重新连接 |
 | “它用的是 WinUSB 驱动，不是瑞芯微的 Rockusb 驱动” | 驱动被 Zadig 换过 | [删除 WinUSB，装瑞芯微的驱动](install.md#删除-winusb-驱动) |
-| “已连接的 Rockchip 设备不是处于 MaskROM 模式的……” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（TaishanPi 1M）是 `2207:350a`，RK3588（TaishanPi 4M）是 `2207:350b` |
+| “连接的设备不是处于刷机模式的……开发板” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（TaishanPi 1M）是 `2207:350a`，RK3588（TaishanPi 4M）是 `2207:350b` |
 | “连接了……个 Rockchip 设备” | USB 上接了多块开发板 | 只留要写入的那一块 |
 | Loader 模式的开发板没有切换到 MaskROM 模式 | 它的引导程序不执行这个命令 | 按 [MaskROM 步骤](use.md#maskrom-模式)手动操作 |
 
@@ -43,7 +44,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
 | “需要 ARMv8.1 原子指令” | RK3576 跑不了 24H2 及以后 | 用 23H2 |
-| “是 x64 的 Windows ISO” | ISO 是给普通电脑用的 | 换 ARM64 的 ISO |
+| “这是普通电脑用的 x64 版 Windows ISO” | ISO 是给普通电脑用的 | 换 ARM64 的 ISO |
 | 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在TaishanPi 4M 上 | 其他开发板用 23H2 |
 
 ## 空间不够

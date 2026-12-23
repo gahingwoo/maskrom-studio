@@ -65,7 +65,7 @@ try {
     await page.click('label[for="review-understood"]');
     await page.waitForSelector('#maskrom-live');
     const review = await body(page);
-    check(/board in MaskROM mode is connected/.test(review) && !/Test: MaskROM/.test(review), 'the review: the board is ready, and nothing says test');
+    check(/Found: an RK3576 board in flashing mode/.test(review) && !/Test: MaskROM/.test(review), 'the review: the board is ready, and nothing says test');
     await page.click(PRIMARY);
     // The run asks before it writes; or it failed before that.
     const erase = page.locator('#confirm-go');

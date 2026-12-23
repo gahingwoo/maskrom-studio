@@ -86,12 +86,14 @@ export function Shell({ children, onSettings, mode, onMode, onAbout }: {
   );
 }
 
+const docsUrl = (lang: string) => `https://github.com/gahingwoo/maskrom-studio/blob/main/docs/${lang === 'en' ? '' : 'zh-CN/'}`;
+
 /** The Help menu, as Cockpit has it in its masthead: the assistant's page, the guide, a report, About. */
 function HelpMenu({ onAbout }: { onAbout: () => void }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const assistant = useContext(AssistantPageContext);
-  const docs = `https://github.com/gahingwoo/maskrom-studio/blob/main/docs/${lang === 'en' ? '' : 'zh-CN/'}`;
+  const docs = docsUrl(lang);
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen} onSelect={() => setOpen(false)} popperProps={{ position: 'end' }}
       toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
@@ -188,7 +190,7 @@ function useLinuxKind(): 'package' | 'appimage' | null {
 
 /** What this computer needs before it can use a board over USB. */
 export function DriversNote() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const kind = useLinuxKind();
   if (api.platform === 'linux' && kind === 'package') return <Content component="p">{t('drivers.linux.package')}</Content>;
   if (api.platform === 'linux') {
@@ -199,7 +201,11 @@ export function DriversNote() {
       </>
     );
   }
-  return <Para>{t('drivers.note')} <Help id="usbDriver" /></Para>;
+  return (
+    <Para>{t('drivers.note')} <Help id="usbDriver" />
+      {api.platform === 'win32' && <>{' '}<Button variant="link" isInline component="a" id="driver-how" href={`${docsUrl(lang)}install.md#windows`} target="_blank">{t('drivers.get')}</Button></>}
+    </Para>
+  );
 }
 
 /** Copy text: through the main process in the desktop app (the page has no clipboard permission), else the browser's clipboard. */

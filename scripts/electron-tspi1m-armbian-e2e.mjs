@@ -115,7 +115,7 @@ try {
   expect(review.rows.some((r) => /last 33 sectors of the eMMC are zeroed/.test(r)), 'the review says the old backup partition table is cleared');
   expect(review.rows.some((r) => /the factory system, the UEFI firmware or an earlier Armbian/.test(r)), 'the review says the factory system or the firmware is erased');
   expect(review.steps.some((s) => /GND and MSK/.test(s)) && review.steps.some((s) => /USB-C/.test(s)), 'the review shows the board\'s own MaskROM steps');
-  expect(/No board in MaskROM mode yet/.test(review.live ?? ''), 'the live MaskROM line is there');
+  expect(/No board in flashing mode yet/.test(review.live ?? ''), 'the live MaskROM line is there');
   await app.close();
 
   // Simple mode: the board's card, with the same tasks as Advanced mode.

@@ -10,7 +10,7 @@
 
 1. 运行 `maskrom-studio-<版本>-windows-x64-setup.exe`。
 2. 出现“Windows 已保护你的电脑”时，点**更多信息**，再点**仍要运行**。
-3. 要通过 USB 写入开发板，还要装瑞芯微的驱动：运行 DriverAssistant 里的 `DriverInstall.exe`。
+3. 要通过 USB 写入开发板，还需要安装瑞芯微的驱动：下载 [DriverAssistant](https://dl.radxa.com/tools/windows/DriverAssitant_v5.0.zip)（由 Radxa 提供下载），解压后运行 `DriverInstall.exe`。
 4. 使用应用之前，先关闭 RKDevTool。
 
 ### Windows 上能用什么

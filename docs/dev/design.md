@@ -335,7 +335,7 @@ Chosen on the Windows setup page:
 
 `woa-trim.cmd` (src/woa/trim.ts) edits the applied image offline from the
 CONFIGURE block, so WinPE and the PC build do the same. Simple mode has one
-switch, "Recommended trimming" (on); Advanced mode lists each item, starting
+switch, "Lighter Windows (recommended)" (on); Advanced mode lists each item, starting
 from the recommended set. Logged in `woa-stage.log`.
 
 | Item | Recommended | What is done | Undo on the running Windows |
