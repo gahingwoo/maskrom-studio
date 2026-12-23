@@ -1348,7 +1348,6 @@ ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: stri
     return { error: String((err as Error).message ?? err) };
   }
 });
-ipcMain.handle('ai:cli-writes', (_e, on: unknown) => ai.setCliWrites(on === true));
 ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === win?.webContents) aiAsked.get(n)?.(answer); });
 ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
 ipcMain.on('ai:attention', () => { if (!HIDDEN) win?.flashFrame(true); });

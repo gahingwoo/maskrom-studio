@@ -1,0 +1,65 @@
+name: AI control
+
+# Control by an AI assistant in the real app, on Linux and on Windows (a
+# Unix socket and a named pipe), with a pretend board. The acceptance tests
+# (test/ai-control) have a workflow of their own.
+on:
+  push:
+    branches: [ai-control]
+  pull_request:
+    paths: ['src/ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-e2e.mjs', '.github/workflows/ai-control.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-control-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  e2e:
+    name: Assistant, launcher and window, ${{ matrix.os }}
+    needs: wasm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, x: xvfb-run -a }
+          - { os: windows-2022, x: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      # For the Chinese pictures; the tests do not need it.
+      - if: runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: npm run typecheck
+      - run: npx vitest run test/ai-control.test.ts test/report.test.ts test/i18n.test.ts
+      - run: npm run build
+      - name: From the switch in Settings to the end of a write
+        run: ${{ matrix.x }} node scripts/electron-ai-e2e.mjs ai-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-control-${{ matrix.os }}
+          path: ai-out/
+          if-no-files-found: ignore

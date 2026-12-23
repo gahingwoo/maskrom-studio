@@ -31,8 +31,14 @@ export function scrub(text: string, who: Who): string {
     .replace(/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, '<ip>')
     .replace(/(serial(?:\s*number)?["']?\s*[:=]\s*["']?)[^\s"',;]+/gi, '$1<serial>')
     .replace(/(app:\/\/local\/file\/)[A-Za-z0-9_-]+/g, '$1<token>')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 <removed>')
     .replace(/((?:token|password|passwd|secret|key|authorization)["']?\s*[:=]\s*["']?)[^\s"',;]+/gi, '$1<removed>')
-    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, '<removed>');
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, '<removed>')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}/g, '<removed>')
+    .replace(/([?&](?:sig|signature|X-Amz-[A-Za-z-]+)=)[^&\s"']+/gi, '$1<removed>')
+    // A Windows product key, another account's home folder.
+    .replace(/\b(?:[A-Z0-9]{5}-){4}[A-Z0-9]{5}\b/g, '<removed>')
+    .replace(/(\/(?:home|Users|media|run\/media)\/|\b[A-Z]:[\\/]Users[\\/])(?!Public\b)[^\\/\s"']+/gi, '$1<user>');
   if (who.user && who.user.length >= 3 && !/^(root|user|admin|test)$/i.test(who.user)) {
     out = out.replace(new RegExp(`\\b${escape(who.user)}\\b`, 'gi'), '<user>');
   }

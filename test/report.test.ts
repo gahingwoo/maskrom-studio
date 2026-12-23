@@ -20,6 +20,10 @@ describe('scrubbing', () => {
     expect(scrub('GET app://local/file/AbC-123_x ok', linux)).toBe('GET app://local/file/<token> ok');
     expect(scrub('password=hunter2 token: abc ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa', linux)).toBe('password=<removed> token: <removed> <removed>');
   });
+  it('drops signed links, keys and other people\'s folders', () => {
+    expect(scrub('https://x.y/a?X-Amz-Signature=abc123&z=1 Authorization: Bearer abcdefgh1234 github_pat_11ABCDEFG0123456789_abc', linux)).toBe('https://x.y/a?X-Amz-Signature=<removed>&z=1 Authorization: <removed> <removed> <removed>');
+    expect(scrub('/media/bob/Card C:\\Users\\Bob\\x VK7JG-NPHTM-C97JM-9MPGT-3V66T', linux)).toBe('/media/<user>/Card C:\\Users\\<user>\\x <removed>');
+  });
   it('leaves short or generic user names alone', () => {
     expect(scrub('user root in /root', { home: '/root', user: 'root' })).toBe('user root in ~');
   });

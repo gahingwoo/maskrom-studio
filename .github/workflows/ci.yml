@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: The macOS job too
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -115,6 +120,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron
         run: xvfb-run -a node scripts/electron-drivers-e2e.mjs
+      - name: Control by an AI assistant (launcher, socket, the app's own window) inside Electron
+        run: xvfb-run -a node scripts/electron-ai-e2e.mjs
       - name: Scrolling and text selection inside Electron at small window sizes
         run: xvfb-run -a node scripts/electron-scroll-e2e.mjs
       - name: Language, keyboard and time zone pickers of the setup step inside Electron
@@ -324,6 +331,7 @@ jobs:
 
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:

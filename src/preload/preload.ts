@@ -67,7 +67,6 @@ const api: ImagerApi = {
   ai: {
     state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,
     set: (v) => ipcRenderer.invoke('ai:set', v === true),
-    setCliWrites: (v) => ipcRenderer.invoke('ai:cli-writes', v === true),
     onState: (cb) => on<AiState>('ai:changed', cb),
     onRequest: (cb) => on<{ n: number; req: PageRequest }>('ai:request', ({ n, req }) => cb(n, req)),
     reply: (n, answer) => ipcRenderer.send('ai:reply', n, answer),

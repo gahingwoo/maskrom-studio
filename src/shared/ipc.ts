@@ -222,12 +222,11 @@ export interface AiApi {
   state(): Promise<AiInfo>;
   /** Only the switch in Settings and the Stop button call these. */
   set(on: boolean): Promise<AiInfo | { error: string }>;
-  setCliWrites(on: boolean): Promise<void>;
   onState(cb: (s: AiState) => void): () => void;
   /** The page answers each request once. */
   onRequest(cb: (n: number, req: PageRequest) => void): () => void;
   reply(n: number, answer: PageAnswer): void;
-  /** Marks the app's window in the taskbar; it is not brought to the front under the person's hands. */
+  /** Marks the app in the taskbar; the window is never raised or focused under the person's hands. */
   attention(): void;
   /** The page's language: the server's own answers use it too. */
   setLang(lang: string): void;

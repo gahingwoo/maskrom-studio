@@ -6,11 +6,12 @@ import type { SimpleTask } from '../woa/simple-mode';
 import type { BoardId } from '../woa/boards';
 import type { ErrorCode } from './codes';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 /** The longest line either side takes: a request is small, and an answer is cut to fit (cleanText, MAX_LOG_LINES). */
 export const MAX_REQUEST = 16 * 1024;
 export const MAX_ANSWER = 512 * 1024;
-export const MAX_CLIENTS = 4;
+export const MAX_CLIENTS = 8;
+export const MAX_CALLS_A_MINUTE = 600;
 export const MAX_LOG_LINES = 200;
 /** The longest a get_progress call waits for something new; assistants give a tool call about a minute. */
 export const MAX_WAIT_SECONDS = 25;
@@ -21,9 +22,20 @@ export type Role = 'mcp' | 'cli';
 /** Beside the launcher in the app's data folder, readable by this user only; gone when the app ends or control is off. */
 export interface SessionFile { protocol: number; address: string; token: string; pid: number }
 
-export interface Hello { hello: number; token: string; role: Role; name: string }
-export type HelloAnswer = { ok: true; app: string } | { ok: false; code: ErrorCode };
-export interface Call { id: number; tool: string; args: Record<string, unknown> }
+/**
+ * The first lines. Both ends prove that they know the session's secret, which is never sent: each names a fresh
+ * nonce, the app answers with its proof first, then the launcher (proof()). Nothing else is said before that.
+ */
+export interface Hello { hello: number; nonce: string }
+export interface Challenge { nonce: string; proof: string }
+export interface Login { proof: string; role: Role }
+export type LoginAnswer = { ok: true; app: string } | { ok: false; code: ErrorCode };
+/** What a proof is made over: which end speaks, both nonces, and the address, so that a relay at another one fails. */
+export const proofText = (end: 'app' | Role, launcherNonce: string, appNonce: string, address: string): string => JSON.stringify(['maskrom-studio', PROTOCOL, end, launcherNonce, appNonce, address]);
+export const NONCE = /^[0-9a-f]{32}$/;
+
+/** `client`: what the assistant calls itself, with each call (MCP says it with each request). */
+export interface Call { id: number; tool: string; args: unknown; client?: string }
 export type Answer = { id: number; ok: true; result: Record<string, unknown> } | { id: number; ok: false; error: Failure };
 
 /** An answer that is not what was asked for: a stable code, and what it means in the app's language. */

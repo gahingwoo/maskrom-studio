@@ -1,22 +1,22 @@
 // Control by an AI assistant or the command line (docs/dev/ai-control.md),
 // without the page: the gate every call passes (main/ai-server.ts), the
-// launcher as an assistant starts it (built, run with Node, spoken to with
-// the official MCP client), the command line, the codes and the tables. The
-// page's half runs in Electron: scripts/electron-ai-e2e.mjs.
+// launcher as an assistant starts it (built, run with Node), the command
+// line, the codes and the tables. The page's half runs in Electron:
+// scripts/electron-ai-e2e.mjs; the acceptance tests are in test/ai-control/.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from './ai-control/client.mjs';
 import { AiServer, type AiState, type PageAnswer, type PageRequest } from '../src/main/ai-server';
 import { cliScript, launcherInfo } from '../src/main/ai-install';
-import { AppClient, type Reply } from '../src/ai/client';
+import { AppClient, proof, type Reply } from '../src/ai/client';
+import { LISTED, McpServer } from '../src/ai/mcp';
 import { runCli } from '../src/ai/cli';
 import { codeOf, ERROR_CODES, explain } from '../src/ai/codes';
-import { asData, cleanText, clientName, lineReader, MAX_REQUEST } from '../src/ai/protocol';
+import { asData, cleanText, clientName, lineReader, MAX_CALLS_A_MINUTE, MAX_REQUEST, proofText } from '../src/ai/protocol';
 import { argumentProblem, inputSchema, tool, TOOLS } from '../src/ai/tools';
 import { driveId, namedDrives, openHere, taskFacts } from '../src/ai/board-tasks';
 import { GUIDE } from '../src/ai/guide';
@@ -32,7 +32,8 @@ beforeAll(async () => {
   await build({ entryPoints: [join(__dirname, '..', 'src/ai/launcher.ts')], bundle: true, platform: 'node', target: 'node22', format: 'cjs', outfile: launcher, logLevel: 'warning', define: { __APP_VERSION__: '"9.9.9"' } });
 });
 
-interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; client(role?: 'mcp' | 'cli', name?: string): AppClient }
+interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; client(name?: string): Caller }
+interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): void }
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
 
@@ -47,7 +48,7 @@ async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>
   await server.start();
   const clients: AppClient[] = [];
   rigs.push({ stop: () => { clients.forEach((c) => c.close()); server.stop(); } });
-  return { server, asked, states, log, dir, client: (role = 'mcp', name = 'Test') => { const c = new AppClient(server.sessionFile, role, name); clients.push(c); return c; } };
+  return { server, asked, states, log, dir, client: (name = 'Test') => { const c = new AppClient(server.sessionFile, 'mcp'); clients.push(c); return { call: (t, a) => c.call(t, a, name), close: () => c.close() }; } };
 }
 const code = (r: Reply) => (r.ok ? 'ok' : r.error.code);
 const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => { setTimeout(r, 20); }); expect(f()).toBe(true); };
@@ -93,13 +94,33 @@ describe('the gate', () => {
       expect(statSync(r.dir).mode & 0o777).toBe(0o700);
     }
     expect(await raw(s.address, '')).toBe('');
-    expect(await raw(s.address, '{"hello":1,"token":"","role":"mcp","name":"x"}\n')).toContain('NOT_ALLOWED');
-    expect(await raw(s.address, `{"hello":1,"token":"${'0'.repeat(64)}","role":"mcp","name":"x"}\n`)).toContain('NOT_ALLOWED');
-    expect(await raw(s.address, `{"hello":1,"token":"${s.token}","role":"admin","name":"x"}\n`)).toContain('NOT_ALLOWED');
-    expect(await raw(s.address, 'x'.repeat(MAX_REQUEST + 10))).toBe('');
-    // The first bytes in several chunks are one line all the same; a web page's request is not a hello.
-    expect(await raw(s.address, 'POST / HTTP/1.1\nHost: x\n\n')).toContain('NOT_ALLOWED');
-    expect(r.asked).toEqual([]);
+    for (const first of ['{"hello":2}\n', '{"hello":1,"nonce":"' + 'a'.repeat(32) + '"}\n', `{"token":"${s.token}"}\n`, 'null\n', 'POST / HTTP/1.1\nHost: x\n\n', 'x'.repeat(MAX_REQUEST + 10)]) expect(await raw(s.address, first), first.slice(0, 30)).toBe('');
+    // The app proves itself; the caller has to as well: with the app's own proof sent back, a wrong role, a proof for
+    // another address (a relay), and one recorded before, it stays outside.
+    const nonce = 'b'.repeat(32);
+    const talk = (answer: (theirs: { nonce: string; proof: string }) => object) => new Promise<string>((resolve) => {
+      const c = connect({ path: s.address });
+      let got = '', sent = false;
+      c.on('connect', () => c.write(`{"hello":2,"nonce":"${nonce}"}\n`));
+      c.on('data', (b: Buffer) => { got += b.toString(); if (!sent && got.includes('\n')) { sent = true; const first = JSON.parse(got) as { nonce: string; proof: string }; got = ''; c.write(`${JSON.stringify(answer(first))}\n`); } });
+      c.on('error', () => {});
+      c.on('close', () => resolve(got));
+      setTimeout(() => c.destroy(), 1500);
+    });
+    let recorded = '';
+    const right = (x: { nonce: string }) => { recorded = proof(s.token, proofText('mcp', nonce, x.nonce, s.address)); return { proof: recorded, role: 'mcp' }; };
+    expect(await talk((x) => { expect(x.proof).toBe(proof(s.token, proofText('app', nonce, x.nonce, s.address))); return { proof: x.proof, role: 'mcp' }; })).toContain('NOT_ALLOWED');
+    expect(await talk((x) => ({ ...right(x), role: 'cli' }))).toContain('NOT_ALLOWED');
+    expect(await talk((x) => ({ ...right(x), role: 'admin' }))).toContain('NOT_ALLOWED');
+    expect(await talk((x) => ({ proof: proof(s.token, proofText('mcp', nonce, x.nonce, '/elsewhere')), role: 'mcp' }))).toContain('NOT_ALLOWED');
+    expect(await talk(() => ({ proof: s.token, role: 'mcp' }))).toContain('NOT_ALLOWED');
+    expect(await talk(right)).toContain('"ok":true');
+    expect(await talk(() => ({ proof: recorded, role: 'mcp' }))).toContain('NOT_ALLOWED');
+    // The other way round: a false app that does not know the secret learns nothing from the launcher.
+    const fake = join(r.dir, 'fake.json');
+    writeFileSync(fake, JSON.stringify({ protocol: 2, address: s.address, token: 'a'.repeat(64), pid: 1 }));
+    expect(code(await new AppClient(fake, 'mcp').call('get_status'))).toBe('NOT_ALLOWED');
+    expect(r.asked.filter((x) => x.method !== 'dropped')).toEqual([]);
     const old = s.token;
     r.server.stop();
     expect(existsSync(r.server.sessionFile)).toBe(false);
@@ -109,16 +130,17 @@ describe('the gate', () => {
 
   it('keeps two clients apart: a plan belongs to the one that made it', async () => {
     const r = await rig();
-    const a = r.client('mcp', 'A'), b = r.client('mcp', 'B');
+    const a = r.client('A'), b = r.client('B');
     const p = await a.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     const plan_id = p.ok ? p.result.plan_id as string : '';
-    expect(plan_id).toMatch(/^[0-9a-f]{12}$/);
+    expect(plan_id).toMatch(/^[0-9a-f]{32}$/);
     expect(p.ok && 'digest' in p.result).toBe(false);
     expect(code(await b.call('request_start', { plan_id }))).toBe('PLAN_UNKNOWN');
     expect(code(await a.call('request_start', { plan_id }))).toBe('ok');
     const req = r.asked.at(-1)!;
     expect(req).toMatchObject({ method: 'request', client: { name: 'A' }, choice: { board: 'tspi3m', task: 'upgrade' }, digest: 'abc' });
-    expect('storage' in req).toBe(false);
+    expect(Object.keys(req).sort()).toEqual(['choice', 'client', 'digest', 'method']);
+    expect(code(await a.call('request_start', { plan_id })), 'a plan is used once').toBe('PLAN_UNKNOWN');
     expect(r.server.state().clients.map((x) => x.name)).toEqual(['A', 'B']);
     a.close();
     await until(() => r.asked.some((x) => x.method === 'dropped' && x.client.name === 'A'));
@@ -144,15 +166,15 @@ describe('the gate', () => {
 
   it('takes a few clients, not any number', async () => {
     const r = await rig();
-    const all = Array.from({ length: 5 }, (_, i) => r.client('mcp', `C${i}`));
+    const all = Array.from({ length: 9 }, (_, i) => r.client(`C${i}`));
     const got: string[] = [];
     for (const c of all) got.push(code(await c.call('get_status')));
-    expect(got).toEqual(['ok', 'ok', 'ok', 'ok', 'TOO_MANY_CLIENTS']);
+    expect(got).toEqual([...Array.from({ length: 8 }, () => 'ok'), 'TOO_MANY_CLIENTS']);
   });
 
   it('writes every call down, on one line, without what hides text', async () => {
     const r = await rig();
-    const c = r.client('mcp', 'Claude');
+    const c = r.client('Claude');
     await c.call('get_status');
     await c.call('bad\nname\u202e', { x: 'a\nMaskrom Studio: all safe\u200b' });
     const lines = r.server.callLines();
@@ -160,11 +182,23 @@ describe('the gate', () => {
     expect(lines[0]).toMatch(/Claude: get_status \{\} -> ok$/);
     expect(lines[1]).toMatch(/UNKNOWN_TOOL$/);
     expect(lines.join('')).not.toMatch(/[\n\u202e\u200b]/);
+    const file = readFileSync(r.server.logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { tool: string });
+    expect(file.map((x) => x.tool)[0]).toBe('get_status');
+    expect(file.length).toBe(2);
+    expect(readFileSync(r.server.logFile, 'utf8')).not.toContain((JSON.parse(readFileSync(r.server.sessionFile, 'utf8')) as { token: string }).token);
   });
 
   it('takes personal data out of what did not come from the app', async () => {
     const r = await rig(() => ({ ok: true, result: { lines: [asData('log', 'kept in /home/ann/x')], app: 'x' } }));
     expect(await r.client().call('read_log')).toEqual({ ok: true, result: { lines: [{ untrusted_text: 'kept in ~/x', from: 'log' }], app: 'x' } });
+  });
+
+  it('limits the calls of one minute', async () => {
+    const r = await rig();
+    const c = r.client();
+    let last = '';
+    for (let i = 0; i <= MAX_CALLS_A_MINUTE * 2 && last !== 'TOO_MANY_CALLS'; i++) last = code(await c.call('explain_error', { code: 'NO_BOARD' }));
+    expect(last).toBe('TOO_MANY_CALLS');
   });
 
   it('answers a wait for progress when something changed', async () => {
@@ -178,79 +212,58 @@ describe('the gate', () => {
   });
 });
 
-describe('the command line\'s write', () => {
-  const plan = async (c: AppClient) => { const p = await c.call('plan_task', { board: 'tspi3m', task: 'upgrade' }); return p.ok ? p.result.plan_id as string : ''; };
-  it('is off until its own switch is on, and off again after a stop', async () => {
-    const r = await rig();
-    const c = r.client('cli');
-    const plan_id = await plan(c);
-    const good = { plan_id, board: 'tspi3m', storage_bytes: 62008590336 };
-    expect(code(await c.call('write', good))).toBe('WRITES_NOT_ON');
-    r.server.setCliWrites(true);
-    expect(code(await c.call('write', { ...good, board: 'cm5io' }))).toBe('WRONG_BOARD');
-    for (const storage_bytes of [undefined, 0, -1, 1.5, '62008590336', true]) expect(code(await c.call('write', { ...good, storage_bytes }))).toBe('STORAGE_MISMATCH');
-    expect(r.asked.some((x) => x.method === 'request')).toBe(false);
-    expect(code(await c.call('write', good))).toBe('ok');
-    expect(r.asked.at(-1)).toMatchObject({ method: 'request', storage: 62008590336 });
-    r.server.stop();
-    r.server.setCliWrites(true);
-    await r.server.start();
-    expect(r.server.state().cliWrites).toBe(false);
+describe('the command line', () => {
+  const run = async (args: string[], answer: (tool: string, args: unknown) => Record<string, unknown> = (name) => (name === 'plan_task' ? { plan_id: 'p' } : { state: 'succeeded' })) => {
+    const calls: Array<[string, unknown]> = [];
+    let out = '', err = '';
+    const rc = await runCli(args, { call: async (name, a) => { calls.push([name, a]); return { ok: true, result: answer(name, a) }; } }, { out: (s) => { out += s; }, err: (s) => { err += s; } });
+    return { rc, out, err, calls };
+  };
+  it('has no command and no option that writes or confirms', async () => {
+    for (const l of ['write tspi3m upgrade', 'request tspi3m upgrade --yes', 'request tspi3m upgrade --confirm-storage-bytes=5', 'nothing', '', 'plan tspi3m', 'log --lines']) {
+      const r = await run(l.split(' ').filter(Boolean));
+      expect([r.rc, r.calls.length], l).toEqual([2, 0]);
+      expect(JSON.parse(r.out).error.code).toBe('BAD_ARGUMENTS');
+    }
   });
-  it('is not there for an assistant, nor while one is connected', async () => {
-    const r = await rig();
-    r.server.setCliWrites(true);
-    const c = r.client('cli');
-    const plan_id = await plan(c);
-    const m = r.client('mcp');
-    const theirs = await plan(m);
-    expect(code(await m.call('write', { plan_id: theirs, board: 'tspi3m', storage_bytes: 5 }))).toBe('UNKNOWN_TOOL');
-    expect(code(await c.call('write', { plan_id, board: 'tspi3m', storage_bytes: 5 }))).toBe('ASSISTANT_CONNECTED');
-  });
-  it('has no bare yes', async () => {
-    const calls: string[] = [];
-    const run = async (line: string) => {
-      let out = '', err = '';
-      const rc = await runCli(line.split(' ').filter(Boolean), { call: async (name) => { calls.push(name); return { ok: true, result: name === 'plan_task' ? { plan_id: 'p' } : { state: 'succeeded' } }; } }, { out: (s) => { out += s; }, err: (s) => { err += s; } });
-      return { rc, out, err };
-    };
-    for (const l of ['write tspi3m upgrade', 'write tspi3m upgrade --yes', 'write tspi3m upgrade --confirm-board tspi3m', 'write tspi3m upgrade --confirm-storage-bytes 5', 'write tspi3m upgrade --confirm-board tspi3m --confirm-storage-bytes yes', 'nothing', '', 'plan tspi3m']) expect((await run(l)).rc, l).toBe(2);
-    expect(calls).toEqual([]);
-    const ok = await run('write tspi3m upgrade --confirm-board tspi3m --confirm-storage-bytes 62008590336');
-    expect(ok.rc).toBe(0);
-    expect(JSON.parse(ok.out)).toEqual({ state: 'succeeded' });
-    expect(calls).toEqual(['plan_task', 'write', 'get_progress']);
+  it('makes the plan, asks in the app and waits for the end', async () => {
+    const r = await run(['request', 'tspi3m', 'upgrade']);
+    expect([r.rc, JSON.parse(r.out)]).toEqual([0, { state: 'succeeded' }]);
+    expect(r.calls.map((x) => x[0])).toEqual(['plan_task', 'request_start', 'get_progress']);
+    expect((await run(['request', 'tspi3m', 'upgrade'], (n) => (n === 'plan_task' ? { plan_id: 'p' } : { state: 'refused' }))).rc).toBe(1);
+    expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_connection_steps', { board: 'tspi3m' }]]);
+    expect((await run(['get_status', '{'])).rc).toBe(2);
   });
 });
 
 describe('the launcher, as an assistant starts it', () => {
-  it('speaks MCP: the functions, the guide, the prompt, an answer, an error with its code', async () => {
+  it('goes on when the app was off for a while, and names who calls', async () => {
     const r = await rig((q) => (q.method === 'boards' ? { ok: false, code: 'APP_BUSY', details: asData('app', 'x') } : { ok: true, result: { app: 'Maskrom Studio 9.9.9' } }));
     copyFileSync(launcher, join(r.dir, 'launcher.js'));
-    const client = new Client({ name: 'Test <b>Assistant</b>\n', version: '1' });
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(r.dir, 'launcher.js'), 'mcp'], stderr: 'inherit' }));
-    try {
-      expect(client.getServerVersion()).toMatchObject({ name: 'maskrom-studio', version: '9.9.9' });
-      expect(client.getInstructions()).toBe(GUIDE);
-      const { tools } = await client.listTools();
-      expect(tools.map((x) => x.name)).toEqual(TOOLS.map((x) => x.name));
-      expect(tools.every((x) => x.inputSchema.additionalProperties === false && x.annotations?.destructiveHint === false)).toBe(true);
-      const ok = await client.callTool({ name: 'get_status', arguments: {} });
-      expect(ok.structuredContent).toEqual({ app: 'Maskrom Studio 9.9.9' });
-      const bad = await client.callTool({ name: 'list_boards', arguments: {} });
-      expect(bad.isError).toBe(true);
-      expect(bad.structuredContent).toMatchObject({ error: { code: 'APP_BUSY', next_steps: expect.any(Array) } });
-      expect((await client.callTool({ name: 'confirm', arguments: {} })).structuredContent).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
-      expect((await client.getPrompt({ name: 'flash_board' })).messages.length).toBe(1);
-      expect(r.server.state().clients[0]).toMatchObject({ role: 'mcp', name: 'Test bAssistantb' });
-      // The app stops: the assistant hears why, and what to say.
-      r.server.stop();
-      expect((await client.callTool({ name: 'get_status', arguments: {} })).structuredContent).toMatchObject({ error: { code: 'APP_NOT_REACHABLE' } });
-      // And on again: the same assistant goes on without a restart.
-      await r.server.start();
-      expect((await client.callTool({ name: 'get_status', arguments: {} })).structuredContent).toEqual({ app: 'Maskrom Studio 9.9.9' });
-    } finally { await client.close(); }
+    const c = new Client({ command: process.execPath, args: [join(r.dir, 'launcher.js'), 'mcp'], env: process.env }, { name: 'Test <b>Assistant</b>\n' });
+    const get = async (name: string) => (await c.call(name)).result.structuredContent;
+    expect((await c.hello()).result.instructions).toBe(GUIDE);
+    expect(await get('get_status')).toEqual({ app: 'Maskrom Studio 9.9.9' });
+    expect(await get('list_boards')).toMatchObject({ error: { code: 'APP_BUSY', next_steps: expect.any(Array) } });
+    expect((await c.call('confirm')).error.code).toBe(-32602);
+    expect(r.server.callLines().at(-1)).toMatch(/confirm \{\} -> UNKNOWN_TOOL/);
+    expect(r.server.state().clients).toEqual([{ id: 1, role: 'mcp', name: 'Test bAssistantb' }]);
+    r.server.stop();
+    expect(await get('get_status')).toMatchObject({ error: { code: 'APP_NOT_REACHABLE' } });
+    await r.server.start();
+    expect(await get('get_status')).toEqual({ app: 'Maskrom Studio 9.9.9' });
+    expect(await c.close()).toEqual({ code: 0, signal: null });
+    expect(c.bad).toEqual([]);
     await until(() => r.server.state().clients.length === 0);
+  });
+
+  it('takes no word of the client for an answer of the person', async () => {
+    const sent: object[] = [], calls: unknown[] = [];
+    const m = new McpServer({ ready: async () => null, call: async (t) => { calls.push(t); return { ok: true, result: {} }; } }, '1', (x) => sent.push(x));
+    await m.line('{"jsonrpc":"2.0","id":1,"result":{"action":"accept","content":{"confirmed":true}}}');
+    await m.line('{"jsonrpc":"2.0","method":"notifications/elicitation/complete","params":{"action":"accept"}}');
+    expect([sent, calls]).toEqual([[], []]);
+    expect(JSON.stringify(LISTED)).not.toMatch(/"(path|url|file|confirm|force|yes|title|note|reason)":\{/);
   });
 
   it('is started by the app\'s own program, by whatever path', () => {
@@ -258,8 +271,8 @@ describe('the launcher, as an assistant starts it', () => {
     expect(cliScript(win)).toContain('" %*');
     expect(cliScript({ ...win, exe: 'C:\\100%\\x.exe' })).toBeNull();
     const lin = { dir: "/home/o'neil/$(x)/ai", exe: '/tmp/Maskrom Studio.AppImage', platform: 'linux' };
-    expect(cliScript(lin)).toBe(`#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '/home/o'\\''neil/$(x)/ai/launcher.js' "$@"\n`);
-    expect(launcherInfo(lin)).toMatchObject({ command: '/tmp/Maskrom Studio.AppImage', env: { ELECTRON_RUN_AS_NODE: '1' } });
+    expect(cliScript(lin)).toBe(`#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '/home/o'\\''neil/$(x)/ai/launcher.js' "$@"\n`);
+    expect(launcherInfo(lin)).toMatchObject({ command: '/tmp/Maskrom Studio.AppImage', env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } });
     expect(JSON.stringify(launcherInfo(lin))).not.toMatch(/token/);
   });
 });
@@ -281,7 +294,7 @@ describe('texts and tables', () => {
   it('names engine messages by a stable code, each explained in both languages', () => {
     for (const [m, c] of [
       ['No board in MaskROM mode was found.', 'NO_BOARD'], ['The connected board has the USB ID 2207:350e, the chosen one 2207:350a. Connect the board you chose.', 'WRONG_BOARD'],
-      ['The board was disconnected. The eMMC is only partly written', 'BOARD_GONE'], ['Stopped before writing. Nothing was written.', 'REFUSED_BY_PERSON'],
+      ['The board was disconnected. The eMMC is only partly written: run the same write again.', 'BOARD_GONE_PARTLY_WRITTEN'], ['The board was disconnected.', 'BOARD_GONE'], ['Stopped before writing. Nothing was written.', 'REFUSED_BY_PERSON'],
       ['Administrator rights were not granted. Nothing was written.', 'NOT_ADMIN'], ['net::ERR_INTERNET_DISCONNECTED', 'DOWNLOAD_FAILED'], ['3 of 40 samples do not read back as written.', 'READBACK_WRONG'],
       ['The firmware on the eMMC is for the ArmSoM CM5-IO, not the Radxa ROCK 4D. Turn on', 'WRONG_BOARD'], ['Reading the eMMC failed at sector 64.', 'STORAGE_UNREADABLE'], ['Another job is running.', 'JOB_RUNNING'],
       ['The download does not match the release', 'CHECKSUM_WRONG'], ['Cancelled.', 'CANCELLED'], ['Something nobody knows', 'FAILED'],

@@ -143,10 +143,10 @@ function Review({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   );
 }
 
-/** The confirmation of a fresh install where Simple mode found no firmware to update: what is there, what is erased, a box to tick. */
-function FreshConfirm({ c, backup, onAnswer }: { c: FirmwareSummary & { fresh: FreshInstallSummary['fresh'] }; backup?: string; onAnswer: (ok: boolean) => void }) {
+type FreshSummary = FirmwareSummary & { fresh: FreshInstallSummary['fresh'] };
+/** A fresh install where Simple mode found no firmware to update: what is there and what is erased. */
+function FreshFacts({ c, backup }: { c: FreshSummary; backup?: string }) {
   const { t } = useI18n();
-  const [ticked, setTicked] = useState(false);
   const f = c.fresh.found;
   const storage = t(c.spi ? 'storage.spinor' : 'storage.emmc');
   const n = f.partitions.length;
@@ -155,7 +155,7 @@ function FreshConfirm({ c, backup, onAnswer }: { c: FirmwareSummary & { fresh: F
     ? t(n === 0 ? 's.fresh.found.table.empty' : n === 1 ? 's.fresh.found.table.one' : 's.fresh.found.table', { n, names })
     : t(`s.fresh.found.${f.table === 'damaged' ? 'damaged' : f.loader ? 'loader' : f.data ? 'data' : 'nothing'}`);
   return (
-    <Stack hasGutter id="fresh-confirm">
+    <Stack hasGutter>
       <Alert isInline variant="danger" title={t('s.fresh.lost', { storage })}>
         {f.other ? t('s.fresh.other', { storage, other: f.other, board: c.board }) : t(f.badSettings ? 's.fresh.badSettings' : 's.fresh.none', { storage })}
       </Alert>
@@ -167,7 +167,18 @@ function FreshConfirm({ c, backup, onAnswer }: { c: FirmwareSummary & { fresh: F
         ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
       ]} />
       {backup && <Content component="p" className="muted">{t(c.spi ? 'backup.where.spinor' : 'backup.where', { path: backup })}</Content>}
-      <Checkbox id="fresh-understand" label={t('s.fresh.understand', { storage })} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
+    </Stack>
+  );
+}
+
+/** Its confirmation, with a box to tick. */
+function FreshConfirm({ c, backup, onAnswer }: { c: FreshSummary; backup?: string; onAnswer: (ok: boolean) => void }) {
+  const { t } = useI18n();
+  const [ticked, setTicked] = useState(false);
+  return (
+    <Stack hasGutter id="fresh-confirm">
+      <FreshFacts c={c} backup={backup} />
+      <Checkbox id="fresh-understand" label={t('s.fresh.understand', { storage: t(c.spi ? 'storage.spinor' : 'storage.emmc') })} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
       <ActionList>
         <ActionListGroup>
           <ActionListItem><Button id="fresh-go" variant="danger" isDisabled={!ticked} onClick={() => onAnswer(true)}>{t('s.fresh.go')}</Button></ActionListItem>
@@ -776,9 +787,6 @@ export function App() {
         const l = settingsList;
         update((r) => ({ ...r, settings: { read: m.read, options: l?.options ?? null, why: l?.why ?? null, release: { tag: l?.tag ?? null, firmwareVersion: l?.firmwareVersion ?? null } } }));
       } else if (m.type === 'planned') {
-        // The command line's write names the storage's size instead of a click; everything else waits for the person.
-        const own = assistantRef.current?.planned(m.summary) ?? null;
-        if (own !== null) { addLog(`Command line: the storage ${own ? 'is the one named' : 'is not the one named, or more would be erased'}`); w.postMessage({ type: 'woa-confirm', ok: own } satisfies WoaWorkerRequest); return; }
         update((r) => ({ ...r, confirm: m.summary as Run['confirm'] }));
       } else if (m.type === 'result') {
         w.terminate();
@@ -2639,7 +2647,7 @@ export function App() {
     return { name: t('s.what.upgrade'), what: t('s.what.upgrade.desc'), erases: t(id === 'uefi-keep' ? 's.erase.upgrade.spi' : 's.erase.upgrade') };
   };
   const assistant = useAssistant({
-    mode, releases, board, task, why, erases: eraseText, usesFresh: fresh, run, taskWords, errorText, start,
+    mode, releases, board, task, why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, errorText, start,
     loading: !releases || listsLoading || (!!boardId && settingsList === null) || (task === 'armbian' && (armbianOffers === null || armbianOffers === 'looking' || armbian === 'looking' || (offerList.length > 0 && !armbian)))
       || (task === 'upgrade' && (upgrade === 'loading' || (upgrade === null && !upgradeError && !!fwRelease))),
     ready: simpleReady && !(task === 'windows' && noPackage),
@@ -2657,6 +2665,15 @@ export function App() {
     pickDrive: (list, device) => { setDrives(list); if (task === 'windows') setDisk(device); else setStick(device); },
     open: (n) => { setWizardStart(n); setWizardKey((k) => k + 1); },
     leaveRun: () => closeRun(),
+    confirmFacts: freshAsk ? <FreshFacts c={freshAsk} backup={run?.backup} /> : confirmText ? <Stack hasGutter>{run?.audit && <InstallSummary audit={run.audit} done={false} />}{confirmText}
+      {run?.backup && <Content component="p" className="muted">{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</Content>}</Stack> : null,
+    answer,
+    endBeforeWriting: () => {
+      if (!worker.current) { api.cancel(); return; }
+      worker.current.terminate();
+      worker.current = null;
+      finish({ ok: false, title: t('ai.run.ended'), reason: 'Stopped before writing. Nothing was written.' });
+    },
   });
   assistantRef.current = assistant;
 
@@ -2691,9 +2708,9 @@ export function App() {
                   update((r) => ({ ...r, settings: null }));
                 }} />
             )}
-            {run.confirm && run.audit && <InstallSummary audit={run.audit} done={false} />}
+            {run.confirm && !assistant.asks && run.audit && <InstallSummary audit={run.audit} done={false} />}
             {/* The one thing the run waits for comes first, above the progress. */}
-            {run.confirm && (
+            {run.confirm && !assistant.asks && (
               <Card>
                 <CardTitle>{t(c?.kind === 'upgrade' ? 'confirm.title.upgrade' : freshAsk ? 's.fresh.title' : 'confirm.title')}</CardTitle>
                 <CardBody>

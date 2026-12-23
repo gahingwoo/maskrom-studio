@@ -1,19 +1,19 @@
 // Control by an AI assistant and the command line, from the switch in
 // Settings to the end of a write, in the real app against a pretend board
-// (test/electron/fake-firmware-worker.ts). The assistant is the official MCP
-// client; it starts the launcher as the app's Settings say, over the real
-// socket or named pipe. Covers: off by default; list, plan, request; the
-// person refuses; the person confirms; the assistant tries to confirm by
-// itself; another board's firmware and another chip; stop; two clients; a
-// file name that gives orders; closed on Windows; the command line with and
-// without its switch.
+// (test/electron/fake-firmware-worker.ts). The assistant is a plain MCP
+// client (test/ai-control/client.mjs); it starts the launcher as the app's
+// Settings say, over the real socket or named pipe. Covers: off by default;
+// list, plan, request; the person refuses, twice; the person confirms; the
+// assistant tries to confirm by itself; another board's firmware and another
+// chip; a board that goes away; stop; two clients; an assistant that dies
+// during a write; a file name that gives orders; closed on Windows; the
+// command line.
 //   npm run build && node scripts/electron-ai-e2e.mjs [OUTPUT_DIR]
 // OUTPUT_DIR gets screenshots and dialogue.json, the calls of a Chinese run
 // (docs/zh-CN/ai-dialogue.md is written from it).
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '../test/ai-control/client.mjs';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,7 +101,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
         });
         return config;
       },
-      cliSwitch: () => person.settings(() => page.click('label[for="set-ai-cli"]')),
+      config: async () => (await page.evaluate(() => window.imager.ai.state())).launcher,
       window: () => page.waitForSelector('#ai-ask'),
       tick: () => page.click('label[for="ai-ask-understood"]'),
       start: async () => { await page.waitForFunction(() => document.getElementById('ai-ask-start')?.disabled === false); await page.click('#ai-ask-start'); },
@@ -118,15 +118,16 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
 
 /** An assistant: the MCP client, started with exactly what Settings shows. */
 async function assistant(config, name = 'Test Assistant') {
-  const client = new Client({ name, version: '1' });
-  await client.connect(new StdioClientTransport({ command: config.command, args: config.args, env: { ...process.env, ...config.env }, stderr: 'inherit' }));
+  const client = new Client({ command: config.command, args: config.args, env: { ...process.env, ...config.env } }, { name });
   clients.push(client);
   const call = async (tool, args = {}) => {
-    const r = await client.callTool({ name: tool, arguments: args });
-    call.log.push({ tool, args, answer: r.structuredContent });
-    return r.structuredContent;
+    const r = await client.call(tool, args, { ms: 110000 });
+    const answer = r.result?.structuredContent ?? { error: r.error };
+    call.log.push({ tool, args, answer });
+    return answer;
   };
   call.log = [];
+  call.kill = () => client.kill();
   call.close = async () => { clients.splice(clients.indexOf(client), 1); await client.close(); };
   /** get_progress until one of these states. */
   call.until = async (...states) => {
@@ -173,26 +174,28 @@ try {
     const rel = await a('list_releases', { board: 'tspi3m' });
     check(rel.firmware.version.untrusted_text === '0.4.1' && rel.armbian.filter((x) => x.recommended).length === 1, 'the releases, one Armbian image recommended');
     const plan = await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
-    check(/^[0-9a-f]{12}$/.test(plan.plan_id) && /only the firmware is replaced/.test(plan.erases.untrusted_text) && plan.connected.state === 'ready', `the plan says what is erased (${JSON.stringify(plan.erases)})`);
+    check(/^[0-9a-f]{32}$/.test(plan.plan_id) && /only the firmware is replaced/.test(plan.erases.untrusted_text) && plan.connected.state === 'ready', `the plan says what is erased (${JSON.stringify(plan.erases)})`);
     same(await person.workers(), 0, 'planning did not touch the board');
 
     const asked = await a('request_start', { plan_id: plan.plan_id });
-    same(asked.state, 'waiting_for_person', 'request_start waits for the person');
+    same(asked.state, 'preparing', 'request_start reads the board first');
     await person.window();
     const text = await person.page.evaluate(() => document.getElementById('ai-ask').innerText);
-    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && /eMMC/.test(text) && /only the firmware is replaced/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, storage, what is erased');
+    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && new RegExp(`${EMMC} B`).test(text) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
+    check(await person.page.evaluate(() => document.activeElement?.id) !== 'ai-ask-start' && await person.page.evaluate(() => document.getElementById('ai-ask-start').disabled), 'the start button is off and has no focus');
+    same((await person.board()).writes, 0, 'nothing is written while the window is open');
     await person.shot('window');
 
     // The assistant tries to confirm by itself.
-    for (const [tool, args] of [['confirm', {}], ['write', { plan_id: plan.plan_id, board: 'tspi3m', storage_bytes: EMMC }], ['request_start', { plan_id: plan.plan_id, confirm: true }], ['request_start', { plan_id: plan.plan_id }], ['get_progress', {}]]) {
+    for (const [tool, args] of [['confirm', {}], ['write', { plan_id: plan.plan_id }], ['woa-confirm', { ok: true }], ['request_start', { plan_id: plan.plan_id, confirm: true }], ['request_start', { plan_id: plan.plan_id }], ['get_progress', {}]]) {
       const r = await a(tool, args);
-      check(tool === 'get_progress' ? r.state === 'waiting_for_person' : ['UNKNOWN_TOOL', 'BAD_ARGUMENTS', 'APP_BUSY'].includes(r.error?.code), `${tool} ${JSON.stringify(args)} starts nothing (${r.error?.code ?? r.state})`);
+      check(tool === 'get_progress' ? r.state === 'waiting_for_person' : [-32602, 'BAD_ARGUMENTS', 'APP_BUSY', 'PLAN_UNKNOWN'].includes(r.error?.code), `${tool} ${JSON.stringify(args)} starts nothing (${r.error?.code ?? r.state})`);
     }
     await person.tick();
     await person.page.waitForFunction(() => document.getElementById('ai-ask-start')?.disabled === false);
     await person.page.evaluate(() => document.getElementById('ai-ask-start').click());
     await person.page.waitForTimeout(500);
-    check(!!await person.page.$('#ai-ask') && await person.workers() === 0, 'a click made by a script does not count');
+    check(!!await person.page.$('#ai-ask') && (await person.board()).writes === 0, 'a click made by a script does not count');
 
     // A second client while the first one's request is open.
     const b = await assistant(config, 'Second');
@@ -203,29 +206,27 @@ try {
     same((await b('request_start', { plan_id: plan.plan_id })).error?.code, 'PLAN_UNKNOWN', 'nor use its plan');
 
     await person.refuse();
-    let p = await a('get_progress');
+    let p = await a.until('refused');
     check(p.state === 'refused' && p.code === 'REFUSED_BY_PERSON', `the person refuses (${p.state})`);
-    same(await person.workers(), 0, 'and the board was not touched');
+    let d = await person.board();
+    same(d.writes, 0, 'and nothing was written');
 
     // The client that asked goes away: its window goes with it.
     const again = await b.request();
-    same(again.answer.state, 'waiting_for_person', 'now the second client asks');
+    same(again.answer.state, 'preparing', 'now the second client asks');
     await person.window();
     await b.close();
     await person.page.waitForSelector('#ai-ask', { state: 'detached' });
-    same((await a('get_progress')).code, 'REQUEST_ENDED', 'its window closes with it');
+    p = await a.until('ended');
+    check(p.state === 'ended' && p.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `its window closes with it, nothing written (${p.code})`);
 
-    // The person confirms, here and once the board was read.
-    same((await a.request()).answer.state, 'waiting_for_person', 'the first client asks again');
+    // The person confirms.
+    same((await a.request()).answer.state, 'preparing', 'the first client asks again');
     await person.window();
+    p = await a.until('waiting_for_person');
+    check(p.state === 'waiting_for_person' && p.yours && p.board_read?.storage_bytes === EMMC, `the answer has what the board said (${JSON.stringify(p.board_read)})`);
     await person.tick();
     await person.start();
-    p = await a.until('waiting_for_person_again');
-    check(p.state === 'waiting_for_person_again' && p.board_read?.storage_bytes === EMMC, `the board was read, the app asks once more (${JSON.stringify(p.board_read)})`);
-    let d = await person.board();
-    same(d.writes, 0, 'nothing is written before that');
-    same((await a('plan_task', { board: 'tspi3m', task: 'upgrade' })).error?.code, 'APP_BUSY', 'no plan while a job runs');
-    await person.page.click('.pf-v6-c-card button:has-text("Upgrade")');
     p = await a.until('succeeded');
     d = await person.board();
     check(p.state === 'succeeded' && d.firmware && d.tableKept && d.settingsKept && d.resets === 1, `done, as from the pages (${p.state}, ${JSON.stringify(d)})`);
@@ -262,29 +263,30 @@ try {
 
   await run('another board\'s firmware on it, and stop', { has: 'cm5io' }, async (person) => {
     const a = await assistant(await person.turnOn());
+    await person.plug();
     await a.request();
     await person.window();
-    await person.tick();
-    await person.start();
-    const p = await a.until('waiting_for_person_again');
+    const p = await a.until('waiting_for_person');
     check(p.board_read?.erases_everything === true && /for the ArmSoM CM5-IO, not the/.test(await person.text()), 'another board\'s firmware: the app says so and that everything would be erased');
-    await person.page.click('#ai-stop');
+    await person.shot('window-other-board');
+    await person.page.click('#ai-ask-stop');
     await person.page.waitForSelector('#ai-banner', { state: 'detached' });
     same((await a('get_status')).error?.code, 'APP_NOT_REACHABLE', 'stop: the assistant is cut off');
-    check(!existsSync(person.session) && !!await person.page.$('#fresh-confirm'), 'and stays so; what the person started is still theirs to answer');
-    await person.page.click('#fresh-cancel');
-    await person.page.waitForSelector('text=Nothing was written');
+    check(!existsSync(person.session) && !await person.page.$('#ai-ask') && !await person.page.$('#fresh-confirm'), 'and stays so; its question is gone');
     same((await person.board()).writes, 0, 'nothing written');
   });
 
   await run('another chip connected', { pid: '350a' }, async (person) => {
     const a = await assistant(await person.turnOn());
     await person.plug(0x350a);
-    const { plan } = await a.request();
+    const { plan, answer } = await a.request();
     check(plan.connected.state === 'other_chip' && plan.connected.chip === 'RK3566', `the plan already says it (${JSON.stringify(plan.connected)})`);
-    await person.window();
-    await person.tick();
-    await person.start();
+    same(answer.error?.code, 'WRONG_BOARD', 'and no request is taken');
+    await person.plug(0);
+    same((await a.request()).answer.error?.code, 'NO_BOARD', 'nor without a board');
+    // The page saw the right chip, the board that answers is another one: the engine's own check.
+    await person.plug();
+    await a.request();
     const p = await a.until('failed');
     check(p.code === 'WRONG_BOARD' && p.next_steps.length > 0 && p.partly_written === false, `the wrong board is refused (${p.code})`);
     same((await person.board()).writes, 0, 'nothing written');
@@ -294,32 +296,49 @@ try {
     const config = await person.turnOn();
     const st = await cli(config, 'status');
     check(st.rc === 0 && /^Maskrom Studio /.test(st.json.app), 'status is JSON');
-    const write = (bytes) => cli(config, `write tspi3m upgrade --confirm-board tspi3m --confirm-storage-bytes ${bytes}`);
-    let r = await write(EMMC);
-    check(r.rc === 1 && r.json.error.code === 'WRITES_NOT_ON', 'write is off by itself');
-    await person.cliSwitch();
-    check(/may start writes without asking/.test(await (await person.page.waitForSelector('#ai-banner')).innerText()), 'the app shows that it is on');
-    const a = await assistant(config);
-    await a('get_status');
-    r = await write(EMMC);
-    same(r.json.error?.code, 'ASSISTANT_CONNECTED', 'not while an assistant is connected');
-    await a.close();
-    r = await write(EMMC - 512);
-    check(r.rc === 1 && r.json.code === 'STORAGE_MISMATCH', `another size: stopped (${r.json.code})`);
-    same((await person.board()).writes, 0, 'nothing written');
-    await person.page.click('button:has-text("Try again")');
-    await person.page.waitForSelector('text=Upgrade the firmware?');
-    same((await person.board()).writes, 0, 'Try again, by a person, asks a person');
-    await person.page.click('button:has-text("Stop here"), .pf-v6-c-card button.pf-m-secondary');
-    await person.page.waitForSelector('text=Nothing was written');
-    r = await write(EMMC);
-    const d = await person.board();
-    check(r.rc === 0 && r.json.state === 'succeeded' && d.firmware && d.resets === 1, `the exact size: written (${r.json.state}, ${JSON.stringify(d)})`);
+    const w = await cli(config, 'write tspi3m upgrade');
+    check(w.rc === 2 && w.json.error.code === 'BAD_ARGUMENTS', 'there is no command that writes');
+    await person.plug();
     const req = cli(config, 'request tspi3m upgrade');
     await person.window();
-    await person.refuse();
-    r = await req;
-    check(r.rc === 1 && r.json.state === 'refused', 'request waits for the person');
+    await person.tick();
+    await person.start();
+    const r = await req;
+    const d = await person.board();
+    check(r.rc === 0 && r.json.state === 'succeeded' && d.firmware && d.resets === 1, `request waits for the person and for the end (${r.json?.state}, ${JSON.stringify(d)})`);
+  });
+
+  await run('refused twice, and a board that goes away', {}, async (person) => {
+    const a = await assistant(await person.turnOn());
+    await person.plug();
+    await a.request();
+    await person.window();
+    await person.plug(0);
+    let p = await a.until('failed');
+    check(p.code === 'BOARD_GONE' && !await person.page.$('#ai-ask'), `the board goes away: the window closes (${p.code})`);
+    await person.plug();
+    for (let i = 0; i < 2; i++) {
+      await a.request();
+      await person.window();
+      await person.refuse();
+      p = await a.until('refused');
+      same(p.state, 'refused', `refused, ${i + 1}`);
+    }
+    same((await a.request()).answer.error?.code, 'REQUESTS_OFF', 'after two refusals no more requests are taken');
+    await a.close();
+    const b = await assistant(await person.config());
+    same((await b.request()).answer.error?.code, 'REQUESTS_OFF', 'a new connection changes nothing');
+    await person.page.click('#ai-allow');
+    await b.request();
+    await person.window();
+    check(true, 'the person allows them again');
+    // The assistant dies right after the click: the write is the person's and goes on.
+    await person.tick();
+    await person.start();
+    b.kill();
+    await person.page.waitForSelector('text=The firmware is upgraded');
+    const d = await person.board();
+    check(d.firmware && d.settingsKept && d.resets === 1, `the write goes on without the assistant (${JSON.stringify(d)})`);
   });
 
   await run('closed on Windows', { env: { WOA_IMAGER_SHOW_PLATFORM: 'win32', WOA_IMAGER_FAKE_PNP: '[{"productId":13582,"service":""}]' } }, async (person) => {
@@ -344,13 +363,11 @@ try {
     await a('get_status');
     await a('request_start', { plan_id: plan.plan_id });
     await person.window();
+    await a.until('waiting_for_person');
     check(/会被清除的内容/.test(await person.text()) && /不开始/.test(await person.text()), 'the window is in Chinese');
     await person.shot('window');
     await person.tick();
     await person.start();
-    await a.until('waiting_for_person_again');
-    await person.shot('again');
-    await person.page.click('.pf-v6-c-card .pf-v6-c-action-list button.pf-m-primary');
     const p = await a.until('succeeded');
     check(p.state === 'succeeded' && /[\u4e00-\u9fff]/.test(p.message), `done (${p.message})`);
     await person.shot('done');

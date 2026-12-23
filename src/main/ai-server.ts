@@ -4,30 +4,31 @@
 // checks of the page itself; there is no other way to the hardware from here.
 // No Electron in this file, so the tests run it as it is.
 // Design: docs/dev/ai-control.md.
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { Lang } from '../shared/i18n';
 import { explain, isErrorCode, type ErrorCode } from '../ai/codes';
-import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CLIENTS, MAX_REQUEST, PROTOCOL, type Answer, type Choice, type Data, type Hello, type Role, type SessionFile } from '../ai/protocol';
+import { proof, sameText } from '../ai/client';
+import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
 import { argumentProblem, tool } from '../ai/tools';
 
 export interface Client { id: number; name: string; role: Role }
 
-/** What the page is asked. `storage` only comes from the command line, with its switch on. */
+/** What the page is asked. */
 export type PageRequest =
   | { method: 'status' | 'boards' | 'drives' | 'withdraw' | 'progress' | 'dropped'; client: Client }
   | { method: 'steps' | 'releases'; client: Client; board: string }
   | { method: 'log'; client: Client; lines: number }
   | { method: 'plan'; client: Client; choice: Choice }
-  | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string; storage?: number };
+  | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
 export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
 
 export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string }
-export interface AiState { on: boolean; cliWrites: boolean; clients: Client[]; calls: CallRecord[] }
+export interface AiState { on: boolean; clients: Client[]; calls: CallRecord[] }
 
 export interface AiServerOptions {
   /** Where the session file, the socket and the launcher are: a folder of this user's app data. */
@@ -45,6 +46,11 @@ export interface AiServerOptions {
   planMs?: number;
 }
 
+/** A line as an object, or null. */
+function parsed(line: string): Record<string, unknown> | null {
+  try { const x = JSON.parse(line) as unknown; return x && typeof x === 'object' ? x as Record<string, unknown> : null; } catch { return null; }
+}
+
 /** `f` on every untrusted_text in an answer. */
 function onData(x: unknown, f: (s: string) => string): unknown {
   if (Array.isArray(x)) return x.map((y) => onData(y, f));
@@ -54,38 +60,41 @@ function onData(x: unknown, f: (s: string) => string): unknown {
 
 const KEEP_CALLS = 500;
 const MAX_OPEN_CALLS = 8;
-const CLI_WRITE = 'write';
+/** The log file is started anew above this size; one older one is kept. */
+const MAX_LOG_FILE = 1 << 20;
 
-interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number }
+interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
-  private token = Buffer.alloc(0);
+  private token = '';
   private socketDir: string | null = null;
   private address = '';
   private readonly conns = new Map<number, Conn>();
   private readonly waiting = new Set<Socket>();
   private calls: CallRecord[] = [];
   private nextId = 1;
-  /** Held in memory only: a file of the user's cannot turn it on, and it is off again at the next start. */
-  private cliWrites = false;
 
   constructor(private readonly o: AiServerOptions) {}
 
   get sessionFile(): string { return join(this.o.dir, 'session.json'); }
+  get logFile(): string { return join(this.o.dir, 'ai-control.log'); }
   state(): AiState {
-    return { on: !!this.server, cliWrites: this.cliWrites, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
+    return { on: !!this.server, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
   }
   /** The calls since the app started, for the saved log. */
   callLines(): string[] { return this.calls.map((c) => `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}`); }
-
-  setCliWrites(on: boolean): void { this.cliWrites = on && !!this.server; this.changed(); }
 
   async start(): Promise<void> {
     if (this.server) return;
     const win = (this.o.platform ?? process.platform) === 'win32';
     mkdirSync(this.o.dir, { recursive: true, mode: 0o700 });
-    if (!win) chmodSync(this.o.dir, 0o700);
+    if (!win) {
+      // Not through a link, and not a folder of somebody else's.
+      const d = lstatSync(this.o.dir);
+      if (!d.isDirectory() || d.uid !== process.getuid!()) throw new Error('The folder for assistant control is not a folder of this user.');
+      chmodSync(this.o.dir, 0o700);
+    }
     const token = randomBytes(32).toString('hex');
     const name = randomBytes(8).toString('hex');
     // A socket path has room for about 100 bytes; a deep home folder does not fit.
@@ -99,7 +108,7 @@ export class AiServer {
     await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen({ path: address }, () => { server.off('error', reject); resolve(); }); });
     server.on('error', (e) => this.o.log(`assistant control: ${e.message}`));
     if (!win) chmodSync(address, 0o600);
-    this.token = Buffer.from(token);
+    this.token = token;
     this.address = address;
     this.server = server;
     rmSync(this.sessionFile, { force: true });
@@ -113,10 +122,9 @@ export class AiServer {
     const server = this.server;
     if (!server) return;
     this.server = null;
-    this.cliWrites = false;
     // A second copy of the app may have put its own there since.
-    try { if ((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).token === this.token.toString()) rmSync(this.sessionFile, { force: true }); } catch { /* gone */ }
-    this.token = Buffer.alloc(0);
+    try { if ((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).token === this.token) rmSync(this.sessionFile, { force: true }); } catch { /* gone */ }
+    this.token = '';
     server.close();
     for (const s of this.waiting) s.destroy();
     for (const c of [...this.conns.values()]) c.socket.destroy();
@@ -132,15 +140,20 @@ export class AiServer {
     if (!this.server || this.waiting.size >= MAX_CLIENTS * 2) { socket.destroy(); return; }
     this.waiting.add(socket);
     let conn: Conn | null = null;
+    let nonces: [string, string] | null = null;
     const timer = setTimeout(() => { if (!conn) socket.destroy(); }, this.o.helloMs ?? 5000);
     // Several bytes of one character can arrive in two chunks.
     const utf8 = new StringDecoder('utf8');
     const read = lineReader(MAX_REQUEST, (line) => {
       if (socket.destroyed) return;
       if (conn) { void this.call(conn, line); return; }
+      if (!nonces) {
+        nonces = this.hello(socket, line);
+        return;
+      }
       clearTimeout(timer);
       this.waiting.delete(socket);
-      conn = this.hello(socket, line);
+      conn = this.login(socket, line, nonces);
     }, () => socket.destroy());
     socket.on('data', (b: Buffer) => read(utf8.write(b)));
     socket.on('error', () => socket.destroy());
@@ -156,32 +169,56 @@ export class AiServer {
     });
   }
 
-  private hello(socket: Socket, line: string): Conn | null {
-    let h: Partial<Hello> | null = null;
-    try { h = JSON.parse(line) as Partial<Hello>; } catch { /* refused below */ }
-    const got = Buffer.from(typeof h?.token === 'string' ? h.token : '');
-    const good = h?.hello === PROTOCOL && (h.role === 'mcp' || h.role === 'cli') && this.token.length > 0 && got.length === this.token.length && timingSafeEqual(got, this.token);
+  /** The launcher's nonce, answered with the app's proof; nothing else is said yet. */
+  private hello(socket: Socket, line: string): [string, string] | null {
+    const h = parsed(line);
+    if (!this.token || h?.hello !== PROTOCOL || typeof h.nonce !== 'string' || !NONCE.test(h.nonce)) { socket.destroy(); return null; }
+    const mine = randomBytes(16).toString('hex');
+    socket.write(`${JSON.stringify({ nonce: mine, proof: proof(this.token, proofText('app', h.nonce, mine, this.address)) })}\n`);
+    return [h.nonce, mine];
+  }
+
+  private login(socket: Socket, line: string, [theirs, mine]: [string, string]): Conn | null {
+    const h = parsed(line);
+    const role = h?.role === 'mcp' || h?.role === 'cli' ? h.role : null;
+    const good = !!this.token && !!role && sameText(h!.proof, proof(this.token, proofText(role, theirs, mine, this.address)));
     const code: ErrorCode | null = !good ? 'NOT_ALLOWED' : this.conns.size >= MAX_CLIENTS ? 'TOO_MANY_CLIENTS' : null;
     if (code) {
       this.o.log(`assistant control: a connection was refused (${code})`);
+      this.keep({ time: new Date().toISOString(), client: '?', tool: '(connect)', args: '', outcome: code });
       socket.end(`${JSON.stringify({ ok: false, code })}\n`);
       return null;
     }
-    const conn: Conn = { id: this.nextId++, name: clientName(h!.name), role: h!.role!, socket, plans: new Map(), open: 0 };
+    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     socket.write(`${JSON.stringify({ ok: true, app: this.o.version })}\n`);
-    this.o.log(`assistant control: ${conn.name} connected (${conn.role})`);
+    this.o.log(`assistant control: connected (${conn.role})`);
     this.changed();
     return conn;
   }
 
+  /** One line in the log file beside the session file, for whoever wants to know later what an assistant did. */
+  private keep(rec: CallRecord) {
+    try {
+      let size = 0;
+      try { size = statSync(this.logFile).size; } catch { /* the first line */ }
+      if (size > MAX_LOG_FILE) renameSync(this.logFile, this.logFile.replace(/\.log$/, '.old.log'));
+      appendFileSync(this.logFile, `${JSON.stringify(rec)}\n`, { mode: 0o600 });
+    } catch (e) { this.o.log(`assistant control: the log could not be written: ${(e as Error).message}`); }
+  }
+
   private async call(c: Conn, line: string): Promise<void> {
-    let m: { id?: unknown; tool?: unknown; args?: unknown };
+    let m: { id?: unknown; tool?: unknown; args?: unknown; client?: unknown };
     try { m = JSON.parse(line) as typeof m; } catch { c.socket.destroy(); return; }
     if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.id)) { c.socket.destroy(); return; }
     const id = m.id as number;
     let r: PageAnswer;
-    if (c.open >= MAX_OPEN_CALLS) r = { ok: false, code: 'APP_BUSY' };
+    const now = Math.floor(Date.now() / 60_000);
+    if (c.minute !== now) { c.minute = now; c.count = 0; }
+    // What it calls itself, with its first call; it does not change under an open window.
+    if (c.name === '?' && typeof m.client === 'string') { c.name = clientName(m.client); this.changed(); }
+    if (++c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
+    else if (c.open >= MAX_OPEN_CALLS) r = { ok: false, code: 'APP_BUSY' };
     else {
       c.open++;
       try { r = await this.run(c, m.tool, m.args ?? {}); } catch (e) {
@@ -206,7 +243,7 @@ export class AiServer {
     // A wait for progress repeats for as long as a write takes: only its last one is kept.
     const last = this.calls[this.calls.length - 1];
     if (rec.tool === 'get_progress' && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
-    else this.o.log(`assistant control: ${rec.client}: ${rec.tool} ${rec.args} -> ${rec.outcome}`);
+    else this.keep(rec);
     this.calls.push(rec);
     if (this.calls.length > KEEP_CALLS) this.calls = this.calls.slice(-KEEP_CALLS);
     this.changed();
@@ -214,7 +251,6 @@ export class AiServer {
 
   private async run(c: Conn, name: unknown, args: unknown): Promise<PageAnswer> {
     const client: Client = { id: c.id, name: c.name, role: c.role };
-    if (name === CLI_WRITE && c.role === 'cli') return this.cliWrite(c, client, args);
     const def = tool(name);
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);
@@ -236,7 +272,7 @@ export class AiServer {
         if (!r.ok) return r;
         const { digest, ...result } = r.result;
         if (typeof digest !== 'string') return { ok: true, result };
-        const id = randomBytes(6).toString('hex');
+        const id = randomBytes(16).toString('hex');
         c.plans.set(id, { choice, digest, at: Date.now() });
         if (c.plans.size > 20) c.plans.delete(c.plans.keys().next().value!);
         return { ok: true, result: { plan_id: id, ...result } };
@@ -244,7 +280,11 @@ export class AiServer {
       case 'download': case 'request_start': {
         const p = this.plan(c, a.plan_id);
         if (!p) return { ok: false, code: 'PLAN_UNKNOWN' };
-        return this.o.page({ method: def.name === 'download' ? 'download' : 'request', client, choice: p.choice, digest: p.digest });
+        if (def.name === 'download') return this.o.page({ method: 'download', client, choice: p.choice, digest: p.digest });
+        const r = await this.o.page({ method: 'request', client, choice: p.choice, digest: p.digest });
+        // Used once: whatever comes of it, another request needs another plan.
+        if (r.ok) c.plans.delete(a.plan_id);
+        return r;
       }
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
     }
@@ -253,19 +293,7 @@ export class AiServer {
   /** A plan of this client; another client's is unknown to it. */
   private plan(c: Conn, id: string): { choice: Choice; digest: string } | null {
     const p = c.plans.get(id);
-    return p && Date.now() - p.at < (this.o.planMs ?? 30 * 60_000) ? p : null;
-  }
-
-  /** The command line's write: it names the board again and the storage's exact size, and nobody clicks (docs/dev/ai-control.md). */
-  private async cliWrite(c: Conn, client: Client, args: unknown): Promise<PageAnswer> {
-    if (!this.cliWrites) return { ok: false, code: 'WRITES_NOT_ON' };
-    if ([...this.conns.values()].some((x) => x.role === 'mcp')) return { ok: false, code: 'ASSISTANT_CONNECTED' };
-    const a = args as { plan_id?: unknown; board?: unknown; storage_bytes?: unknown };
-    const p = typeof a?.plan_id === 'string' ? this.plan(c, a.plan_id) : null;
-    if (!p) return { ok: false, code: 'PLAN_UNKNOWN' };
-    if (a.board !== p.choice.board) return { ok: false, code: 'WRONG_BOARD' };
-    if (!Number.isSafeInteger(a.storage_bytes) || (a.storage_bytes as number) <= 0) return { ok: false, code: 'STORAGE_MISMATCH' };
-    return this.o.page({ method: 'request', client, choice: p.choice, digest: p.digest, storage: a.storage_bytes as number });
+    return p && Date.now() - p.at < (this.o.planMs ?? 10 * 60_000) ? p : null;
   }
 
   /** The page's answer, at once, or when its state is another one than now, or after `seconds`. */

@@ -1,10 +1,10 @@
 // The page's side of assistant control (docs/dev/ai-control.md): it answers
 // the calls main/ai-server.ts lets through by using the page as a person
 // would, with the page's own setters, checks and texts (App.tsx gives them
-// as Host), and shows what an assistant asked for. A write starts in one
-// place only: the click handler of AskWindow, or for the command line with
-// its own switch on, autoStart. Texts from an assistant are never shown;
-// its name is, as what it calls itself.
+// as Host), and shows what an assistant asked for. A request may get files
+// and read the board, as the page's own Start does; the first write waits
+// for one thing only, the click handler of AskWindow. Texts from an
+// assistant are never shown; its name is, as what it calls itself.
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, AlertActionLink, Button, Checkbox, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection,
@@ -37,6 +37,8 @@ export interface Host {
   /** Simple mode's own answers: everything chosen, and why Start would not go. */
   ready: boolean;
   why: string | null;
+  /** A release list this choice needs is not there. */
+  listMissing: boolean;
   /** The rows of Simple mode's Confirm page. */
   rows: Array<[string, string]>;
   erases: string;
@@ -59,6 +61,11 @@ export interface Host {
   /** What the page's own Start button does. */
   start(): void;
   leaveRun(): void;
+  /** What the board said, for the question before the first write; null while there is no such question. */
+  confirmFacts: React.ReactNode;
+  answer(ok: boolean): void;
+  /** Ends a run that has not been confirmed: a download, or the reading of the board. */
+  endBeforeWriting(): void;
   errorText(e: string): string;
 }
 interface RunView {
@@ -69,12 +76,20 @@ interface RunView {
   result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; partly?: string; reason?: string } | null;
 }
 
-interface Ask { client: Client; choice: Choice; digest: string; rows: Array<[string, string]>; erases: string; drive: Target | null }
+/**
+ * A request from its start to the person's answer. For a card or drive the window comes first ("ask"); for a board
+ * the files are got and the board is read ("prepare"), and the window shows what the board said. "over": taken back.
+ */
+interface Request { client: Client; choice: Choice; digest: string; rows: Array<[string, string]>; erases: string; drive: Target | null; phase: 'ask' | 'prepare' | 'over' }
 type Outcome = { state: 'refused' | 'ended' | 'failed'; code: ErrorCode } | { state: 'succeeded'; title: string };
 interface Download { client: Client; percent: number; stop: boolean }
 
 const PLAN_WAIT = 45_000;
-const ASK_MINUTES = 15;
+const ASK_MINUTES = 10;
+/** After this many refusals in a row the app takes no more requests until the person allows them again. */
+const REFUSALS = 2;
+/** Why a request cannot go on with what is on USB; null when the right chip is there, once. */
+const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', several: 'SEVERAL_BOARDS', other_chip: 'WRONG_BOARD', unknown_chip: 'WRONG_BOARD', no_driver: 'NO_DRIVER', wrong_driver: 'NO_DRIVER' } as Record<string, ErrorCode>)[state] ?? null);
 const pause = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const no = (code: ErrorCode, details?: Data): PageAnswer => ({ ok: false, code, ...(details ? { details } : {}) });
 const yes = (result: Record<string, unknown>): PageAnswer => ({ ok: true, result });
@@ -104,16 +119,17 @@ export function useAssistant(host: Host) {
   const words = useRef({ t, lang });
   words.current = { t, lang };
   const [state, setState] = useState<AiState | null>(null);
-  const [ask, setAskState] = useState<Ask | null>(null);
-  const asked = useRef<Ask | null>(null);
-  const setAsk = (a: Ask | null) => { asked.current = a; setAskState(a); };
+  const [ask, setAskState] = useState<Request | null>(null);
+  const asked = useRef<Request | null>(null);
+  const setAsk = (a: Request | null) => { asked.current = a; setAskState(a); };
+  const refusals = useRef(0);
+  const [off, setOff] = useState(false);
   const last = useRef<Outcome | null>(null);
   const loading = useRef<Download | null>(null);
   const loadingDone = useRef<Promise<void>>(Promise.resolve());
   const planning = useRef(false);
-  /** The command line's write: the storage's exact size stands in for the click. One run only. */
-  const auto = useRef<{ bytes: number } | null>(null);
-  const autoFailed = useRef<ErrorCode | null>(null);
+  /** Why the run ended, when it was not the job's own result: taken back, or the board went away. */
+  const endedBy = useRef<ErrorCode | null>(null);
   /** Between the click and the run page. */
   const starting = useRef(false);
   const go = () => {
@@ -144,7 +160,7 @@ export function useAssistant(host: Host) {
     // The effects of the choice (lists, the image, the firmware for an update) begin after the render.
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };
-    if (!await settled()) return no('LISTS_NOT_LOADED');
+    if (!await settled() || h().listMissing) return no('LISTS_NOT_LOADED');
     if (c.task === 'armbian') {
       const id = c.image ?? h().imageIds[0];
       if (!id) return no('LISTS_NOT_LOADED');
@@ -207,9 +223,9 @@ export function useAssistant(host: Host) {
     const h = now.current;
     const tt = words.current.t;
     const why = (code: ErrorCode) => explain(code, words.current.lang);
-    if (asked.current) {
-      const mine = asked.current.client.id === client.id;
-      return { state: 'waiting_for_person', yours: mine, on_the_screen: tt('ai.see.ask'), change_key: 'ask' };
+    const q = asked.current;
+    if (q && (q.phase === 'ask' || h.run?.confirm)) {
+      return { state: 'waiting_for_person', yours: q.client.id === client.id, on_the_screen: tt('ai.see.ask'), ...(h.run?.confirm ? { board_read: boardRead(h.run.confirm) } : {}), change_key: 'ask' };
     }
     if (loading.current) return { state: 'downloading', yours: loading.current.client.id === client.id, percent: loading.current.percent, change_key: 'dl' };
     const r = h.run;
@@ -222,12 +238,13 @@ export function useAssistant(host: Host) {
     const stages = r.stages.map((s) => ({ step: asData('app and chosen names', s.label, 200), ...(s.percent === null ? {} : { percent: s.percent }), ...(s.note ? { note: asData('app and board', s.note, 200) } : {}), ...(s.eta ? { time_left: s.eta } : {}) }));
     if (!r.result) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
-      if (r.confirm) return { state: 'waiting_for_person_again', on_the_screen: tt('ai.see.again'), board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
+      if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
+      if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
       return { state: 'running', job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), change_key: `run${at}` };
     }
     if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], change_key: 'ok' };
-    const code = autoFailed.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
-    return { state: code === 'REFUSED_BY_PERSON' ? 'refused' : 'failed', ...why(code), message: asData('app and tools', r.result.title), ...(r.result.detail ? { detail: asData('tools', r.result.detail) } : {}),
+    const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
+    return { state: code === 'REFUSED_BY_PERSON' ? 'refused' : code === 'REQUEST_ENDED' ? 'ended' : 'failed', ...why(code), message: asData('app and tools', r.result.title), ...(r.result.detail ? { detail: asData('tools', r.result.detail) } : {}),
       partly_written: !!r.result.partly, change_key: 'failed' };
   };
   /** The storage as the board reported it, for the window the page shows now. */
@@ -327,17 +344,18 @@ export function useAssistant(host: Host) {
       case 'log': return yes({ lines: (h.run?.log ?? []).slice(-req.lines).map((l) => asData('log', l, 400)) });
       case 'progress': return yes(progress(req.client));
       case 'withdraw':
-        if (!asked.current) return yes({ withdrawn: false });
+        // Also after the click there is nothing left to take back: a write that runs is the person's.
+        if (!asked.current) return yes({ withdrawn: false, note: tt('ai.withdraw.none') });
         if (asked.current.client.id !== req.client.id) return no('APP_BUSY');
-        setAsk(null);
-        ended({ state: 'ended', code: 'REQUEST_ENDED' });
+        takeBack('REQUEST_ENDED');
         return yes({ withdrawn: true });
       case 'dropped':
-        if (asked.current?.client.id === req.client.id) { setAsk(null); ended({ state: 'ended', code: 'REQUEST_ENDED' }); }
+        if (asked.current?.client.id === req.client.id) takeBack('REQUEST_ENDED');
         if (loading.current?.client.id === req.client.id) await makeWay();
         return yes({});
       case 'plan': case 'download': case 'request': {
         if (isBusy()) return no('APP_BUSY');
+        if (req.method === 'request' && refusals.current >= REFUSALS) return no('REQUESTS_OFF');
         planning.current = true;
         try {
           if (req.method === 'plan') {
@@ -351,11 +369,14 @@ export function useAssistant(host: Host) {
           if ('ok' in p) return p;
           if (now.current.run) return no('APP_BUSY');
           if (req.method === 'download') { download(req.client, req.choice); return yes({ state: 'downloading' }); }
-          if (req.storage !== undefined) return autoStart(req.storage, p.drive);
+          const b = woaBoard(req.choice.board)!;
+          if (taskFacts(b, req.choice.task)!.fn) { const bad = boardFault((await connected(b)).state as string); if (bad) return no(bad); }
           last.current = null;
-          setAsk({ client: req.client, choice: req.choice, digest: p.digest, rows: now.current.rows, erases: now.current.erases, drive: p.drive });
-          api.ai?.attention();
-          return yes({ state: 'waiting_for_person', on_the_screen: tt('ai.see.ask') });
+          endedBy.current = null;
+          const first = !!p.drive;
+          setAsk({ client: req.client, choice: req.choice, digest: p.digest, rows: now.current.rows, erases: now.current.erases, drive: p.drive, phase: first ? 'ask' : 'prepare' });
+          if (first) api.ai?.attention(); else go();
+          return yes({ state: first ? 'waiting_for_person' : 'preparing', on_the_screen: tt('ai.see.ask'), ...(first ? {} : { note: tt('ai.preparing') }) });
         } finally { planning.current = false; }
       }
       default: return no('UNKNOWN_TOOL');
@@ -364,29 +385,36 @@ export function useAssistant(host: Host) {
   const answerRef = useRef(answer);
   answerRef.current = answer;
 
-  // --- the command line's write (its own switch, off at every start) ---
-  const autoStart = (bytes: number, drive: Target | null): PageAnswer => {
-    if (drive && drive.size !== bytes) return no('STORAGE_MISMATCH');
-    autoFailed.current = null;
-    auto.current = drive ? null : { bytes };
-    go();
-    return yes({ state: 'running' });
+  /** Ends a request the person has not answered: taken back, its client gone, no answer, or the board gone. Nothing was written. */
+  const takeBack = (code: ErrorCode) => {
+    const q = asked.current;
+    if (!q) return;
+    if (q.phase === 'ask') { setAsk(null); ended({ state: 'ended', code }); return; }
+    endedBy.current = code;
+    if (now.current.run?.confirm) { setAsk(null); now.current.answer(false); return; }
+    // Between two steps there may be nothing to cancel yet: the question is then answered with no when it comes (below).
+    setAsk({ ...q, phase: 'over' });
+    now.current.endBeforeWriting();
   };
-  /** The board was read: whether the command line's size is this storage's. Null: a person answers, as always. */
-  const planned = (summary: unknown): boolean | null => {
-    const a = auto.current;
-    auto.current = null;
-    if (!a) return null;
-    const s = summary as { capacity?: number | null; fresh?: unknown } | null;
-    autoFailed.current = s?.fresh ? 'FRESH_NOT_CONFIRMED' : s?.capacity !== a.bytes ? 'STORAGE_MISMATCH' : null;
-    return autoFailed.current === null;
-  };
+  const question = !!ask && ask.phase !== 'ask' && !!host.run?.confirm;
   useEffect(() => {
-    if (host.run) starting.current = false;
-    // Try again, by a person, asks again.
-    if (host.run?.result) auto.current = null;
-    if (!host.run && !starting.current) { auto.current = null; autoFailed.current = null; }
-  }, [host.run]);
+    if (host.run) starting.current = false; else if (!asked.current) endedBy.current = null;
+    const q = asked.current;
+    if (!q || q.phase === 'ask') return;
+    if (host.run?.result) setAsk(null);
+    else if (question && q.phase === 'over') { setAsk(null); now.current.answer(false); } else if (question) api.ai?.attention();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host.run, question]);
+  // The board the window speaks of must stay connected: another one plugged in later is not it.
+  useEffect(() => {
+    if (!question) return undefined;
+    let gone = 0;
+    const id = setInterval(() => {
+      rockchipDevices().then((d) => { gone = d.length === 1 ? 0 : gone + 1; if (gone >= 2) takeBack('BOARD_GONE'); }, () => {});
+    }, 1500);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question]);
 
   useEffect(() => {
     if (!api.ai) return undefined;
@@ -399,52 +427,68 @@ export function useAssistant(host: Host) {
   }, []);
   useEffect(() => { api.ai?.setLang(lang); }, [lang]);
   // A window nobody answered does not wait for ever.
+  const shown = !!ask && (ask.phase === 'ask' || (ask.phase === 'prepare' && question));
   useEffect(() => {
-    if (!ask) return undefined;
-    const id = setTimeout(() => { setAsk(null); ended({ state: 'ended', code: 'REQUEST_ENDED' }); }, ASK_MINUTES * 60_000);
+    if (!shown) return undefined;
+    const id = setTimeout(() => takeBack('REQUEST_ENDED'), ASK_MINUTES * 60_000);
     return () => clearTimeout(id);
-  }, [ask]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
 
-  /** Called by the click in AskWindow only. The card is looked at once more: it may have been changed while the window was open. */
+  /** Called by the click in AskWindow only. A card is looked at once more: it may have been changed while the window was open. */
   const personStarts = async () => {
     const a = asked.current;
-    if (!a) return;
+    if (!a || a.phase === 'over') return;
     const h = now.current;
-    let bad: ErrorCode | null = h.run ? 'APP_BUSY' : digestOf(JSON.stringify([a.choice, h.rows, h.file, h.erases])) === a.digest ? null : 'PLAN_CHANGED';
-    if (!bad && a.drive) {
-      const there = (await api.listDrives(0)).targets.some((x) => driveId(x) === driveId(a.drive!));
-      if (!there) bad = 'DRIVE_GONE';
+    if (a.phase === 'prepare') {
+      if (!h.run?.confirm) return;
+      refusals.current = 0;
+      // From here on it is the person's job: what the assistant does or whether it is still there changes nothing.
+      setAsk(null);
+      h.answer(true);
+      return;
     }
+    let bad: ErrorCode | null = h.run ? 'APP_BUSY' : digestOf(JSON.stringify([a.choice, h.rows, h.file, h.erases])) === a.digest ? null : 'PLAN_CHANGED';
+    if (!bad && a.drive && !(await api.listDrives(0)).targets.some((x) => driveId(x) === driveId(a.drive!))) bad = 'DRIVE_GONE';
     if (asked.current !== a) return;
     setAsk(null);
     if (bad) { ended({ state: 'failed', code: bad }); return; }
-    auto.current = null;
+    refusals.current = 0;
     go();
   };
-  const personRefuses = () => { setAsk(null); ended({ state: 'refused', code: 'REFUSED_BY_PERSON' }); };
+  const personRefuses = () => {
+    const a = asked.current;
+    if (!a) return;
+    refusals.current++;
+    if (refusals.current >= REFUSALS) setOff(true);
+    setAsk(null);
+    if (a.phase === 'ask') ended({ state: 'refused', code: 'REFUSED_BY_PERSON' }); else now.current.answer(false);
+  };
 
   const element = (
     <>
-      <AssistantBanner state={state} />
-      {ask && <AskWindow ask={ask} onStart={personStarts} onRefuse={personRefuses} />}
+      <AssistantBanner state={state} off={off} onAllow={() => { refusals.current = 0; setOff(false); }} />
+      {ask && shown && <AskWindow key={lang} ask={ask} read={question ? (host.run!.confirm as { capacity?: number | null }).capacity ?? null : null} facts={question ? host.confirmFacts : null} onStart={personStarts} onRefuse={personRefuses} />}
     </>
   );
-  return { element, makeWay, planned };
+  return { element, makeWay, asks: !!ask && ask.phase !== 'ask' };
 }
 
 /** The app's own window for what an assistant prepared. Every text is the app's; the assistant's name is given as its claim. */
-function AskWindow({ ask, onStart, onRefuse }: { ask: Ask; onStart: () => Promise<void>; onRefuse: () => void }) {
+function AskWindow({ ask, read, facts: said, onStart, onRefuse }: { ask: Request; read: number | null; facts: React.ReactNode; onStart: () => Promise<void>; onRefuse: () => void }) {
   const { t } = useI18n();
   const [ticked, setTicked] = useState(false);
   const [going, setGoing] = useState(false);
-  // A click or Enter meant for something else must not land here as the window opens.
+  // Time to read, and a click or Enter meant for something else must not land here as the window opens.
   const [armed, setArmed] = useState(false);
-  useEffect(() => { const id = setTimeout(() => setArmed(true), 1500); return () => clearTimeout(id); }, []);
+  const refuse = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { const id = setTimeout(() => setArmed(true), 2000); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = setTimeout(() => refuse.current?.focus(), 100); return () => clearTimeout(id); }, []);
   const b = woaBoard(ask.choice.board)!;
   const facts = taskFacts(b, ask.choice.task)!;
   const storage = ask.drive
     ? t('ai.ask.storage.drive', { name: cleanText(ask.drive.description, 80), size: `${formatBytes(ask.drive.size)}, ${ask.drive.size} B`, device: ask.drive.device })
-    : t('ai.ask.storage.board', { storage: t(facts.storage === 'spinor' ? 'storage.spinor' : 'storage.emmc'), board: b.name });
+    : t(read === null ? 'ai.ask.storage.unknown' : 'ai.ask.storage.board', { storage: t(facts.storage === 'spinor' ? 'storage.spinor' : 'storage.emmc'), board: b.name, size: read === null ? '' : `${formatBytes(read)}, ${read} B` });
   const rows: Array<[string, string]> = [[t('ai.ask.storage'), storage], ...ask.rows];
   return (
     <Modal isOpen onClose={() => { if (armed) onRefuse(); }} variant="medium" aria-labelledby="ai-ask-title" id="ai-ask">
@@ -456,6 +500,7 @@ function AskWindow({ ask, onStart, onRefuse }: { ask: Ask; onStart: () => Promis
           <DescriptionList isHorizontal>
             {rows.map(([k, v]) => <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>)}
           </DescriptionList>
+          {said && <><Content component="h3">{t('ai.ask.read')}</Content>{said}</>}
           <Content component="p" className="muted" id="ai-ask-who">{t('ai.ask.who', { name: ask.client.name })}</Content>
           <Checkbox id="ai-ask-understood" label={t('ai.ask.tick')} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
         </Stack>
@@ -463,7 +508,7 @@ function AskWindow({ ask, onStart, onRefuse }: { ask: Ask; onStart: () => Promis
       <ModalFooter>
         {/* isTrusted: a click made by a script in the page does not count. */}
         <Button id="ai-ask-start" variant="danger" isDisabled={!ticked || !armed || going} onClick={(e) => { if (!e.nativeEvent.isTrusted || going) return; setGoing(true); void onStart(); }}>{t('s.start')}</Button>
-        <Button id="ai-ask-refuse" variant="secondary" onClick={onRefuse}>{t('ai.ask.refuse')}</Button>
+        <Button id="ai-ask-refuse" ref={refuse} variant="secondary" onClick={onRefuse}>{t('ai.ask.refuse')}</Button>
         <Button id="ai-ask-stop" variant="link" onClick={() => { onRefuse(); void api.ai?.set(false); }}>{t('ai.stop')}</Button>
       </ModalFooter>
     </Modal>
@@ -474,23 +519,24 @@ const Calls = ({ state }: { state: AiState }) => (state.calls.length === 0 ? nul
   : <List isPlain className="ai-calls">{state.calls.slice(-30).reverse().map((c, i) => <ListItem key={`${c.time}-${i}`}>{`${c.time.slice(11, 19)} ${c.client}: ${c.tool} ${c.args === '{}' ? '' : c.args} ${c.outcome}`}</ListItem>)}</List>);
 
 /** On every page while something is connected: who, what it did, and Stop. */
-function AssistantBanner({ state }: { state: AiState | null }) {
+function AssistantBanner({ state, off, onAllow }: { state: AiState | null; off: boolean; onAllow: () => void }) {
   const { t } = useI18n();
   const [calls, setCalls] = useState(false);
-  if (!state?.on || (!state.clients.length && !state.cliWrites)) return null;
+  if (!state?.on || (!state.clients.length && !off)) return null;
   const names = [...new Set(state.clients.map((c) => c.name))].join(', ');
   return (
     <PageSection aria-label={t('ai.settings')} className="update-notice" id="ai-banner">
-      <Alert isInline variant={state.cliWrites ? 'warning' : 'info'} title={state.clients.length ? t('ai.on', { names }) : t('ai.cli.on')}
-        actionLinks={<><AlertActionLink id="ai-stop" onClick={() => { void api.ai?.set(false); }}>{t('ai.stop')}</AlertActionLink><AlertActionLink id="ai-calls" onClick={() => setCalls(!calls)}>{t('ai.calls')}</AlertActionLink></>}>
-        {t('ai.on.text')}{state.cliWrites && state.clients.length ? ` ${t('ai.cli.on')}` : ''}
+      <Alert isInline variant="info" title={state.clients.length ? t('ai.on', { names }) : t('ai.requests.off')}
+        actionLinks={<><AlertActionLink id="ai-stop" onClick={() => { void api.ai?.set(false); }}>{t('ai.stop')}</AlertActionLink><AlertActionLink id="ai-calls" onClick={() => setCalls(!calls)}>{t('ai.calls')}</AlertActionLink>
+          {off && <AlertActionLink id="ai-allow" onClick={onAllow}>{t('ai.requests.allow')}</AlertActionLink>}</>}>
+        {t('ai.on.text')}{off && state.clients.length ? ` ${t('ai.requests.off')}` : ''}
         {calls && <Calls state={state} />}
       </Alert>
     </PageSection>
   );
 }
 
-/** The section in Settings: the switch, what to give the assistant, and the command line's own switch. */
+/** The section in Settings: the switch, what to give the assistant, and where the command line is. */
 export function AssistantSettings({ open }: { open: boolean }) {
   const { t } = useI18n();
   const [info, setInfo] = useState<AiInfo | null>(null);
@@ -517,10 +563,9 @@ export function AssistantSettings({ open }: { open: boolean }) {
             <CopyBlock text={JSON.stringify({ mcpServers: { 'maskrom-studio': { command, args, env } } }, null, 2)} />
             <FormHelperText><HelperText><HelperTextItem>{t('ai.settings.config.help')}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
-          <FormGroup fieldId="set-ai-cli" label={t('ai.settings.cli')} hasNoPaddingTop>
+          <FormGroup fieldId="ai-cli" label={t('ai.settings.cli')} hasNoPaddingTop>
             <Content component="p" className="selectable">{cli}</Content>
-            <Switch id="set-ai-cli" label={t('ai.settings.cli.switch')} isChecked={info.cliWrites} onChange={(_e, v) => { void api.ai!.setCliWrites(v); }} />
-            <FormHelperText><HelperText><HelperTextItem variant="warning">{t('ai.settings.cli.help')}</HelperTextItem></HelperText></FormHelperText>
+            <FormHelperText><HelperText><HelperTextItem>{t('ai.settings.cli.help')}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
           {info.calls.length > 0 && <ExpandableSection toggleText={t('ai.calls')} isExpanded={calls} onToggle={(_e, v) => setCalls(v)}><Calls state={info} /></ExpandableSection>}
         </>

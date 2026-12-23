@@ -1,14 +1,18 @@
 // The launcher's connection to the running app: reads the session file beside
-// the launcher, says the token, sends calls. Connects again when the app was
-// restarted. Node only.
+// the launcher, checks that the app knows the secret and proves that it does
+// too, sends calls. Connects again when the app was restarted. Node only.
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 import { explain, type ErrorCode } from './codes';
 import type { Lang } from '../shared/i18n';
-import { lineReader, MAX_ANSWER, PROTOCOL, type Answer, type Failure, type Hello, type HelloAnswer, type Role, type SessionFile } from './protocol';
+import { lineReader, MAX_ANSWER, NONCE, PROTOCOL, proofText, type Answer, type Challenge, type Failure, type LoginAnswer, type Role, type SessionFile } from './protocol';
 
 export type Reply = { ok: true; result: Record<string, unknown> } | { ok: false; error: Failure };
+
+export const proof = (secret: string, text: string): string => createHmac('sha256', Buffer.from(secret, 'hex')).update(text).digest('hex');
+export const sameText = (a: unknown, b: string): boolean => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a.padEnd(b.length).slice(0, b.length), 'latin1'), Buffer.from(b, 'latin1'));
 
 export class AppClient {
   private socket: Socket | null = null;
@@ -16,30 +20,32 @@ export class AppClient {
   private readonly pending = new Map<number, (r: Reply) => void>();
   private nextId = 1;
 
-  constructor(private readonly sessionFile: string, private readonly role: Role, public name: string, private readonly lang: Lang = 'en') {}
+  constructor(private readonly sessionFile: string, private readonly role: Role, private readonly lang: Lang = 'en') {}
 
-  private fail(code: ErrorCode): Reply { return { ok: false, error: explain(code, this.lang) }; }
+  /** Connected now, or why not. */
+  ready(): Promise<ErrorCode | null> {
+    if (this.socket) return Promise.resolve(null);
+    return (this.opening ??= this.open().finally(() => { this.opening = null; }));
+  }
 
-  async call(tool: string, args: Record<string, unknown> = {}): Promise<Reply> {
-    if (!this.socket) {
-      const bad = await (this.opening ??= this.open().finally(() => { this.opening = null; }));
-      if (bad) return this.fail(bad);
-    }
+  async call(tool: string, args: unknown = {}, client?: string): Promise<Reply> {
+    const bad = await this.ready();
+    if (bad) return { ok: false, error: explain(bad, this.lang) };
     const id = this.nextId++;
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      this.socket?.write(`${JSON.stringify({ id, tool, args })}\n`);
-      if (!this.socket) this.ended();
+      if (!this.socket) { this.ended(); return; }
+      this.socket.write(`${JSON.stringify({ id, tool, args, ...(client ? { client } : {}) })}\n`);
     });
   }
 
-  close(): void { this.socket?.end(); this.socket?.destroy(); this.ended(); }
+  close(): void { this.socket?.destroy(); this.ended(); }
 
   private ended() {
     this.socket = null;
     const all = [...this.pending.values()];
     this.pending.clear();
-    for (const f of all) f(this.fail('APP_NOT_REACHABLE'));
+    for (const f of all) f({ ok: false, error: explain('APP_NOT_REACHABLE', this.lang) });
   }
 
   private open(): Promise<ErrorCode | null> {
@@ -47,15 +53,24 @@ export class AppClient {
       let s: SessionFile;
       try { s = JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile; } catch { resolve('APP_NOT_REACHABLE'); return; }
       const socket = connect({ path: s.address });
-      let greeted = false;
-      const timer = setTimeout(() => { if (!greeted) socket.destroy(); }, 8000);
+      const nonce = randomBytes(16).toString('hex');
+      let step: 'hello' | 'login' | 'in' = 'hello';
+      const timer = setTimeout(() => { if (step !== 'in') socket.destroy(); }, 8000);
       const utf8 = new StringDecoder('utf8');
       const read = lineReader(MAX_ANSWER, (line) => {
         let m: unknown;
         try { m = JSON.parse(line); } catch { socket.destroy(); return; }
-        if (!greeted) {
-          greeted = true;
-          const h = m as HelloAnswer;
+        if (step === 'hello') {
+          const c = m as Partial<Challenge>;
+          // The app proves itself first: a false one gets nothing it could use.
+          if (typeof c.nonce !== 'string' || !NONCE.test(c.nonce) || !sameText(c.proof, proof(s.token, proofText('app', nonce, c.nonce, s.address)))) { resolve('NOT_ALLOWED'); socket.destroy(); return; }
+          step = 'login';
+          socket.write(`${JSON.stringify({ proof: proof(s.token, proofText(this.role, nonce, c.nonce, s.address)), role: this.role })}\n`);
+          return;
+        }
+        if (step === 'login') {
+          const h = m as LoginAnswer;
+          step = 'in';
           if (h.ok) this.socket = socket;
           resolve(h.ok ? null : h.code);
           return;
@@ -65,12 +80,13 @@ export class AppClient {
         this.pending.delete(a.id);
         f?.(a.ok ? { ok: true, result: a.result } : { ok: false, error: a.error });
       }, () => socket.destroy());
-      socket.on('connect', () => socket.write(`${JSON.stringify({ hello: PROTOCOL, token: s.token, role: this.role, name: this.name } satisfies Hello)}\n`));
+      socket.on('connect', () => socket.write(`${JSON.stringify({ hello: PROTOCOL, nonce })}\n`));
       socket.on('data', (b: Buffer) => read(utf8.write(b)));
       socket.on('error', () => {});
       socket.on('close', () => {
         clearTimeout(timer);
-        if (!greeted) resolve('APP_NOT_REACHABLE');
+        // After the first resolve() this does nothing.
+        resolve('APP_NOT_REACHABLE');
         if (this.socket === socket) this.ended();
       });
     });

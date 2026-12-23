@@ -16,15 +16,16 @@ export interface LauncherInfo {
 export interface InstallOptions { dir: string; source: string; exe: string; platform: string }
 
 export function launcherInfo({ dir, exe, platform }: Omit<InstallOptions, 'source'>): LauncherInfo {
-  return { command: exe, args: [join(dir, 'launcher.js'), 'mcp'], env: { ELECTRON_RUN_AS_NODE: '1' }, cli: join(dir, platform === 'win32' ? 'maskrom-studio.cmd' : 'maskrom-studio') };
+  // Without NODE_OPTIONS nothing else is loaded into it.
+  return { command: exe, args: [join(dir, 'launcher.js'), 'mcp'], env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' }, cli: join(dir, platform === 'win32' ? 'maskrom-studio.cmd' : 'maskrom-studio') };
 }
 
 /** The terminal script; null for a path it could not hold safely. */
 export function cliScript({ dir, exe, platform }: Omit<InstallOptions, 'source'>): string | null {
   const js = join(dir, 'launcher.js');
-  if (platform === 'win32') return /["%\r\n]/.test(exe + js) ? null : `@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${exe}" "${js}" %*\r\n`;
+  if (platform === 'win32') return /["%\r\n]/.test(exe + js) ? null : `@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\nset NODE_OPTIONS=\r\n"${exe}" "${js}" %*\r\n`;
   const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-  return `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(js)} "$@"\n`;
+  return `#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(js)} "$@"\n`;
 }
 
 /** Copies the launcher of this version there; every start with control on does it again. */
