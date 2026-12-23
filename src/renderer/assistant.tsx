@@ -424,6 +424,7 @@ export function useAssistant(host: Host) {
         if (loading.current?.client.id === req.client.id) await makeWay();
         return yes({});
       case 'plan': case 'download': case 'request': {
+        while (!asked.current && now.current.run && !now.current.run.result && Date.now() - closing.current < 5000) await pause(50);
         if (isBusy()) return no('APP_BUSY');
         if (req.method === 'request' && refusals.current >= REFUSALS) return no('REQUESTS_OFF');
         // Reading the board takes the place of the page the person is about to press Start on.
@@ -457,6 +458,9 @@ export function useAssistant(host: Host) {
   const answerRef = useRef(answer);
   answerRef.current = answer;
 
+  /** When a run was told to end: the next plan waits a moment for it instead of being called busy. */
+  const closing = useRef(0);
+  const sayNo = () => { closing.current = Date.now(); now.current.answer(false); };
   const refused = () => { refusals.current++; if (refusals.current >= REFUSALS) setOff(true); };
   /** Ends a request the person has not answered: taken back, its client gone, no answer, or the board gone. Nothing was written. */
   const takeBack = (code: ErrorCode) => {
@@ -466,9 +470,10 @@ export function useAssistant(host: Host) {
     if (code === 'REQUEST_ENDED' && (q.phase === 'ask' || now.current.run?.confirm)) refused();
     if (q.phase === 'ask') { setAsk(null); ended({ state: 'ended', code }); return; }
     endedBy.current = code;
-    if (now.current.run?.confirm) { setAsk(null); now.current.answer(false); return; }
+    if (now.current.run?.confirm) { setAsk(null); sayNo(); return; }
     // Between two steps there may be nothing to cancel yet: the question is then answered with no when it comes (below).
     setAsk({ ...q, phase: 'over' });
+    closing.current = Date.now();
     now.current.endBeforeWriting();
   };
   const question = !!ask && ask.phase !== 'ask' && !!host.run?.confirm;
@@ -478,7 +483,7 @@ export function useAssistant(host: Host) {
     const q = asked.current;
     if (!q || q.phase === 'ask') return;
     if (host.run?.result) setAsk(null);
-    else if (question && q.phase === 'over') { setAsk(null); now.current.answer(false); } else if (question) api.ai?.attention();
+    else if (question && q.phase === 'over') { setAsk(null); sayNo(); } else if (question) api.ai?.attention();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host.run, question]);
   // The board the window speaks of must stay connected: another one plugged in later is not it.
@@ -537,7 +542,7 @@ export function useAssistant(host: Host) {
     if (!a) return;
     refused();
     setAsk(null);
-    if (a.phase === 'ask') ended({ state: 'refused', code: 'REFUSED_BY_PERSON' }); else now.current.answer(false);
+    if (a.phase === 'ask') ended({ state: 'refused', code: 'REFUSED_BY_PERSON' }); else sayNo();
   };
 
   const element = (
