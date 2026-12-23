@@ -78,7 +78,7 @@
   "APP_NOT_REACHABLE": {
    "meaning": "Maskrom Studio is closed, or its switch for assistants is off.",
    "next_steps": [
-    "Ask the person to open Maskrom Studio and turn on 设置 (Settings) > 允许 AI 助手协助 (Let an AI assistant help)."
+    "Ask the person to open Maskrom Studio and click 帮助 (Help) > AI 助手 (AI assistant) and turn on 允许 AI 助手协助 (Let an AI assistant help)."
    ]
   },
   "UNKNOWN_BOARD": {

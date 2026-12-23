@@ -15,7 +15,9 @@ assistant --stdio--> launcher --socket or named pipe--> main process --IPC--> pa
 | --- | --- | --- |
 | Launcher | MCP on stdin and stdout, and the command line. Passes calls on, decides nothing | `src/ai/launcher.ts`, `src/ai/mcp.ts`, `src/ai/cli.ts` |
 | Server | The socket, the proof of the secret, arguments, plan ids, limits, the log | `src/main/ai-server.ts` |
-| Page | Answers with its own state, checks and texts, and shows the window | `src/renderer/assistant.tsx` |
+| Page | Answers with its own state, checks and texts | `src/renderer/assistant.tsx` |
+| Bar and marks | Who waits for whom, the button that does it, the question about another choice | `src/renderer/assistant-guide.tsx` |
+| The question before a write | One for Simple mode, Advanced mode and an assistant's request | `src/renderer/confirm.tsx` |
 | Tables | Functions, error codes and their patterns | `src/ai/tools.ts`, `src/ai/codes.ts` |
 | Texts | What an assistant is told: the guide, functions, errors, hints added to answers | `ai/texts.json` |
 | Settings of assistants | The button that adds the launcher | `src/main/ai-clients.ts` |
@@ -43,7 +45,8 @@ that job in every client.
 | `list_releases` | Firmware, Windows tools, Armbian images |
 | `list_drives` | Cards and USB drives that can be written |
 | `plan_task` | What is written and erased, what is missing, a plan id |
-| `download` | Fills the cache with the plan's files |
+| `show_step` | Opens a page of Simple mode and marks one control. Not the Confirm page |
+| `download` | Fills the cache with everything the plan needs and checks the Windows file |
 | `request_start` | Reads the board, then asks the person |
 | `withdraw_request` | Takes back its own open request |
 | `get_progress` | State, percent, next steps, or a code |
@@ -69,8 +72,8 @@ an update.img is chosen by the person, in the app's file dialog.
 4. The person ticks the box and clicks Start. The button is off for two
    seconds and never has the focus first. A click made by a script does not
    count.
-5. While the person is at the Confirm page, or clicked in the wizard within the
-   last minute, a plan for another choice gets `APP_BUSY` and the page stays.
+5. At the Confirm page no window comes over the person: `request_start` says
+   that they start the same job there.
 6. Before the click the request ends when the assistant takes it back or goes
    away, the board goes away, or nobody answers for 10 minutes. After the
    click the job is the person's: it goes on without the assistant, and only
@@ -83,14 +86,33 @@ A card or drive is the one that was confirmed: size, model, serial number,
 connection and partition table are compared by the elevated writer just before
 it opens the drive (`src/shared/drive-id.ts`).
 
+## The person and the assistant at the same pages
+
+What the person chose stays. A plan that agrees keeps it and fills in the
+rest; one that contradicts it (another board, task, image or card) is a
+question to the person, with "Change to this" and "Keep mine". The question
+comes when it stands over nothing: not on the Confirm page, not under an open
+window, not during a job. After "Keep mine" the same change gets
+`CHOICE_KEPT`, and it counts as a refusal.
+
+What the person has to do now is worked out in one place (`needNow` in
+`assistant.tsx`) from what the pages show. The bar says it with a button that
+does exactly that, and the assistant gets the same words (`person_must`,
+`page`, `button`). `get_progress` says `waiting_for_choice` meanwhile and
+returns at once when the choice was made. When nobody has to do anything, the
+bar says that too.
+
+A page is opened once for each new thing to do. A person who goes back stays
+there. Nothing here chooses, ticks, confirms or opens a file dialog.
+
 ## The way to the app
 
-Off by default. The switch in Settings opens a Unix socket (folder 0700,
+Off by default. The switch on the page "AI assistant" (Help menu) opens a Unix socket (folder 0700,
 socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
 network port. One program is connected at a time. In each run of the app the
 person allows each program once, by the name it gives itself; until then
-`get_status` says that it waits and everything else fails, and after two
+`get_status` and `get_progress` say that they wait and everything else fails, and after two
 minutes the place is free for another. The launcher and the app each prove with an HMAC over two fresh
 nonces and the address that they know the secret; it is never sent. "Stop the
 assistant" closes every connection and turns the switch off.

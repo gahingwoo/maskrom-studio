@@ -64,7 +64,7 @@ These cannot be closed inside the app, and the user documentation says so:
    control, direction and invisible characters, cut at 80 characters, marked
    as a name, and rendered as text.
 6. **A click is needed, and time to read.** The start button is off for 2
-   seconds after the page appears or changes. Cancel has the focus. Enter and
+   seconds after the page appears or changes. No button has the focus, Escape refuses. Enter and
    space do not start. The box "I understand" starts empty for every plan. The
    page says that an assistant prepared this, and which client.
 7. **One request at a time.** One open plan for the whole app. A new one is
