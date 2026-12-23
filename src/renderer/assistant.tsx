@@ -244,7 +244,7 @@ export function useAssistant(host: Host) {
     if (!await settled() || h().listMissing) return no('LISTS_NOT_LOADED');
     if (c.task === 'armbian') {
       const there = h().choice.image;
-      const id = c.image ?? (own.current && there && h().imageIds.includes(there) ? there : h().imageIds[0]);
+      const id = c.image ?? ((own.current || atConfirm()) && there && h().imageIds.includes(there) ? there : h().imageIds[0]);
       if (!id) return no('LISTS_NOT_LOADED');
       if (!h().imageIds.includes(id)) return no('UNKNOWN_IMAGE');
       if (id !== there) h().pickImage(id);
@@ -262,7 +262,7 @@ export function useAssistant(host: Host) {
       if (drive && least && drive.size < least) return no('STORAGE_TOO_SMALL');
       if (drive && c.drive !== undefined && drive.device !== byHand) {
         const name = (x: Target) => `${cleanText(x.description, 80)} (${formatBytes(x.size)}, ${x.device})`;
-        if (picked && own.current && !agreed) return askChange(client, c, { from: name(picked), to: name(drive) });
+        if (picked && (own.current || atConfirm()) && !agreed) return askChange(client, c, { from: name(picked), to: name(drive) });
         h().pickDrive(all.filter((x) => !x.disabled), drive.device);
         await pause(100);
       }
