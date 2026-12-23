@@ -752,7 +752,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
 
 ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
   // Tests (unpackaged builds): an image of theirs instead of the download.
-  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN, 'armbian.img');
+  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
   try {
     const f = await armbianFile(e.sender, board, id, signal);
     const emmc = woaBoard(board)?.emmc?.bytes ?? null;
