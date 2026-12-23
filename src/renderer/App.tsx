@@ -361,7 +361,8 @@ export function App() {
     const x = simpleOffers(offerList, br);
     return [...x.desktops.map((o) => o.id), ...(x.cli ? [x.cli.id] : [])];
   });
-  const onBoard = via === 'here' && !!here?.boardId && here.boardId === boardId;
+  // Advanced mode only: Simple mode's pages speak of a board on the USB cable, never of this computer.
+  const onBoard = mode === 'advanced' && via === 'here' && !!here?.boardId && here.boardId === boardId;
   const edition = windows?.editions.find((e) => e.index === index) ?? null;
   // UEFI settings set with a firmware write over MaskROM (settings-board.ts withFlashSettings, upgrade-plan.ts).
   const settingWords = useSettingWords();

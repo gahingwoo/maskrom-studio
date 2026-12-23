@@ -42,6 +42,10 @@
 - The list of drives also shows the volumes that are open on each one, and
   warns about large and fixed drives. The confirmation names the drive with
   its size and device.
+- Simple mode always writes the board on the USB cable and always uses the
+  stable firmware and WinPE. On a computer that is itself one of the boards
+  it could write that computer's own storage, and the release tier for
+  firmware could be changed in Settings.
 
 ## 0.4.1
 

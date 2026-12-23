@@ -28,12 +28,18 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); i
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
 
 /** One run from the first page: `steps(page, dump, shot)` starts at the confirmation or the result. */
-async function run(board, has, steps, { lang = 'en', theme = 'light' } = {}) {
+async function run(board, has, steps, { lang = 'en', theme = 'light', here = null } = {}) {
   console.log(`--- ${board}, ${has}${lang === 'en' ? '' : `, ${lang}`}${theme === 'light' ? '' : `, ${theme}`}`);
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
     WOA_IMAGER_TEST_FIRMWARE: images[board], WOA_IMAGER_TEST_WORKER: `fake-firmware-worker.js?board=${board}&has=${has}`,
     WOA_IMAGER_SHOW_DATA_DIR: '/home/user/.config/Maskrom Studio', XDG_CONFIG_HOME: join(tmp, 'config') };
   delete env.ELECTRON_RUN_AS_NODE;
+  if (here) {
+    const root = join(tmp, 'here');
+    mkdirSync(join(root, 'proc', 'device-tree'), { recursive: true });
+    writeFileSync(join(root, 'proc', 'device-tree', 'compatible'), here);
+    env.WOA_IMAGER_FAKE_ROOT = root;
+  }
   const app = await electron.launch({ args: ['.'], env });
   try {
     const page = await app.firstWindow();
@@ -156,7 +162,8 @@ try {
     await page.waitForSelector('text=The firmware is written.', WAIT);
     const d = await dump();
     check(d.firmware && d.settingsKept && !d.whole && d.resets === 1, `ROCK 4D: updated, the settings kept (${JSON.stringify(d)})`);
-  });
+    // This computer is a ROCK 4D itself: Simple mode still writes the one on the cable.
+  }, { here: 'radxa,rock-4d\0rockchip,rk3576\0' });
   await run('rock4d', 'empty', async (page, dump, shot) => {
     await page.waitForSelector('#fresh-confirm', WAIT);
     check(/Everything on the SPI NOR flash will be lost/.test(await body(page)) && /Your disks stay/.test(await body(page)), 'ROCK 4D without it: the SPI NOR flash is named, the disks stay');

@@ -380,12 +380,13 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
                 </Flex>
               </FormGroup>
             </FormSection>
-            <FormSection title={t('settings.fwChannel')} titleElement="h3">
+            {/* Simple mode always uses the stable releases (App.tsx toSimple). */}
+            {mode !== 'simple' && <FormSection title={t('settings.fwChannel')} titleElement="h3">
               <FormGroup fieldId="fw-channel" label={t('settings.tier')} role="group">
                 <ChannelPicker id="fw-channel" label={t('settings.tier')} value={s.firmwareChannel} help={t('settings.fwChannel.help')}
                   onChange={(c) => { set({ firmwareChannel: c }).then(() => onFirmwareChannel?.()); }} />
               </FormGroup>
-            </FormSection>
+            </FormSection>}
             <FormSection title={t('settings.maskrom')} titleElement="h3">
               <FormGroup fieldId="set-reset" label={t('settings.reset.label')} hasNoPaddingTop>
                 <Switch id="set-reset" label={t('settings.reset')} isChecked={s.resetAfterMaskrom}
