@@ -2,7 +2,9 @@
 // takes the requests of src/rockusb/frames.ts and answers as the helper would
 // with the Rockusb driver. The board checks what a real one checks (the
 // loader's CRC and its short last piece, the command blocks), and in MaskROM
-// mode it fails bulk commands with Windows error 31, as rkflash's notes say.
+// mode it fails bulk commands with Windows error 31, as rkflash's notes say,
+// and after one of those every loader request times out (error 121) until the
+// board was unplugged, as on a TaishanPi 3M on 2026-12-23.
 // It shows what the code does, not what the driver or a board does.
 import { fail, HELLO, ok, OP } from '../src/rockusb/frames';
 import { crcCcitt } from '../src/rockusb/protocol';
@@ -85,6 +87,8 @@ export class FakeRockusb {
   private open = false;
   /** The handles belong to a device that has left. */
   private stale = false;
+  /** A bulk command reached the boot ROM: nothing works until the board was unplugged. */
+  blocked = false;
   private late: Uint8Array | null = null;
   port = 4;
   private away = 0;
@@ -98,7 +102,7 @@ export class FakeRockusb {
   }
 
   /** Unplugged and plugged in again, or another board in its place: open handles are dead either way. */
-  replug(): void { this.stale = this.open; }
+  replug(): void { this.stale = this.open; this.blocked = false; }
 
   get store(): FakeStore { return this.stores.get(this.current)!; }
 
@@ -115,12 +119,12 @@ export class FakeRockusb {
         if (!this.present) return ok();
         const pid = (this.opts.pid ?? 0x350e).toString(16);
         const inst = this.loader || this.opts.dead ? 'ROCKCHIP' : '5&1A60D403&0&1';
-        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\n`));
+        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\tdriver Fuzhou Rockchip 5.14.0.0\n`));
       }
       case OP.open: this.requests.push('open'); if (!this.present) return fail('open the device', 2); this.open = true; this.stale = false; return ok();
       case OP.close: this.requests.push('close'); this.open = false; return ok();
-      case OP.vendor: return this.open ? this.vendor(v.getUint16(5, true), r.slice(7)) : fail('loader request: no board is open', 6);
-      case OP.bulk: return this.open ? this.bulk(r.subarray(9, 40), r.subarray(40), v.getUint32(5, true)) : fail('command: no board is open', 6);
+      case OP.vendor: this.requests.push('vendor'); return this.open ? this.vendor(v.getUint16(5, true), r.slice(7)) : fail('loader request: no board is open', 6);
+      case OP.bulk: this.requests.push('bulk'); return this.open ? this.bulk(r.subarray(9, 40), r.subarray(40), v.getUint32(5, true)) : fail('command: no board is open', 6);
       default: return fail('unknown operation', 1);
     }
   }
@@ -128,6 +132,7 @@ export class FakeRockusb {
   private vendor(request: number, d: Uint8Array): Uint8Array {
     if (!this.present || this.stale) return fail('loader request', 433);
     if (d.length > 4096) return fail('loader request', 87);
+    if (this.blocked) return fail(`loader request 0x${request.toString(16)}`, 121);
     this.parts.push(d);
     if (d.length < 4096) {
       // A short piece ends the transfer: data and its CRC, or the one zero after a full last piece.
@@ -149,7 +154,11 @@ export class FakeRockusb {
   private bulk(cbw: Uint8Array, out: Uint8Array, inLength: number): Uint8Array {
     if (!this.present || this.stale) return fail('send the command', 433);
     const v = new DataView(cbw.buffer, cbw.byteOffset, cbw.byteLength);
-    if (!this.loader || this.opts.dead) return fail('send the command', 31);
+    if (!this.loader || this.opts.dead) {
+      const first = !this.blocked;
+      this.blocked = true;
+      return fail(first ? 'send the command; resetting the pipes failed with Windows error 1460' : 'send the command', 31);
+    }
     const lba = v.getUint32(17, false);
     const bytes = v.getUint16(22, false) * SECTOR;
     const done = (data: Uint8Array = new Uint8Array(0), status = 0) => {

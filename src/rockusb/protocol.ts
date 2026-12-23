@@ -91,14 +91,17 @@ export function loaderEntries(file: Uint8Array): LoaderEntry[] {
   throw bad('its tables cannot be read');
 }
 
-export async function sendLoader(t: Transport, file: Uint8Array, sleep: (ms: number) => Promise<void>): Promise<void> {
+/** `sending`: told before each entry (null) and after it arrived whole (bytes on the wire). */
+export async function sendLoader(t: Transport, file: Uint8Array, sleep: (ms: number) => Promise<void>, sending: (e: LoaderEntry, sent: number | null) => void = () => {}): Promise<void> {
   for (const e of loaderEntries(file)) {
     let sent = 0;
+    sending(e, null);
     for (const p of vendorPieces(e.data)) {
       const n = await t.vendor(e.request, p, LOADER_TIMEOUT);
       if (n !== p.length) throw new Error(`loader request 0x${e.request.toString(16)}: only ${n} of ${p.length} bytes were sent, after ${sent}`);
       sent += n;
     }
+    sending(e, sent);
     if (e.delayMs > 0) await sleep(e.delayMs);
   }
 }

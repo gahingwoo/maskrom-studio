@@ -19,8 +19,12 @@
 #pragma once
 #include <windows.h>
 #include <setupapi.h>
+#include <cfgmgr32.h>
+#include <winioctl.h>
+#include <usbioctl.h>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +46,8 @@ enum { EXIT_FRONT_CLOSED = 0, EXIT_ARGUMENTS = 2, EXIT_PROTOCOL = 3, EXIT_STUCK 
 
 /** Set by the front: takes one whole answer (without a length). */
 static void (*g_answer)(const Bytes &payload);
+/** The open board is in MaskROM: no bulk command may go to it (rockusb/runner.ts serialOf). */
+static bool g_maskrom;
 static HANDLE g_device = INVALID_HANDLE_VALUE, g_pipeIn = INVALID_HANDLE_VALUE, g_pipeOut = INVALID_HANDLE_VALUE;
 
 static DWORD Le32(const BYTE *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((DWORD)p[3] << 24); }
@@ -75,7 +81,7 @@ static void Fail(const char *step, DWORD code, DWORD transferred = 0)
 
 // --- devices -------------------------------------------------------------------
 
-struct Device { std::string path, service, instance, location; };
+struct Device { std::string path, service, instance, location, details; };
 
 static std::string Lower(std::string s)
 {
@@ -90,6 +96,67 @@ static std::string Property(HDEVINFO info, SP_DEVINFO_DATA *dev, DWORD prop)
 	if (!SetupDiGetDeviceRegistryPropertyA(info, dev, prop, NULL, (PBYTE)buf, sizeof buf - 2, NULL)) return "";
 	for (char *c = buf; *c; c++) if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
 	return buf;
+}
+
+static std::string Hex4(DWORD n) { char b[16]; snprintf(b, sizeof b, "%04lx", (unsigned long)n); return b; }
+
+/** Version, date, maker and INF of the bound driver, from the registry. */
+static std::string DriverOf(HDEVINFO info, SP_DEVINFO_DATA *dev)
+{
+	std::string key = Property(info, dev, SPDRP_DRIVER), out = "driver";
+	if (key.empty()) return "no driver";
+	static const char *const names[] = { "ProviderName", "DriverVersion", "DriverDate", "InfPath" };
+	for (int i = 0; i < 4; i++) {
+		char v[256];
+		DWORD size = sizeof v - 1, type = 0;
+		HKEY k;
+		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, ("SYSTEM\\CurrentControlSet\\Control\\Class\\" + key).c_str(), 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) break;
+		if (RegQueryValueExA(k, names[i], NULL, &type, (BYTE *)v, &size) == ERROR_SUCCESS && type == REG_SZ) { v[size] = 0; out += std::string(" ") + v; }
+		RegCloseKey(k);
+	}
+	return out;
+}
+
+/** The device descriptor as the hub read it when the board was connected: asks the hub, nothing goes to the board. */
+static std::string DescriptorOf(HDEVINFO info, SP_DEVINFO_DATA *dev)
+{
+	DWORD port = 0;
+	DEVINST parent;
+	char id[512];
+	if (!SetupDiGetDeviceRegistryPropertyA(info, dev, SPDRP_ADDRESS, NULL, (PBYTE)&port, sizeof port, NULL) || port == 0) return "";
+	if (CM_Get_Parent(&parent, dev->DevInst, 0) != CR_SUCCESS || CM_Get_Device_IDA(parent, id, sizeof id, 0) != CR_SUCCESS) return "";
+	static const GUID hubs = { 0xF18A0E88, 0xC30C, 0x11D0, { 0x88, 0x15, 0x00, 0xA0, 0xC9, 0x06, 0xBE, 0xD8 } };
+	std::string path = "\\\\?\\";
+	for (char *c = id; *c; c++) path += *c == '\\' ? '#' : *c;
+	char guid[64];
+	snprintf(guid, sizeof guid, "#{%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x}", (unsigned long)hubs.Data1, hubs.Data2, hubs.Data3,
+		hubs.Data4[0], hubs.Data4[1], hubs.Data4[2], hubs.Data4[3], hubs.Data4[4], hubs.Data4[5], hubs.Data4[6], hubs.Data4[7]);
+	HANDLE h = CreateFileA((path + guid).c_str(), GENERIC_WRITE, FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+	if (h == INVALID_HANDLE_VALUE) return "";
+	Bytes buf(sizeof(USB_NODE_CONNECTION_INFORMATION_EX) + 32 * sizeof(USB_PIPE_INFO), 0);
+	USB_NODE_CONNECTION_INFORMATION_EX *n = (USB_NODE_CONNECTION_INFORMATION_EX *)&buf[0];
+	n->ConnectionIndex = port;
+	DWORD got = 0;
+	BOOL ok = DeviceIoControl(h, IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX, n, (DWORD)buf.size(), n, (DWORD)buf.size(), &got, NULL);
+	CloseHandle(h);
+	if (!ok) return "";
+	const USB_DEVICE_DESCRIPTOR &d = n->DeviceDescriptor;
+	return "descriptor bcdUSB " + Hex4(d.bcdUSB) + " bcdDevice " + Hex4(d.bcdDevice) + " " + Hex4(d.idVendor) + ":" + Hex4(d.idProduct)
+		+ " iSerialNumber " + std::to_string(d.iSerialNumber) + " iProduct " + std::to_string(d.iProduct) + " bMaxPacketSize0 " + std::to_string(d.bMaxPacketSize0)
+		+ ", speed " + std::to_string(n->Speed) + ", open pipes " + std::to_string(n->NumberOfOpenPipes);
+}
+
+/** For the log. Kept per device instance: the list is asked for twice a second. */
+static std::string DetailsOf(HDEVINFO info, SP_DEVINFO_DATA *dev, const std::string &instance)
+{
+	static std::map<std::string, std::string> known;
+	std::map<std::string, std::string>::iterator it = known.find(instance);
+	if (it != known.end()) return it->second;
+	std::string s = DriverOf(info, dev), d = DescriptorOf(info, dev);
+	char hw[512] = "";
+	if (SetupDiGetDeviceRegistryPropertyA(info, dev, SPDRP_HARDWAREID, NULL, (PBYTE)hw, sizeof hw - 2, NULL)) s += std::string(", ") + hw;
+	if (!d.empty()) s += ", " + d;
+	return known[instance] = s;
 }
 
 /** Every present USB device with vendor ID 2207; false with *err when Windows gives no list. */
@@ -124,6 +191,7 @@ static bool List(std::vector<Device> &out, DWORD *err)
 		d.location = Property(info, &dev, SPDRP_LOCATION_INFORMATION);
 		char id[512] = "";
 		if (SetupDiGetDeviceInstanceIdA(info, &dev, id, sizeof id, NULL)) d.instance = id;
+		d.details = DetailsOf(info, &dev, d.path);
 		out.push_back(d);
 	}
 	SetupDiDestroyDeviceInfoList(info);
@@ -170,8 +238,14 @@ static void OpenBoard(const std::string &path)
 	DWORD err = 0;
 	if (!List(all, &err)) { Fail("list the devices", err); return; }
 	bool known = false;
+	g_maskrom = true;
 	for (size_t i = 0; i < all.size(); i++)
-		if (Lower(all[i].path) == Lower(path) && Lower(all[i].service) == "rockusb") known = true;
+		if (Lower(all[i].path) == Lower(path) && Lower(all[i].service) == "rockusb") {
+			known = true;
+			// Without a serial number Windows makes the instance name itself, with "&" in it.
+			const std::string last = all[i].instance.substr(all[i].instance.rfind('\\') + 1);
+			g_maskrom = last.empty() || last.find('&') != std::string::npos;
+		}
 	if (!known) { Fail("open: not a board on the Rockusb driver", ERROR_FILE_NOT_FOUND); return; }
 	// The share modes are the driver's: with others the pipes lock each other out.
 	if (!OpenPart(&g_device, path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, "open the device")) return;
@@ -298,6 +372,7 @@ static void Bulk(Bytes &f)
 	BYTE *cbw = &f[head];
 	if (timeout == 0 || timeout > kMaxTimeout || in > kMaxBlock || out > kMaxBlock || !Allowed(cbw, in, out)) { Fail("command: not allowed", ERROR_INVALID_PARAMETER); return; }
 	if (g_pipeIn == INVALID_HANDLE_VALUE) { Fail("command: no board is open", ERROR_INVALID_HANDLE); return; }
+	if (g_maskrom) { Fail("command: not sent, the board is in MaskROM mode", ERROR_NOT_SUPPORTED); return; }
 	DWORD n, e;
 	if (!Transfer(g_pipeOut, cbw, 31, false, timeout, &n, &e, "send the command") || n != 31) { FailBulk("send the command", e, n); return; }
 	if (out && (!Transfer(g_pipeOut, cbw + 31, out, false, timeout, &n, &e, "send the data") || n != out)) { FailBulk("send the data", e, n); return; }
@@ -318,7 +393,7 @@ static void Handle(Bytes &f)
 		DWORD err = 0;
 		if (!List(all, &err)) { Fail("list the devices", err); return; }
 		std::string s;
-		for (size_t i = 0; i < all.size(); i++) s += all[i].path + "\t" + all[i].service + "\t" + all[i].instance + "\t" + all[i].location + "\n";
+		for (size_t i = 0; i < all.size(); i++) s += all[i].path + "\t" + all[i].service + "\t" + all[i].instance + "\t" + all[i].location + "\t" + all[i].details + "\n";
 		Ok((const BYTE *)s.data(), s.size());
 		return;
 	}

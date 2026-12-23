@@ -32,13 +32,23 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   opened again, it must be the same one (USB port, flash), and before the
   first write its flash and partition table must be what the plan was made
   from.
+- The log has the driver's version, the device path, the descriptor as the hub
+  read it, and the time of each step.
 - Only status 0 is success. After a failed transfer the helper resets the
   pipes and drops what still arrives.
 - Samples past the first 32 MiB that are wrong or cannot be read fail the
   job; 0xCC filler counts as not known.
-- Only an answer to `rfi` shows that the loader runs. The serial number does
-  not, so `ld` always says Maskrom here. Without that answer nothing is read
-  or written.
+- A board without a serial number is in MaskROM. Its boot ROM takes the two
+  loader requests and nothing else, so it gets no bulk command: the runner
+  goes straight to `db`, and the helper refuses anything else. On a
+  TaishanPi 3M (2026-12-23) `rfi` in MaskROM failed with error 31, the reset of
+  the pipes timed out, and the loader request after it timed out with error 121.
+  That the first caused the last is likely, not proven. `bcdUSB` cannot tell the
+  two modes apart: it is 0x0200 in both.
+- With a serial number `rfi` may be asked, and only its answer shows that the
+  loader runs; `ld` always says Maskrom here. When it fails, the loader is not
+  sent after it, and the user is told to unplug the board. Without an answer
+  nothing is read or written.
 - One block per command, 128 sectors (64 KiB) as in rkflash, one at a time.
   The size a write reports is what the board confirmed.
 - A transfer that times out is cancelled; the command fails and is not tried

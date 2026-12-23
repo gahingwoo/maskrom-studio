@@ -79,7 +79,7 @@ export class UsbError extends Error {
 
 const NAMES: Record<number, string> = {
   2: 'the device is gone', 5: 'access denied', 6: 'invalid handle', 31: 'the device does not work (general failure)', 32: 'in use by another program',
-  22: 'the device does not know the command', 55: 'the device is no longer available', 87: 'invalid parameter', 121: 'timeout', 433: 'no such device',
+  22: 'the device does not know the command', 50: 'not supported', 55: 'the device is no longer available', 87: 'invalid parameter', 121: 'timeout', 433: 'no such device',
   170: 'busy', 995: 'the transfer was aborted', 1117: 'I/O device error', 1167: 'the device is not connected', 1460: 'timeout',
 };
 /** "Windows error 31 (...)"; 0 is a transfer that ended without one. */

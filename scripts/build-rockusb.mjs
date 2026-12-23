@@ -10,7 +10,7 @@ const out = 'build-res/rockusb';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 execFileSync('g++', ['-O2', '-s', '-Wall', '-Wextra', '-Werror', '-std=c++14', '-static', '-D_FILE_OFFSET_BITS=64', '-D_WIN32_WINNT=0x0601',
-  '-o', `${out}/rockusb-helper.exe`, 'src/helper/windows/rockusb-helper.cpp', '-lsetupapi'], { stdio: 'inherit' });
+  '-o', `${out}/rockusb-helper.exe`, 'src/helper/windows/rockusb-helper.cpp', '-lsetupapi', '-lcfgmgr32'], { stdio: 'inherit' });
 for (const f of ['rockusb-helper.cpp', 'rockusb-core.h']) copyFileSync(`src/helper/windows/${f}`, `${out}/${f}`);
 writeFileSync(`${out}/NOTICE.txt`, `rockusb-helper.exe talks to Rockchip boards through Rockchip's Rockusb driver.
 Its source, rockusb-helper.cpp and rockusb-core.h, is beside it. Parts come from rkflash,

@@ -13,6 +13,8 @@ export interface UsbDevice {
   instance: string;
   /** "Port_#0004.Hub_#0002" */
   location: string;
+  /** For the log only: the driver's version, the hardware ID, the device descriptor as the hub has it. */
+  details: string;
 }
 
 export interface Transport {
@@ -36,8 +38,8 @@ const hex = (s: string | undefined) => (s ? parseInt(s, 16) : 0);
 
 export function parseDevices(list: string): UsbDevice[] {
   return list.split('\n').filter(Boolean).map((l) => {
-    const [path = '', service = '', instance = '', location = ''] = l.split('\t');
-    return { path, service, instance, location, vid: hex(/vid_([0-9a-f]{4})/i.exec(path)?.[1]), pid: hex(/pid_([0-9a-f]{4})/i.exec(path)?.[1]) };
+    const [path = '', service = '', instance = '', location = '', details = ''] = l.split('\t');
+    return { path, service, instance, location, details, vid: hex(/vid_([0-9a-f]{4})/i.exec(path)?.[1]), pid: hex(/pid_([0-9a-f]{4})/i.exec(path)?.[1]) };
   });
 }
 
