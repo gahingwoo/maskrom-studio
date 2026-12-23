@@ -120,10 +120,10 @@ async function runIt(page, end) {
   await page.waitForSelector('#maskrom-live');
   await page.click(PRIMARY);
   const erase = page.locator('.pf-v6-c-card__body button.pf-m-danger');
-  await erase.or(page.locator('button:has-text("Try again"), button:has-text("再试一次")')).first().waitFor({ timeout: 600000 });
+  await erase.or(page.locator('button:has-text("Try again"), button:has-text("重试")')).first().waitFor({ timeout: 600000 });
   let asked = '';
   if (await erase.count() === 1) { asked = await body(page); note('the board answered'); await erase.click(); }
-  await page.waitForSelector('button:has-text("Done"), button:has-text("完成"), button:has-text("Try again"), button:has-text("再试一次")', { timeout: end });
+  await page.waitForSelector('button:has-text("Done"), button:has-text("完成"), button:has-text("Try again"), button:has-text("重试")', { timeout: end });
   note('the run ended');
   await page.click('.log button').catch(() => {});
   const log = await page.evaluate(() => document.querySelector('.log')?.textContent ?? '');
