@@ -6,7 +6,8 @@ New:
 
 - An AI assistant can guide you: it sees which board is connected, explains,
   downloads and prepares a write. Only your click in the app starts it. Off
-  until you turn it on: [AI assistant](docs/ai-assistant.md).
+  until you turn it on:
+  [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
 - Partitions (Advanced mode, "Rockchip tools"): see the partition table of a
   board, back up, write or erase one partition or a range of sectors, and save
   or import the table. Linux and macOS.

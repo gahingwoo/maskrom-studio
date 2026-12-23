@@ -5,7 +5,8 @@ name: AI control, acceptance
 # (test/ai-control/binding.json), all checks against it.
 on:
   push:
-    branches: [ai-control-tests]
+    branches: [main]
+    paths: ['src/ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'ai/**', 'test/ai-control/**', '.github/workflows/ai-control*.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,6 +27,7 @@ jobs:
         os: [ubuntu-24.04, windows-2022]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -50,16 +52,8 @@ jobs:
       run:
         shell: bash
     steps:
-      # The app from ai-control, the tests from here: who writes the one does not change the other.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ai-control
-      - name: The tests of this branch
-        run: |
-          git rev-parse HEAD
-          git fetch -q --depth 1 origin "$GITHUB_SHA"
-          rm -rf test/ai-control
-          git checkout FETCH_HEAD -- test/ai-control
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
