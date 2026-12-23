@@ -10,7 +10,7 @@
 | The same, no picture | Wrong port, a charge-only cable, or a USB hub | Use a data cable, straight into the computer. The port on the board: TaishanPi 3M `OTG+DP` (not `PWR`), TaishanPi 4M `OTG`, TaishanPi 1M and CM5-IO the USB-C port, ROCK 4D the upper USB 3.0 port with a USB-A to USB-A cable (its USB-C port has no data) |
 | The same on Linux, with the AppImage | No right to use the USB device | Add the udev rule ([install](install.md#linux)) |
 | "Windows has no driver for it" | Rockchip's driver is missing | Install [DriverAssistant](install.md#windows) (`DriverInstall.exe`), then unplug the board and connect it again |
-| "on the WinUSB driver, not on Rockchip's Rockusb driver" | The driver was replaced with Zadig | [Go back to Rockchip's driver](install.md#windows) |
+| "on the WinUSB driver, not on Rockchip's Rockusb driver" | The driver was replaced with Zadig | [Remove WinUSB, install Rockchip's driver](install.md#remove-a-winusb-driver) |
 | "A Rockchip device that is not an ... in MaskROM mode" | Another board is chosen, or connected | Choose the board you have. RK3576 is `2207:350e`, RK3566 (TaishanPi 1M) `2207:350a`, RK3588 (TaishanPi 4M) `2207:350b` |
 | "... Rockchip devices are connected" | More than one board on USB | Leave only the board you want to write |
 

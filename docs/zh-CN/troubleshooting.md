@@ -10,7 +10,7 @@
 | 同上，屏幕没有画面 | 接错了口、线只能充电，或者接在集线器上 | 用能传数据的线，直接接电脑。板上的口：TaishanPi 3M 是 `OTG+DP`（不是 `PWR`），TaishanPi 4M 是 `OTG`，TaishanPi 1M 和 CM5-IO 是 USB-C 口，ROCK 4D 是上方的 USB 3.0 口，用 USB-A 对 USB-A 线（它的 USB-C 口不传数据） |
 | 同上，Linux 上用 AppImage | 没有访问 USB 设备的权限 | 添加 udev 规则（见[安装](install.md#linux)） |
 | “Windows 没有它的驱动” | 没有装瑞芯微的驱动 | 安装 [DriverAssistant](install.md#windows)（`DriverInstall.exe`），然后拔掉开发板重新连接 |
-| “它用的是 WinUSB 驱动，不是瑞芯微的 Rockusb 驱动” | 驱动被 Zadig 换过 | [换回瑞芯微的驱动](install.md#windows) |
+| “它用的是 WinUSB 驱动，不是瑞芯微的 Rockusb 驱动” | 驱动被 Zadig 换过 | [删除 WinUSB，装瑞芯微的驱动](install.md#删除-winusb-驱动) |
 | “已连接的 Rockchip 设备不是处于 MaskROM 模式的……” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（TaishanPi 1M）是 `2207:350a`，RK3588（TaishanPi 4M）是 `2207:350b` |
 | “连接了……个 Rockchip 设备” | USB 上接了多块开发板 | 只留要写入的那一块 |
 
