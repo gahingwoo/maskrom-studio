@@ -65,7 +65,7 @@ SD cards and drives in the PC can be written on Windows too.
 | WinPE USB stick | |
 
 Windows 11 24H2 and later cannot run on RK3576 (ARMv8.0) and are refused.
-The TaishanPi 4M takes Windows 11 23H2 and later only.
+The TaishanPi 4M takes Windows 11 23H2, 24H2 and 25H2 only.
 The app does not ship or download Windows: you bring the image and a
 licence.
 
@@ -79,6 +79,7 @@ including access to the board over USB: [docs/install.md](docs/install.md).
 ## Documentation
 
 - [Using the app](docs/use.md), step by step
+- [Troubleshooting](docs/troubleshooting.md)
 - [Getting a Windows 11 23H2 ARM64 image](docs/windows-image.md)
 - [What the app contacts and keeps](docs/network.md)
 - [Screenshots](docs/screenshots.md)

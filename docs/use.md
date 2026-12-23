@@ -22,7 +22,7 @@ boards, a disk that is too small, the wrong board, a driver package without the 
 ## Before you start
 
 - For Windows, a Windows 11 23H2 ARM64 ISO; the TaishanPi 1M and 4M also
-  take 24H2 and later ([Windows images](#windows-images)).
+  take 24H2 and 25H2 ([Windows images](#windows-images)).
 - The board, a USB cable for its MaskROM port, a USB keyboard and a screen.
 - The board's SD slot and USB ports empty: the firmware boots them before
   the eMMC.
@@ -145,7 +145,8 @@ Installed: Windows 10 2004 to 22H2 (builds 19041 to 19045) and Windows 11
 recommended. The app shows the version it read, for example "Windows 10
 22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the RK3576
 boards (24H2 and later need ARMv8.1 atomics, which its cores lack; the
-TaishanPi 1M and 4M take them), previews,
+TaishanPi 1M and 4M take 24H2 and 25H2, not 26H2 or later; the 4M takes
+nothing older than 23H2), previews,
 older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
 in place, never copied.
 
@@ -533,7 +534,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Windows on the TaishanPi 4M** (both modes):
   needs an edk2-rk3588 release with the 4M firmware. Write "UEFI
   firmware, whole image" first; Windows is staged behind its `uboot`
-  partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
+  partition. Windows 11 23H2, 24H2 or 25H2; Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
   package names the 4M (0.8.0 or later).
 
@@ -597,6 +598,5 @@ log lines, with home folder, user name, addresses and serial numbers
 removed) and **Save full log**. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
-If no board is found, check that it is really in MaskROM mode (a picture on
-its screen means it booted normally), the cable and port, the udev rule
-on Linux, and that only one Rockchip device is connected.
+No board found, no picture, no Wi-Fi and other known faults:
+[troubleshooting](troubleshooting.md).

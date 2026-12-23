@@ -10,7 +10,7 @@
 
 ## 开始之前
 
-- 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO；TaishanPi 1M 和 4M 也可以用 24H2 及以后（见 [Windows 映像](#windows-映像)）。
+- 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO；TaishanPi 1M 和 4M 也可以用 24H2 和 25H2（见 [Windows 映像](#windows-映像)）。
 - 开发板、一根接 MaskROM 口的 USB 线、USB 键盘和显示器。
 - 开发板的 SD 卡槽和 USB 口保持空着：固件会先从它们启动，再轮到 eMMC。
 - 通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前只支持 TaishanPi 3M：把 Windows 装到 eMMC，或写入“保留 UEFI 固件”的 Armbian（见[安装](install.md#windows)）。
@@ -59,7 +59,7 @@
 
 ## Windows 映像
 
-可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、RK3576 开发板上版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，它的核心没有；TaishanPi 1M 和 4M 可以用）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
+可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、RK3576 开发板上版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，它的核心没有；TaishanPi 1M 和 4M 可以用 24H2 和 25H2，不能用 26H2 及以后；4M 不接受早于 23H2 的版本）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
 
 Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。
 
@@ -226,7 +226,7 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
 - **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
 - **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。
-- **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
+- **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2、24H2 或 25H2；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
 - **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
 - **TaishanPi 4M**（RK3588，两种模式）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。它的映像在 Armbian 的[社区预发布版](https://github.com/armbian/community/releases)里，但应用读取的映像列表还没有收录，收录之前页面会说明。
 
@@ -264,4 +264,4 @@ Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any
 
 任何失败都不会让你从头再来。结果页提供**重试**（同样的任务和选择；重新寻找开发板，下载好的或下到一半的文件从缓存取）、**返回步骤**、**报告问题**（GitHub issue，带版本、系统、失败的步骤和日志的最后几行；主目录、用户名、地址和序列号会被去掉）和**保存完整日志**。开发板从 USB 上掉了时，页面显示"开发板已断开"，并再次给出 MaskROM 步骤。
 
-找不到开发板时，检查：是否真的进了 MaskROM（屏幕有画面就说明正常启动了）、数据线和接口、Linux 上的 udev 规则、是否只连了一个 Rockchip 设备。
+找不到开发板、没有画面、没有 Wi-Fi 等已知问题，见[故障排除](troubleshooting.md)。
