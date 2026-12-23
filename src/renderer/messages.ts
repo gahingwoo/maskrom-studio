@@ -1712,6 +1712,8 @@ export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
   [/^The driver package (\S+) has no rk3xnvme for this board and Windows build (\d+)/, d('', '驱动包 $1 中没有适用于这块开发板和 Windows 版本 $2 的 rk3xnvme：没有它 Windows 10 无法从 NVMe 硬盘启动。请使用 woa-rockchip 0.6.0 或更新版本。没有写入任何内容。')],
   [/^Charsiu Desktop runs on the NPU, and the (.+?) \((\S+)\) has no NPU driver/, d('', 'Charsiu Desktop 要在 NPU 上运行，而 $1（$2）没有 NPU 驱动。请关闭它。没有写入任何内容。')],
   [/^The driver package (\S+) has no optional driver (\S+) for this board/, d('', '驱动包 $1 中没有适用于这块开发板的可选驱动 $2。请重新选择可选驱动。没有写入任何内容。')],
+  [/^"(.+)" was replaced or changed after it was checked\. Choose it again\. Nothing was written\.$/, d('', '“$1”在检查之后被替换或修改了，请重新选择。没有写入任何内容。')],
+  [/^"(.+)" was replaced or changed after it was checked\. Choose it again\.$/, d('', '“$1”在检查之后被替换或修改了，请重新选择。')],
   [/^The board has no boot order saved/, d('', '开发板上没有保存启动顺序，所以无从修改。没有写入任何内容。')],
   [/^The new boot order does not hold exactly the entries the board has/, d('', '新的启动顺序与开发板上的启动项不完全一致；这里从不添加或删除启动项。没有写入任何内容。')],
   [/^The firmware has not saved a boot order yet/, d('', '固件还没有保存过启动顺序。')],

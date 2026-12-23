@@ -11,6 +11,10 @@
 - A write to an SD card, USB drive or NVMe drive goes to the very drive that
   was confirmed. If another one got its place in the meantime, or it was
   taken out and put back, nothing is written.
+- A Windows image, factory image, firmware or partition file you chose is
+  compared again before the write: when it was replaced or changed after the
+  check, nothing is erased and the page says so. While it is written it stays
+  open, so another file under the same name is never read.
 - Report a problem also removes network names, passwords of several words,
   product keys, access tokens and other users' folder names.
 - A new Windows on a board whose default system is Armbian: every install now

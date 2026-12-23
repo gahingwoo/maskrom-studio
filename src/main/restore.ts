@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { fileSource } from '../helper/board-write';
+import { checkFile, markOf, type FileMark } from '../helper/file-mark';
 import { readPublicKey, readSignature, signatureVerifier } from '../shared/openpgp';
 import { ARMBIAN_INDEX, ARMBIAN_RESTORE, ARMBIAN_SIGNING_KEY, armbianRedirect, isDesktop, minimumDiskBytes, OFFER_ID, parseArmbianFileName, parseArmbianIndex, parseShaLine, xzUncompressedSize, type ArmbianBranch, type ArmbianOffer } from '../woa/armbian-restore';
 import type { BoardId } from '../woa/boards';
@@ -129,12 +130,15 @@ export interface FactoryImage {
   fileName: string;
   size: number;
   info: UpdateImage;
+  /** The file as it was when it was read (helper/file-mark.ts). */
+  mark: FileMark;
 }
 
 export function inspectFactory(path: string): FactoryImage {
   const f = fileSource(path);
   try {
-    return { path, fileName: basename(path), size: f.size, info: readUpdateImage(f) };
+    const mark = markOf(f.fd);
+    return { path, fileName: basename(path), size: f.size, info: readUpdateImage(f), mark };
   } finally {
     f.close();
   }
@@ -142,6 +146,7 @@ export function inspectFactory(path: string): FactoryImage {
 
 /** The MD5 the packer appended after the data: null when it matches (or there is none), else a sentence. */
 export async function checkFactoryMd5(img: FactoryImage, onBytes?: (done: number, total: number) => void, signal?: AbortSignal): Promise<string | null> {
+  checkFile(img.path, img.mark);
   if (!img.info.md5) return null;
   const h = createHash('md5');
   let done = 0;

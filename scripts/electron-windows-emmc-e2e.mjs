@@ -9,7 +9,7 @@
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,29 +45,45 @@ delete env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ args: ['.', `--user-data-dir=${join(tmp, 'user data')}`], env });
 const page = await app.firstWindow();
 try {
-  await page.evaluate(() => localStorage.setItem('lang', 'en'));
-  await page.reload();
-  await page.waitForSelector('h2');
-  await page.click('label[for="board-tspi3m"]');
-  await page.click(PRIMARY);
-  await page.click('label[for="task-windows"]');
-  await page.click(PRIMARY);
-  await page.waitForSelector('.drop');
-  await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file/.test(b.textContent))?.click(); });
-  await page.waitForSelector('text=Windows 11 Pro');
-  check(true, 'the ISO is read in place and lists Windows 11 Pro');
-  await page.click(PRIMARY);
-  await page.click('label[for="first-oobe"]');
-  await page.click(PRIMARY);
-  await page.waitForSelector('#review-understood');
-  await page.click('label[for="review-understood"]');
-  await page.waitForSelector('#maskrom-live');
-  const review = await body(page);
-  check(/board in MaskROM mode is connected/.test(review) && !/Test: MaskROM/.test(review), 'the review: the board is ready, and nothing says test');
-  await page.click(PRIMARY);
-  // The run asks before it writes; or it failed before that.
-  const erase = page.locator('.pf-v6-c-card__body button.pf-m-danger');
-  await erase.or(page.locator('button:has-text("Try again")')).first().waitFor({ timeout: 120000 });
+  /** From the first page to the question before the write. */
+  const toQuestion = async () => {
+    await page.evaluate(() => localStorage.setItem('lang', 'en'));
+    await page.reload();
+    await page.waitForSelector('h2');
+    await page.click('label[for="board-tspi3m"]');
+    await page.click(PRIMARY);
+    await page.click('label[for="task-windows"]');
+    await page.click(PRIMARY);
+    await page.waitForSelector('.drop');
+    await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /Choose a file/.test(b.textContent))?.click(); });
+    await page.waitForSelector('text=Windows 11 Pro');
+    check(true, 'the ISO is read in place and lists Windows 11 Pro');
+    await page.click(PRIMARY);
+    await page.click('label[for="first-oobe"]');
+    await page.click(PRIMARY);
+    await page.waitForSelector('#review-understood');
+    await page.click('label[for="review-understood"]');
+    await page.waitForSelector('#maskrom-live');
+    const review = await body(page);
+    check(/board in MaskROM mode is connected/.test(review) && !/Test: MaskROM/.test(review), 'the review: the board is ready, and nothing says test');
+    await page.click(PRIMARY);
+    // The run asks before it writes; or it failed before that.
+    const erase = page.locator('.pf-v6-c-card__body button.pf-m-danger');
+    await erase.or(page.locator('button:has-text("Try again")')).first().waitFor({ timeout: 120000 });
+    return erase;
+  };
+  // The ISO is changed while the question is open: nothing may be erased.
+  const first = await toQuestion();
+  if (await first.count() === 1) {
+    utimesSync(iso, new Date(), new Date(Date.now() + 5000));
+    await first.click();
+  }
+  await page.waitForSelector('button:has-text("Try again")', { timeout: 60000 });
+  await page.click('.log button').catch(() => {});
+  const refusedLog = await page.evaluate(() => document.querySelector('.log')?.textContent ?? '');
+  check(/was replaced or changed after it was checked\. Choose it again\. Nothing was written\./.test(await body(page)) && !/Write: /.test(refusedLog), 'an ISO changed while the question is open: refused, nothing written');
+  // Chosen again, it goes through.
+  const erase = await toQuestion();
   if (await erase.count() === 1) {
     check(/edk2-rk3576 0\.5\.0 written first/.test(await body(page)), 'the board answered, and the page asks before it erases, the firmware included');
     await erase.click();
@@ -82,7 +98,7 @@ try {
   check(/Reset Device OK/.test(log), 'and the board is restarted');
   const ids = readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
   for (let i = 0; i < 100 && ids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
-  check(ids.length === 1 && !ids.some(alive), 'one helper, and it ended with the job');
+  check(ids.length === 2 && !ids.some(alive), 'one helper for each job, and it ended with it');
 
   const { pages, at, parts } = keptStorage(saved);
   check(at(1, 8).toString() === 'EFI PART' && parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA', `the partitions on the eMMC: ${parts.map((p) => `${p.name} at ${p.first}`).join(', ')}`);

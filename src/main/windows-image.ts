@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { fileSource } from '../helper/board-write';
+import { checkFile, differs, FileChanged, markOf, type FileMark } from '../helper/file-mark';
+import { changedText } from '../shared/file-changed';
 import type { ByteSource } from '../woa/pieces';
 import { windowsVersion, type Soc, type WindowsVersion } from '../shared/windows-version';
 import { UdfVolume, extentSource, type Extent } from '../woa/udf';
@@ -48,6 +50,8 @@ export interface WindowsImage {
   /** Why the image as a whole is refused (an x64 ISO), or null. Every edition is then refused too. */
   refuse: string | null;
   editions: Edition[];
+  /** The file as it was when it was read (helper/file-mark.ts). */
+  mark: FileMark;
   /** The SoC the editions were checked for (24H2 and later only on one with ARMv8.1). */
   soc: Soc;
 }
@@ -55,6 +59,7 @@ export interface WindowsImage {
 export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsImage {
   const file = fileSource(path);
   try {
+    const mark = markOf(file.fd);
     let container: WindowsImage['container'];
     let extents: Extent[] | null = null;
     let imageName: WindowsImage['imageName'] = 'install.wim';
@@ -93,7 +98,8 @@ export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsI
         check, totalBytes: i.totalBytes,
       };
     });
-    return { path, fileName: basename(path), container, imageName, imageSize: src.size, extents, fileSize: file.size, boot, refuse, editions, soc };
+    if (differs(file.fd, mark)) throw new FileChanged(changedText(basename(path)));
+    return { path, fileName: basename(path), container, imageName, imageSize: src.size, extents, fileSize: file.size, boot, refuse, editions, mark, soc };
   } finally {
     file.close();
   }
@@ -101,6 +107,7 @@ export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsI
 
 /** SHA-256 of the image's own bytes (inside the ISO, where it is in one). */
 export async function hashWindowsImage(img: WindowsImage, onBytes: (done: number) => void, signal?: AbortSignal): Promise<string> {
+  checkFile(img.path, img.mark);
   const h = createHash('sha256');
   let done = 0;
   const ranges = img.extents ?? [{ offset: 0, length: img.fileSize }];
@@ -112,7 +119,8 @@ export async function hashWindowsImage(img: WindowsImage, onBytes: (done: number
       onBytes(done);
     }
   }
-  if (done !== img.imageSize) throw new Error('The image file changed while it was read.');
+  if (done !== img.imageSize) throw new FileChanged(changedText(img.fileName));
+  checkFile(img.path, img.mark);
   return h.digest('hex');
 }
 

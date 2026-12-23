@@ -30,12 +30,17 @@ import { extentSource, type Extent } from '../woa/udf';
 import type { ByteSource } from '../woa/pieces';
 import type { SetupOptions } from '../woa/setup-files';
 import type { HelperMessage } from './write-helper';
+import { differs, FileChanged, type FileMark } from './file-mark';
+import { changedText } from '../shared/file-changed';
 
-/** `expect`: which drive was confirmed as `device` (shared/drive-id.ts), looked at again before it is opened. */
+/**
+ * `mark`: the file the user chose, as it was checked (file-mark.ts).
+ * `expect`: which drive was confirmed as `device` (shared/drive-id.ts), looked at again before it is opened.
+ */
 export type BoardJob =
   | { kind: 'stage'; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
-        sha256: string | null; index: number; edition: string; build: number };
+        sha256: string | null; index: number; edition: string; build: number; mark?: FileMark };
       setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
   | { kind: 'firmware'; device: string; expect: DriveId | null; boardId: string; targetId: string; image: string }
   /** The SPI NOR flash with flashcp; targetId "uefi-keep" writes only up to the saved UEFI settings (default "uefi"). */
@@ -43,10 +48,10 @@ export type BoardJob =
   /** The staged layout on an SD card or NVMe drive attached to this computer (not the board). */
   | { kind: 'stage-disk'; target: DriveTarget; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
-        sha256: string | null; index: number; edition: string; build: number };
+        sha256: string | null; index: number; edition: string; build: number; mark?: FileMark };
       setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
   /** A factory update.img as a card that starts the maker's system (factory-card.ts), attached to this computer. */
-  | { kind: 'factory-card'; device: string; expect: DriveId | null; boardId: string; image: string };
+  | { kind: 'factory-card'; device: string; expect: DriveId | null; boardId: string; image: string; mark?: FileMark };
 
 /** The jobs for a card or drive of this computer; the others write the board this runs on. */
 export type DriveJob = Extract<BoardJob, { kind: 'stage-disk' | 'factory-card' }>;
@@ -69,7 +74,7 @@ async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
   if ('stop' in planned) return fail(planned.stop);
   try {
     const regions = planned.regions;
-    const bad = await writeDriveRegions(job.device, job.expect, regions, send);
+    const bad = await writeDriveRegions(job.device, job.expect, regions, send, planned.changed);
     if (bad) return fail('stop' in bad ? bad.stop : `${bad.failed} Write it again.`);
     send({ type: 'done', ok: true, sha256: '' });
   } finally {
@@ -80,15 +85,18 @@ async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
 /** The smallest drive a job for a card or drive is written to. */
 export function driveJobMinBytes(job: DriveJob): number {
   if (job.kind === 'stage-disk') return minDiskBytes(job.target);
-  const file = fileSource(job.image);
+  const file = fileSource(job.image, job.mark);
   try { return factoryCardMinBytes(readUpdateImage(file)); } finally { file.close(); }
 }
 
-export function planDriveJob(job: DriveJob, diskBytes: number): { regions: Region[]; close(): void } | { stop: string } {
+/** `changed`: a sentence when the chosen file is not the one checked any more; asked just before the first byte is written. */
+interface Planned { regions: Region[]; changed(): string | null; close(): void }
+
+export function planDriveJob(job: DriveJob, diskBytes: number): Planned | { stop: string } {
   if (job.kind === 'stage-disk') return planDiskStage(job, diskBytes);
   const board = woaBoard(job.boardId);
   if (!board) return { stop: 'Unknown board.' };
-  const file = fileSource(job.image);
+  const file = fileSource(job.image, job.mark);
   let planned: ReturnType<typeof planFactoryCard>;
   try {
     planned = planFactoryCard({ board, file, img: readUpdateImage(file), cardBytes: diskBytes, rand: (n) => new Uint8Array(randomBytes(n)) });
@@ -97,7 +105,7 @@ export function planDriveJob(job: DriveJob, diskBytes: number): { regions: Regio
     throw e;
   }
   if ('stop' in planned) { file.close(); return planned; }
-  return { regions: planned.regions, close: () => file.close() };
+  return { regions: planned.regions, changed: () => file.changed(), close: () => file.close() };
 }
 
 /**
@@ -107,11 +115,11 @@ export function planDriveJob(job: DriveJob, diskBytes: number): { regions: Regio
  * the files the regions read from.
  */
 export function planDiskStage(job: Extract<BoardJob, { kind: 'stage-disk' }>, diskBytes: number):
-  { regions: Region[]; close(): void } | { stop: string } {
+  Planned | { stop: string } {
   const board = woaBoard(job.boardId);
   if (!board) return { stop: 'Unknown board.' };
   const winpe = fileSource(job.winpe);
-  const file = fileSource(job.image.path);
+  const file = fileSource(job.image.path, job.image.mark);
   const close = () => { winpe.close(); file.close(); };
   try {
     const source = job.image.extents ? extentSource(file, { path: job.image.name, size: job.image.size, extents: job.image.extents }) : file;
@@ -121,7 +129,7 @@ export function planDiskStage(job: Extract<BoardJob, { kind: 'stage-disk' }>, di
       rand: (n) => new Uint8Array(randomBytes(n)), appVersion: job.appVersion,
       setup: job.setup, extras: job.extras.map((e) => ({ path: e.path, data: new Uint8Array(Buffer.from(e.base64, 'base64')) })),
     }).regions;
-    return { regions, close };
+    return { regions, changed: () => file.changed(), close };
   } catch (e) {
     close();
     if (e instanceof StageError) return { stop: e.message };
@@ -129,12 +137,17 @@ export function planDiskStage(job: Extract<BoardJob, { kind: 'stage-disk' }>, di
   }
 }
 
-export function fileSource(path: string): ByteSource & { close(): void } {
+/** With `mark` only the file that was checked: opening another one, or reading on after a change, throws FileChanged. */
+export function fileSource(path: string, mark?: FileMark): ByteSource & { fd: number; changed(): string | null; close(): void } {
   const fd = openSync(path, 'r');
+  const text = changedText(path.split(/[\\/]/).pop()!);
+  if (mark && differs(fd, mark)) { closeSync(fd); throw new FileChanged(`${text} Nothing was written.`); }
   const size = fstatSync(fd).size;
   return {
-    size,
+    size, fd,
+    changed: () => (mark && differs(fd, mark) ? `${text} Nothing was written.` : null),
     read(position, length) {
+      if (mark && differs(fd, mark, false)) throw new FileChanged(text);
       const b = Buffer.allocUnsafe(length);
       let got = 0;
       while (got < length) {
@@ -219,13 +232,15 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
  * BlockDevice (which on Windows cleans the disk first and handles
  * alignment), then read every region back and compare.
  */
-async function writeDriveRegions(device: string, expect: DriveId | null, regions: Region[], send: (m: HelperMessage) => void): Promise<{ failed: string } | { stop: string } | null> {
+async function writeDriveRegions(device: string, expect: DriveId | null, regions: Region[], send: (m: HelperMessage) => void, changed: () => string | null): Promise<{ failed: string } | { stop: string } | null> {
   const drivelist = await import('drivelist');
   const { BlockDevice } = await import('etcher-sdk/build/source-destination/block-device');
   const drive = (await drivelist.list()).find((d) => d.device === device);
   if (!drive) return { stop: `${device} is no longer connected. Nothing was written.` };
   const other = await otherDrive(device, drive.size ?? null, expect);
   if (other) return { stop: other };
+  const now = changed();
+  if (now) return { stop: now };
   const total = regions.reduce((a, r) => a + r.source.size, 0);
   // Buffered, not O_DIRECT: these buffers are not memory-aligned. The cache
   // is flushed before the read-back, so the read-back sees the drive.
@@ -275,6 +290,13 @@ async function writeDriveRegions(device: string, expect: DriveId | null, regions
 }
 
 export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => void): Promise<void> {
+  try { await boardJob(job, send); } catch (e) {
+    if (!(e instanceof FileChanged)) throw e;
+    send({ type: 'done', ok: false, reason: e.message });
+  }
+}
+
+async function boardJob(job: BoardJob, send: (m: HelperMessage) => void): Promise<void> {
   const fail = (reason: string, detail?: string) => send({ type: 'done', ok: false, reason, ...(detail ? { detail } : {}) });
   if (job.kind === 'stage-disk' || job.kind === 'factory-card') return runDiskJob(job, send, fail);
   const here = await boardHere();
@@ -332,10 +354,12 @@ export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => voi
   const open: Array<{ close(): void }> = [];
   try {
     let regions: Region[];
+    let changed: () => string | null = () => null;
     if (job.kind === 'stage') {
       const winpe = fileSource(job.winpe);
-      const file = fileSource(job.image.path);
+      const file = fileSource(job.image.path, job.image.mark);
       open.push(winpe, file);
+      changed = () => file.changed();
       const source = job.image.extents ? extentSource(file, { path: job.image.name, size: job.image.size, extents: job.image.extents }) : file;
       try {
         regions = planStage({
@@ -359,6 +383,8 @@ export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => voi
     }
     const other = await otherDrive(job.device, here.emmc.bytes, job.expect);
     if (other) return fail(other);
+    const now = changed();
+    if (now) return fail(now);
     const bad = await writeAndVerify(job.device, regions, send);
     if (bad) return fail(`${bad} Write it again.`);
     send({ type: 'done', ok: true, sha256: '' });

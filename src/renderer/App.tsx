@@ -975,10 +975,15 @@ export function App() {
     run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : null);
   };
 
-  const answer = (ok: boolean) => {
+  const answer = async (ok: boolean) => {
     update((r) => ({ ...r, confirm: null }));
-    if (ok) writing.current = true;
-    worker.current?.postMessage({ type: 'woa-confirm', ok } satisfies WoaWorkerRequest);
+    const w = worker.current;
+    // The question can have been open for hours: the chosen file is compared once more before anything is erased.
+    const own = upgrade && upgrade !== 'loading' ? [upgrade.served.token] : [];
+    const why = ok ? await api.servedProblem([...servedTokens.current, ...own]).catch(() => null) : null;
+    if (worker.current !== w) return;
+    if (ok && !why) writing.current = true;
+    w?.postMessage({ type: 'woa-confirm', ok: ok && !why, ...(why ? { why } : {}) } satisfies WoaWorkerRequest);
   };
 
   const storageWord = (b: WoaBoard, tk: Task) => t(tk !== 'windows' && b.firmwareStorage === 'spinor' ? 'storage.spinor' : 'storage.emmc');

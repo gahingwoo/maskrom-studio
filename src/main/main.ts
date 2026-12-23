@@ -25,7 +25,8 @@ import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResu
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { moveFile, needSpace } from './files';
 import { cleanJobTemps, clearHostBuild } from './work-dirs';
-import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
+import { decompress, fetchImage, forgetFile, serveChosen, servedFile, serveFile, serveFileAs } from './images';
+import { checkFile, markOf, type FileMark } from '../helper/file-mark';
 import { ensureLoader } from './loader-cache';
 import { httpsOnly } from './https-fetch';
 import { keepAwake } from './keep-awake';
@@ -409,6 +410,17 @@ const serve = (path: string, name: string): Served => {
   return { token: s.token, url: `${ORIGIN}/file/${s.token}`, size: s.size, name };
 };
 
+/** The same for a file the user chose, which must be the one that was checked. */
+const servePicked = async (path: string, name: string, mark: FileMark): Promise<Served> => {
+  const s = await serveChosen(path, mark);
+  servedPaths.set(s.token, path);
+  return { token: s.token, url: `${ORIGIN}/file/${s.token}`, size: s.size, name };
+};
+/** checkFile as a reason to stop, before anything is written. */
+const pickedProblem = (path: string, mark: FileMark): string | null => {
+  try { checkFile(path, mark); return null; } catch (e) { return `${String((e as Error).message ?? e)} Nothing was written.`; }
+};
+
 /**
  * Another project's firmware image (WoaBoard.otherUefi): the release's .img.gz (TaishanPi 1M) or .img
  * (TaishanPi 4M), checked, then gunzipped when it is gzipped, once per release into the cache, with its
@@ -485,6 +497,14 @@ ipcMain.handle('woa:prepare-winpe', (e) => exclusive(async (signal) => {
     return { error: String((err as Error).message ?? err) };
   }
 }, { error: 'Another job is running.' }));
+
+ipcMain.handle('woa:served-problem', (_e, tokens: unknown) => {
+  for (const x of Array.isArray(tokens) ? tokens : []) {
+    const bad = servedFile(String(x))?.chosen?.problem();
+    if (bad) return `${bad} Nothing was written.`;
+  }
+  return null;
+});
 
 ipcMain.handle('woa:release', (_e, token: string) => {
   const path = servedPaths.get(token);
@@ -591,9 +611,10 @@ ipcMain.handle('upgrade:prepare', (e, board: BoardId, from: 'release' | 'file') 
     }
     const f = fileSource(path);
     let info;
-    try { info = await checkNewImage(f, board); } finally { f.close(); }
+    let mark;
+    try { mark = markOf(f.fd); info = await checkNewImage(f, board); } finally { f.close(); }
     if (typeof info === 'string') return { error: info };
-    return { served: serve(path, name), origin, version: info.version, dt: info.dt, nvdataLba: info.nvdata.lba, nvdataSectors: info.nvdata.sectors };
+    return { served: from === 'file' ? await servePicked(path, name, mark) : serve(path, name), origin, version: info.version, dt: info.dt, nvdataLba: info.nvdata.lba, nvdataSectors: info.nvdata.sectors };
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };
@@ -661,7 +682,7 @@ ipcMain.handle('settings:pick-backup', async () => {
 
 // --- the Partitions page ----------------------------------------------------
 
-const partitionFiles = new Map<string, string>();
+const partitionFiles = new Map<string, { path: string; mark: FileMark }>();
 const backups = new Map<string, BackupFile>();
 /** Unpackaged builds only: files instead of the dialogs, for tests and screenshots. */
 const TEST_PARTS: { file?: string; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
@@ -674,18 +695,20 @@ ipcMain.handle('parts:pick-file', (e) => exclusive(async (signal): Promise<Parti
     if (r.canceled || r.filePaths.length === 0) return null;
     path = r.filePaths[0];
   }
+  let mark: FileMark;
+  try { const s = fileSource(path); try { mark = markOf(s.fd); } finally { s.close(); } } catch (err) { return { error: String((err as Error).message ?? err) }; }
   const f = await describeFile(path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
   if ('error' in f) return f;
   const token = randomBytes(16).toString('hex');
   partitionFiles.clear();
-  partitionFiles.set(token, path);
+  partitionFiles.set(token, { path, mark });
   return { token, ...f };
 }, { error: 'Another job is running.' }));
 
-ipcMain.handle('parts:serve-file', (_e, token: string) => {
-  const path = partitionFiles.get(token);
-  if (!path) return { error: 'Choose the file again.' };
-  try { return serve(path, basename(path)); } catch (err) { return { error: String((err as Error).message ?? err) }; }
+ipcMain.handle('parts:serve-file', async (_e, token: string) => {
+  const f = partitionFiles.get(token);
+  if (!f) return { error: 'Choose the file again.' };
+  try { return await servePicked(f.path, basename(f.path), f.mark); } catch (err) { return { error: String((err as Error).message ?? err) }; }
 });
 
 ipcMain.handle('parts:pick-table', async () => {
@@ -856,7 +879,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
       // Before the password is asked for; the writer looks again.
       const other = await otherDrive(req.device, await driveSize(req.device), req.drive);
       if (other) return { ok: false, reason: other };
-      return await runDriveJob(e.sender, signal, { kind: 'factory-card', device: req.device, expect: req.drive, boardId: req.board, image: f.path }, f.size, 'the system');
+      return await runDriveJob(e.sender, signal, { kind: 'factory-card', device: req.device, expect: req.drive, boardId: req.board, image: f.path, mark: f.mark }, f.size, 'the system');
     }
     let img: { path: string; size: number; sha256: string };
     if (req.kind === 'armbian') {
@@ -898,10 +921,12 @@ const factoryImages = new Map<string, FactoryImage & { md5Checked?: boolean }>()
 
 /** The MD5 inside the package, once per chosen file: what is wrong, or null. */
 async function factoryMd5Problem(wc: WebContents, f: FactoryImage & { md5Checked?: boolean }, signal: AbortSignal): Promise<string | null> {
-  if (f.md5Checked) return null;
+  if (f.md5Checked) return pickedProblem(f.path, f.mark);
   const bad = await checkFactoryMd5(f, (bytes, total) => sendProgress(wc, { stage: 'check', bytes, total }), signal);
-  if (!bad) f.md5Checked = true;
-  return bad;
+  // The rest of the file, and what was read while it was being changed.
+  const changed = pickedProblem(f.path, f.mark);
+  if (!bad && !changed) f.md5Checked = true;
+  return bad ?? changed;
 }
 
 ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null> => {
@@ -941,7 +966,7 @@ ipcMain.handle('restore:prepare-factory', (e, token: string) => exclusive(async 
   try {
     const bad = await factoryMd5Problem(e.sender, f, signal);
     if (bad) return { error: bad };
-    return serve(f.path, f.fileName);
+    return await servePicked(f.path, f.fileName, f.mark);
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };
@@ -951,7 +976,7 @@ ipcMain.handle('restore:prepare-factory', (e, token: string) => exclusive(async 
 ipcMain.handle('woa:serve-windows', (_e, token: string) => {
   const img = windowsImages.get(token);
   if (!img) return { error: 'Choose the Windows image again.' };
-  return serve(img.path, img.fileName);
+  return servePicked(img.path, img.fileName, img.mark).catch((err: unknown) => ({ error: `${String((err as Error).message ?? err)} Nothing was written.` }));
 });
 
 // --- what goes with the image: OpenSSH, extra drivers -------------------------------
@@ -1199,6 +1224,8 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
   if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
+  const changed = pickedProblem(img.path, img.mark);
+  if (changed) return { ok: false, reason: changed };
   const dir = hostBuildDir();
   let built = false;
   let keep = false;
@@ -1246,6 +1273,9 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       mkdirSync(dirname(p), { recursive: true });
       writeFileSync(p, f.data);
     }
+    // DISM opens the file by its path: looked at once more before it starts.
+    const late = pickedProblem(img.path, img.mark);
+    if (late) return { ok: false, reason: late };
     // The script runs elevated (UAC); its console goes to a file this process follows.
     const consoleFile = join(dir, 'console.txt');
     writeFileSync(consoleFile, '');
@@ -1333,7 +1363,7 @@ async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, 
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, expect: job.expect, regions: planned.regions, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
+      signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
       onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
     });
     return out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) };
@@ -1373,6 +1403,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
+      const changed = pickedProblem(img.path, img.mark);
+      if (changed) return { ok: false, reason: changed };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
@@ -1380,7 +1412,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       bj = { kind: 'stage-disk', target: req.target, device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0 } };
+          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else if (req.kind === 'stage') {
       const img = windowsImages.get(req.windowsToken);
@@ -1388,6 +1420,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       const ed = img.editions.find((x) => x.index === req.index);
       if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
+      const changed = pickedProblem(img.path, img.mark);
+      if (changed) return { ok: false, reason: changed };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
@@ -1395,7 +1429,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       bj = { kind: 'stage', device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0 } };
+          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else {
       const path = await firmwareFile(wc, req.boardId, signal);
