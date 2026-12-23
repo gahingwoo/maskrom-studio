@@ -1,16 +1,14 @@
 name: Checks
 
-# Every pull request, in under 10 minutes: types, unit tests, and the page in
-# Electron against pretend boards, split over four machines
+# In under 10 minutes: types, unit tests, and the page in Electron against
+# pretend boards, split over four machines
 # (scripts/run-e2e.mjs). The screenshots took 270 s of every run; they show
 # pages the Electron tests go through too, so they run at night or by hand.
+# Pull requests get contributor.yml, and ci.yml with the label full-test.
 #
 # The Linux "test" job of ci.yml does the same one after the other in 20
 # minutes. It can go once no open branch changes that file.
 on:
-  pull_request:
-  push:
-    branches: [more-tests]
   schedule:
     - cron: '41 14 * * *'
   workflow_dispatch:
@@ -37,13 +35,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -69,13 +68,14 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -89,13 +89,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
@@ -104,7 +105,7 @@ jobs:
       - run: npm run build
       - run: xvfb-run -a node scripts/shots.mjs shots
       - run: xvfb-run -a node scripts/readme-shots.mjs doc-shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: screenshots
           path: |

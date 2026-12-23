@@ -20,8 +20,10 @@ export const SECONDS = {
   'cm5io-hybrid': 27, 'tspi1m-armbian': 45, 'tspi1m-windows': 54, tspi4m: 2, 'release-lists': 20, retry: 52, rockusb: 62,
   'usb-disk': 29, 'windows-emmc': 20, 'maskrom-off': 80, drivers: 7, scroll: 19, 'setup-pickers': 6,
 };
+/** What one needs besides: Armbian's pretend image unpacks to 4.5 GiB by itself, 512 MiB do here. */
+const ENV = { 'windows-dual-boot': { ROOT_MIB: '512' } };
 /** Run again through the Windows way to a board (simulated driver, no WebUSB). */
-export const AGAIN_VIA_ROCKUSB = ['woa', 'rock4d', 'rock4d-hybrid', 'rock4d-armbian', 'cm5io-hybrid', 'tspi1m-armbian', 'tspi1m-windows'];
+export const AGAIN_VIA_ROCKUSB = ['woa', 'rock4d', 'rock4d-hybrid', 'rock4d-armbian', 'cm5io-hybrid', 'tspi1m-armbian', 'tspi1m-windows', 'partitions'];
 
 const nameOf = (file) => /^electron-(.+)-e2e\.mjs$/.exec(file)?.[1];
 export const seconds = (job) => SECONDS[job.replace('@rockusb', '')] ?? 30;
@@ -46,7 +48,7 @@ export function shard(jobs, n, of) {
 /** How a person runs only this one. */
 export function howToRun(job) {
   const [name, via] = job.split('@');
-  return `npm run build && ${via ? 'VIA_ROCKUSB=1 ' : ''}xvfb-run -a node scripts/electron-${name}-e2e.mjs`;
+  return `npm run build && ${via ? 'VIA_ROCKUSB=1 ' : ''}${Object.entries(ENV[name] ?? {}).map(([k, v]) => `${k}=${v} `).join('')}xvfb-run -a node scripts/electron-${name}-e2e.mjs`;
 }
 
 function main(argv) {
@@ -77,7 +79,7 @@ function main(argv) {
     // Ten times what it needs: one that hangs is named here and not only by the job's time limit.
     const r = spawnSync(process.execPath, [join(here, `electron-${name}-e2e.mjs`)], {
       stdio: 'inherit', timeout: Math.max(120, seconds(j) * 10) * 1000, killSignal: 'SIGKILL',
-      env: { ...process.env, ...(via ? { VIA_ROCKUSB: '1' } : {}) },
+      env: { ...process.env, ...ENV[name], ...(via ? { VIA_ROCKUSB: '1' } : {}) },
     });
     if (ci) console.log('::endgroup::');
     const took = Math.round((Date.now() - from) / 1000);
