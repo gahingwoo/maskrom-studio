@@ -10,10 +10,9 @@ import { CopyIcon } from '@patternfly/react-icons/dist/esm/icons/copy-icon';
 import { copyText } from './common';
 import { withHelp } from './help';
 import { useI18n } from './i18n';
-import type { HelpId } from './messages-help';
+import { oncePerName, shortPath, type Row } from './confirm-facts';
 
-/** Name, value, and the question mark beside the name. */
-export type Row = [string, ReactNode, HelpId?];
+export { whatIsThere, type Row } from './confirm-facts';
 
 export interface ConfirmFacts {
   board: string;
@@ -37,27 +36,6 @@ export interface ConfirmFacts {
   /** Where the old partition table and settings were saved. */
   backup?: string | null;
 }
-
-/** A name is said once: values of rows with the same name stand together under it. */
-export function oncePerName(rows: Row[]): Row[] {
-  const out: Row[] = [];
-  for (const r of rows) {
-    const there = out.find((x) => x[0] === r[0]);
-    if (!there) out.push([...r]);
-    else if (there[1] !== r[1]) there[1] = typeof there[1] === 'string' && typeof r[1] === 'string' ? `${there[1]} ${r[1]}` : <>{there[1]}<br />{r[1]}</>;
-  }
-  return out;
-}
-
-/** The partitions a person would miss, the largest first; firmware and start partitions are nobody's files. */
-export function whatIsThere(parts: Array<{ name: string; bytes: number }>): string[] {
-  const own = parts.filter((p) => p.bytes >= 1e9 && !/^(firmware|uboot|u-boot|loader\d?|trust|efi|esp|boot|misc|recovery)$/i.test(p.name.trim()));
-  const names = own.sort((a, b) => b.bytes - a.bytes).map((p) => (/^(basic data partition|windows)$/i.test(p.name.trim()) ? 'Windows' : p.name.trim())).filter(Boolean);
-  return [...new Set(names)].slice(0, 3);
-}
-
-/** A long path with its middle left out: where it begins and the folder it ends in stay. */
-export const shortPath = (p: string, max = 48): string => (p.length <= max ? p : `${p.slice(0, Math.floor(max / 3))}...${p.slice(p.length - (max - 3 - Math.floor(max / 3)))}`);
 
 export function Rows({ rows, compact }: { rows: Row[]; compact?: boolean }) {
   return (

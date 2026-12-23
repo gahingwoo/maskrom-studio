@@ -168,6 +168,34 @@ describe('the gate', () => {
     expect(code(await r.client('Claude').call('list_boards')), 'after a stop it is asked again').toBe('WAITING_FOR_ALLOW');
   });
 
+  it('get_progress waits for the answer to that question too, as a state and no error', async () => {
+    const r = await rig(undefined, { ask: true });
+    const c = r.client('Claude');
+    expect(await c.call('get_progress')).toMatchObject({ ok: true, result: { state: 'waiting_for_person_to_allow' } });
+    expect(code(await c.call('get_progress', { wait_seconds: 999 }))).toBe('BAD_ARGUMENTS');
+    const from = Date.now();
+    const p = c.call('get_progress', { wait_seconds: 20 });
+    setTimeout(() => r.server.allow('mcp:Claude', true), 300);
+    const got = await p;
+    expect(got.ok && got.result.state).not.toBe('waiting_for_person_to_allow');
+    expect(Date.now() - from).toBeLessThan(5000);
+    const d = r.client('B');
+    c.close();
+    await until(() => r.server.state().clients.length === 0);
+    await d.call('get_status');
+    const no = d.call('get_progress', { wait_seconds: 20 });
+    setTimeout(() => r.server.allow('mcp:B', false), 200);
+    expect(code(await no)).toBe('REFUSED_CLIENT');
+  });
+
+  it('show_step passes on a step that exists, and nothing else', async () => {
+    const r = await rig();
+    const c = r.client();
+    expect((await c.call('show_step', { step: 'connect' })).ok).toBe(true);
+    expect(r.asked.at(-1)).toMatchObject({ method: 'show', step: 'connect' });
+    for (const a of [{}, { step: 'confirm' }, { step: 'start' }, { step: 'file', path: '/etc/passwd' }]) expect(code(await c.call('show_step', a))).toBe('BAD_ARGUMENTS');
+  });
+
   it('gives the one place away when nobody allows the program', async () => {
     const r = await rig(undefined, { ask: true, allowMs: 200 });
     const a = r.client('A'), b = r.client('B');
@@ -194,7 +222,7 @@ describe('the gate', () => {
     const req = r.asked.at(-1)!;
     expect(req).toMatchObject({ method: 'request', client: { name: 'A' }, choice: { board: 'tspi3m', task: 'upgrade' }, digest: 'abc' });
     expect(Object.keys(req).sort()).toEqual(['choice', 'client', 'digest', 'method']);
-    expect(code(await a.call('request_start', { plan_id })), 'a plan is used once').toBe('PLAN_UNKNOWN');
+    expect(code(await a.call('request_start', { plan_id })), 'a plan is used once').toBe('PLAN_USED');
     const q = await a.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     a.close();
     await until(() => r.asked.some((x) => x.method === 'dropped' && x.client.name === 'A') && r.server.state().clients.length === 0);
@@ -206,7 +234,7 @@ describe('the gate', () => {
     const c = r.client();
     const p = await c.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
     await new Promise((x) => { setTimeout(x, 10); });
-    expect(code(await c.call('request_start', { plan_id: p.ok ? p.result.plan_id : '' }))).toBe('PLAN_UNKNOWN');
+    expect(code(await c.call('request_start', { plan_id: p.ok ? p.result.plan_id : '' }))).toBe('PLAN_TOO_OLD');
   });
 
   it('stop: every connection ends, and nobody comes back by themselves', async () => {
@@ -482,7 +510,7 @@ describe('texts and tables', () => {
       expect(inputSchema(x).additionalProperties).toBe(false);
       expect(argumentProblem(x, null)).toBeTruthy();
     }
-    for (const w of GUIDE.match(/\b[a-z]+_[a-z]+\b/g)!) expect(tool(w) || ['untrusted_text', 'wait_seconds'].includes(w), w).toBeTruthy();
+    for (const w of GUIDE.match(/\b[a-z]+_[a-z]+\b/g)!) expect(tool(w) || ['untrusted_text', 'wait_seconds', 'person_must'].includes(w), w).toBeTruthy();
     for (const x of TOOLS) for (const [k, p] of Object.entries(x.props)) expect(p.description, `${x.name}.${k}`).toBeTruthy();
     expect(GUIDE).not.toMatch(/[\u2013\u2014]/);
     // Some clients go by the first 512 characters alone while they choose a server.

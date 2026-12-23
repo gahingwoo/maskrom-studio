@@ -156,6 +156,12 @@ export function versionLabel(x: WindowsVersion): string {
   return `${x.name} (${x.build})`;
 }
 
+/** The same for any build this app knows by name, on whatever SoC: "Windows 11 24H2 (26100)", else "Windows build 27000". */
+export function releaseLabel(build: number): string {
+  const x = [...WINDOWS_VERSIONS, ...ARMV81_VERSIONS, W26H2].find((y) => y.build === build);
+  return x ? versionLabel(x) : `Windows build ${build}`;
+}
+
 /** Which driver list a build takes: Windows 10 below 22000, as the driver package's install.cmd decides. */
 export function familyOfBuild(build: number): WindowsFamily {
   return build < 22000 ? 'win10' : 'win11';

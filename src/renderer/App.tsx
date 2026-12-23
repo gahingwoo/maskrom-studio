@@ -394,7 +394,8 @@ export function App() {
   });
   // Advanced mode only: Simple mode's pages speak of a board on the USB cable, never of this computer.
   const onBoard = mode === 'advanced' && via === 'here' && !!here?.boardId && here.boardId === boardId;
-  const edition = windows?.editions.find((e) => e.index === index) ?? null;
+  // Only for the chip the file was checked for: what a TaishanPi 4M starts, a 3M may not.
+  const edition = (windows?.soc === soc ? windows.editions.find((e) => e.index === index) : null) ?? null;
   // UEFI settings set with a firmware write over MaskROM (settings-board.ts withFlashSettings, upgrade-plan.ts).
   const settingWords = useSettingWords();
   const flashKeep = task === 'upgrade' ? keepSettings : task === 'uefi-keep';
@@ -728,6 +729,18 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardOnly, boardId]);
   const sdRelease = releases?.firmware && boardId ? releases.firmware.sdcard?.[boardId] : undefined;
+
+  /** The file was checked for one chip (24H2 and later need newer cores, the RK3588 23H2): on a board with another it is chosen, and checked, again. */
+  const dropWindows = (b: WoaBoard) => {
+    if (!windows || windows.soc === b.soc) return;
+    setWindows(null); setIndex(null);
+    setWindowsError(t('win.otherBoard', { file: windows.fileName, board: b.name }));
+  };
+  // A board whose Windows goes onto a drive (ROCK 4D): nobody clicks a place, so the drives are listed when the page is there.
+  useEffect(() => {
+    if (mode === 'advanced' && onPc && drives === null) refreshDisks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, onPc, boardId]);
 
   const chooseWindows = async (pick: () => Promise<WindowsChoice | { error: string } | null>) => {
     setWindowsError(null);
@@ -1327,7 +1340,7 @@ export function App() {
                 // own UEFI firmware and Windows behind it (staged only: the PC build is edk2-rk3576's layout).
                 if (!hasUefi(b) && task !== 'armbian' && task !== 'factory-card' && !(task === 'windows' && hasWindows(b)) && !(b.otherUefi && (task === 'uefi' || task === 'uefi-keep'))) setTask(null);
                 // The image's editions were checked for the old board's SoC (24H2 and later only with ARMv8.1): choose it again.
-                if (b.soc !== board?.soc) { setWindows(null); setIndex(null); }
+                dropWindows(b);
                 if (!hasUefi(b)) setMethod('stage');
                 if ((task === 'uefi' || task === 'uefi-keep') && !firmwareTargets(b).some((x) => x.id === task)) setTask(null);
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
@@ -2389,6 +2402,9 @@ export function App() {
     if (withArmbian && !(board && simpleHybrid(board))) out.push(t('mode.reset.hybrid'));
     else if (withArmbian && pickerSecs !== String(PICKER_TIMEOUT_DEFAULT)) out.push(t('mode.reset.hybridSplit'));
     if (!freshOn || !freshKeepUefi) out.push(t('mode.reset.fresh'));
+    if (ssh !== DEFAULT_SETUP.ssh || sshKey.trim()) out.push(t('mode.reset.ssh'));
+    if (drivers) out.push(t('mode.reset.drivers', { name: drivers.name }));
+    if (Object.keys(flashEdits).length) out.push(t('mode.reset.uefi'));
     return out;
   };
   const toSimple = async () => {
@@ -2400,6 +2416,8 @@ export function App() {
     if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended);
     if (hybridId && offerList.length && !simpleArmbianIds.includes(hybridId)) setHybridId(simpleArmbian.recommended);
     setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
+    // Simple mode has no field for these, so none of them stays in force there.
+    setSsh(DEFAULT_SETUP.ssh); setSshKey(''); setDrivers(null); setDriversError(null); setFlashEdits({});
     const st = await api.getSettings();
     if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); dropUpgrade(); loadLists(true); }
     await api.setSettings({ uiMode: 'simple' });
@@ -2416,6 +2434,15 @@ export function App() {
     if (mode === 'simple' && hybridOn && !hybridId && offerList.length) setHybridId(simpleOffers(offerList, RECOMMENDED_BRANCH).recommended);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, hybridOn, hybridId, offerList.length]);
+  // A card or drive that has become too small for the image chosen after it is no choice any more.
+  const enough = (dev: string | null, need: number | null | undefined) => { const x = drives?.find((d) => d.device === dev); return !x || !need || x.size >= need; };
+  const stickNeeds = task === 'armbian' ? armbianFound?.minBytes : task === 'factory-card' ? factory?.cardBytes : null;
+  useEffect(() => {
+    if (!enough(stick, stickNeeds)) setStick(null);
+    if (!enough(sdDrive, hybridChoice?.minBytes)) setSdDrive(null);
+    if (!enough(disk, diskMin(dest))) setDisk(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drives, stick, sdDrive, disk, stickNeeds, hybridChoice?.minBytes, dest]);
   // Windows onto a drive of this computer, or Armbian onto an SD card: the drives, listed for the Confirm step.
   const simpleDrives = mode === 'simple' && ((task === 'windows' && (onPc || hybridSd)) || (restoreTask && driveTask));
   useEffect(() => {
@@ -2437,6 +2464,7 @@ export function App() {
   };
   const pickSimpleBoard = (b: WoaBoard) => {
     setBoardId(b.id); setVia('maskrom');
+    dropWindows(b);
     // The same board again (an assistant's next plan) keeps the file and the firmware image that were for it.
     if (b.id !== boardId) { setFactory(null); dropUpgrade(); }
     const to = simpleWindowsTarget(b, withArmbian && simpleHybrid(b)) ?? 'emmc';
@@ -2889,7 +2917,15 @@ export function App() {
   };
   const facts = factsNow();
   // --- an AI assistant or the command line (assistant.tsx, docs/dev/ai-control.md) ---
-  const taskWords: Host['taskWords'] = (b, id) => {
+  /** Whether Armbian leaves this board's firmware there, as the page would find it; not known counts as no. */
+  const keepsFirmware: Host['keepsFirmware'] = async (b) => {
+    if (!armbianKeepOffered(b, armbianTargets(b)[0] ?? 'emmc')) return false;
+    if (b.id === boardId && task === 'armbian' && !keepUnknown) return keepFirmwareOk;
+    if (hasFeature(releases?.firmware?.features, b.id, 'armbianOnce') === false) return false;
+    const o = await api.settingsSchema(b.id).then((sc) => settingOptions(sc.section), () => '');
+    return typeof o !== 'string' && !!bootSupport(o)?.armbian;
+  };
+  const taskWords: Host['taskWords'] = (b, id, keeps = true) => {
     const tg = b.otherUefi && (id === 'uefi' || id === 'uefi-keep') ? firmwareTargets(b).find((x) => x.id === id) : undefined;
     if (tg) return { name: fwText(b, tg, 'label'), what: fwText(b, tg, 'note'), erases: fwText(b, tg, 'erases') };
     const to = simpleWindowsTarget(b);
@@ -2898,13 +2934,13 @@ export function App() {
       what: t(b.otherUefi ? 's.what.windows.desc.other' : to === 'nvme' || to === 'board-nvme' ? `s.what.windows.desc.${to}` : 's.what.windows.desc', { board: b.name, project: b.otherUefi?.project ?? '' }),
       erases: to === 'board-nvme' ? `${t('s.erase.installer', { drive: t('s.erase.drive.board-nvme') })} ${t('s.erase.boardNvme', { board: b.name })}` : to === 'emmc' ? t('s.erase.windows') : t('s.erase.drive', { drive: t(`s.erase.drive.${to}`) }) };
     if (id === 'armbian') return { name: t('s.what.armbian'), what: t(!hasUefi(b) ? 's.what.armbian.desc.linux' : sd ? 's.what.armbian.desc.sd' : 's.what.armbian.desc'),
-      erases: sd ? t('s.erase.card', { card: t('s.erase.card.later') }) : t(hasUefi(b) ? 's.erase.armbianKeep' : 's.erase.all.linux') };
+      erases: sd ? t('s.erase.card', { card: t('s.erase.card.later') }) : t(!hasUefi(b) ? 's.erase.all.linux' : keeps ? 's.erase.armbianKeep' : 's.erase.all') };
     if (id === 'factory-card') return { name: t('s.what.factory-card'), what: t('task.factoryCard.short'), erases: t('s.erase.card.factory', { card: t('s.erase.card.later') }) };
     if (id === 'factory') return { name: t('s.what.factory'), what: t('task.factory.short'), erases: t(hasUefi(b) ? 's.erase.all' : 's.erase.all.linux') };
     return { name: t('s.what.upgrade'), what: t('s.what.upgrade.desc'), erases: t(id === 'uefi-keep' ? 's.erase.upgrade.spi' : 's.erase.upgrade') };
   };
   const assistant = useAssistant({
-    mode, releases, board, task, why: task === 'upgrade' && upgradeError ? upgradeError : why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, errorText, start,
+    mode, releases, board, task, why: task === 'upgrade' && upgradeError ? upgradeError : why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, keepsFirmware, errorText, start,
     toolsOpen: tools, minDrive: task === 'factory-card' ? factory?.cardBytes ?? null : null,
     aside: run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,
     loading: !releases || listsLoading || ((driveTask || (task === 'windows' && onPc)) && drives === null) || (!!boardId && settingsList === null) || (task === 'armbian' && (armbianOffers === null || armbianOffers === 'looking' || armbian === 'looking' || (offerList.length > 0 && !armbian)))

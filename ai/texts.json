@@ -25,7 +25,7 @@
    "input": {}
   },
   "plan_task": {
-   "description": "Checks whether a job can be done, writes nothing. Returns what is erased, what is still missing, and why a chosen file does not fit. Call it as soon as you know board and wish, also to check the Windows file after the person chose it. Returns plan_id when all is ready; it is good for 10 minutes and one request. What the person already chose in the app stays. If the plan contradicts it, the app asks the person which one counts: the answer says so (waiting_for_person). person_must, page and button are what the person has to do now, in the words on their screen. If the person changes their mind, make a new plan.",
+   "description": "Checks a job, writes nothing. Returns what is erased, what is missing and why a file does not fit; person_must, page and button are what the person has to do now. Returns plan_id when all is ready: good for 10 minutes and one request. What the person chose in the app stays; if the plan contradicts it, the app asks them (waiting_for_person). Call it as soon as you know board and wish, and after every change.",
    "input": {
     "board": "The board's id from list_boards.",
     "task": "The task's id from list_boards.",

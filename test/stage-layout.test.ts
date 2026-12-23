@@ -123,6 +123,10 @@ describe('staged install layout', () => {
 
   it('refuses an eMMC of the wrong size and one without the firmware partition', () => {
     const winpe = bytesSource(new Uint8Array(1 << 20));
+    // A 24H2 file that was chosen for another board, a build of no release, and 22H2 on the RK3588: nothing is planned, so nothing is erased.
+    for (const [id, build] of [['tspi3m', 26100], ['cm5io', 26300], ['tspi1m', 26300], ['tspi3m', 0], ['tspi4m', 22621]] as const) {
+      expect(() => planStage({ board: woaBoard(id)!, diskBytes: 62008590336, head, winpe, image: { ...image, build }, rand, appVersion: 't' }), `${id} ${build}`).toThrow(/is not installed on the .* \(RK\d+\)\. Choose the Windows file for this board again\. Nothing was written\./);
+    }
     expect(() => planStage({ board, diskBytes: 16e9, head, winpe, image, rand, appVersion: 't' })).toThrow(StageError);
     expect(() => planStage({ board, diskBytes: 256e9, head, winpe, image, rand, appVersion: 't' })).toThrow(/not the size of the JLCLab \(LCKFB\) TaishanPi 3M's eMMC \(32, 64 or 128 GB, at least 28 GB\)/);
     const noFw = head.slice();
