@@ -63,6 +63,8 @@
 
 Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。
 
+TaishanPi 4M 和 NVMe：安装 Windows 之前先把 NVMe 硬盘从板子上拔下来；WinPE 用的是 Microsoft 的 NVMe 驱动，会让这块板卡死。4M 上的 Windows 只能装到 eMMC。
+
 Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
 ## 磁盘布局

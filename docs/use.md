@@ -152,6 +152,10 @@ the install takes Microsoft's stornvme off NVMe drives, which faults on
 RK3576 under Windows 10. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rockchip 0.6.0 or later.
 
+TaishanPi 4M and NVMe: take an NVMe drive out of the board before you
+install Windows; WinPE has Microsoft's NVMe driver, which freezes this board.
+Windows on the 4M goes onto the eMMC only.
+
 Microsoft's ARM64 ISO page offers only the current release, which is too
 new. The Windows step lists sources for 23H2 ARM64 (and, further down,
 Windows 10 22H2 ARM64 from the same two sites):

@@ -137,13 +137,16 @@ rem (WinPE lacks the tool that script uses). stornvme.inf matches PCI\CC_010802 
 rem driver outranks a test-signed one, so Plug and Play would give any NVMe drive
 rem stornvme, which faults on RK3576 under Windows 10 (bugcheck 0x7E), whatever
 rem disk Windows is on. Its value under DriverDatabase\DeviceIds\PCI\CC_010802
-rem of the DRIVERS hive goes; the stornvme service stays. Windows 11 keeps
+rem of the DRIVERS hive goes; the stornvme service stays. Windows 11 on RK3576 keeps
 rem stornvme (the package has no rk3xnvme for it) and is not touched.
+rem TaishanPi 4M (RK3588): stornvme freezes Windows 11 at boot with an NVMe drive in the slot, so its
+rem package has rk3xnvme11 and the same is done; the stornvme service is turned off below too.
 set NVME10=
 if /i "%W_windows_family%"=="win10" if exist "%STAGE%\rk3576-drivers\rk3xnvme" set NVME10=1
 if /i "%W_windows_family%"=="win10" if /i "%W_target%"=="nvme" set NVME10=1
+if exist "%STAGE%\rk3576-drivers\rk3xnvme11" set NVME10=1
 if defined NVME10 (
-  echo Giving NVMe drives the RK3576 NVMe driver ^(rk3xnvme^) instead of stornvme.
+  echo Giving NVMe drives the board's NVMe driver ^(rk3xnvme^) instead of stornvme.
   reg load HKLM\WOANVDB W:\Windows\System32\config\DRIVERS >> "%LOG%" 2>&1 || goto :faillog
   reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 >> "%LOG%" 2>&1
   reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 2>nul | find /i "oem" >nul || (
@@ -197,6 +200,20 @@ if /i "%W_target%"=="nvme" if /i "%W_windows_family%"=="win10" (
     goto :faillog
   )
   reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
+)
+rem The TaishanPi 4M's NVMe driver (see above): stornvme off, and rk3xnvme11 a boot driver where Windows starts from it.
+if exist "%STAGE%\rk3576-drivers\rk3xnvme11" (
+  echo Turning Microsoft's NVMe driver off: it freezes Windows on this board.
+  reg delete HKLM\WOASYS\ControlSet00!CS!\Services\stornvme\StartOverride /f >nul 2>&1
+  reg add HKLM\WOASYS\ControlSet00!CS!\Services\stornvme /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: stornvme is not off; an NVMe drive in the board can freeze Windows.
+  if /i "%W_target%"=="nvme" (
+    reg query HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme11 >> "%LOG%" 2>&1 || (
+      echo The rk3xnvme11 service is not in the image: Windows could not start from the NVMe drive. >> "%LOG%"
+      reg unload HKLM\WOASYS >> "%LOG%" 2>&1
+      goto :faillog
+    )
+    reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme11 /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
+  )
 )
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: hibernation is not off.
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
