@@ -24,6 +24,7 @@ import type { ArmbianChoice, DriveWriteRequest, FactoryChoice } from '../shared/
 import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { moveFile, needSpace } from './files';
+import { cleanJobTemps, clearHostBuild } from './work-dirs';
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
 import { httpsOnly } from './https-fetch';
@@ -486,9 +487,23 @@ ipcMain.handle('woa:prepare-winpe', (e) => exclusive(async (signal) => {
 }, { error: 'Another job is running.' }));
 
 ipcMain.handle('woa:release', (_e, token: string) => {
+  const path = servedPaths.get(token);
   servedPaths.delete(token);
   forgetFile(token, false);
+  // The virtual disk of a Windows built here: written, or not going to be.
+  if (path && dirname(path) === hostBuildDir()) clearHostBuild(hostBuildDir());
 });
+
+/** Where Windows is built on this PC (work-dirs.ts). */
+const hostBuildDir = () => join(app.getPath('userData'), 'host-build');
+// Not under a build that still runs with administrator rights: its script would lose the disk it has to detach.
+app.on('will-quit', () => { if (!job) clearHostBuild(hostBuildDir(), { keepLog: true }); });
+
+/** At the start: what an app that was ended from outside left of its jobs. */
+function clearWorkDirs(): void {
+  clearHostBuild(hostBuildDir(), { keepLog: true, idle: true });
+  for (const p of cleanJobTemps(tmpdir())) console.log(`removed ${p}, left by an earlier job`);
+}
 
 // --- the Windows image --------------------------------------------------------
 
@@ -1184,7 +1199,9 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   const ed = img.editions.find((x) => x.index === req.index);
   if (!ed || ed.refuse) return { ok: false, reason: ed?.refuse ?? 'Choose an edition. Nothing was written.' };
   if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
-  const dir = join(app.getPath('userData'), 'host-build');
+  const dir = hostBuildDir();
+  let built = false;
+  let keep = false;
   try {
     let diskNumber: number | undefined;
     let diskBytes: number | undefined;
@@ -1256,17 +1273,21 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     if (!/WOA-HOST-BUILD-OK/.test(log)) {
       return { ok: false, reason: 'host.failed', detail: log.split(/\r?\n/).slice(-30).join('\n') };
     }
+    built = true;
     const missing = (() => { try { return readFileSync(join(dir, 'host-build.log.left.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return []; } })();
     const said = { ...(audit ? { audit } : {}), ...(missing.length ? { missing } : {}) };
     if (req.target === 'emmc') {
       const s = serve(vhdPath, 'woa-emmc.vhd');
+      // Until the page has written it (woa:release).
+      keep = true;
       return { ok: true, vhd: s, ...said };
     }
-    rmSync(dir, { recursive: true, force: true });
     return { ok: true, ...said };
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
+  } finally {
+    if (!keep) clearHostBuild(dir, { keepLog: !built });
   }
 }, { ok: false, reason: 'Another job is running.' }));
 
@@ -1619,6 +1640,7 @@ ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
   afterUpdateCleanup();
+  clearWorkDirs();
   handleProtocol(join(appDir, 'build', 'renderer'), resourcesDir, loaderDir());
   const testVid = !app.isPackaged ? Number(process.env.WOA_IMAGER_USB_TEST_VID ?? NaN) : NaN;
   const vendorIds = Number.isInteger(testVid) ? [ROCKCHIP_VID, testVid] : [ROCKCHIP_VID];

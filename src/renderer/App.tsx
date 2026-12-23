@@ -955,6 +955,8 @@ export function App() {
           : job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')]
           : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
         finish(done);
+        // The virtual disk is many GB: not kept until the result page is closed.
+        if (job.kind === 'vhd') api.releaseServed(job.vhd.url.split('/').pop()!);
         if (m.result.ok) update((r) => ({ ...r, stages: r.stages.map((s) => ({ ...s, percent: 100 })) }));
       }
     };

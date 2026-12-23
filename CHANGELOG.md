@@ -28,6 +28,9 @@
 - TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
   the page says before the write that Windows freezes at its start while an
   NVMe drive is in the board.
+- Windows built on a PC: the working folder with the virtual disk goes when the
+  job has ended, also after a failed one or Stop; a failed build leaves only
+  its log. Job files of an app that was killed go at the next start.
 - Installs with an RK3576 or RK3588 NVMe driver take stornvme off NVMe
   drives in both of Windows' driver databases; which one lists them depends
   on the Windows build.

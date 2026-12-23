@@ -3,8 +3,7 @@
 // rules for finding the drive on the board.
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { planStage } from '../src/woa/stage-layout';
 import { minDiskBytes, windowsOnNvme, woaBoard } from '../src/woa/boards';
@@ -13,6 +12,7 @@ import { bytesSource, type ByteSource } from '../src/woa/pieces';
 import { INSTALL, LAUNCHER } from '../src/woa/stage-scripts';
 import { simpleHybrid, simpleWindowsTarget } from '../src/woa/simple-mode';
 import { versionNotes, windowsVersion } from '../src/shared/windows-version';
+import { tempDir } from './temp';
 
 const has = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args); return r.status !== null && !r.error; };
 const tools = has('mkfs.vfat', ['--help']) && has('mcopy', ['--version']) && has('sgdisk', ['--version']) && has('sfdisk', ['--version']);
@@ -86,7 +86,7 @@ describe('board-nvme: the target and its choices', () => {
 
 describe('board-nvme: the SD card as written', () => {
   it.skipIf(!tools)('holds WinPE with the launcher and the image, and tells WinPE to find the NVMe drive', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'board-nvme-'));
+    const dir = tempDir('board-nvme-');
     const plan = planStage({ board: rock4d, target: 'board-nvme', diskBytes: CARD, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't' });
     // What the configure steps see is Windows on NVMe; the staged disk is the card.
     expect(plan.ini).toMatch(/\r\ntarget=nvme\r\nstage_disk=sd\r\nnvme_location=PCIROOT\(0\)#\r\nnvme_location_len=11\r\nfw_offset=none\r\n/);
