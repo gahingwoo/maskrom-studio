@@ -47,7 +47,8 @@ const github = (app, how) => app.evaluate(({ session }, [state, files]) => {
   if (globalThis.fakeInstalled) return;
   globalThis.fakeInstalled = true;
   session.defaultSession.protocol.handle('https', (req) => {
-    if (globalThis.fakeGithub === 'slow') return new Promise(() => {});
+    // Kept: a promise nobody holds is collected, and the request then fails at once instead of waiting.
+    if (globalThis.fakeGithub === 'slow') return new Promise((r) => { (globalThis.fakeWaiting ??= []).push(r); });
     if (globalThis.fakeGithub === 'limit') return new Response('{}', { status: req.url.startsWith('https://api.github.com/') ? 403 : 502 });
     return files[req.url] === undefined ? new Response('', { status: 404 }) : new Response(files[req.url]);
   });
@@ -58,9 +59,8 @@ const keep = (page) => page.evaluate(() => {
 });
 const kept = (x) => x.on && x.chosen && !x.replace;
 const retry = async (page, want) => {
-  await page.waitForFunction(() => document.querySelector('#list-retry')?.disabled === false, null, { timeout: 60000 });
   await page.click('#list-retry');
-  await page.waitForFunction((w) => new RegExp(w).test(document.body.innerText), want, { timeout: 60000 });
+  await page.waitForFunction((w) => new RegExp(w).test(document.querySelector('#list-failed')?.innerText ?? ''), want, { timeout: 60000 });
 };
 
 try {
@@ -81,10 +81,15 @@ try {
   await retry(page, 'did not answer in time');
   check(kept(await keep(page)), 'no answer in time: said, and the choice stays');
 
+  // Try again while a try is still waiting for its answer (16 s in all): a new one at once, and the page shows it.
+  await page.click('#list-retry');
+  await page.waitForSelector('#list-trying', { timeout: 2000 });
+  check(true, 'a click shows at once that the app tries again');
   await github(app, 'ok');
-  await page.waitForFunction(() => document.querySelector('#list-retry')?.disabled === false, null, { timeout: 60000 });
+  const from = Date.now();
   await page.click('#list-retry');
   await page.waitForSelector('#list-failed', { state: 'detached', timeout: 60000 });
+  check(Date.now() - from < 6000, `and one during a try starts a new one instead of waiting (${Date.now() - from} ms)`);
   await page.waitForFunction(() => !/Not known yet/.test(document.querySelector('#armbian-boot-keep')?.closest('.pf-v6-c-radio')?.textContent ?? 'Not known yet'), null, { timeout: 20000 });
   check(kept(await keep(page)), 'GitHub is back: the list loads and the choice is still there');
   await app.close();

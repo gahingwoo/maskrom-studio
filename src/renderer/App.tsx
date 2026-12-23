@@ -196,9 +196,13 @@ export function App() {
   const [releases, setReleases] = useState<Releases | null>(null);
   const [listsLoading, setListsLoading] = useState(false);
   /** Reads the release lists: what is missing, or with `force` everything again. */
+  const listsAsked = useRef(0);
   const loadLists = (force: boolean) => {
+    // A new try ends the one that runs: only the last answer counts.
+    const mine = ++listsAsked.current;
     setListsLoading(true);
-    return api.releases(force).then(setReleases).catch(() => {}).finally(() => setListsLoading(false));
+    return api.releases(force).then((r) => { if (mine === listsAsked.current) setReleases(r); }).catch(() => {})
+      .finally(() => { if (mine === listsAsked.current) setListsLoading(false); });
   };
   const [here, setHere] = useState<BoardHereInfo | null>(null);
   const [boardId, setBoardId] = useState<BoardId | null>(null);
@@ -1148,7 +1152,8 @@ export function App() {
   const listAlert = board && (listFailed || listSaved) && (
     <Alert isInline variant={listFailed ? 'warning' : 'info'} id={listFailed ? 'list-failed' : 'list-saved'}
       title={listFailed ? t('list.failed.title') : t('list.saved.title', { date: new Date(listSaved!.saved!).toLocaleDateString(lang === 'en' ? 'en-GB' : 'zh-CN') })}
-      actionLinks={<AlertActionLink id="list-retry" isDisabled={listsLoading} onClick={() => loadLists(true)}>{t(listsLoading ? 'list.loading' : 'task.retry')}</AlertActionLink>}>
+      actionLinks={<AlertActionLink id="list-retry" onClick={() => loadLists(true)}>{t('task.retry')}</AlertActionLink>}>
+      {listsLoading && <p id="list-trying" role="status"><strong>{t('list.loading')}</strong></p>}
       <Content component="p">{listFault((listFailed ?? listSaved)!)} {t(listFailed ? 'list.failed.text' : 'list.saved.text')}</Content>
     </Alert>
   );

@@ -110,6 +110,17 @@ describe('the release lists', () => {
     expect(Date.now() - from).toBeLessThan(400);
     expect(g.calls.length).toBe(2);
   });
+  it('a new try does not wait for the one before: that ends at once, and asks nothing more', async () => {
+    const g = github({ api: 'slow', web: 'slow' });
+    const s = releaseSource(g.net, memory(), { timeoutMs: 60_000 });
+    const load1 = tierRelease(REPO, 'stable', s.fetch).catch((e: unknown) => e);
+    const from = Date.now();
+    s.cancel();
+    expect(await load1).toBeInstanceOf(ListError);
+    expect(await tierRelease('gahingwoo/woa-rockchip', 'stable', s.fetch).catch((e: unknown) => e)).toBeInstanceOf(ListError);
+    expect(Date.now() - from).toBeLessThan(1000);
+    expect(g.calls.length).toBe(1);
+  });
   it('a FEATURES.json that does not load makes the features unknown, not absent', async () => {
     const g = github({ api: 'ok', web: 'offline' });
     const s = releaseSource(g.net, memory());

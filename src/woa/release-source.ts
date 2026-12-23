@@ -40,6 +40,8 @@ export interface ReleaseSource {
   fetch: Fetch;
   /** What the last answers for this repository were: from GitHub, or a saved copy and why; null when it was not asked. */
   state(repo: string): { saved: string | null; fault: ListFault | null } | null;
+  /** Ends every request now, so that the load that waits for them ends too: a new one is wanted. */
+  cancel(): void;
 }
 
 const API = /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/releases\b/;
@@ -73,12 +75,16 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
   /** A way that does not work now, and why. */
   let apiDown: ListError | null = null;
   let webDown: ListError | null = null;
+  const given = new AbortController();
+  const givenUp = () => new ListError('slow', 'given up for a new try');
 
   /** One request with its body, within the time. Throws ListError; any HTTP status is an answer. */
   async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; text: string; etag: string | null; url: string; length: number | null }> {
+    if (given.signal.aborted) throw givenUp();
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_r, no) => { timer = setTimeout(() => { no(new ListError('slow', `no answer from ${new URL(url).host} in ${Math.round(timeoutMs / 1000)} s`)); stop.abort(); }, timeoutMs); });
+    const late = new Promise<never>((_r, no) => { timer = setTimeout(() => { no(new ListError('slow', `no answer from ${new URL(url).host} in ${Math.round(timeoutMs / 1000)} s`)); stop.abort(); }, timeoutMs);
+      given.signal.addEventListener('abort', () => { no(givenUp()); stop.abort(); }, { once: true, signal: stop.signal }); });
     const work = (async () => {
       const r = await net(url, { ...init, signal: stop.signal });
       const length = Number(r.headers.get('content-length') ?? NaN);
@@ -191,6 +197,7 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
 
   return {
     state: (repo) => states.get(repo) ?? null,
+    cancel: () => given.abort(),
     fetch: async (url) => {
       let p = asked.get(url);
       if (!p) {

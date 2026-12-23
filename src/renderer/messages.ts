@@ -366,7 +366,7 @@ export const MESSAGES: Dict = {
   'list.fault.limit': d('GitHub refuses more requests from this internet address for now. This usually ends within an hour.', 'GitHub 暂时拒绝来自这个网络地址的更多请求，通常一小时内会恢复。'),
   'list.fault.slow': d('GitHub did not answer in time.', 'GitHub 没有及时响应。'),
   'list.fault.server': d('GitHub answered with an error.', 'GitHub 返回了错误。'),
-  'list.loading': d('Loading', '正在加载'),
+  'list.loading': d('Trying again now.', '正在重新加载。'),
   'list.wait': d('Not known yet: the list of releases is not loaded.', '还不能确定：版本列表尚未加载。'),
   'list.why': d('The list of releases is not loaded yet, and this choice needs it.', '版本列表尚未加载，这个选项需要它。'),
   'task.problems': d('Some release files could not be read', '有些发布文件读取失败'),

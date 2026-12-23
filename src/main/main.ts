@@ -24,7 +24,7 @@ import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './im
 import { ensureLoader } from './loader-cache';
 import { keepAwake } from './keep-awake';
 import { releaseStore } from './release-store';
-import { ListError, releaseSource, type ListFault } from '../woa/release-source';
+import { ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
 import { migrateOldData } from './migrate';
@@ -234,22 +234,24 @@ const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
 let lists: Releases['lists'] = { firmware: NOT_ASKED, winpe: NOT_ASKED, uefi: {} };
 /** One load at a time: the page may ask again while one runs. */
-let loadingReleases: Promise<Releases> | null = null;
+let loadingReleases: { done: Promise<Releases>; cancel(): void } | null = null;
 
 ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => {
-  if (loadingReleases) {
-    const r = await loadingReleases;
-    // A forced one is for a new channel or a new try: it must not get the answer of the one before.
-    if (!force) return r;
+  // A forced one is for a new channel or a new try: the one that runs ends at once instead of being waited for.
+  while (loadingReleases) {
+    if (!force) return loadingReleases.done;
+    loadingReleases.cancel();
+    await loadingReleases.done.catch(() => {});
   }
-  loadingReleases = loadReleases(force).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
-  return loadingReleases;
+  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile);
+  const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
+  loadingReleases = { done, cancel: () => source.cancel() };
+  return done;
 });
 
-async function loadReleases(force: boolean): Promise<Releases> {
+async function loadReleases(force: boolean, source: ReleaseSource): Promise<Releases> {
   const problems: string[] = [];
   if (FAKE_RELEASES) force = false;
-  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile);
   const fetchFn = source.fetch;
   const loaded = (repo: string, failed: ListFault | null = null): ListState => {
     const s = source.state(repo);
