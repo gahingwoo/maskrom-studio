@@ -615,7 +615,9 @@ export function App() {
     boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, keep: armbianKeep }) : null;
   const needsMaskrom = maskromJob !== null;
   // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
-  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.soc, api.rockusb?.test));
+  const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test));
+  // A test build does not show what nobody may try yet.
+  const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build'));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
   const cardOnly = task === 'armbian' && !!board && !board.emmc;
   useEffect(() => {
@@ -1234,7 +1236,7 @@ export function App() {
             <Radio id="task-armbian" name="task" label={t('task.armbian')} isChecked={task === 'armbian'} isDisabled={onBoard}
               onChange={() => setTask('armbian')} description={onBoard ? t('task.restore.here')
                 : t(!armbianTargetList.includes('drive') ? 'task.armbian.short.emmc' : board.emmc ? 'task.armbian.short' : 'task.armbian.short.sd')} />
-            {board.emmc && board.factoryPage && (
+            {board.emmc && board.factoryPage && factoryShown && (
               <Radio id="task-factory" name="task" label={t('task.factory')} isChecked={task === 'factory'} isDisabled={onBoard}
                 onChange={() => setTask('factory')} description={onBoard ? t('task.restore.here') : t('task.factory.short')} />
             )}
@@ -2275,7 +2277,7 @@ export function App() {
           {/* The firmware: one update on edk2-rk3576 boards; another project's firmware (TaishanPi 1M) has Advanced mode's two writes, with its words. */}
           {board.otherUefi ? firmwareTargets(board).filter((tg) => fwTasks.includes(tg.id as Task)).map((tg) => simpleChoice(tg.id as Task, fwText(board, tg, 'label'), fwText(board, tg, 'note')))
             : hasUefi(board) && simpleChoice(fwTasks[0] ?? 'upgrade', t('s.what.upgrade'), t('s.what.upgrade.desc'), !fwTasks.length)}
-          {simpleTaskList.includes('factory') && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
+          {simpleTaskList.includes('factory') && factoryShown && simpleChoice('factory', t('s.what.factory'), t('task.factory.short'))}
         </FormGroup>
         {task === 'windows' && (
           <FormGroup fieldId="s-win" label={t('s.windows.label')}>
@@ -2672,7 +2674,7 @@ export function App() {
                   <ActionList>
                     <ActionListItem><Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button></ActionListItem>
                     {/* The test on Windows needs the log of a good run too: the speed is in it. */}
-                    {!!api.rockusb?.test.length && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
+                    {!!api.rockusb?.test && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
                   </ActionList>
                 )
                 : (

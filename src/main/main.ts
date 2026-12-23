@@ -31,7 +31,7 @@ import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
-import { ALL_SOCS, MASKROM_OFF, maskromAllOff, TEST_BUILD_SOCS } from '../shared/maskrom-host';
+import { MASKROM_OFF, maskromAllOff, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
@@ -77,15 +77,15 @@ const loaderDir = () => join(app.getPath('userData'), 'loaders');
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 /** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
 // The variable, or a test build: rockusb-app.yml puts this file into its installer, release.yml never does.
-const ROCKUSB_TEST: readonly string[] = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? ALL_SOCS
-  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? TEST_BUILD_SOCS : [];
+const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
+  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
-  && (ROCKUSB_TEST.length > 0 || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.soc)));
+  && (ROCKUSB_TEST !== null || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.id)));
 /** A test build must not be taken for the released app. */
-const TITLE = ROCKUSB && ROCKUSB_TEST.length > 0 ? 'Maskrom Studio TEST' : 'Maskrom Studio';
+const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
-const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST.length > 0 && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
+const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST !== null && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
 const WRITER = process.platform === 'win32' ? 'maskrom-studio-writer.exe' : 'maskrom-studio-writer';
 const RAWDISK = 'maskrom-studio-rawdisk';
@@ -1254,8 +1254,8 @@ app.on('will-quit', () => rockusbRun?.stop());
 
 ipcMain.handle('maskrom:loader', async (_e, name: string) => {
   // No MaskROM job can start without the loader (shared/maskrom-host.ts).
-  const soc = WOA_BOARDS.find((b) => b.loader === name)?.soc ?? '';
-  if (shownPlatform() === 'win32' && (!ROCKUSB || maskromAllOff('win32', soc, ROCKUSB_TEST))) return { error: MASKROM_OFF };
+  // Boards of one chip share it: it is given out when one of them is open, and the page keeps the others back.
+  if (shownPlatform() === 'win32' && (!ROCKUSB || !WOA_BOARDS.some((b) => b.loader === name && !maskromAllOff('win32', b.id, ROCKUSB_TEST)))) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };

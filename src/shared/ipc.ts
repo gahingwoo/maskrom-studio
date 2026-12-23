@@ -1,4 +1,5 @@
 // What the preload script exposes to the page as window.imager.
+import type { TestMode } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
@@ -213,8 +214,8 @@ export interface ImagerApi {
   timeZone?: string;
   /** Unpackaged builds, screenshots only: the Maskrom worker script to use instead of woa-worker.js. */
   testWorker?: string;
-  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the chips the test mode opens. */
-  rockusb?: { test: readonly string[]; blockSectors: number };
+  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
+  rockusb?: { test: TestMode; blockSectors: number };
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;

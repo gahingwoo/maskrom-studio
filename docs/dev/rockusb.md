@@ -5,7 +5,8 @@ board was found and opened with WinUSB, but every control transfer failed.
 The cause is not known. So on x64 Windows the app reaches the board through
 Rockchip's own Rockusb driver. It is off for users until each function was
 run on a real board: `WINDOWS_OPEN` in `src/shared/maskrom-host.ts` lists
-what is open, by function and chip.
+what is open, by function and board. A pass on one board opens nothing on
+another one, even with the same chip.
 
 ## Parts
 
@@ -69,11 +70,15 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 chip.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
 workflow `rockusb-app.yml` builds an ordinary installer for x64 whose app has
-the test mode on for the RK3576 only (a file
-named TEST-BUILD beside the helper), "TEST" in the window title, and a file name
+the test mode on (a file
+named TEST-BUILD beside the helper) for what `TEST_BUILD_OPEN` lists, "TEST" in the window title, and a file name
 the updater does not take. With it come the steps for the person with the
 board and a list with one entry per function (`packaging/rockusb-app-test`). An entry in
-`WINDOWS_OPEN` is opened after its own test on that chip.
+`WINDOWS_OPEN` is opened after its own test on that board.
+
+Every push of the branch builds the installer as a workflow artifact. Only a
+push whose last commit message has `[publish test build]` puts it on the `ci`
+pre-release and takes the one before away.
 
 ## Tests without a board
 
