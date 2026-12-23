@@ -33,7 +33,7 @@ the first time.
 2. SmartScreen says "Windows protected your PC": click **More info**, then
    **Run anyway**.
 
-Writing SD cards, USB drives and NVMe drives in the PC works on Windows.
+SD cards, USB drives and NVMe drives in the PC can be written on Windows.
 
 Over MaskROM, Windows (x64) can write two things to the eMMC of the
 TaishanPi 3M: Windows, which the board then installs by itself, and Armbian
@@ -66,7 +66,7 @@ brew install --cask gahingwoo/tap/maskrom-studio@beta      # Prerelease
 brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI: latest build of main
 ```
 
-The stable and beta casks appear once a tagged release exists. Or open the
+The beta cask appears once there is a pre-release. Or open the
 DMG and drag Maskrom Studio to Applications. The app is not notarized, so
 on first launch:
 

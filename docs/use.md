@@ -16,12 +16,13 @@ on the setup step, recorded as `optional=` in
 
 ## Refused in every mode
 
-Images that are not ARM64, 24H2 and later, unreadable images, a disk that is too small, the wrong
-board, a driver package without the drivers Windows starts from.
+Images that are not ARM64, unreadable images, 24H2 and later on the RK3576
+boards, a disk that is too small, the wrong board, a driver package without the drivers Windows starts from.
 
 ## Before you start
 
-- For Windows, a Windows 11 23H2 ARM64 ISO ([Windows images](#windows-images)).
+- For Windows, a Windows 11 23H2 ARM64 ISO; the TaishanPi 1M and 4M also
+  take 24H2 and later ([Windows images](#windows-images)).
 - The board, a USB cable for its MaskROM port, a USB keyboard and a screen.
 - The board's SD slot and USB ports empty: the firmware boots them before
   the eMMC.
@@ -142,8 +143,9 @@ does), then deletes itself and its copy.
 Installed: Windows 10 2004 to 22H2 (builds 19041 to 19045) and Windows 11
 21H2, 22H2 and 23H2 (22000, 22621, 22631), ARM64. Windows 11 23H2 is
 recommended. The app shows the version it read, for example "Windows 10
-22H2 (19045)". Refused: images that are not ARM64, builds above 22631 (24H2
-and later need ARMv8.1 atomics, which the RK3576's cores lack), previews,
+22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the RK3576
+boards (24H2 and later need ARMv8.1 atomics, which its cores lack; the
+TaishanPi 1M and 4M take them), previews,
 older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
 in place, never copied.
 
@@ -393,8 +395,16 @@ both modes. Advanced mode has these separately:
   UEFI settings inside them alone; it refuses an eMMC whose table does not
   have both partitions at the image's sectors. The eMMC holds the firmware
   or Armbian's own U-Boot, never both: both start at sector 64.
-  Known limit: Linux started through this firmware has no picture on the
-  3.1in DSI screen until the panel is in mainline Linux.
+- **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes): the
+  `tspi-4m_UEFI_Release_<version>.img` image of the newest
+  [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release
+  (pre-releases count; the first is v1.1-tspi4m.1). Without one, these
+  choices and Windows on the 4M stay off. "Whole image" writes the file from sector 0 and
+  replaces the partition table. "Keep the partition table" writes
+  everything after the table, so an installed system stays; it refuses an
+  eMMC without the firmware's `uboot` partition at sector 2048. Neither
+  writes the saved UEFI settings, which lie past the image (sectors in the
+  table below).
 
 What each firmware choice writes (from `src/woa/boards.ts`):
 
@@ -501,15 +511,6 @@ Both replace everything on the eMMC, Windows and the firmware included.
   It can also go onto an SD card or USB drive. The CM5-IO starts such a
   card only when the eMMC has no bootloader; the TaishanPi 3M never starts
   one by itself.
-- **JLCLab (LCKFB) TaishanPi 4M** (RK3588; both modes): the `tspi-4m_UEFI_Release_<version>.img` image of the newest
-  [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588/releases) release
-  (pre-releases count; the first is v1.1-tspi4m.1). Without one, these
-  choices and Windows on the 4M stay off. "Whole image" writes the file from sector 0 and
-  replaces the partition table. "Keep the partition table" writes
-  everything after the table, so an installed system stays; it refuses an
-  eMMC without the firmware's `uboot` partition at sector 2048. Neither
-  writes the saved UEFI settings, which lie past the image (sectors in the
-  table below).
 - **Factory image** (both modes): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
   "Upgrade Firmware" does.
@@ -519,8 +520,10 @@ Both replace everything on the eMMC, Windows and the firmware included.
   the eMMC is cleared.
   The eMMC only: the board starts its eMMC before an SD card.
 - **TaishanPi 4M** (RK3588, both modes): the
-  same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Armbian
-  lists no image for it yet; the page says so until it does.
+  same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Its
+  images are in Armbian's
+  [community pre-releases](https://github.com/armbian/community/releases), but
+  not yet in the image list the app reads; the page says so until they are.
 - **Windows on the TaishanPi 1M** (both modes): write "UEFI firmware,
   whole image" first; Windows is staged behind it, keeping the firmware and
   its settings. 24H2 and 25H2 work on this chip. Below 24H2 the USB 2.0

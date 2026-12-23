@@ -42,7 +42,7 @@ brew install --cask gahingwoo/tap/maskrom-studio@beta      # 预发布版
 brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI：main 的最新构建
 ```
 
-稳定版和测试版的 cask 要等有了带标签的发行版才会出现。也可以打开 DMG，把 Maskrom Studio 拖进"应用程序"。应用没有经过公证，第一次打开时：
+测试版的 cask 要等有了预发布版才会出现。也可以打开 DMG，把 Maskrom Studio 拖进"应用程序"。应用没有经过公证，第一次打开时：
 
 - macOS 15 及以后：先打开一次应用，点"完成"，然后在"系统设置"的"隐私与安全性"里点**仍要打开**。
 - macOS 14 及以前：在"应用程序"里右键点应用，选"打开"。

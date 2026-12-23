@@ -23,24 +23,23 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   rkbin, byte for byte the one that ran); `rfi` reports 121110528 sectors
   on the 64 GB unit; once Armbian publishes a `lckfb-taishanpi-4m` image,
   the whole image at sector 0, the last 33 sectors zeroed, Armbian boots.
-- **TaishanPi 4M UEFI firmware** (needs an edk2-rk3588 release with
-  `tspi-4m_UEFI_Release_*.img`): the release is found and the two choices
+  Images are in armbian/community from 26.11.0-trunk.171 on, but not in the
+  image list the app reads (checked 2026-12-23).
+- **TaishanPi 4M UEFI firmware** (edk2-rk3588 v1.1-tspi4m.1): the release is found and the two choices
   open; "whole image" over the factory eMMC and over Armbian, then UEFI
   starts from the eMMC; "keep the partition table" over an installed
   Windows writes from sector 34 only, Windows still boots and a changed
   UEFI setting survives (sector 15872 untouched); refused on the factory
   eMMC; the settings copy on the PC holds sectors 15872..16255.
-- **TaishanPi 4M Windows on the eMMC** (needs that release and a
-  woa-rockchip release whose package names tspi4m): Windows stays off with
-  the "no release" line until then; 22621 refused, 22631 and 26100 taken;
+- **TaishanPi 4M Windows on the eMMC** (that release and woa-rockchip 0.8.0
+  or later): 22621 refused, 22631 and 26100 taken;
   the staged WinPE boots behind the firmware, dwcsdhc sees the RK3588 eMMC
   (RKCP0D40 at 0xFE2E0000); wmic lists `uboot` as partition 1; the driver
   package installs rknpu below 26100 and rknpumcdm from 26100, wp-dwcmshc
   for the SD card; the firmware and its settings survive; OOBE reached.
 
-- **TaishanPi 1M Windows on the eMMC** (Advanced mode; needs a quartz64_uefi
-  release with the 1M ACPI and a woa-rockchip release with RK3566 drivers,
-  neither out yet): the staged WinPE boots from the eMMC behind the
+- **TaishanPi 1M Windows on the eMMC** (quartz64_uefi v2.3-tspi1m.4 and
+  woa-rockchip 0.7.0 or later): the staged WinPE boots from the eMMC behind the
   firmware; wmic lists `loader` and `uboot` as partitions 1 and 2 (the
   script checks both); Windows applies into the ~11 GB left while staged
   (23H2 and 24H2 ESD); the page file (2 GB), reserved storage off; the
@@ -73,6 +72,12 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   both boards each leave gpt-sectors-0-33.bin, nvdata-sector-43648-384.bin
   (when there were settings) and backup.txt with matching SHA-256; the
   folder is named on the confirmation and result.
+- **Windows onto the eMMC of the TaishanPi 3M from a Windows PC**: opened in
+  0.4.1 by decision, not run yet. The other jobs on Windows: each on its board
+  before it is opened ([rockusb](rockusb.md)).
+- **Staged onto SD from Windows, in the app**: the page and the administrator
+  prompt, then the board installs from that card. The writer itself has run,
+  see Tested.
 - **Staged onto SD or NVMe from macOS**: one password dialog, write and
   read-back through rawdisk `--regions` with a real reader and USB NVMe
   enclosure on Apple silicon and Intel, disk ejected; then WinPE installs
@@ -108,7 +113,8 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   ticked, refused during a write, freed size shown.
 - **Windows window**: mouse wheel and touchpad scrolling on x64 and arm64,
   1366x768 at 125%, no stray text selection.
-- **Windows arm64 package**: drive list, SD write, MaskROM.
+- **Windows arm64 package**: the app's drive list and an SD write from the page
+  (MaskROM is not possible there).
 - **Release tiers**: firmware and WinPE on Prerelease and CI; the app
   updating itself from `ci` on each OS.
 - **Simple mode**: its three tasks on both boards from a new install; the
@@ -130,6 +136,13 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Tested
 
+- **SD card written on Windows** (2026-12-23, Windows 11 build 26300 arm64 on a
+  TaishanPi 4M, 64 GB card, the packaged writer with the `drivelist` fix, started
+  by a script): a staged Windows with a 4.6 GiB image that DISM made on the spot.
+  Written at about 18 MB/s and read back; chkdsk found nothing on either
+  partition; `install.wim` on the card is the image byte for byte; 129 of 129
+  files of the job are there. Not part of it: the app's page, the
+  administrator prompt, a real Windows image, starting a board from the card.
 - **Windows x64 through Rockchip's Rockusb driver, TaishanPi 3M**
   (2026-12-23, by a tester; Windows 11 build 26200, test build d3b2bed):
   Armbian with the UEFI firmware kept onto the eMMC (firmware 0.6.2, Armbian
