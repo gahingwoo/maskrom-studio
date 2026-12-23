@@ -1019,7 +1019,7 @@ export function App() {
   // The staged install over MaskROM: its stages, then the job (WinPE, the image, extras, Armbian on the eMMC).
   const windowsStages = (): Stage[] => [
     ...freshStage(),
-    { id: 'winpe', label: t('run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
+    { id: 'winpe', label: t(releases?.winpe?.fromIso ? 'run.winpe.iso' : 'run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
     { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
     ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere || ehciOn ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
     ...(hybridEmmc ? [{ id: 'armbian', label: t('run.restore.armbian'), percent: null }] : []),
@@ -1047,7 +1047,7 @@ export function App() {
       ...freshJob(s),
     }), [
       ...freshPrep(b),
-      { id: 'winpe', get: () => api.prepareWinpe() },
+      { id: 'winpe', get: () => api.prepareWinpe(windows!.token, b.id, ehciOn) },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
     ], extrasFor(b, ed), onWritten);
@@ -1090,7 +1090,7 @@ export function App() {
     }
     if (task === 'stick') {
       setRun({ title: t('run.stick'), log: [], confirm: null, result: null, stages: [{ id: 'write', label: t('run.stick.stage'), percent: 0 }] });
-      const r = await withProgress('write', () => api.writeWinpeStick(stick!, shownDrive(stick)));
+      const r = await withProgress('write', () => api.writeWinpeStick(stick!, shownDrive(stick), board.id));
       finish(resultOf(r, t('result.stick'), [t('next.stick.1'), t('next.stick.2')]));
       return;
     }
@@ -1442,6 +1442,11 @@ export function App() {
       description={otherFwMissing ? t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name })
         : t(board.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: whereText(board.windowsTargets), project: board.otherUefi?.project ?? '' })} />
   );
+  // WinPE for installing with woa-rockchip's script instead of this app. On the boards with another project's firmware only when it is made from the ISO here.
+  const stickRadio = board && board.emmc && (hasUefi(board) || releases?.winpe?.fromIso) && (
+    <Radio id="task-stick" name="task" label={t('task.stick')} isChecked={task === 'stick'} isDisabled={onBoard}
+      onChange={() => { setTask('stick'); refreshDrives(); }} description={withHelp(t('task.stick.short'), 'winpe')} />
+  );
   // The third-party USB 2.0 driver downloaded at install time (TaishanPi 1M): said and asked in both modes.
   const ehciGroup = ehciAsked && (
     <Alert isInline variant="info" id="ehci-download" title={t('ehci.title')}>
@@ -1505,10 +1510,7 @@ export function App() {
         {hasUefi(board) && (<>
         <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>
           {windowsRadio}
-          {board.emmc && (
-            <Radio id="task-stick" name="task" label={t('task.stick')} isChecked={task === 'stick'} isDisabled={onBoard}
-              onChange={() => { setTask('stick'); refreshDrives(); }} description={withHelp(t('task.stick.short'), 'winpe')} />
-          )}
+          {stickRadio}
         </FormGroup>
         <FormGroup role="radiogroup" fieldId="task-fw" label={t('task.group.firmware')} labelHelp={<Help id="uefi" />} isStack>
           {firmwareTargets(board).map((tg) => (
@@ -1538,7 +1540,7 @@ export function App() {
         </>)}
         {/* Another project's UEFI firmware (TaishanPi 1M): Windows onto the eMMC behind it, the whole image or its two partitions. */}
         {board.otherUefi && hasWindows(board) && (
-          <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>{windowsRadio}</FormGroup>
+          <FormGroup role="radiogroup" fieldId="task-win" label={t('task.group.windows')} isStack>{windowsRadio}{stickRadio}</FormGroup>
         )}
         {board.otherUefi && (
           <FormGroup role="radiogroup" fieldId="task-fw" label={t('task.group.firmware')} labelHelp={<Help id="uefi" />} isStack>
@@ -2268,6 +2270,7 @@ export function App() {
       else if (hybridOn && bootSup?.timeout && pickerTimeout === null) why = t('why.hybrid.timeout', { min: bootSup.timeout.min, max: bootSup.timeout.max });
       else if (!setupOk) why = t('why.setup');
       if (!releases?.winpe) why = t('why.winpe');
+      else if (releases.winpe.fromIso && method !== 'host' && windows && windows.container !== 'iso') why = t('why.winpeIso');
       else if (noPackage) why = t('why.drivers');
       if (otherFwMissing) why = t('task.windows.noFw', { project: board.otherUefi?.project ?? '', board: board.name });
       if (fwNoWindows) why = t('why.noWindows', { board: board.name, tag: fwTag });
@@ -2360,7 +2363,7 @@ export function App() {
       goLabel = t('go.connect');
     } else if (task === 'stick') {
       reviewRows = reviewRows.concat([
-        [t('review.written'), releases?.winpe ? t('review.stick.written', { tag: releases.winpe.tier.label, file: releases.winpe.file }) : t('review.unavailable')],
+        [t('review.written'), releases?.winpe ? t(releases.winpe.fromIso ? 'review.stick.iso' : 'review.stick.written', { tag: releases.winpe.tier.label, file: releases.winpe.file }) : t('review.unavailable')],
         [t('review.erased'), stick ? t('review.stick.erased', { drive: driveName(stick)! }) : t('review.stick.choose')],
         [t('review.checked'), t('review.stick.checked')],
       ]);
@@ -3072,7 +3075,7 @@ export function App() {
     rows: simpleRows.filter(([k]) => k !== t('s.confirm.erased')).map(([k, v]) => [k, v]),
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
     usesBoard: needsMaskrom,
-    file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad'),
+    file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, token: windows.token, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad'),
         ...(!edition && !windows.refuse && windows.editions[0]?.check.code === 'unsure' ? { code: 'WINDOWS_UNSURE' as const } : {}), ...(windows.named ? { named: { asked: windows.named.asked, token: windows.token } } : {}) }
       : factoryTask && factory ? { name: factory.fileName, refuse: factory.refuse ? msg(factory.refuse) : null } : null,
     imageIds: [...(simpleArmbian.recommended ? [simpleArmbian.recommended] : []), ...simpleArmbianIds.filter((x) => x !== simpleArmbian.recommended)],

@@ -170,7 +170,7 @@ describe('the release lists', () => {
   });
   it('a release without the WinPE image is still that, and not a failed list', async () => {
     const { rel, sums } = await tierRelease(REPO, 'stable', releaseSource(github({ api: 'ok', web: 'ok' }).net, memory()).fetch);
-    expect(winpeRelease(rel, sums)).toMatchObject({ image: null, problems: [expect.stringMatching(/has no woa-rockchip-winpe/)] });
+    expect(winpeRelease(rel, sums)).toMatchObject({ image: null, problems: [expect.stringMatching(/has no rockchip-winpe-kit/)] });
   });
   it('reads the feed without the tags that are not releases of files', () => {
     expect(parseReleaseFeed(FEED).map((e) => e.tag)).toEqual(['ci', '0.7.0', 'archive/old', '0.6.2']);

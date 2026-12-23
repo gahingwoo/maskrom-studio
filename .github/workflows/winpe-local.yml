@@ -1,0 +1,268 @@
+name: WinPE from an ISO
+
+# WinPE as the app makes it from the user's ISO (docs/dev/winpe-local.md), on
+# Microsoft's own files for Windows 10, 11 23H2 and 11 24H2:
+#   start    make the image and start it in QEMU, down to the deploy script
+#   dism     the registry against what DISM writes, on Windows
+#   macos    the same image, byte for byte, on macOS
+# Nothing with Microsoft's files in it is uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      kit_branch:
+        description: The woa-rockchip branch whose latest kit is used
+        default: main
+  push:
+    branches: [main, winpe-local]
+    paths:
+      - src/woa/winpe-local.ts
+      - src/woa/wim-edit.ts
+      - src/woa/wim-files.ts
+      - src/woa/regf.ts
+      - src/woa/fat32-make.ts
+      - src/woa/udf.ts
+      - src/main/winpe-file.ts
+      - scripts/winpe-*
+      - scripts/hive-compare-ci.ts
+      - test/winpe/**
+      - .github/workflows/winpe-local.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winpe-local-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Until winpe-kit is merged there, its branch.
+  KIT_BRANCH: ${{ inputs.kit_branch || 'winpe-kit' }}
+
+jobs:
+  start:
+    name: Start the WinPE of build ${{ matrix.build }} in QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: '19045', soc: RK3576, cpu: cortex-a72 }
+          - { build: '22631', soc: RK3576, cpu: cortex-a72 }
+          - { build: '26100', soc: RK3588, cpu: cortex-a76 }
+          # A Chinese ISO: the scripts read what diskpart says in English.
+          - { build: 26100-zh, soc: RK3588, cpu: cortex-a76 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: gahingwoo/woa-rockchip
+          ref: ${{ env.KIT_BRANCH }}
+          path: woa
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The kit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R gahingwoo/woa-rockchip -w winpe.yml -b "$KIT_BRANCH" -s success --limit 1 --json databaseId -q '.[0].databaseId')
+          echo "woa-rockchip run $id"
+          gh run download "$id" -R gahingwoo/woa-rockchip -n rockchip-winpe-kit -D kit
+          mv kit/*.zip kit.zip
+          npx esbuild scripts/winpe-local-ci.ts --bundle --platform=node --outfile=wl.cjs
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wimtools genisoimage qemu-system-arm qemu-efi-aarch64 mtools dosfstools >/dev/null
+      - name: The ISO
+        run: scripts/winpe-iso.sh woa/tools/winpe-kit/fetch-pe.py ${{ matrix.build }} w.iso
+      - name: The image, as a user gets it
+        run: |
+          KEEP_WIM=boot.wim node wl.cjs w.iso kit.zip ${{ matrix.soc }} pe.img | tee made.json
+          wimlib-imagex verify boot.wim | tail -1
+          dd if=pe.img of=vol.img bs=1M skip=1 status=none
+          fsck.fat -n vol.img | tail -2
+          rm vol.img boot.wim
+      - name: The same with questions in place of collect.cmd
+        run: |
+          mkdir k && unzip -q kit.zip -d k
+          sed 's/\r*$/\r/' test/winpe/collect.cmd > k/media/woa-debug/collect.cmd
+          (cd k && rm SHA256SUMS.txt && find . -type f | sed 's/^..//' | sort | xargs -d '\n' sha256sum > ../s && mv ../s SHA256SUMS.txt)
+          node wl.cjs w.iso k ${{ matrix.soc }} test.img
+          rm w.iso pe.img
+      - name: Start it
+        run: python3 scripts/winpe-qemu.py test.img ${{ matrix.cpu }} 90 shots
+      - name: What it answered
+        if: always()
+        run: |
+          export MTOOLS_SKIP_CHECK=1
+          mkdir -p shots/out
+          mcopy -s -n -i test.img@@1M ::/woa-debug/out/* shots/out/ || true
+          cd shots/out
+          for f in *.txt; do echo "== $f"; tr -d '\r' < "$f" | head -60; done
+          no() { echo "::error::$*"; exit 1; }
+          test -f done.txt || no 'WinPE did not come to the end of the script'
+          for s in Rk3xGPIO dwcsdhc dwcmshc; do grep -qi "Services.$s\b" services.txt || no "no service $s"; done
+          grep -qi dwcsdhc.inf drivers.txt || no 'pnputil does not list dwcsdhc.inf'
+          grep -q TESTSIGNING options.txt || no 'test signing is off'
+          grep -qi 'successfully' drvload.txt || no 'drvload did not load a driver'
+          grep -q 'DISK' wmic.txt || no 'wmic'
+          grep -q 'Disk 0' diskpart.txt || no 'diskpart'
+          grep -q 'Index : 1' dism.txt || no 'DISM'
+          grep -q 'Expected exactly one SD/eMMC disk' deploy.txt || no 'the deploy script did not get to the disks'
+          case ${{ matrix.build }} in
+            26100*) grep -qi 'rk3xnvme11' services.txt; awk '/stornvme/{x=1} x&&/Start +REG_DWORD/{print; exit}' services.txt | grep -q 0x4 || no 'stornvme is on' ;;
+          esac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: qemu-${{ matrix.build }}
+          path: |
+            shots
+            made.json
+          retention-days: 7
+
+  dism:
+    name: The registry of build ${{ matrix.build }} against DISM's
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: '19045', soc: RK3576, family: win10 }
+          - { build: '22631', soc: RK3576, family: win11 }
+          - { build: '26100', soc: RK3588, family: 24h2 }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: gahingwoo/woa-rockchip
+          ref: ${{ env.KIT_BRANCH }}
+          path: woa
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The kit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R gahingwoo/woa-rockchip -w winpe.yml -b "$KIT_BRANCH" -s success --limit 1 --json databaseId -q '.[0].databaseId')
+          echo "woa-rockchip run $id"
+          gh run download "$id" -R gahingwoo/woa-rockchip -n rockchip-winpe-kit -D kit
+          mv kit/*.zip kit.zip
+          npx esbuild scripts/winpe-local-ci.ts --bundle --platform=node --outfile=wl.cjs
+      - name: The ISO, with Microsoft's own tools
+        run: |
+          function Ok($w) { if ($LASTEXITCODE) { throw $w } }
+          $kits = 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64'
+          $dism = "$kits\DISM\dism.exe"; $osc = "$kits\Oscdimg\oscdimg.exe"
+          foreach ($t in $dism, $osc) { if (-not (Test-Path $t)) { throw "no $t" } }
+          "DISM=$dism" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force C:\w\iso | Out-Null
+          python woa\tools\winpe-kit\fetch-pe.py ${{ matrix.build }} C:\w\w.esd; Ok 'fetch'
+          & $dism /English /Apply-Image /ImageFile:C:\w\w.esd /Index:1 /ApplyDir:C:\w\iso | Select-Object -Last 1; Ok 'apply'
+          Remove-Item C:\w\iso\sources, C:\w\iso\support -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory C:\w\iso\sources | Out-Null
+          foreach ($i in 2, 3) { & $dism /English /Export-Image /SourceImageFile:C:\w\w.esd /SourceIndex:$i /DestinationImageFile:C:\w\iso\sources\boot.wim /Compress:max | Select-Object -Last 1; Ok 'export' }
+          Remove-Item C:\w\w.esd
+          & $osc -m -o -u2 -udfver102 C:\w\iso C:\w\w.iso; Ok 'oscdimg'
+      - name: Our image
+        run: |
+          $env:KEEP_WIM = 'C:\w\ours.wim'
+          node wl.cjs C:\w\w.iso kit.zip ${{ matrix.soc }} C:\w\pe.img
+          if ($LASTEXITCODE) { throw 'winpe-local-ci' }
+      - name: DISM reads it, and adds the same drivers to Microsoft's
+        run: |
+          function Ok($w) { if ($LASTEXITCODE) { throw $w } }
+          function Clean-Hive($h, $to) { reg load HKLM\CI $h | Out-Null; Ok "reg load $h"; reg query HKLM\CI\Select | Write-Host; reg unload HKLM\CI | Out-Null; Ok 'reg unload'; Copy-Item $h $to -Force }
+          Expand-Archive kit.zip C:\w\kit
+          New-Item -ItemType Directory C:\w\m | Out-Null
+          $sys = 'C:\w\m\Windows\System32\config\SYSTEM'
+          & $env:DISM /English /Mount-Image /ImageFile:C:\w\ours.wim /Index:1 /MountDir:C:\w\m /CheckIntegrity | Select-Object -Last 1; Ok 'our image does not mount'
+          $list = & $env:DISM /English /Image:C:\w\m /Get-Drivers; Ok 'Get-Drivers'
+          $list | Write-Host
+          foreach ($d in 'dwcsdhc.inf', 'dwcmshc.inf', 'rk3xgpio.inf') { if (-not ($list -match $d)) { throw "DISM does not see $d in our image" } }
+          & $env:DISM /English /Image:C:\w\m /Get-DriverInfo /Driver:oem1.inf | Write-Host; Ok 'Get-DriverInfo'
+          Clean-Hive $sys C:\w\SYSTEM.ours
+          reg load HKLM\CI C:\w\m\Windows\System32\config\SOFTWARE | Out-Null; Ok 'SOFTWARE'
+          reg query HKLM\CI\Microsoft\SystemCertificates\TrustedPublisher\Certificates; Ok 'certificates'
+          reg unload HKLM\CI | Out-Null
+          & $env:DISM /English /Unmount-Image /MountDir:C:\w\m /Discard | Select-Object -Last 1
+
+          & $env:DISM /English /Mount-Image /ImageFile:C:\w\iso\sources\boot.wim /Index:1 /MountDir:C:\w\m | Select-Object -Last 1; Ok 'mount'
+          & $env:DISM /English /Image:C:\w\m /Get-Drivers | Out-Null
+          Clean-Hive $sys C:\w\SYSTEM.base
+          $kit = Get-Content C:\w\kit\kit.json -Raw | ConvertFrom-Json
+          $b = [int]'${{ matrix.build }}'
+          $nvme = $null
+          foreach ($d in $kit.offline) {
+            if ($d.soc -notcontains '${{ matrix.soc }}' -or $b -lt $d.builds[0] -or $b -gt $d.builds[1]) { continue }
+            & $env:DISM /English /Image:C:\w\m /Add-Driver "/Driver:C:\w\kit\$($d.from -replace '/', '\')\$($d.dir).inf" /ForceUnsigned | Select-Object -Last 2; Ok "Add-Driver $($d.dir)"
+            if ($d.stornvme) { $nvme = $d.stornvme }
+          }
+          if ($nvme) {
+            cmd /c "woa\tools\rk3576-drivers\win10-nvme.cmd C:\w\m $(if ($nvme -eq 'off') { 'tspi4m' })"; Ok 'win10-nvme.cmd'
+          }
+          Clean-Hive $sys C:\w\SYSTEM.dism
+          & $env:DISM /English /Unmount-Image /MountDir:C:\w\m /Discard | Select-Object -Last 1
+          npx esbuild scripts/hive-compare-ci.ts --bundle --platform=node --outfile=hc.cjs
+          node hc.cjs C:\w\SYSTEM.base C:\w\SYSTEM.dism C:\w\SYSTEM.ours; Ok 'the registry is not what DISM writes'
+          exit 0
+
+  macos:
+    name: The same bytes on macOS
+    needs: start
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: gahingwoo/woa-rockchip
+          ref: ${{ env.KIT_BRANCH }}
+          path: woa
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The kit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R gahingwoo/woa-rockchip -w winpe.yml -b "$KIT_BRANCH" -s success --limit 1 --json databaseId -q '.[0].databaseId')
+          echo "woa-rockchip run $id"
+          gh run download "$id" -R gahingwoo/woa-rockchip -n rockchip-winpe-kit -D kit
+          mv kit/*.zip kit.zip
+          npx esbuild scripts/winpe-local-ci.ts --bundle --platform=node --outfile=wl.cjs
+      - run: brew install --quiet wimlib cdrtools
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qemu-22631
+          path: linux
+      - run: |
+          scripts/winpe-iso.sh woa/tools/winpe-kit/fetch-pe.py 22631 w.iso
+          node wl.cjs w.iso kit.zip RK3576 pe.img | tee made.json
+          cat linux/made.json
+          sha() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["sha256"])' "$1"; }
+          [ "$(sha made.json)" = "$(sha linux/made.json)" ] || { echo '::error::not the image Linux made'; exit 1; }

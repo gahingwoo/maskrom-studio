@@ -3,7 +3,7 @@
 // Windows image is WinPE's own boot.wim: an ARM64 image DISM can apply and service.
 //
 //   esbuild --bundle --platform=node scripts/host-build-ci.ts --outfile=hb.cjs
-//   node hb.cjs <board> <build> <packages dir> <release> <winpe.img> <boot.wim path on the runner> <out dir> <vhd path>
+//   node hb.cjs <board> <build> <packages dir> <release> <winpe.img or the kit's zip> <boot.wim path on the runner> <out dir> <vhd path>
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
@@ -15,6 +15,7 @@ import { hostBuildFiles } from '../src/woa/host-build';
 import { finishExtras, stagedFirmware, wantedFirmware } from '../src/woa/install-extras';
 import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../src/woa/third-party-drivers';
 import { selfTestScript } from '../src/woa/selftest';
+import { readKit } from '../src/woa/winpe-local';
 import { unzip } from '../src/woa/zip';
 
 async function main() {
@@ -44,7 +45,7 @@ async function main() {
   const winpe = { size: fstatSync(fd).size, read: (at: number, n: number) => { const b = new Uint8Array(n); readSync(fd, b, 0, n, at); return b; } };
   const made = hostBuildFiles({
     target: 'emmc', mode: 'vhd', vhdPath, vhdBytes: 20 * 1024 ** 3, source: { path: wim, kind: 'wim', inner: '' }, index: 1, edition: 'WinPE', build,
-    winpe, setup: { skipSetup: null, ssh: false, sshKey: '' }, extras, appVersion: 'ci', compact: false,
+    winpe: winpePath.endsWith('.zip') ? readKit(unzip(new Uint8Array(readFileSync(winpePath)), inflate)) : winpe, setup: { skipSetup: null, ssh: false, sshKey: '' }, extras, appVersion: 'ci', compact: false,
   });
   closeSync(fd);
   for (const f of made) {

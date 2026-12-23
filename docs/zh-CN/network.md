@@ -36,7 +36,7 @@ github.com 和 dl.armbian.com 会把下载转到自己的服务器或镜像。�
 
 - `settings.json`：设置。主题和语言保存在旁边。
 - `nvdata-backups/`：升级固件之前保存的 UEFI 设置，以及其他 eMMC 写入之前复制的分区表和设置。
-- `images/`：下载的固件、WinPE 和 Armbian 映像（没下载完的是 `.part`，之后继续下载）。每次使用前都会重新校验。
+- `images/`：下载的固件、用 ISO 制作的 WinPE 和 Armbian 映像（没下载完的是 `.part`，之后继续下载）。每次使用前都会重新校验。
 - `loaders/`：用 rkbin 生成的 MaskROM 引导组件。
 - `ai/`：打开过 [AI 助手](ai-assistant.md)之后才有。它在这台电脑上把助手和应用连起来，不会打开网络端口。助手询问状态时，应用会检查 github.com 能不能连上。
 

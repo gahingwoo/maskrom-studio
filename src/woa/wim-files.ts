@@ -28,23 +28,37 @@ const MAIN = 256 + 30 * 8, LENGTHS = 249;
 
 /** Bits from 16-bit little-endian words, the highest first. */
 class Bits {
+  /** The next bits, the first one highest of `left`. */
   private word = 0;
   private left = 0;
   constructor(private readonly b: Uint8Array, private at = 0) {}
-  bit(): number {
-    if (!this.left) {
+  /** The next n bits (at most 16) without taking them; past the end there are zeros. */
+  peek(n: number): number {
+    if (this.left < n) {
       if (this.at > this.b.length + 2) throw new Error('LZX: the chunk ends too early');
-      this.word = (this.b[this.at] ?? 0) | ((this.b[this.at + 1] ?? 0) << 8);
+      const w = this.at < this.b.length ? this.b[this.at] | (this.b[this.at + 1] << 8) : 0;
+      this.word = ((this.word & ((1 << this.left) - 1)) << 16) | w;
       this.at += 2;
-      this.left = 16;
+      this.left += 16;
     }
-    return (this.word >> --this.left) & 1;
+    return (this.word >>> (this.left - n)) & ((1 << n) - 1);
   }
-  take(n: number): number { let x = 0; while (n--) x = x * 2 + this.bit(); return x; }
+  skip(n: number) { this.left -= n; }
+  bit(): number { return this.take(1); }
+  take(n: number): number {
+    if (n > 16) { const h = this.take(n - 16); return h * 65536 + this.take(16); }
+    if (!n) return 0;
+    const x = this.peek(n);
+    this.left -= n;
+    return x;
+  }
   /** An uncompressed block starts at the next word; 1 to 16 bits are left out. */
-  align(): number { if (!this.left) this.at += 2; this.left = 0; return this.at; }
+  align(): number { if (!this.left) this.at += 2; if (this.left > 16) this.at -= 2; this.left = 0; return this.at; }
   seek(at: number) { this.at = at; this.left = 0; }
 }
+
+/** Codes up to this long are looked up at once. */
+const FAST = 10;
 
 /** A canonical prefix code from its lengths; reads one symbol. */
 function code(lens: Uint8Array): (r: Bits) => number {
@@ -55,11 +69,22 @@ function code(lens: Uint8Array): (r: Bits) => number {
   for (let i = 1; i < 18; i++) start[i] = start[i - 1] + count[i - 1];
   const syms = new Uint16Array(lens.length), next = [...start];
   lens.forEach((l, s) => { if (l) syms[next[l]++] = s; });
+  // symbol * 32 + length, for every start of FAST bits; 0: a longer code, or none
+  const fast = new Uint16Array(1 << FAST);
+  for (let l = 1, c = 0; l <= FAST; l++, c *= 2) {
+    for (let i = 0; i < count[l]; i++, c++) {
+      const from = c << (FAST - l);
+      if (from < fast.length) fast.fill(syms[start[l] + i] * 32 + l, from, from + (1 << (FAST - l)));
+    }
+  }
   return (r) => {
+    const f = fast[r.peek(FAST)];
+    if (f) { r.skip(f & 31); return f >> 5; }
+    const x = r.peek(16);
     let c = 0, first = 0;
     for (let l = 1; l <= 16; l++) {
-      c = c * 2 + r.bit();
-      if (c - first < count[l]) return syms[start[l] + c - first];
+      c = (x >> (16 - l)) & ((1 << l) - 1);
+      if (c - first < count[l]) { r.skip(l); return syms[start[l] + c - first]; }
       first = (first + count[l]) * 2;
     }
     throw new Error('LZX: a code that does not exist');
@@ -150,14 +175,14 @@ function undoE8(b: Uint8Array) {
 
 // --- the folder tree -------------------------------------------------------------
 
-interface Resource { size: number; flags: number; offset: number; originalSize: number }
-function resHdr(b: Uint8Array, o: number): Resource {
+export interface Resource { size: number; flags: number; offset: number; originalSize: number }
+export function resHdr(b: Uint8Array, o: number): Resource {
   const size = le32(b, o) + b[o + 4] * 2 ** 32 + b[o + 5] * 2 ** 40 + b[o + 6] * 2 ** 48;
   return { size, flags: b[o + 7], offset: le64(b, o + 8), originalSize: le64(b, o + 16) };
 }
 
 /** Reads anywhere in a resource, unpacking only the chunks it needs. */
-function reader(src: ByteSource, res: Resource): (off: number, n: number) => Uint8Array {
+export function reader(src: ByteSource, res: Resource): (off: number, n: number) => Uint8Array {
   if (!(res.flags & COMPRESSED)) return (off, n) => src.read(res.offset + off, Math.min(n, res.originalSize - off));
   const chunks = Math.ceil(res.originalSize / CHUNK);
   const table = (chunks - 1) * 4;

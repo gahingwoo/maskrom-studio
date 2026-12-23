@@ -76,7 +76,7 @@ export interface Host {
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
-  file: { name: string; refuse: string | null; code?: ErrorCode; /** Named by a program: the path as it gave it, and which reading of the file this is. */ named?: { asked: string; token: string } } | null;
+  file: { name: string; token?: string; refuse: string | null; code?: ErrorCode; /** Named by a program: the path as it gave it, and which reading of the file this is. */ named?: { asked: string; token: string } } | null;
   imageIds: string[];
   image: ArmbianChoice | null;
   usesFresh: boolean;
@@ -487,7 +487,7 @@ export function useAssistant(host: Host) {
     const h = now.current;
     return [
       ...(c.task === 'uefi' || c.task === 'uefi-keep' || c.task === 'usb-drive' || (h.usesFresh && (c.task === 'windows' || c.task === 'armbian')) ? [() => api.prepareFirmware(b.id)] : []),
-      ...(c.task === 'windows' ? [() => api.prepareWinpe()] : []),
+      ...(c.task === 'windows' ? [() => api.prepareWinpe(now.current.file?.token ?? null, b.id)] : []),
       ...(c.task === 'armbian' && h.image ? [() => api.prepareArmbian(b.id, now.current.image!.id)] : []),
     ];
   };

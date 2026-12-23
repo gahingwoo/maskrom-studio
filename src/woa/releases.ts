@@ -9,6 +9,7 @@ import { WOA_BOARDS } from './boards';
 import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
 import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, tableBoards, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
+import { KIT_ASSET } from './winpe-local';
 import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
 
 export const FIRMWARE_REPO = 'gahingwoo/edk2-rk3576';
@@ -133,7 +134,10 @@ export async function loadFirmwareFeatures(fw: FirmwareRelease, rel: GithubRelea
 export interface WinpeRelease {
   tag: string;
   url: string | null;
+  /** The finished WinPE image of a release up to 0.8.1. */
   image: ReleaseAsset | null;
+  /** The kit that WinPE is made with from the user's ISO (winpe-local.ts), when the release has it: then it is used, not the image. */
+  kit?: ReleaseAsset | null;
   /** The RK3576 tools bundle (rk-monitor, NPU tools; woa-rk3576 tools/rk3576-tools), when the release has it. */
   tools?: ReleaseAsset | null;
   /** The RK3576 Windows driver package (driver-package.ts; woa-rk3576 tools/rk3576-drivers), when the release has it. */
@@ -147,8 +151,9 @@ export const TOOLS_ASSET = /^(rockchip|rk3576)-tools-arm64.*\.zip$/;
 export const WINPE_ASSET = /^woa-(rockchip|rk3576)-winpe-.*\.img\.xz$/;
 
 export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): WinpeRelease {
-  const name = rel.assets.map((a) => a.name).find((n) => WINPE_ASSET.test(n));
-  if (!name) return { tag: rel.tag_name, url: rel.html_url ?? null, image: null, problems: [`${rel.tag_name} has no woa-rockchip-winpe-*.img.xz`] };
+  const kitName = rel.assets.map((a) => a.name).find((n) => KIT_ASSET.test(n));
+  const name = kitName ?? rel.assets.map((a) => a.name).find((n) => WINPE_ASSET.test(n));
+  if (!name) return { tag: rel.tag_name, url: rel.html_url ?? null, image: null, problems: [`${rel.tag_name} has no rockchip-winpe-kit-*.zip`] };
   const a = releaseAsset(rel, sums, name);
   const toolsName = rel.assets.map((x) => x.name).find((n) => TOOLS_ASSET.test(n));
   const t = toolsName ? releaseAsset(rel, sums, toolsName) : null;
@@ -159,7 +164,7 @@ export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): Win
   const later = [t, dr].filter((x): x is string => typeof x === 'string');
   return typeof a === 'string'
     ? { tag: rel.tag_name, url: rel.html_url ?? null, image: null, tools, drivers, problems: [a, ...later] }
-    : { tag: rel.tag_name, url: rel.html_url ?? null, image: a, tools, drivers, problems: later };
+    : { tag: rel.tag_name, url: rel.html_url ?? null, ...(kitName ? { image: null, kit: a } : { image: a }), tools, drivers, problems: later };
 }
 
 export type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;

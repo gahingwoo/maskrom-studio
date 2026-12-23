@@ -45,7 +45,7 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
 - `settings.json`; the theme and language in the app's storage beside it.
 - `nvdata-backups/`: UEFI settings saved before a firmware upgrade, and the
   partition table and settings copied before other eMMC writes.
-- `images/`: downloaded firmware, WinPE and Armbian images (partial
+- `images/`: downloaded firmware, WinPE made from your ISO, and Armbian images (partial
   downloads as `.part`, resumed later). They are checked again before each use.
 - `loaders/`: the MaskROM loader built from rkbin.
 - `ai/`, once the [AI assistant](ai-assistant.md) was turned on: what connects
