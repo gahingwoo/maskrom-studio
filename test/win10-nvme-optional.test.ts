@@ -10,6 +10,8 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { driverStamp, optionalDrivers, parseManifest, selectPackage, WIN10_NVME_DRIVER } from '../src/woa/driver-package';
 import { optionalFor, optionalRows, parseDriverTable } from '../src/shared/driver-releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
+import { woaBoard } from '../src/woa/boards';
+import { planStage, type StageInput } from '../src/woa/stage-layout';
 import { MESSAGES } from '../src/renderer/messages';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -90,24 +92,61 @@ describe('stornvme off PCI\\CC_010802 on Windows 10 (win10-nvme.cmd)', () => {
     expect(nvme10({ W_windows_family: 'win10', W_target: 'emmc' }, [])).toBe(false);
   });
 
-  it('deletes the stornvme.inf value in the DRIVERS hive and checks it went, before the boot files', () => {
+  it('deletes the stornvme.inf value in the DRIVERS and SYSTEM hives and checks it went, before the boot files', () => {
     const block = CONFIGURE.slice(CONFIGURE.indexOf('if defined NVME10 ('), CONFIGURE.indexOf('echo Writing the boot files.'));
-    expect(block).toContain('reg load HKLM\\WOANVDB W:\\Windows\\System32\\config\\DRIVERS');
+    expect(block).toContain('for %%H in (DRIVERS SYSTEM) do (');
+    expect(block).toContain('reg load HKLM\\WOANVDB W:\\Windows\\System32\\config\\%%H');
     expect(block).toContain('reg delete HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf /f');
     expect(block).toContain('reg query HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf >nul 2>&1 && (');
     expect(block).toContain('find /i "oem"');
-    expect(block.match(/reg unload HKLM\\WOANVDB/g)!.length).toBe(3);
+    expect(block.match(/reg unload HKLM\\WOANVDB/g)!.length).toBe(2);
+    // On a PC the build runs as an administrator, who may not write there: a SYSTEM task does, before the check.
+    expect(block.indexOf('schtasks /run /tn MaskromStudioNvme')).toBeGreaterThan(block.indexOf('/v stornvme.inf /f >>'));
+    expect(block.indexOf('schtasks /delete /tn MaskromStudioNvme')).toBeLessThan(block.indexOf('echo Could not remove stornvme.inf'));
     // WinPE has no findstr.exe; win10-nvme.cmd's findstr is find here.
     expect(block).not.toMatch(/findstr/i);
     // After the drivers went in.
     expect(CONFIGURE.indexOf('if defined NVME10 (')).toBeGreaterThan(CONFIGURE.indexOf('/Driver:"%STAGE%\\rk3576-drivers"'));
-    // The service and the stornvme driver file stay.
+    // The stornvme service stays here (the TaishanPi 4M's is turned off with the SYSTEM hive).
     expect(block).not.toMatch(/Services\\stornvme/);
   });
 
   it('runs on the board and on a Windows PC alike', () => {
     expect(INSTALL).toContain(CONFIGURE);
     expect(HOST_BUILD).toContain(CONFIGURE);
+  });
+});
+
+describe('the TaishanPi 4M (rk3xnvme11)', () => {
+  const DIR11 = 'rk3576-drivers\\rk3xnvme11';
+  const with11 = JSON.stringify({ ...base, boards: [...((base as { boards?: string[] }).boards ?? []), 'tspi4m'], drivers: [
+    ...['dwcsdhc', 'wp-dwcmshc'].map((dir) => ({ dir, what: dir, from: 'woa', default: ['tspi4m'], optional: [], os: 'all', builds: [0, 99999], infs: [`${dir}.inf`] })),
+    { dir: 'rk3xnvme11', what: 'NVMe', from: 'woa', default: ['tspi4m'], optional: [], os: '22000-', builds: [22000, 99999], infs: ['rk3xnvme11.inf'] },
+  ] });
+
+  it('takes stornvme off the NVMe ID on Windows 11, onto any disk, only when rk3xnvme11 is staged', () => {
+    expect(nvme10({ W_windows_family: 'win11', W_target: 'emmc' }, [DIR11])).toBe(true);
+    expect(nvme10({ W_windows_family: 'win11', W_target: 'nvme' }, [DIR11])).toBe(true);
+    expect(nvme10({ W_windows_family: 'win11', W_target: 'emmc' }, [NVME_DIR])).toBe(false);
+  });
+
+  it('turns the stornvme service off only there, inside the SYSTEM hive', () => {
+    const at = CONFIGURE.indexOf('Services\\stornvme /v Start /t REG_DWORD /d 4');
+    const open = CONFIGURE.lastIndexOf('\nif exist "%STAGE%\\rk3576-drivers\\rk3xnvme11" (', at);
+    expect(open).toBeGreaterThan(CONFIGURE.indexOf('reg load HKLM\\WOASYS'));
+    expect(CONFIGURE.slice(open, at)).not.toContain('\n)\n');
+    expect(CONFIGURE.match(/Services\\stornvme /g)!.length).toBe(1);
+    expect(at).toBeLessThan(CONFIGURE.indexOf('echo Letting OOBE'));
+  });
+
+  it('is not offered an NVMe install, and the package check would ask for rk3xnvme11', () => {
+    const b = woaBoard('tspi4m')!;
+    expect(b.windowsTargets).toEqual(['emmc']);
+    for (const target of ['nvme', 'board-nvme'] as const) expect(() => planStage({ board: b, target, diskBytes: 256e9, head: new Uint8Array(0) } as unknown as StageInput)).toThrow(/not installed to .*NVMe drive.*TaishanPi 4M.*Nothing was written/);
+    expect(selectPackage(fakePackage(with11), 'tspi4m', 26300, { target: 'nvme' }).drivers.map((d) => d.dir)).toContain('rk3xnvme11');
+    const without = JSON.stringify({ ...JSON.parse(with11), drivers: JSON.parse(with11).drivers.slice(0, 2) });
+    expect(() => selectPackage(fakePackage(without), 'tspi4m', 26300, { target: 'nvme' })).toThrow(/rk3xnvme11/);
+    expect(() => selectPackage(fakePackage(without), 'tspi4m', 26300, { target: 'emmc' })).not.toThrow();
   });
 });
 

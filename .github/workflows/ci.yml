@@ -232,6 +232,18 @@ jobs:
         run: |
           node C:\w\hb.cjs ${{ matrix.board }} 22631 C:\p ci C:\w\winpe.img C:\w\wim\boot.wim C:\hb C:\w\emmc.vhd
           if ($LASTEXITCODE) { throw 'staging' }
+          $d11 = 'C:\hb\rk3576-drivers\rk3xnvme11'
+          if ('${{ matrix.board }}' -eq 'tspi4m' -and -not (Test-Path $d11)) {
+            # No released package has rk3xnvme11 yet: rk3xnvme from the package, its INF opened to Windows 11.
+            $zip = (Get-ChildItem C:\p\ci -Recurse -Filter *.zip | Select-Object -First 1).FullName
+            Expand-Archive $zip -DestinationPath C:\w\pkg -Force
+            Copy-Item (Get-ChildItem C:\w\pkg -Recurse -Directory -Filter rk3xnvme | Select-Object -First 1).FullName $d11 -Recurse
+            $inf = Get-Content $d11\rk3xnvme.inf -Raw
+            $new = $inf -replace '(?m)^\[RKNVME\.NTARM64\.10\.0\.\.\.22000\]', "[RKNVME.NTARM64.10.0...22000]`r`n%RKNVME.DeviceDesc% = RKNVME_Inst,PCI\CC_010802"
+            if ($new -eq $inf) { throw 'the INF has no Windows 11 section to open' }
+            Set-Content -Encoding ascii $d11\rk3xnvme11.inf $new
+            Remove-Item $d11\rk3xnvme.inf
+          }
           cmd /c C:\hb\host-build.cmd
           $rc = $LASTEXITCODE
           Get-Content C:\hb\host-build.log
@@ -271,7 +283,22 @@ jobs:
             if (-not (Test-Path $t) -or (Get-FileHash $t).Hash -ne (Get-FileHash $f.FullName).Hash) { $bad += "firmware: $t" }
           }
           foreach ($f in 'woa-firstboot.ps1', 'SetupComplete.cmd', 'woa-selftest.ps1') { if (-not (Test-Path "$w\Windows\Setup\Scripts\$f")) { $bad += $f } }
+          if ('${{ matrix.board }}' -eq 'tspi4m') {
+            # stornvme.inf in neither driver database, and our driver in one.
+            $all = @()
+            foreach ($h in 'DRIVERS', 'SYSTEM') {
+              reg load HKLM\CHD "$w\Windows\System32\config\$h" | Out-Null
+              if ($LASTEXITCODE) { throw "reg load $h" }
+              $v = @(reg query 'HKLM\CHD\DriverDatabase\DeviceIds\PCI\CC_010802' 2>$null | Select-String '^\s+(\S+\.inf)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              reg unload HKLM\CHD | Out-Null
+              Write-Host "$h hive, NVMe: $($v -join ', ')"
+              if ($v -contains 'stornvme.inf') { $bad += "stornvme.inf in the $h hive" }
+              $all += $v
+            }
+            if (-not ($all -like 'oem*.inf')) { $bad += 'no NVMe driver of ours in either hive' }
+          }
           reg load HKLM\CHK "$w\Windows\System32\config\SYSTEM" | Out-Null
+          if ('${{ matrix.board }}' -eq 'tspi4m' -and (Get-ItemProperty 'HKLM:\CHK\ControlSet001\Services\stornvme').Start -ne 4) { $bad += 'stornvme is on' }
           if ((Get-ItemProperty 'HKLM:\CHK\ControlSet001\Services\sdstor' -ErrorAction SilentlyContinue).Start -ne 0) { $bad += 'sdstor Start' }
           foreach ($s in 'dwcsdhc') { if (-not (Test-Path "HKLM:\CHK\ControlSet001\Services\$s")) { Write-Host "::notice::no service $s in the offline image" } }
           [gc]::Collect(); reg unload HKLM\CHK | Out-Null

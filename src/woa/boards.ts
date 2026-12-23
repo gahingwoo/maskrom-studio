@@ -354,6 +354,8 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows on the eMMC behind the firmware's "uboot" partition (stage-layout.ts), staged over MaskROM,
     // in Simple and Advanced mode. Needs the woa-rockchip package that names tspi4m (its WinPE has the RK3588
     // eMMC in dwcsdhc, woa-rockchip 1f569ae).
+    // Not 'nvme': Microsoft's stornvme freezes this board. The install scripts are ready for rk3xnvme11
+    // (stage-scripts.ts); add the target when Windows has started from an NVMe drive on the board.
     windowsTargets: ['emmc'],
     sdBoot: null,
     // No /Compact (user decision 2026-12-19): 20 GiB while staged. A 28 GB eMMC, less the 16 MiB before

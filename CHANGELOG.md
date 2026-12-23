@@ -22,6 +22,15 @@
   and stops when they are not the chosen board's; when MaskROM mode is needed
   it switches the board there by itself. On Windows Loader mode is not
   available yet: the app says so and sends nothing to the board.
+- TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
+  Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
+  this board, is turned off. Windows itself still goes onto the eMMC only.
+- Installs with an RK3576 or RK3588 NVMe driver take stornvme off NVMe
+  drives in both of Windows' driver databases; which one lists them depends
+  on the Windows build.
+- Windows built on a PC with an RK3576 or RK3588 NVMe driver: taking
+  stornvme off NVMe drives now runs as SYSTEM, because an administrator may
+  not change that registry key.
 - Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
   the firmware over MaskROM, the board restarts and shows its storage as a
   USB disk, and the rest is written there, read back whole and compared.
