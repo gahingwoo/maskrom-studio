@@ -30,7 +30,6 @@ export const FLOW_MESSAGES: Dict = {
   'cf.checked.full': d('Everything written is read back and compared.', '写入的内容全部读回比较。'),
   'cf.backup': d('Copy of the old settings', '旧设置的副本'),
   'cf.backup.copy': d('Copy the path', '复制路径'),
-  'cf.drivers': d('Drivers', '驱动'),
   'cf.drivers.missing': d('{list}: no driver yet in this install.', '{list}：这次安装还没有驱动。'),
   'cf.drivers.more': d('{n} devices have no driver in this install. Details lists them.', '有 {n} 个设备在这次安装里没有驱动，见“详细信息”。'),
   'cf.mounted': d('This drive is open on this computer now: {list}.', '这个盘现在正在这台电脑上打开：{list}。'),
@@ -43,7 +42,6 @@ export const FLOW_MESSAGES: Dict = {
     '这在这里是正常的：开发板的引导组件只允许电脑读回前 32 MiB。如果开发板不能启动，请再写一次。'),
 
   // who waits for whom
-  'af.page': d('page "{name}"', '“{name}”页'),
   'af.board': d('Now choose your board', '现在请选择开发板'),
   'af.task': d('Now choose what to do', '现在请选择做什么'),
   'af.file': d('Now choose the Windows file', '现在请选择 Windows 文件'),

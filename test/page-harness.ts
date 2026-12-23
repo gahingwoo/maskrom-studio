@@ -28,7 +28,7 @@ export const releases = (): Releases => ({
   lists: { firmware: { failed: false, saved: null, fault: null }, winpe: { failed: false, saved: null, fault: null }, uefi: Object.fromEntries(WOA_BOARDS.filter((b) => b.otherUefi).map((b) => [b.id, { failed: false, saved: null, fault: null }])) },
 });
 export const windowsFile = (soc: WindowsChoice['soc'] = 'RK3576'): WindowsChoice => ({
-  token: 'w', fileName: 'Win11_23H2_ARM64.iso', container: 'iso', imageName: 'install.wim', imageSize: 5e9, fileSize: 6e9, extents: null, boot: { arm64: 'bootaa64.efi' } as never, refuse: null, soc,
+  token: 'w', fileName: 'Win11_23H2_ARM64.iso', container: 'iso', imageName: 'install.wim', imageSize: 4e9, fileSize: 5e9, extents: null, boot: { arm64: 'bootaa64.efi' } as never, refuse: null, soc,
   editions: [{ index: 6, name: 'Windows 11 Pro', build: 22631, sure: true, spBuild: 2428, archName: 'arm64', release: 'Windows 11 23H2', version: windowsVersion(22631)!, languages: ['en-US'],
     refuse: null, check: { level: 'ok', code: null, vars: {} } as never, totalBytes: 2e10 }],
 });

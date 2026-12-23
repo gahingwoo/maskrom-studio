@@ -11,7 +11,7 @@ import texts from '../../ai/texts.json';
 interface Entry { zh: [string, string[]]; match?: RegExp }
 
 const CODES = {
-  APP_NOT_REACHABLE: { zh: ['Maskrom Studio 没有打开，或者没有打开助手开关。', ['请使用者打开 Maskrom Studio，并在“设置”里打开“允许 AI 助手协助”。']] },
+  APP_NOT_REACHABLE: { zh: ['Maskrom Studio 没有打开，或者没有打开助手开关。', ['请使用者打开 Maskrom Studio，点“帮助”里的“AI 助手”，打开“允许 AI 助手协助”。']] },
   NOT_ALLOWED: { zh: ['应用没有接受这个连接。', ['请使用者关闭助手程序后重新打开。']] },
   TOO_MANY_CALLS: { zh: ['短时间内调用太多。', ['等半分钟。用 get_progress 的 wait_seconds。']] },
   TOO_MANY_CLIENTS: { zh: ['已经连接了另一个助手，一次只能连接一个。', ['请使用者关闭另一个助手。']] },

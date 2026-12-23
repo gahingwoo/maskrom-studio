@@ -11,6 +11,7 @@
   },
   "states": {
     "waiting_for_person": "waiting",
+    "waiting_for_choice": "waiting",
     "preparing": "running",
     "downloading": "running",
     "succeeded": "done",
