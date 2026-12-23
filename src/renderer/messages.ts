@@ -698,6 +698,7 @@ export const MESSAGES: Dict = {
   'restore.needs.value': d('a disk of at least {size} (the image and room for its first start)', '至少 {size} 的磁盘（映像本身加首次启动扩展的空间）'),
   'restore.tooBig': d('This image needs {need}; the board\'s eMMC has {have}.', '这个映像需要 {need}，开发板的 eMMC 只有 {have}。'),
   'drive.tooSmall': d('{device}: too small, this image needs {need}', '{device}：容量不够，这个映像需要 {need}'),
+  'drive.volumes': d('{device}, now open on this computer as {list}', '{device}，在这台电脑上打开为 {list}'),
   'restore.looking': d('Asking Armbian for the current image', '正在向 Armbian 查询当前映像'),
   'restore.found': d('Armbian image', 'Armbian 映像'),
   'restore.file': d('File', '文件'),
@@ -1606,6 +1607,8 @@ export const MESSAGES: Dict = {
  * (src/woa, src/main), shown in Chinese where a pattern knows them.
  */
 export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
+  [/^This drive is larger than most SD cards and USB sticks\./, d('', '这块盘比常见的 SD 卡和 U 盘都大，请确认它就是你要写的那块。')],
+  [/^This drive is not removable\./, d('', '这块盘不是可移动磁盘，请确认它不是你正在使用的磁盘。')],
   [/^(.+) is now another drive \((.*)\), not the (.+) you chose\./, d('', '$1 现在是另一块盘（$2），不是你选的 $3。请重新选择。没有写入任何内容。')],
   [/^(.+) is no longer connected\. Nothing was written\./, d('', '$1 已经不在了。没有写入任何内容。')],
   [/^The driver package (\S+) has no rk3xnvme for this board and Windows build (\d+)/, d('', '驱动包 $1 中没有适用于这块开发板和 Windows 版本 $2 的 rk3xnvme：没有它 Windows 10 无法从 NVMe 硬盘启动。请使用 woa-rockchip 0.6.0 或更新版本。没有写入任何内容。')],

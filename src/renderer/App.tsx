@@ -623,7 +623,35 @@ export function App() {
   }, [hybridOn, boardId, hybridId]);
 
   const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : diskMin(dest));
-  const refreshDrives = (min = 600e6) => { setDrives(null); api.listDrives(min).then((dl) => setDrives(dl.targets.filter((x) => !x.disabled))); };
+  const listedDrives = useRef<Target[]>([]);
+  const refreshDrives = (min = 600e6) => {
+    setDrives(null);
+    api.listDrives(min).then((dl) => {
+      const list = dl.targets.filter((x) => !x.disabled);
+      // A choice stays only while its device name still means the same drive.
+      const was = listedDrives.current;
+      const kept = (dev: string | null) => {
+        const a = was.find((x) => x.device === dev), b = list.find((x) => x.device === dev);
+        return b && (!a || (a.description === b.description && a.size === b.size)) ? dev : null;
+      };
+      setDisk(kept); setStick(kept); setSdDrive(kept);
+      listedDrives.current = list;
+      setDrives(list);
+    });
+  };
+  /** A drive by its name, size and device: two readers of one maker have the same name. */
+  const driveName = (dev: string | null): string | null => {
+    const x = drives?.find((y) => y.device === dev);
+    return x ? `${x.description} (${formatBytes(x.size)}, ${x.device})` : dev;
+  };
+  /** Under a drive's name: its device, the volumes the computer has open on it, and what to look out for. */
+  const driveNote = (x: Target, nvme = false): React.ReactNode => (
+    <>
+      {x.mountpoints.length ? t('drive.volumes', { device: x.device, list: x.mountpoints.join(', ') }) : x.device}
+      {/* An NVMe drive is always larger than a card. */}
+      {x.warning && !(nvme && /^This drive is larger/.test(x.warning)) && <HelperText><HelperTextItem variant="warning" className="drive-warning">{msg(x.warning)}</HelperTextItem></HelperText>}
+    </>
+  );
   const onPc = task === 'windows' && dest !== 'emmc';
   const diskChoices = (drives ?? []).filter((x) => x.size >= diskMin(dest));
   // Written to an SD card or USB drive of this computer, not to the board: Armbian on a card, the SD card firmware.
@@ -1937,11 +1965,11 @@ export function App() {
         ...(freshPossible ? [[t('review.fresh'), fresh ? t('review.fresh.on', { tag: fwTag, file: fwRelease?.file ?? '' }) : t('review.fresh.off')] as [string, string]] : []),
         ...(fresh ? [[t('review.fresh.settings'), t(freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset')
           + (hybridOn && bootChoice ? ` ${t('review.fresh.settings.boot')}` : '')] as [string, string]] : []),
-        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : board?.otherUefi ? otherKey('review.erased.windows.other') : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: drives?.find((x) => x.device === disk)?.description ?? disk }) : t('review.disk.choose')],
+        [t('review.erased'), dest === 'emmc' ? t(fresh ? 'review.erased.fresh' : board?.otherUefi ? otherKey('review.erased.windows.other') : 'review.erased.windows') : disk ? t('review.erased.disk', { drive: driveName(disk)! }) : t('review.disk.choose')],
         // From an SD card: the board's NVMe drive is erased too, on the board, after ERASE is typed there (stage-scripts.ts).
         ...(dest === 'board-nvme' ? [[t('review.erased.boardNvme.label'), t('review.erased.boardNvme', { board: board.name })] as [string, string]] : []),
         ...(hybridSd ? [
-          [t('review.erased.sd.label'), sdDrive ? t('review.erased.disk', { drive: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive }) : t('review.sd.choose')],
+          [t('review.erased.sd.label'), sdDrive ? t('review.erased.disk', { drive: driveName(sdDrive)! }) : t('review.sd.choose')],
           [t('review.hybrid.check'), fresh && hybridSdEmmc ? t('review.hybrid.check.fresh') : t('review.hybrid.check.value', { board: board.name })],
         ] as Array<[string, string]> : []),
         ...(method === 'stage' ? [
@@ -1987,7 +2015,7 @@ export function App() {
       ]);
       goLabel = t('go.connect');
     } else if (driveTask) {
-      const drive = stick ? drives?.find((x) => x.device === stick)?.description ?? stick : null;
+      const drive = driveName(stick);
       reviewRows = reviewRows.concat([
         [t('review.written'), task === 'armbian'
           ? (armbianFound ? `${t('review.restore.armbian', { what: `${offerWords(armbianFound)}, ${distroWords(armbianFound.distro)}`, version: armbianFound.version, kernel: armbianFound.kernel, branch: armbianFound.branch, file: armbianFound.file })}. ${t('review.drive.written.armbian')}` : t('review.unavailable'))
@@ -2035,7 +2063,7 @@ export function App() {
     } else if (task === 'stick') {
       reviewRows = reviewRows.concat([
         [t('review.written'), releases?.winpe ? t('review.stick.written', { tag: releases.winpe.tier.label, file: releases.winpe.file }) : t('review.unavailable')],
-        [t('review.erased'), stick ? t('review.stick.erased', { drive: drives?.find((x) => x.device === stick)?.description ?? stick }) : t('review.stick.choose')],
+        [t('review.erased'), stick ? t('review.stick.erased', { drive: driveName(stick)! }) : t('review.stick.choose')],
         [t('review.checked'), t('review.stick.checked')],
       ]);
       if (!stick) why = t('why.stick');
@@ -2076,12 +2104,12 @@ export function App() {
   const askTitle = !board || !task ? '' : driveTask ? t('ask.drive.title') : armbianKeep ? t('ask.keep.title') : restoreTask ? t('ask.restore.title') : task === 'stick' ? t('ask.stick.title')
     : hybridSdEmmc ? t('ask.hybridSd.emmc.title') : hybridSd ? t('ask.hybridSd.title') : onPc ? t('ask.disk.title') : task === 'windows' && method === 'host' ? t('ask.host.title')
     : onBoard ? t('ask.here.title', { storage: storageWord(board, task) }) : t('ask.connect.title');
-  const askText = !board || !task ? '' : driveTask ? t(armbianKeepSd ? 'ask.keepSd.text' : 'ask.drive.text', { drive: drives?.find((x) => x.device === stick)?.description ?? stick ?? '' })
+  const askText = !board || !task ? '' : driveTask ? t(armbianKeepSd ? 'ask.keepSd.text' : 'ask.drive.text', { drive: driveName(stick) ?? '' })
     : armbianKeep ? t('ask.keep.text') : restoreTask ? t('ask.restore.text')
     : task === 'stick' ? t('ask.stick.text')
-    : hybridSdEmmc ? t('ask.hybridSd.emmc.text', { board: board.name, card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
-    : hybridSd ? t('ask.hybridSd.text', { board: board.name, drive: drives?.find((x) => x.device === disk)?.description ?? disk ?? '', card: drives?.find((x) => x.device === sdDrive)?.description ?? sdDrive ?? '' })
-    : onPc ? t('ask.disk.text', { drive: drives?.find((x) => x.device === disk)?.description ?? disk ?? '' })
+    : hybridSdEmmc ? t('ask.hybridSd.emmc.text', { board: board.name, card: driveName(sdDrive) ?? '' })
+    : hybridSd ? t('ask.hybridSd.text', { board: board.name, drive: driveName(disk) ?? '', card: driveName(sdDrive) ?? '' })
+    : onPc ? t('ask.disk.text', { drive: driveName(disk) ?? '' })
       : task === 'windows' && method === 'host' ? t('ask.host.text')
     : onBoard ? `${here?.emmc && (task === 'windows' || board.firmwareStorage === 'emmc') ? `${here.emmc.model}, ${here.emmc.device}, ${GB(here.emmc.bytes)}. ` : ''}${task === 'windows' ? t('ask.here.windows') : ''}${t('ask.here.password')}`
       : t('ask.connect.text');
@@ -2095,7 +2123,7 @@ export function App() {
             : diskChoices.length === 0 ? <Content component="p">{t(dest === 'board-nvme' ? 'review.drive.none.card' : 'review.drive.none')}</Content>
               : diskChoices.map((x) => (
                 <Radio key={x.device} id={`disk-${x.device}`} name="disk" isChecked={disk === x.device} isDisabled={hybridSd && sdDrive === x.device}
-                  onChange={() => setDisk(x.device)} label={`${x.description} (${formatBytes(x.size)})`} description={x.device} />
+                  onChange={() => setDisk(x.device)} label={`${x.description} (${formatBytes(x.size)})`} description={driveNote(x, dest === 'nvme')} />
               ))}
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
         </FormGroup>
@@ -2111,7 +2139,7 @@ export function App() {
                 return (
                   <Radio key={x.device} id={`sd-${x.device}`} name="sd-drive" isChecked={sdDrive === x.device && !small && !taken} isDisabled={small || taken}
                     onChange={() => setSdDrive(x.device)} label={`${x.description} (${formatBytes(x.size)})`}
-                    description={taken ? t('drive.forWindows', { device: x.device }) : small ? t('drive.tooSmall', { device: x.device, need: formatBytes(hybridChoice!.minBytes!) }) : x.device} />
+                    description={taken ? t('drive.forWindows', { device: x.device }) : small ? t('drive.tooSmall', { device: x.device, need: formatBytes(hybridChoice!.minBytes!) }) : driveNote(x)} />
                 );
               })}
           <Button variant="link" isInline onClick={refreshDisks}>{t('refresh')}</Button>
@@ -2127,7 +2155,7 @@ export function App() {
                 return (
                   <Radio key={x.device} id={`stick-${x.device}`} name="stick" isChecked={stick === x.device && !small} isDisabled={small} onChange={() => setStick(x.device)}
                     label={`${x.description} (${formatBytes(x.size)})`}
-                    description={small ? t('drive.tooSmall', { device: x.device, need: formatBytes(armbianFound!.minBytes!) }) : x.device} />
+                    description={small ? t('drive.tooSmall', { device: x.device, need: formatBytes(armbianFound!.minBytes!) }) : driveNote(x)} />
                 );
               })}
           <Button variant="link" isInline onClick={() => refreshDrives()}>{t('refresh')}</Button>
@@ -2437,7 +2465,6 @@ export function App() {
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
-  const driveName = (dev: string | null) => (dev ? drives?.find((x) => x.device === dev)?.description ?? dev : null);
   const eraseText = task === 'windows'
     ? [onPc ? t(dest === 'board-nvme' ? 's.erase.installer' : 's.erase.drive', { drive: driveName(disk) ?? t(`s.erase.drive.${dest}`) }) : t('s.erase.windows'),
       ...(dest === 'board-nvme' && board ? [t('s.erase.boardNvme', { board: board.name })] : []),

@@ -39,6 +39,9 @@
 - SD cards and drives of this computer: right before the write the app checks
   that the drive is still the one you chose. A drive changed during a long
   download could get the old one's name and be erased.
+- The list of drives also shows the volumes that are open on each one, and
+  warns about large and fixed drives. The confirmation names the drive with
+  its size and device.
 
 ## 0.4.1
 
