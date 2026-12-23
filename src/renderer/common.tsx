@@ -22,6 +22,7 @@ import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import type { Theme } from './theme';
 import { AssistantPageContext, Help } from './help';
+import { boardNames } from '../shared/board-name';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
 import { WOA_BOARDS } from '../woa/boards';
@@ -560,7 +561,7 @@ export function AboutModal({ open, onClose }: { open: boolean; onClose: () => vo
     [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/${lang === 'en' ? '' : 'zh-CN/'}network.md`, t('about.network.list'))}</>],
     [t('about.kept'), <span className="selectable">{t('about.kept.value', { path: api.dataDir })}</span>],
     [t('about.images'), t('about.images.value')],
-    [t('about.boards'), WOA_BOARDS.map((b) => b.name).join(lang === 'en' ? ', ' : '、')],
+    [t('about.boards'), WOA_BOARDS.map((b) => boardNames(b.name, lang)).join(lang === 'en' ? ', ' : '、')],
     [t('about.licence'), t('about.licence.value')],
     [t('about.pictures'), <>{t('about.pictures.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/resources/desktops/README.md`, t('about.details'))}</>],
     [t('about.madeBy'), link('https://gahingwoo.com', 'Ga Hing Woo (Jiaxing Hu)')],

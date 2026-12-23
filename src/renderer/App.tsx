@@ -11,6 +11,7 @@ import {
   Radio, Slider, Stack, StackItem, Switch, TextArea, TextInput, Title, Wizard, WizardFooterWrapper, WizardStep, useWizardContext,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
+import { boardNames } from '../shared/board-name';
 import { formatBytes, sizeWords } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
 import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ListState, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
@@ -1350,7 +1351,7 @@ export function App() {
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="board" label={t('board.label')} isStack>
           {WOA_BOARDS.map((b) => (
-            <Radio key={b.id} id={`board-${b.id}`} name="board" label={b.name} isChecked={boardId === b.id}
+            <Radio key={b.id} id={`board-${b.id}`} name="board" label={boardNames(b.name, lang)} isChecked={boardId === b.id}
               description={boardDesc(b)}
               onChange={() => {
                 setBoardId(b.id);
@@ -1823,7 +1824,7 @@ export function App() {
                 {src.recommended && <span className="muted"> ({src.recommended[lang]})</span>}
                 {!sourceFits(src, soc) && <span className="muted"> ({t('win.get.unsuitable', { soc })})</span>}
               </DescriptionListTerm>
-              <DescriptionListDescription>{src.text[lang]}</DescriptionListDescription>
+              <DescriptionListDescription>{boardNames(src.text[lang], lang)}</DescriptionListDescription>
             </DescriptionListGroup>
           ))}
         </DescriptionList>
@@ -2556,7 +2557,7 @@ export function App() {
             <Card key={id} id={`s-board-${id}`} isSelectable isSelected={boardId === id} isCompact>
               <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board',
                 variant: 'single', isChecked: boardId === id, onChange: () => pickSimpleBoard(b) }}>
-                <CardTitle>{b.name}</CardTitle>
+                <CardTitle>{boardNames(b.name, lang)}</CardTitle>
               </CardHeader>
               {/* The card is labelled by its whole text; the title already names the board, so the photo adds no words. */}
               <CardBody><img src={`resources/boards/${id}.png`} alt="" className="board-photo" /></CardBody>
@@ -2610,7 +2611,7 @@ export function App() {
                   <DescriptionListGroup key={src.id}>
                     <DescriptionListTerm><Button variant="link" isInline component="a" href={src.url} target="_blank">{src.title[lang]}</Button>
                       {src.recommended && <span className="muted"> ({src.recommended[lang]})</span>}</DescriptionListTerm>
-                    <DescriptionListDescription>{src.text[lang]}</DescriptionListDescription>
+                    <DescriptionListDescription>{boardNames(src.text[lang], lang)}</DescriptionListDescription>
                   </DescriptionListGroup>
                 ))}
               </DescriptionList>
@@ -2761,7 +2762,7 @@ export function App() {
   const simpleWhat = task === 'uefi-keep' ? 'upgrade' : task;
   const otherTarget = board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? firmwareTargets(board).find((x) => x.id === task) ?? null : null;
   const simpleRows: Array<[string, string, Row[2]?]> = !board || !task ? [] : [
-      [t('s.confirm.board'), board.name],
+      [t('s.confirm.board'), boardNames(board.name, lang)],
       [t('s.confirm.what'), otherTarget ? fwText(board, otherTarget, 'label') : t(hybridOn ? 's.what.both' : `s.what.${simpleWhat}`)],
       [t('s.confirm.file'), simpleFrom ?? ''],
       ...(task === 'windows' && edition ? [[t('s.confirm.version'), `${edition.name}, ${versionText(edition)}`] as [string, string]] : []),
@@ -2927,7 +2928,7 @@ export function App() {
     const page: Row[] = (mode === 'simple' ? simpleRows : reviewRows as Row[]).filter(([k]) => !skip.includes(k));
     const byHand = c?.kind === 'stage' && c.acpi?.state === 'by-hand';
     return {
-      board: board.name, where: [...own, ...cards].join(', '), lost, erases: !replaces, installs, time, warnings, backup: c ? run?.backup ?? null : null,
+      board: boardNames(board.name, lang), where: [...own, ...cards].join(', '), lost, erases: !replaces, installs, time, warnings, backup: c ? run?.backup ?? null : null,
       ...(!c && installsOrUpdates ? { title: t('s.erase.depends.title') } : {}),
       tick: t(replaces ? 'cf.tick.fw' : 'cf.tick', { what: [...(storageName ? [storageName] : []), ...cards].join(', ') }),
       more: c ? [...confirmRows, [t('cf.checked'), checkedText(), 'readBack'] as Row] : page.map((x) => (x[0] === t('review.checked') || x[0] === t('s.confirm.checked') ? [x[0], x[1], 'readBack'] as Row : x)),
@@ -3038,7 +3039,7 @@ export function App() {
       )}
       {tools && board && !run ? (
         <PageSection isFilled aria-label={t('parts.title')}>
-          <PartitionsView board={board} steps={maskromSteps(board)} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); wizardAt(lastStep); }} />
+          <PartitionsView board={board} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); wizardAt(lastStep); }} />
         </PageSection>
       ) : run ? (
         <PageSection isFilled aria-label={run.title}>

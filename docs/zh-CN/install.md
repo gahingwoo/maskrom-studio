@@ -16,7 +16,7 @@
 ### Windows 上能用什么
 
 - 写电脑上的 SD 卡、U 盘和 NVMe 硬盘：可以。
-- 通过 USB 写 TaishanPi 3M（x64 版 Windows）：把 Windows 装到 eMMC，以及写入“保留 UEFI 固件”的 Armbian。
+- 通过 USB 写泰山派 3M (TaishanPi 3M)（x64 版 Windows）：把 Windows 装到 eMMC，以及写入“保留 UEFI 固件”的 Armbian。
 - 通过 USB 的其他功能以后可能直接开放，不用更新应用。应用会在下载之前告诉你能不能用。在那之前请用 Linux 或 macOS。
 - ARM 版 Windows：只能写 SD 卡和硬盘。
 

@@ -285,7 +285,7 @@ try {
 
     p = await a('plan_task', { board: 'tspi3m', task: 'windows' });
     check(!p.plan_id && p.missing?.[0]?.what === 'windows_file' && p.missing[0].addresses.some((x) => x.recommended && /^https:/.test(x.address)) && /GiB|MiB/.test(p.disk_space?.needed), `Windows needs a file only the person can choose, with where to get it and the space (${JSON.stringify(p.disk_space)})`);
-    check(!p.first && /start-up program/.test((await a('plan_task', { board: 'tspi1m', task: 'windows' })).first ?? ''), 'on a TaishanPi 1M the plan says that the firmware goes first');
+    check(!p.first && /boot firmware/.test((await a('plan_task', { board: 'tspi1m', task: 'windows' })).first ?? ''), 'on a TaishanPi 1M the plan says that the firmware goes first');
     await a('plan_task', { board: 'tspi3m', task: 'windows' });
     same((await a('plan_task', { board: 'tspi3m', task: 'windows', file: '/etc/passwd' })).error?.code, 'BAD_ARGUMENTS', 'a path from the assistant is refused');
     await person.page.click('#s-win');

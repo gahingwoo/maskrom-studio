@@ -28,7 +28,7 @@ const drives = [{ device: '/dev/sdy', description: 'SD card reader', size: 32e9,
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 const EN = 'On Windows this is not available for the JLCLab (LCKFB) TaishanPi 3M yet. Use Linux or macOS.';
-const ZH = '在 Windows 上，JLCLab (LCKFB) TaishanPi 3M 暂时不能使用这项功能，请用 Linux 或 macOS。';
+const ZH = '在 Windows 上，JLCLab (LCKFB) 泰山派 3M (TaishanPi 3M) 暂时不能使用这项功能，请用 Linux 或 macOS。';
 const MAIN = 'This is not available over MaskROM on Windows for this board yet. Use Linux or macOS.';
 
 async function session(platform, lang, mode, fn, more = {}) {
@@ -137,7 +137,7 @@ try {
     });
   }
   const gate = { open: { firmware: ['tspi3m', 'tspi99'], erase: ['tspi3m'] }, closed: [{ function: 'windows-emmc', board: 'tspi3m', reason: { en: 'It stops <b>early</b>.', 'zh-CN': '写入<b>提前</b>停止。' } }] };
-  for (const [lang, words, reason] of [['en', 'On Windows this is switched off for the JLCLab (LCKFB) TaishanPi 3M for now.', 'It stops <b>early</b>.'], ['zh-CN', 'JLCLab (LCKFB) TaishanPi 3M 的这项功能暂时停用', '写入<b>提前</b>停止。']]) {
+  for (const [lang, words, reason] of [['en', 'On Windows this is switched off for the JLCLab (LCKFB) TaishanPi 3M for now.', 'It stops <b>early</b>.'], ['zh-CN', 'JLCLab (LCKFB) 泰山派 3M (TaishanPi 3M) 的这项功能暂时停用', '写入<b>提前</b>停止。']]) {
     await session('win32', lang, 'advanced', async (page) => {
       const w = await review(page, 'windows');
       check([w.onTask, w.text].every((x) => x.includes(words) && x.includes(reason)) && w.disabled && !w.live, `the catalog closes Windows onto the eMMC, ${lang}: said with the reason, as plain text, and Start is off`);
