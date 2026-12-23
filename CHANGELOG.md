@@ -31,6 +31,10 @@
   board's settings, and a second build on the same PC stopped because the
   first one left its drive letters reserved.
 
+- After every run, a good one too, "Save full log" keeps the log with the
+  result, the time it took, each step and what was read back. The page says
+  where the file is.
+
 ## 0.4.1
 
 - Windows (x64): Windows can now be written onto the eMMC of the TaishanPi 3M

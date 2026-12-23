@@ -591,7 +591,8 @@ again** (same job and choices; the board is looked for again, finished or
 partial downloads come from the cache), **Back to the steps**, **Report a
 problem** (a GitHub issue with version, system, failed step and the last
 log lines, with home folder, user name, addresses and serial numbers
-removed) and **Save full log**. If the board left the USB bus, the page
+removed) and **Save full log**. After a good
+run **Save full log** is there too. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
 If no board is found, check that it is really in MaskROM mode (a picture on

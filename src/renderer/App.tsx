@@ -85,6 +85,9 @@ interface Run {
   audit?: InstallAudit;
   /** What a build on this PC could not add, in host-build.cmd's words. */
   missing?: string[];
+  /** Date.now() at the start and at the end, for the saved log. */
+  started?: number;
+  ended?: number;
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
   settings?: { read: SettingsRead; options: SettingOption[] | null; why: string | null; release: { tag: string | null; firmwareVersion: string | null } } | null;
 }
@@ -292,6 +295,9 @@ export function App() {
   const worker = useRef<Worker | null>(null);
   const servedTokens = useRef<string[]>([]);
   const etas = useRef(new EtaBoard());
+  const startedAt = useRef(0);
+  /** Where the log was saved, or why it was not; said beside the buttons. */
+  const [savedLog, setSavedLog] = useState<{ path: string } | { error: string } | null>(null);
 
   // Simple or Advanced (Settings, masthead); null until the settings are read.
   const [mode, setModeState] = useState<UiMode | null>(null);
@@ -680,7 +686,7 @@ export function App() {
   const addLog = (line: string) => update((r) => ({ ...r, log: [...r.log.slice(-5000), line] }));
   const noteWifiSetting = () => update((r) => (r.audit && !r.audit.leftOut.some((x) => x.why === 'setting')
     ? { ...r, audit: { ...r.audit, leftOut: [...r.audit.leftOut, { what: 'audit.what.wifi', why: 'setting', detail: 'SDIO Wi-Fi' }] } } : r));
-  const finish = (result: Run['result']) => { etas.current.clear(); update((r) => ({ ...r, result, confirm: null, stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
+  const finish = (result: Run['result']) => { etas.current.clear(); update((r) => ({ ...r, result, confirm: null, started: r.started ?? startedAt.current, ended: Date.now(), stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
     const off = api.onProgress((p: JobProgress) => {
@@ -846,11 +852,11 @@ export function App() {
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
-  const start = () => startJob().catch((e: unknown) => {
+  const start = () => { startedAt.current = Date.now(); setSavedLog(null); return startJob().catch((e: unknown) => {
     const reason = String((e as Error)?.message ?? e);
     setRun((r) => ({ ...(r ?? { title: t('run.stopped'), stages: [], log: [], confirm: null }), confirm: null,
       result: { ok: false, title: errorText(reason), reason } }));
-  });
+  }); };
   const startJob = async () => {
     if (!board || !task) return;
     // Before any download: this computer cannot do the MaskROM part (shared/maskrom-host.ts).
@@ -1096,13 +1102,19 @@ export function App() {
   const [wizardStart, setWizardStart] = useState(1);
   // What a problem report says (shared/report.ts scrubs it in the main process).
   const reportFacts = () => {
-    const failed = run?.stages.find((x) => x.percent !== 100);
+    // A good run has no failed step, whatever its bars stopped at.
+    const good = run?.result?.ok === true;
+    const failed = good ? undefined : run?.stages.find((x) => x.percent !== 100);
+    const secs = run?.started && run.ended ? Math.round((run.ended - run.started) / 1000) : null;
     return {
+      ...(good ? { result: [run!.result!.title, run!.result!.text].filter(Boolean).join(' ') } : {}),
+      ...(secs !== null ? { took: `${Math.floor(secs / 60)} min ${secs % 60} s, from ${new Date(run!.started!).toISOString()}` } : {}),
+      steps: (run?.stages ?? []).map((x) => `${x.label}: ${[x.percent === null ? null : `${x.percent} %`, x.note].filter(Boolean).join(', ') || '-'}`),
       board: board?.name ?? null, mode: mode ?? '?', task: run?.title ?? null, step: failed?.label ?? null,
-      error: run?.result?.reason ?? run?.result?.title ?? null, detail: run?.result?.detail ?? null, log: run?.log ?? [],
+      error: good ? null : run?.result?.reason ?? run?.result?.title ?? null, detail: run?.result?.detail ?? null, log: run?.log ?? [],
     };
   };
-  const saveLog = () => { api.saveLog(reportFacts()).then((r) => { if (r && 'path' in r) addLog(t('report.saved', { path: r.path })); }).catch(() => {}); };
+  const saveLog = () => { api.saveLog(reportFacts()).then((r) => { if (r) setSavedLog(r); }).catch((e: unknown) => setSavedLog({ error: String((e as Error)?.message ?? e) })); };
   const closeRun = (again = false) => {
     for (const tok of servedTokens.current) api.releaseServed(tok);
     servedTokens.current = [];
@@ -2712,8 +2724,8 @@ export function App() {
                 : run.result.ok ? (
                   <ActionList>
                     <ActionListItem><Button variant="primary" onClick={() => closeRun()}>{t('done')}</Button></ActionListItem>
-                    {/* The test on Windows needs the log of a good run too: the speed is in it. */}
-                    {!!api.rockusb?.test && <ActionListItem><Button variant="secondary" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>}
+                    {/* A good run's log is wanted too: what was read back and how long it took are in it. */}
+                    <ActionListItem><Button variant="link" id="save-log" onClick={saveLog}>{t('report.save')}</Button></ActionListItem>
                   </ActionList>
                 )
                 : (
@@ -2729,6 +2741,10 @@ export function App() {
                   </ActionList>
                 )}
             </StackItem>
+            {savedLog && run.result && (
+              <Alert isInline variant={'path' in savedLog ? 'success' : 'danger'} id="log-saved" className="selectable" title={'path' in savedLog
+                ? t(run.result.ok ? 'report.saved' : 'report.saved.failed', { path: savedLog.path }) : t('report.notSaved', { why: savedLog.error })} />
+            )}
             {run.log.length > 0 && (
               <ExpandableSection toggleText={t('log')} className="log">
                 <CodeBlock><CodeBlockCode>{run.log.slice(-400).join('\n')}</CodeBlockCode></CodeBlock>

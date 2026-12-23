@@ -1276,6 +1276,8 @@ const reportFacts = (f: Partial<ReportFacts>): ReportFacts => ({
   board: typeof f.board === 'string' ? f.board : null, mode: typeof f.mode === 'string' ? f.mode : '?',
   task: typeof f.task === 'string' ? f.task : null, step: typeof f.step === 'string' ? f.step : null,
   error: typeof f.error === 'string' ? f.error : null, detail: typeof f.detail === 'string' ? f.detail : null,
+  result: typeof f.result === 'string' ? f.result : null, took: typeof f.took === 'string' ? f.took : null,
+  steps: Array.isArray(f.steps) ? f.steps.map(String).slice(0, 30) : [],
   log: Array.isArray(f.log) ? f.log.map(String).slice(-5000) : [],
 });
 
