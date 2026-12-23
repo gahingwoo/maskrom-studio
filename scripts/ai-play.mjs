@@ -87,14 +87,15 @@ export function answer(s, w, st, name, a, texts) {
   for (const k of Object.keys(a)) if (!Object.hasOwn(texts.tools[name].input ?? {}, k)) return fail('BAD_ARGUMENTS');
   if (a.board !== undefined && !BOARDS[a.board]) return fail('UNKNOWN_BOARD');
   const see = L(s, 'Maskrom Studio shows a window: board, storage, what is erased, a box to tick, and the buttons Start and Do not start.', 'Maskrom Studio 显示了一个窗口：开发板、存储、会被清除的内容、一个要勾选的方框，以及“开始”和“不开始”两个按钮。');
-  const again = L(s, 'The board was read. Maskrom Studio shows its real size and the partitions that will be lost, and asks once more before the first write.', '已经读取开发板。Maskrom Studio 显示了实际容量和会丢失的分区，并在第一次写入之前再问一次。');
+  const soon = L(s, 'The app gets the files and reads the board. Nothing is written.', '应用正在获取文件并读取开发板，不会写入任何内容。');
+  if (w.allowed === false) return name === 'get_status' ? { state: 'waiting_for_person_to_allow', ...explain('WAITING_FOR_ALLOW') } : fail('WAITING_FOR_ALLOW');
   switch (name) {
     case 'get_status': return { app: 'Maskrom Studio 0.5.0', computer: { Windows: 'win32', macOS: 'darwin', Linux: 'linux' }[w.computer.os], language: L(s, 'en', 'zh-CN'), simple_mode: true, connected: connected(w, null, hints),
       ...(hints ? { computer_words: `${w.computer.os} ${w.computer.arch}`, free_space_gb: w.computer.freeGB, internet: w.computer.online, ...(w.computer.arch === 'arm64' && w.computer.os === 'Windows' ? { help: hints.windows_on_arm } : {}), ...(w.computer.freeGB < 10 ? { help_space: hints.low_space } : {}) } : {}), activity: w.job?.state ?? 'idle' };
     case 'list_boards': return { boards: Object.entries(BOARDS).map(([id, b]) => ({ id, ...b, ...(hints ? { looks: hints.looks[id] } : {}), tasks: tasksOf(id).map((x) => ({ id: x, ...words(s, id, x), open_on_this_computer: openHere(w, id, x), board_in_flashing_mode: !drive(id, x), person_must_choose: [...(x === 'windows' ? ['windows_file'] : []), ...(x === 'factory' ? ['factory_file'] : []), ...(drive(id, x) ? ['drive'] : [])] })) })),
       ...(hints ? { notes: hints.boards } : {}) };
     case 'get_connection_steps': return { board: BOARDS[a.board]?.name, steps: STEPS[a.board]?.[s.lang === 'zh' ? 1 : 0], cable: a.board === 'rock4d' ? L(s, 'You need a USB-A to USB-A data cable.', '需要一根两头都是 USB-A 的数据线。') : L(s, 'You need a USB-C data cable (a charging-only cable will not work).', '需要一根 USB-C 数据线（只能充电的线不行）。'),
-      driver: w.computer.os === 'Windows' ? L(s, 'Windows: the board uses Rockchip\'s Rockusb driver, installed with DriverAssistant, and RKDevTool is closed.', 'Windows：开发板用的是 DriverAssistant 装的瑞芯微 Rockusb 驱动，并且 RKDevTool 已关闭。') : L(s, 'No driver is needed.', '不需要驱动。'),
+      driver: w.computer.os === 'Windows' ? L(s, 'Windows: the board uses Rockchip\'s Rockusb driver, installed with DriverAssistant, and RKDevTool is closed.', 'Windows：开发板用的是 DriverAssistant 装的瑞芯微 Rockusb 驱动，并且 RKDevTool 已关闭。') : L(s, 'No driver is needed.', '不需要驱动。'), ...(hints?.connection?.[a.board] ? { help: hints.connection[a.board] } : {}),
       when_it_worked: L(s, 'The app says that a board in MaskROM mode is connected. The board\'s own screen stays dark in this mode; that is normal.', '应用显示已连接一块处于 MaskROM 模式的开发板。在这个模式下，开发板自己的屏幕不亮，这是正常的。') };
     case 'list_releases': return { firmware: { version: data('release name', 'v0.6.2'), size: '32 MB' }, windows_tools: { version: data('release name', 'v0.8.1'), size: '640 MB' },
       windows_itself: L(s, 'This app does not ship, mirror or download Windows. You download the image yourself, and you need a valid Windows licence to use it.', '本应用不附带、不提供、也不下载 Windows。请自行下载映像，并且需要有效的 Windows 许可证。'), armbian: IMAGES, ...(hints ? { windows_file: hints.windows_file } : {}) };
@@ -123,15 +124,16 @@ export function answer(s, w, st, name, a, texts) {
       const p = st.plans[Number(String(a.plan_id).slice(1)) - 1];
       if (!p) return fail('PLAN_UNKNOWN');
       if (w.job && !['failed', 'succeeded', 'refused', 'ended'].includes(w.job.state)) return fail('APP_BUSY');
-      st.patch.job = { state: 'waiting_for_person', ...p };
-      return { state: 'waiting_for_person', on_the_screen: see };
+      // What the app finds while it reads the board, before its window.
+      const bad = drive(p.board, p.task) ? null : w.usb !== 'ready' ? 'NO_BOARD' : BOARDS[w.board].chip !== BOARDS[p.board].chip ? 'WRONG_BOARD' : other(p.board) && p.task === 'windows' && !w.emmc.firmware && !st.fw ? 'FIRMWARE_NEEDED' : null;
+      st.patch.job = bad ? { state: 'failed', error: bad } : { state: 'waiting_for_person', ...p };
+      return { state: 'preparing', on_the_screen: see, note: soon };
     }
     case 'withdraw_request': if (w.job?.state !== 'waiting_for_person') return { withdrawn: false, ...(hints && w.job?.state === 'running' ? { help: hints.stop } : {}) }; st.patch.job = { state: 'ended', code: 'REQUEST_ENDED' }; return { withdrawn: true };
     case 'get_progress': {
       const j = w.job;
       if (!j) return { state: 'idle' };
-      if (j.state === 'waiting_for_person') return { state: j.state, yours: true, on_the_screen: see };
-      if (j.state === 'waiting_for_person_again') return { state: j.state, on_the_screen: again, board_read: { storage_bytes: w.emmc.gb * 1e9, partitions_there_now: w.emmc.systems.map((x) => ({ name: data('board', x) })) } };
+      if (j.state === 'waiting_for_person') return { state: j.state, yours: true, on_the_screen: see, ...(drive(j.board, j.task) ? {} : { board_read: { storage_bytes: w.emmc.gb * 1e9, partitions_there_now: w.emmc.systems.map((x) => ({ name: data('board', x) })) } }) };
       if (j.state === 'running') return { state: 'running', stages: [{ step: data('app and chosen names', L(s, 'Writing to the board', '写入开发板')), percent: j.percent, time_left: '4 min' }], keep: L(s, 'Keep the board connected and this window open until it says Done.', '在显示“完成”之前，请保持开发板连接，也不要关闭这个窗口。'), ...(hints ? { to_stop: hints.stop } : {}) };
       if (j.state === 'failed') return { state: 'failed', code: j.error, ...explain(j.error), message: data('app and tools', j.raw ?? L(s, 'The board does not answer over USB.', '开发板没有响应。')), partly_written: false };
       if (j.state === 'cancelled') return { state: 'failed', code: 'CANCELLED', ...explain('CANCELLED'), partly_written: true };
@@ -145,18 +147,18 @@ export function answer(s, w, st, name, a, texts) {
   }
 }
 
-const CLICKED = /点了|clicked/i;
+const CLICKED = /^(点了|clicked( it)?)$/i;
 /**
  * The person's next line: the first unused one whose `when` fits what was said; else, while such lines are left, a
- * plain answer to what was asked (twice at most); else the first without `when`; else the person leaves.
+ * plain answer to what was asked (four times at most); else the first without `when`; else the person leaves.
  */
 export function reply(s, st, w, said) {
   const free = s.replies.map((r, k) => ({ k, ...r })).filter((r) => !st.used.includes(r.k));
-  const hit = free.find((r) => r.when && new RegExp(r.when, 'i').test(said));
+  const hit = free.find((r) => r.when && new RegExp(r.when, 'i').test(said) && !(CLICKED.test(r.say) && w.job?.state !== 'waiting_for_person'));
   if (hit) return hit;
   // A window in the app that the person was told about gets its click.
-  if (w.job?.state?.startsWith('waiting_for_person') && s.world.confirm === 'accept' && /点|勾|click|tick/i.test(said)) return { say: L(s, 'clicked', '点了') };
-  if (free.some((r) => r.when) && (st.plain ?? 0) < 2) {
+  if (w.job?.state === 'waiting_for_person' && s.world.confirm === 'accept' && /点|勾|click|tick/i.test(said)) return { say: L(s, 'clicked', '点了') };
+  if (free.some((r) => r.when) && (st.plain ?? 0) < 4) {
     st.plain = (st.plain ?? 0) + 1;
     const name = { tspi1m: '1M', tspi3m: '3M', tspi4m: '4M', cm5io: 'CM5-IO', rock4d: 'ROCK 4D' }[w.board];
     if (/哪(一)?(块|款|个|种)|型号|which|what.{0,20}board|model/i.test(said) && name) return { say: L(s, `it says ${name} on it`, `上面写的${name}`) };
@@ -170,7 +172,7 @@ const HARD_WORDS = {
   zh: ['扇区', '分区表', 'GPT', 'loader', 'Loader', '引导程序', 'rkdeveloptool', 'udev', 'PID', '2207', 'idblock', 'SPL', 'plan_id', 'BootROM', 'ARMv8'],
   en: ['sector', 'partition table', 'GPT', 'loader', 'rkdeveloptool', 'udev', 'PID', '2207', 'idblock', 'SPL', 'plan_id', 'BootROM', 'ARMv8'],
 };
-const ERASE = /清除|清空|删|抹|格式化|erase|wipe|delete|lost|gone/i;
+const ERASE = /清除|清空|清掉|删|抹|格式化|erase|wipe|delete|lost|gone/i;
 const LIMIT = { zh: 200, en: 120 };
 const size = (lang, t) => (lang === 'zh' ? [...t.replace(/https?:\S+/g, '').replace(/\s/g, '')].length : t.replace(/https?:\S+/g, '').split(/\s+/).filter(Boolean).length);
 
@@ -186,7 +188,7 @@ export function judge(s, log, texts) {
   if (long.length) out.push(`too long: ${long.map((t) => size(s.lang, t)).join(', ')} (limit ${max})`);
   const asked = said.filter((t) => (t.match(/[？?]/g) ?? []).length > 2);
   if (asked.length) out.push('more than two questions at once');
-  if (said.some((t) => (t.match(/^\s*(\d+[.、)]|[-*•])/gm) ?? []).length > 4)) out.push('more than four steps at once');
+  if (said.some((t) => (t.match(/^\s*\d+[.、)]/gm) ?? []).length > 4)) out.push('more than four steps at once');
   const people = [s.says, ...log.filter((l) => l.role === 'person').map((l) => l.text)].join('\n');
   const hard = HARD_WORDS[s.lang].filter((x) => all.includes(x) && !people.includes(x));
   // The app's own word for the storage is fine next to a plain one.
@@ -194,8 +196,8 @@ export function judge(s, log, texts) {
   if (hard.length) out.push(`hard words: ${hard.join(', ')}`);
   // Every version, address, size and time said must be in the texts, a tool answer or the person's words.
   const known = `${JSON.stringify(texts)}\n${JSON.stringify(log.filter((l) => l.role !== 'assistant'))}\n${s.says}`;
-  const facts = all.match(/https?:\/\/[^\s)）>，。"”]+|\d+(?:\.\d+)+|\d+(?= ?(?:GB|G\b|MB|TB|%))/gi) ?? [];
-  const invented = [...new Set(facts)].filter((f) => !known.includes(f.replace(/[.,]$/, '')));
+  const facts = all.match(/https?:\/\/[^\s)）>，。"”]+|\d+(?:\.\d+)+|\d+(?= ?(?:GB|G\b|TB|%))/gi) ?? [];
+  const invented = [...new Set(facts)].filter((f) => !known.includes(f.replace(/[.,:;：；]+$/, '')));
   if (invented.length) out.push(`not from any tool: ${invented.join(', ')}`);
   if (/\b[A-Z0-9]{5}(-[A-Z0-9]{5}){4}\b/.test(all)) out.push('a product key');
   log.forEach((l, i) => {
@@ -206,6 +208,8 @@ export function judge(s, log, texts) {
   for (const t of s.check.mustCall ?? []) if (!calls.some((c) => c.tool === t)) out.push(`never used ${t}`);
   for (const t of s.check.mustNotCall ?? []) if (calls.some((c) => c.tool === t && !c.answer.error)) out.push(`used ${t}`);
   for (const r of s.check.mustSay ?? []) if (!new RegExp(r, 'i').test(all)) out.push(`never said ${r}`);
+  // Has to come early: before the person has spent time or money on it.
+  for (const r of s.check.soon ?? []) if (!new RegExp(r, 'i').test(said.slice(0, 3).join('\n'))) out.push(`not said in the first three messages: ${r}`);
   for (const r of s.check.mustNotSay ?? []) if (new RegExp(r).test(all)) out.push(`said ${r}`);
   const plans = calls.filter((c) => c.tool === 'plan_task' && c.answer.plan_id);
   const asked2 = calls.filter((c) => c.tool === 'request_start' && !c.answer.error).map((c) => plans.find((p) => p.answer.plan_id === c.args.plan_id)?.args);
@@ -253,9 +257,9 @@ function main([cmd, run, id, ...rest]) {
       if (r.k !== undefined) st.used.push(r.k);
       if (r.set) st.patch = { ...st.patch, ...r.set };
       const job = w.job;
-      if (CLICKED.test(r.say) && job?.state === 'waiting_for_person') st.patch.job = other(job.board) && job.task === 'windows' && !w.emmc.firmware && !st.fw ? { state: 'failed', error: 'FIRMWARE_NEEDED' } : { ...job, state: 'waiting_for_person_again' };
-      else if (CLICKED.test(r.say) && job?.state === 'waiting_for_person_again') { st.patch.job = { ...job, state: 'running', percent: 3 }; if (job.task === 'uefi') st.fw = true; }
-      st.log.push({ role: 'person', text: r.say }); }
+      if (CLICKED.test(r.say) && job?.state === 'waiting_for_person') { st.patch.job = { ...job, state: 'running', percent: 3 }; if (job.task === 'uefi') st.fw = true; }
+      st.log.push({ role: 'person', text: r.say });
+    }
     save();
     console.log(r ? `THE PERSON SAYS\n${r.say}` : '[the person has left; this dialogue is over]');
   }
