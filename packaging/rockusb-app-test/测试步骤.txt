@@ -7,7 +7,7 @@ Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x6
 1. 电脑是 x64 的 Windows 10 或 11，开发板用的是瑞芯微 DriverAssistant 装的驱动
    （设备管理器里叫“Rockusb Device”）。用 Zadig 换过驱动的，先换回来。
 2. 关掉 RKDevTool、Zadig、刷机网页和已经打开的 Maskrom Studio。
-3. 双击 maskrom-studio-TEST-rockusb-x64.exe 安装，会代替电脑上已有的 Maskrom Studio。
+3. 双击 maskrom-studio-TEST2-rockusb-x64.exe 安装，会代替电脑上已有的 Maskrom Studio。
    Windows 弹蓝色提示时，点“更多信息”，再点“仍要运行”。
 4. 从开始菜单打开 Maskrom Studio。窗口标题应是“Maskrom Studio TEST”。
    这个测试版只能写 RK3576 的板子。
@@ -16,6 +16,9 @@ Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x6
    电脑上只接这一块瑞芯微板子，其他板子、手机都先拔掉。
 7. 关掉电脑的自动睡眠：设置 -> 系统 -> 电源，“睡眠”改成“从不”，测完再改回来。
    笔记本请插上电源，不要合上盖子。
+
+注意：这是第 2 个测试版（TEST2）。第 1 个版本在 TaishanPi 3M 上发送引导程序时失败，
+请不要再用。开始之前，先给开发板断电并拔掉 USB 线，再重新进入 MaskROM 模式。
 
 二、测试 1：写 UEFI 固件（32 MiB，几分钟）
 1. 开发板选 TaishanPi 3M。写入内容选“UEFI 固件，完整映像”。
@@ -49,6 +52,8 @@ Maskrom Studio 测试版：在 Windows 上通过瑞芯微官方驱动写入（x6
    把这几条的输出拍照或复制下来，有没有报错都要。
 
 四、出错时
+0. 如果出现“请先断开开发板”：先保存日志，再拔掉开发板的电源和 USB 线，等几秒，
+   重新进入 MaskROM 模式接回电脑，绿色提示出现后点“重试”。不拔线直接重试没有用。
 1. 不要马上重试。先点“保存完整日志”，再拍一张屏幕。
    如果点过“取消”，打开任务管理器的“详细信息”，看有没有 rockusb-helper.exe。
    几秒后还在的话，拍下来告诉我们。

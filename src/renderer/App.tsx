@@ -76,7 +76,7 @@ interface Run {
   stages: Stage[];
   log: string[];
   confirm: StageSummary | KeepSummary | FirmwareSummary | WholeSummary | FactorySummary | UpgradeSummary | null;
-  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone'; partly?: string; reason?: string } | null;
+  result: { ok: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** The settings job: what it read, waiting for the page to say what to write (uefi-settings-view.tsx). */
@@ -674,7 +674,7 @@ export function App() {
       return { ok: true, title: okTitle, ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
     return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
-      ...(/^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
+      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 
@@ -2591,12 +2591,12 @@ export function App() {
                 <CardBody><List component="ol" type={OrderType.number}>{run.result.next.map((n) => <ListItem key={n}>{n}</ListItem>)}</List></CardBody>
               </Card>
             )}
-            {run.result?.help === 'gone' && board && (
+            {(run.result?.help === 'gone' || run.result?.help === 'stuck') && board && (
               <Card>
-                <CardTitle>{t('gone.title')}</CardTitle>
+                <CardTitle>{t(run.result.help === 'stuck' ? 'stuck.title' : 'gone.title')}</CardTitle>
                 <CardBody>
                   <Stack hasGutter>
-                    <Content component="p">{t('gone.text')}</Content>
+                    <Content component="p">{t(run.result.help === 'stuck' ? 'stuck.text' : 'gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
                     <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
                     <Content component="p">{t('gone.retry')}</Content>

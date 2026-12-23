@@ -82,7 +82,7 @@ jobs:
         run: |
           mkdir out
           # Not a name the app's updater takes for a release (src/shared/update.ts pickAsset).
-          mv dist/*-setup.exe out/maskrom-studio-TEST-rockusb-x64.exe
+          mv dist/*-setup.exe out/maskrom-studio-TEST2-rockusb-x64.exe
           cp packaging/rockusb-app-test/*.txt out/
           { echo "Maskrom Studio $(node -p "require('./package.json').version"), test build"
             echo "https://github.com/gahingwoo/maskrom-studio commit $GITHUB_SHA"; } > out/BUILD.txt
@@ -108,18 +108,18 @@ jobs:
           name: maskrom-studio-rockusb-test-windows-x64
           path: t
       - run: |
-          f=maskrom-studio-TEST-rockusb-x64.exe
+          f=maskrom-studio-TEST2-rockusb-x64.exe
           mv "t/$f" .
           sha=$(sha256sum "$f" | cut -d' ' -f1)
           echo "$sha  $f"
           gh release upload ci "$f" --clobber
-          # Its name until 2026-12-23, which the updater would have taken.
-          gh release delete-asset ci maskrom-studio-rockusb-test-windows-x64-setup.exe --yes || true
+          # The build before this one: on a TaishanPi 3M the loader could not be sent. Nobody shall run it again.
+          gh release delete-asset ci maskrom-studio-TEST-rockusb-x64.exe --yes || true
           # One block at the end of the notes, replaced each time.
           gh release view ci --json body -q .body | sed '/^## Windows test build/,$d' > notes.md
           { echo "## Windows test build: Rockchip's Rockusb driver (x64)"
             echo
-            echo "\`maskrom-studio-TEST-rockusb-x64.exe\`, from \`win-rockusb\` commit ${GITHUB_SHA::7}. Boards with the RK3576 only. Not run on a board yet. **Its tests erase the board's eMMC.** It needs Rockchip's DriverAssistant driver. [Steps in Chinese](https://github.com/$GITHUB_REPOSITORY/blob/win-rockusb/packaging/rockusb-app-test/%E6%B5%8B%E8%AF%95%E6%AD%A5%E9%AA%A4.txt)."
+            echo "\`maskrom-studio-TEST2-rockusb-x64.exe\`, from \`win-rockusb\` commit ${GITHUB_SHA::7}. Boards with the RK3576 only. The first test build could not send the loader to a TaishanPi 3M; this one changes the likely cause, which is not confirmed on a board yet. **Its tests erase the board's eMMC.** It needs Rockchip's DriverAssistant driver. [Steps in Chinese](https://github.com/$GITHUB_REPOSITORY/blob/win-rockusb/packaging/rockusb-app-test/%E6%B5%8B%E8%AF%95%E6%AD%A5%E9%AA%A4.txt)."
             echo
             echo "SHA-256: \`$sha\`"; } >> notes.md
           gh release edit ci --notes-file notes.md

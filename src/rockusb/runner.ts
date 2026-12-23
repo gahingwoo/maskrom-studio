@@ -4,7 +4,8 @@
 // one as on Linux and macOS. Nothing is tried again here; a failed command
 // ends with exit code 1 and the reason, with the Windows error, in the log.
 //
-// The board is opened when it first answers rfi and stays open until the
+// A board in MaskROM gets the loader and nothing else (serialOf). The board is
+// opened when it first answers rfi and stays open until the
 // reset: unplugging breaks the handles, so another board cannot slip in
 // between the plan and the write. After any failure the board is opened
 // again only if it is the same one (USB ID, port, flash), and before the
@@ -13,7 +14,7 @@
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
 import type { Runner } from '../maskrom/sequence';
 import { factoryGpt, loaderBlock, SPARSE_MAGIC, sparsePieces } from './factory';
-import { changeStorage, flashInfo, type FlashInfo, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
+import { changeStorage, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
 
 /** Sectors per command, as rkflash and rkdeveloptool use with this driver. */
@@ -37,11 +38,24 @@ const TABLE_SECTORS = 34;
 
 /**
  * The serial number in the Windows instance name; null without one (Windows then makes a name with "&").
- * Only for the log: a serial does not prove a running loader. Only an answer to rfi does.
+ *
+ * Without one the board is in MaskROM: its boot ROM has no serial number, and the USB version in its device
+ * descriptor is the same as the loader's (rkflash, RKScan.cpp). The boot ROM answers the two loader requests and
+ * nothing else. A command on the bulk pipes fails there with Windows error 31, and after that, on a TaishanPi 3M,
+ * the loader request timed out too. So such a board is never asked anything. With a serial number it may be:
+ * only an answer to rfi proves that the loader runs.
  */
 export function serialOf(d: UsbDevice): string | null {
   const last = d.instance.split('\\').pop() ?? '';
   return last && !last.includes('&') ? last : null;
+}
+
+/** The board or its driver is left in a state only unplugging ends; the page shows how (messages.ts stuck.*). */
+export const STUCK = 'The board does not answer over USB any more. Unplug it from power and from this computer, put it into MaskROM mode again, connect it and try again.';
+
+/** No further command can work until the board was unplugged. */
+export class BoardStuck extends Error {
+  constructor(why: string) { super(`${STUCK} (${why})`); }
 }
 
 /** Not a failed command but the wrong board: the job ends here, whatever it was doing. */
@@ -60,6 +74,7 @@ const hex4 = (n: number) => n.toString(16).padStart(4, '0');
 export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRunner {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = o.now ?? (() => performance.now());
+  o.log(`USB: Rockchip's Rockusb driver, ${new Date().toISOString()}.`);
   const block = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(o.blockSectors ?? DEFAULT_BLOCK) || DEFAULT_BLOCK));
   const random = o.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
   const files = new Map<string, Uint8Array>();
@@ -76,6 +91,12 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
   let checked = false; // before the first write
   let wrote = false;
   let fault: string | null = null;
+  /** Set when a command to a board with a serial number failed before the loader was sent: nothing may follow it. */
+  let spoiled: string | null = null;
+  let loaderSent = false;
+  const began = now();
+  const step = (line: string) => o.log(`USB +${((now() - began) / 1000).toFixed(3)} s: ${line}`);
+  const shownDevices = new Set<string>();
   const noted = new Set<string>();
   t.note = (line) => { if (!noted.has(line)) { noted.add(line); o.log(`USB: ${line}.`); } };
   const needsAnswer = () => { if (!who) throw new Error('the loader on the board has not answered rfi, so nothing is read or written'); };
@@ -86,6 +107,10 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
     const line = all.length === 0 ? 'USB: Windows lists no device with vendor ID 2207.'
       : `USB: ${all.map((d) => `${hex4(d.vid)}:${hex4(d.pid)} ${serialOf(d) !== null ? 'with' : 'without'} a serial number, driver ${d.service || 'none'}`).join('; ')}`;
     if (line !== shown) { shown = line; o.log(line); }
+    for (const d of all) {
+      const more = `${d.path}, instance ${d.instance || '?'}, at ${d.location || '?'}${d.details ? `, ${d.details}` : ''}`;
+      if (!shownDevices.has(more)) { shownDevices.add(more); step(`device ${more}`); }
+    }
     return all.filter(usable);
   };
 
@@ -112,7 +137,10 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
     if (open) return;
     const d = theOne(await list());
     if (who && d.location !== who.location) throw changed(`USB port ${d.location || '?'}, before ${who.location || '?'}`);
+    // Not in MaskROM: the open itself is harmless, but only a command can follow it here.
+    if (serialOf(d) === null) throw new Error('the board is in MaskROM mode, which takes only the loader; nothing was sent');
     await t.open(d.path);
+    step(`opened ${d.instance}`);
     open = d;
     if (!who) return;
     const f = await flashInfo(t);
@@ -192,17 +220,37 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
     async db([path], say) {
       const file = files.get(path);
       if (!file) throw new Error(`no such file: ${path}`);
+      loaderEntries(file); // a bad file is not the board's fault
       await close();
+      if (spoiled !== null) throw new BoardStuck(spoiled);
+      const d = theOne(await list());
       try {
-        const d = theOne(await list());
         await t.open(d.path);
-        await sendLoader(t, file, sleep);
+        step(`opened ${d.instance} for the loader`);
+        let from = 0;
+        await sendLoader(t, file, sleep, (e, sent) => {
+          const what = `loader request 0x${e.request.toString(16)}, ${e.data.length} bytes`;
+          if (sent === null) { from = now(); step(what); } else step(`${what}: ${sent} sent in ${(now() - from).toFixed(0)} ms${e.delayMs ? `, then ${e.delayMs} ms` : ''}`);
+        });
+        loaderSent = true;
+      } catch (e) {
+        if (e instanceof HelperGone) throw e;
+        spoiled = `db: ${String((e as Error)?.message ?? e)}`;
+        throw new BoardStuck(spoiled);
       } finally { await close(); } // the board comes back as another Windows device
       say('Downloading bootloader succeeded.');
       await sleep(1000); // rkdeveloptool waits here too
     },
     async rfi(_a, say) {
-      const f = await onBoard(() => flashInfo(t));
+      let asked = false;
+      let f: FlashInfo;
+      const from = now();
+      try { f = await onBoard(() => { asked = true; return flashInfo(t); }); } catch (e) {
+        // Whatever has the serial number does not run our loader, and the failed command may have blocked it.
+        if (asked && !loaderSent && !who) spoiled = `rfi: ${String((e as Error)?.message ?? e)}`;
+        throw e;
+      }
+      step(`rfi answered in ${(now() - from).toFixed(0)} ms`);
       // Over handles that stayed open it is the same board, though `cs` may have selected other storage.
       if (who && !sameFlash(f, who.flash)) { table = null; checked = false; }
       who = { location: open!.location, flash: f };
@@ -298,7 +346,7 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
     },
     async rd(_a, say) {
       needsAnswer();
-      try { await onBoard(() => resetDevice(t)); } finally { who = null; table = null; checked = false; await close(); }
+      try { await onBoard(() => resetDevice(t)); } finally { who = null; table = null; checked = false; loaderSent = false; await close(); }
       say('Reset Device OK.');
     },
   };
@@ -312,17 +360,21 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
       const say = (l: string) => { lines.push(l); };
       const c = Object.hasOwn(commands, args[0]) ? commands[args[0]] : null;
       const quiet = args[0] === 'ld'; // asked twice a second; list() logs what changed
+      const from = now();
+      const ended = (code: number) => { if (!quiet) step(`${args[0]}: exit code ${code} after ${(now() - from).toFixed(0)} ms`); };
       try {
         if (!c) throw new Error('this command is not available through the Rockusb driver');
         await c(args.slice(1), say);
         if (!quiet) for (const l of lines) o.log(l);
+        ended(0);
         return { code: 0, lines };
       } catch (e) {
         const line = `${args[0]} failed: ${String((e as Error)?.message ?? e)}`;
         lines.push(line);
         o.log(line);
+        ended(1);
         // Not "no board": the list itself failed, or there is no helper to ask any more.
-        if (e instanceof WrongBoard || e instanceof HelperGone) fault = String((e as Error).message);
+        if (e instanceof WrongBoard || e instanceof HelperGone || e instanceof BoardStuck) fault = String((e as Error).message);
         if (quiet || fault !== null) throw e;
         return { code: 1, lines };
       }
