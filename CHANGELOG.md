@@ -27,6 +27,8 @@
 - Windows built on the PC onto the eMMC turns SDIO Wi-Fi on in the board's
   settings, as the staged install does. Onto an SD card or NVMe drive it
   also works on PCs with Windows 11 24H2 and later, which have no wmic.
+- A second Windows build for the eMMC on the same PC no longer stops because
+  the first one left its drive letters reserved.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI

@@ -916,6 +916,13 @@ echo WOA-HOST-BUILD-OK >> "%LOG%"
 exit /b 0
 
 :release
+rem The letters first, each on its own: a virtual disk detached with them keeps S: and W: reserved, and the
+rem next build on this PC stops at "The specified drive letter is not free to be assigned".
+if /i "%W_mode%"=="vhd" for %%L in (S W) do if exist %%L:\ (
+  > "%HERE%\dr.txt" echo select volume %%L
+  >> "%HERE%\dr.txt" echo remove letter=%%L
+  diskpart /s "%HERE%\dr.txt" >> "%LOG%" 2>&1
+)
 if /i "%W_mode%"=="vhd" (
   > "%HERE%\dq.txt" (
     echo select vdisk file="%W_vhd_path%"
