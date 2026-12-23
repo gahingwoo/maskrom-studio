@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new Windows on a board whose default system is Armbian: every install now
+  tells the firmware that Windows setup is not done, so its restarts no
+  longer go to Armbian. Before, only installs that also wrote Armbian did,
+  and Windows onto the NVMe drive from an SD card.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board

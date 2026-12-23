@@ -320,7 +320,7 @@ jobs:
       - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
         run: node scripts/electron-windows-emmc-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/setup-restarts.test.ts
 
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS

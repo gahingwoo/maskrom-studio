@@ -16,10 +16,12 @@
 // not have them yet, gets nothing written: the install goes on and the
 // summary says to set them in the firmware's Setup.
 //
-// While Windows setup runs the firmware must not start Armbian: it follows
-// the boot order unasked while a FAT volume holds \sources\boot.wim (the
-// staged WinPE) or OS_SETUP_PENDING. The install script puts that file on
-// the new ESP after bcdboot, and SetupComplete.cmd removes it.
+// While Windows setup runs the firmware must not start Armbian. It does not
+// while a FAT volume holds \sources\boot.wim (the staged WinPE) or
+// OS_SETUP_PENDING, which the install script puts on the new ESP and
+// SetupComplete.cmd removes. The firmware's list of systems stays away as
+// well: with the file on any volume; with boot.wim on any volume in older
+// firmware, in newer firmware only when the boot order starts that medium.
 
 import type { SettingOption } from './uefi-settings';
 

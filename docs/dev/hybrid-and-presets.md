@@ -89,11 +89,17 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   options (release list newer than the board, variable missing) gets
   nothing and the log says so. Armbian is offered only when the release's
   settings list has DefaultBootOs = 5 (edk2-rk3576 branch `os-picker`).
-  With Armbian as the default the install script writes
-  `\EFI\Rockchip\os-setup-pending` to the new ESP after bcdboot and
-  SetupComplete.cmd deletes it; the firmware follows the boot order unasked
-  while that file or `\sources\boot.wim` (the staged WinPE) is on a FAT
-  volume, so Windows setup's restarts are not taken by Armbian.
+  Every staged install writes `\EFI\Rockchip\os-setup-pending` to the new
+  ESP as its last step before the staging partitions go, and
+  SetupComplete.cmd deletes it: the default may be Armbian from an earlier
+  install, which the app cannot see on a drive. While the file is there the
+  firmware follows the boot order unasked and does not start Armbian. Not
+  written when the board has another Windows: the boot order starts that one
+  first, and only the list gets past it. `\sources\boot.wim` (the staged
+  WinPE, or an installer card) holds Armbian back too; it hides the list
+  in older firmware wherever it is, in newer firmware only when the boot
+  order starts that medium. A Windows built on the PC gets the file only
+  when the job makes Armbian the default: the PC cannot see the board.
 - **No presets:** Armbian's first login asks for passwords, user and time
   zone. So no ext4 writes: the file system UUID is the image's (do not keep
   the same image on an SD card in the board), no read-only NTFS mount, no

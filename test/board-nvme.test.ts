@@ -90,7 +90,7 @@ describe('board-nvme: the SD card as written', () => {
     const plan = planStage({ board: rock4d, target: 'board-nvme', diskBytes: CARD, head: new Uint8Array(34 * 512), winpe: fileSource(fakeWinpe(dir)), image, rand, appVersion: 't' });
     // What the configure steps see is Windows on NVMe; the staged disk is the card.
     expect(plan.ini).toMatch(/\r\ntarget=nvme\r\nstage_disk=sd\r\nnvme_location=PCIROOT\(0\)#\r\nnvme_location_len=11\r\nfw_offset=none\r\n/);
-    expect(plan.ini).toMatch(/\r\nos_setup_pending=1\r\n/);
+    expect(plan.ini).toMatch(/\r\nos_setup_pending=auto\r\n/);
     expect(plan.armbian).toBeNull();
 
     const disk = join(dir, 'card.img');
