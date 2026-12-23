@@ -21,9 +21,9 @@ static EFI_GUID  mAuthStore      = EFI_AUTHENTICATED_VARIABLE_GUID;
 static EFI_GUID  mPlainStore     = EFI_VARIABLE_GUID;
 static EFI_GUID  mWorkingBlock   = EDKII_WORKING_BLOCK_SIGNATURE_GUID;
 
-#define AREA_BYTES  0x30000
-#define WORK_AT     0x10000
-#define WORK_BYTES  0x10000
+#define AREA_MAX  0x30000
+// RK3576.fdf; Rk356x.fdf of quartz64_uefi (TaishanPi 1M) for an area of 0x20000.
+static UINTN  AREA_BYTES = 0x30000, STORE_BYTES = 0x10000, WORK_AT = 0x10000, WORK_BYTES = 0x10000;
 
 static void Fail (const char *m) { printf ("FAIL: %s\n", m); exit (1); }
 
@@ -70,7 +70,7 @@ static BOOLEAN SameName (VARIABLE_HEADER *A, VARIABLE_HEADER *B)
 
 int main (int argc, char **argv)
 {
-  static UINT8  Area[AREA_BYTES];
+  static UINT8  Area[AREA_MAX];
   FILE          *F;
   long          Len;
   UINTN         Base = 0;
@@ -81,7 +81,8 @@ int main (int argc, char **argv)
   fseek (F, 0, SEEK_END);
   Len = ftell (F);
   if (Len == 16 * 1024 * 1024) Base = 0xFC0000;   // a whole ROCK 4D SPI NOR dump
-  else if (Len != AREA_BYTES) Fail ("not 0x30000 bytes");
+  else if (Len == 0x20000) { AREA_BYTES = 0x20000; STORE_BYTES = 0xE000; WORK_AT = 0xF000; WORK_BYTES = 0x1000; }
+  else if (Len != 0x30000) Fail ("not 0x30000 or 0x20000 bytes");
   fseek (F, (long)Base, SEEK_SET);
   if (fread (Area, 1, AREA_BYTES, F) != AREA_BYTES) Fail ("short read");
   fclose (F);
@@ -97,7 +98,7 @@ int main (int argc, char **argv)
   if (memcmp (&Store->Signature, &mAuthStore, sizeof (EFI_GUID)) == 0) mAuth = TRUE;
   else if (memcmp (&Store->Signature, &mPlainStore, sizeof (EFI_GUID)) != 0) Fail ("store signature");
   if (Store->Format != VARIABLE_STORE_FORMATTED || Store->State != VARIABLE_STORE_HEALTHY) Fail ("store format or state");
-  if (Store->Size != 0x10000 - Fv->HeaderLength) Fail ("store size");
+  if (Store->Size != STORE_BYTES - Fv->HeaderLength) Fail ("store size");
 
   VARIABLE_HEADER  *Start = (VARIABLE_HEADER *)HEADER_ALIGN (Store + 1);                     // GetStartPointer
   VARIABLE_HEADER  *End   = (VARIABLE_HEADER *)HEADER_ALIGN ((UINTN)Store + Store->Size);    // GetEndPointer
@@ -147,8 +148,8 @@ int main (int argc, char **argv)
     H = (EFI_FAULT_TOLERANT_WRITE_HEADER *)(Area + WORK_AT + Offset);
   }
   if (H->HeaderAllocated == FTW_VALID_STATE) Fail ("FTW write pending");
-  fprintf (stderr, "# %lu live of %lu records, %s store, FTW header at 0x%x, %lu-byte write header, %lu-byte record\n",
-    (unsigned long)Live, (unsigned long)Records, mAuth ? "authenticated" : "plain", WORK_AT,
+  fprintf (stderr, "# %lu live of %lu records, %s store, FTW header at 0x%lx, %lu-byte write header, %lu-byte record\n",
+    (unsigned long)Live, (unsigned long)Records, mAuth ? "authenticated" : "plain", (unsigned long)WORK_AT,
     (unsigned long)sizeof (EFI_FAULT_TOLERANT_WRITE_HEADER), (unsigned long)sizeof (EFI_FAULT_TOLERANT_WRITE_RECORD));
   return 0;
 }
