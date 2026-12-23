@@ -1,26 +1,25 @@
 // Cases of docs/dev/ai-control-security.md that test/ai-control.test.ts does not have, against the real server.
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { connect, type Server, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { AiServer, type AiState, type PageRequest } from '../src/main/ai-server';
 import { proof } from '../src/ai/client';
 import { LISTED } from '../src/ai/mcp';
 import { asData, MAX_CALLS_A_MINUTE, PROTOCOL, proofText, type SessionFile } from '../src/ai/protocol';
 import { scrub } from '../src/shared/report';
+import { tempDir } from './temp';
 
 const ends: Array<() => void> = [];
 afterEach(() => { for (const f of ends.splice(0)) f(); });
 const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 
 async function rig(result: (q: PageRequest) => Record<string, unknown> = () => ({ state: 'idle' })) {
-  const dir = mkdtempSync(join(tmpdir(), 'ai-sec-'));
+  const dir = tempDir('s-');
   const states: AiState[] = [];
   const server = new AiServer({ dir, version: '9.9.9', lang: () => 'en', log: () => {}, onState: (s) => states.push(s), page: async (q) => ({ ok: true, result: result(q) }) });
   await server.start();
-  ends.push(() => { server.stop(); rmSync(dir, { recursive: true, force: true }); });
+  ends.push(() => { server.stop(); });
   return { server, states, inner: server as unknown as { server: Server; conns: Map<number, { socket: Socket }> }, session: JSON.parse(readFileSync(server.sessionFile, 'utf8')) as SessionFile };
 }
 /** A client written from the protocol, right or with a wrong proof; it keeps its own end open. */

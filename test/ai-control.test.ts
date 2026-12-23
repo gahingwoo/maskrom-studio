@@ -5,9 +5,8 @@
 // scripts/electron-ai-e2e.mjs; the acceptance tests are in test/ai-control/.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { copyFileSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from './ai-control/client.mjs';
 import { AiServer, type AiState, type PageAnswer, type PageRequest } from '../src/main/ai-server';
@@ -25,8 +24,9 @@ import { woaBoard } from '../src/woa/boards';
 import { SIMPLE_BOARDS, simpleTasks } from '../src/woa/simple-mode';
 import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
 import type { Target } from '../src/shared/targets';
+import { tempDir } from './temp';
 
-const tmp = mkdtempSync(join(tmpdir(), 'ai-control-'));
+const tmp = tempDir('ai-');
 let launcher = '';
 beforeAll(async () => {
   launcher = join(tmp, 'launcher.js');
@@ -455,4 +455,3 @@ describe('texts and tables', () => {
   });
 });
 
-process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));

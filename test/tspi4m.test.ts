@@ -5,8 +5,7 @@
 // staged behind the firmware's "uboot" partition (stage-layout.ts).
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { firmwareTargets, hasUefi, hasWindows, woaBoard, writesUefi } from '../src/woa/boards';
 import { firmwareRegions } from '../src/woa/firmware-plan';
@@ -23,6 +22,7 @@ import { armbianTargets } from '../src/woa/armbian-alone';
 import { simpleTasks } from '../src/woa/simple-mode';
 import { LOADERS } from '../src/maskrom/loaders';
 import { rk3588Gpt, rk3588Image, rk3588Store, RK3588_IMAGE_SECTORS } from './rk3588-fixture';
+import { tempDir } from './temp';
 
 const SECTOR = 512;
 const board = woaBoard('tspi4m')!;
@@ -264,7 +264,7 @@ describe('the firmware partition Windows keeps on the TaishanPi 4M', () => {
   });
 
   it.skipIf(!tools)('keeps "uboot" byte for byte, writes nothing below 16 MiB but the table, and takes 24H2', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage4m-'));
+    const dir = tempDir('stage4m-');
     const winpe = fileSource(fakeWinpe(dir));
     const head = windowsHead();
     const plan = planStage({ board, diskBytes: DISK_SECTORS * SECTOR, head, winpe, image: wim(26100), rand, appVersion: 'test' });
@@ -281,7 +281,7 @@ describe('the firmware partition Windows keeps on the TaishanPi 4M', () => {
   });
 
   it.skipIf(!tools)('fits Windows without /Compact on the smallest eMMC taken, and refuses too little room', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage4m-'));
+    const dir = tempDir('stage4m-');
     const winpe = fileSource(fakeWinpe(dir));
     const disk = 28e9 - (28e9 % 512);
     const lazy = (bytes: number) => ({ ...wim(), source: { size: bytes - (bytes % 512), read: (_p: number, n: number) => new Uint8Array(n) } });
@@ -294,7 +294,7 @@ describe('the firmware partition Windows keeps on the TaishanPi 4M', () => {
   }, 60000);
 
   it.skipIf(!tools)('refuses an eMMC without the firmware\'s table', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'stage4m-'));
+    const dir = tempDir('stage4m-');
     const winpe = fileSource(fakeWinpe(dir));
     expect(() => planStage({ board, diskBytes: DISK_SECTORS * SECTOR, head: factoryHead(), winpe, image: wim(), rand, appVersion: 'test' }))
       .toThrow(/not at 2048\. Write the firmware with "UEFI firmware, whole image" first/);

@@ -1,62 +1,46 @@
 # AI assistant
 
-An AI assistant on your computer can guide you through setting up a board:
-which cable, which key, what the screen shows, what an error means. It
-prepares the work in Maskrom Studio. You start it, in Maskrom Studio's window.
+[简体中文](zh-CN/ai-assistant.md)
 
-中文：[AI 助手](zh-CN/ai-assistant.md)
+An AI assistant on your computer can guide you: which cable, which button, what
+an error means. It prepares the job in Maskrom Studio. You start it.
 
 ## Turn it on
 
-1. In Maskrom Studio, use Simple mode. Open Settings, "AI assistant", and turn
-   on "Let an AI assistant help".
-2. Click the button of your assistant (Claude Desktop, ChatGPT, Cursor), then
-   quit that program completely and start it again. For Claude Code and Visual Studio Code, copy
-   the command shown there and run it in a terminal.
-3. Ask: "Help me set up my board with Maskrom Studio."
-4. Maskrom Studio asks once whether to allow this assistant. Click Allow, if
-   you just started it.
+1. In Simple mode open **Settings**, **AI assistant**, and turn on **Let an AI
+   assistant help**.
+2. Click **Add to Claude Desktop**, **Add to ChatGPT** or **Add to Cursor**.
+   Quit that program completely and open it again. For another assistant, copy the command or the
+   text shown there.
+3. Ask it: "Help me set up my board with Maskrom Studio."
+4. Maskrom Studio asks about the assistant. Click **Allow** if you just started
+   it.
 
-Maskrom Studio has to be running, and takes one assistant at a time.
+Keep Maskrom Studio open. It takes one assistant at a time.
 
-ChatGPT means the desktop app, and Codex, which shares its settings. Use a
-chat that runs on this computer. ChatGPT in the browser cannot be added: it
-only takes servers on the internet, and Maskrom Studio does not open itself
-to the network.
+ChatGPT means the desktop app and Codex, in a chat that runs on this computer.
+ChatGPT in the browser only takes servers on the internet, and Maskrom Studio
+does not open itself to the network.
 
-Adding it changes only the entry `maskrom-studio` in the settings of that
-program and keeps a copy of them beside the file. Other assistants that can
-start a local MCP server take the text under "Another assistant". There is no
-password in it.
+## Start a write
 
-## What you will see
+1. Maskrom Studio shows a window with the board, the storage and what will be
+   erased.
+2. Read it. Trust this window, not the chat.
+3. Tick the box and click **Start**, or click **Do not start**.
 
-- A bar at the top while an assistant is connected, with the name it gives
-  itself, "What it did" and "Stop the assistant".
-- A window before anything is written: the board, the storage and its size,
-  what is erased. Read it, tick the box, and click Start or Do not start.
-- The progress, as always. A write goes on if you close the assistant. Only
-  you can stop it.
+**Stop the assistant**, at the top, disconnects it. A write that is running goes
+on.
 
-## Keep in mind
+## What it can never do
 
-- The window is right, whatever the chat says.
-- Do not let the assistant control your screen or mouse while a board is
-  connected: it could click for you.
-- Files are chosen by you, in Maskrom Studio. The assistant gets their names,
-  not your folders.
-- What the assistant reads goes to the company that runs it: board, versions,
-  names of files and drives, log lines. Your user name, folders and serial
-  numbers are taken out where the app knows them.
+- Start, confirm or stop a write.
+- Choose a file for you, or see your folders.
+- Change a setting of the app.
 
-## Command line
+This holds for the connection to Maskrom Studio. Do not let the assistant
+control your screen or mouse: it could then click for you.
 
-Settings shows the path of a small program with the same functions:
-
-```
-maskrom-studio status
-maskrom-studio plan tspi3m upgrade
-maskrom-studio request tspi3m upgrade
-```
-
-Answers are JSON. `request` waits for your click in the app.
+What it reads goes to the company that runs it: board, versions, names of files
+and drives, log lines. The app takes out user names, folders and serial numbers
+it knows.

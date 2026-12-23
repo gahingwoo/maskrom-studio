@@ -6,18 +6,19 @@
 
 import { BOARD_DEVICES, type BoardDevice } from './board-ids';
 import type { BoardId, WindowsTarget } from './boards';
-import { BT_DRIVER, FIRMWARE_DIR_STAGE, FIRMWARE_SCRIPT, FIRMWARE_SCRIPT_STAGE } from './driver-package';
+import { BT_DRIVER, FIRMWARE_DIR_STAGE, FIRMWARE_SCRIPT, FIRMWARE_SCRIPT_STAGE, RK3588_NVME_DRIVER } from './driver-package';
 import { BROADCOM_FILES, FIRMWARE_FILES_STAGE, SCRIPT_FILES, WIFI_CHIP } from './driver-firmware';
 import { readInf, takes, type Inf } from './inf';
 import { SDIO_WIFI_BOARDS } from './sdio-wifi';
 
 /**
  * no-driver: no INF on the staging volume takes the device on this Windows build;
+ * freezes: the same, and Windows' own driver takes the device and stops the board;
  * firmware-later: the driver is there, a firmware file it needs is downloaded at the first start (needs a network);
  * firmware-none: the driver is there, but nothing in the package fetches its firmware file;
  * setting: the firmware's "SDIO Wi-Fi" option, which this job does not turn on.
  */
-export type LeftOutWhy = 'no-driver' | 'firmware-later' | 'firmware-none' | 'setting';
+export type LeftOutWhy = 'no-driver' | 'freezes' | 'firmware-later' | 'firmware-none' | 'setting';
 
 export interface LeftOut {
   /** What does not work: a message key (audit.what.*). */
@@ -38,10 +39,12 @@ export interface InstallAudit {
 /**
  * Devices no build of the package drives, which its table therefore leaves out: the USB 2.0 hosts below
  * 24H2, whose inbox usbehci stops these boards. The TaishanPi 1M takes worproject's driver there
- * (third-party-drivers.ts); the TaishanPi 4M has none.
+ * (third-party-drivers.ts); the TaishanPi 4M has none. And the TaishanPi 4M's NVMe drives, which are in the
+ * table of the packages that have rk3xnvme11: twice in the list does no harm.
  */
 const NOT_IN_TABLE: BoardDevice[] = [
   { boards: ['tspi1m', 'tspi4m'], id: 'ACPI\\RKCP0D20', builds: [19041, 26099], drivers: ['rkcp0d20-ehci'] },
+  { boards: ['tspi4m'], id: 'PCI\\CC_010802', builds: [22000, 99999], drivers: [RK3588_NVME_DRIVER] },
 ];
 
 /** The devices of a board on a Windows build that need a driver Windows does not have. */
@@ -86,7 +89,7 @@ export function auditInstall(o: AuditInput): InstallAudit {
   const present = new Set<string>();
   for (const d of boardDevices(o.board, o.build)) {
     if (infs.some((i) => takes(i, d.id, o.build))) d.drivers.forEach((x) => present.add(x));
-    else add(whatOf(d.drivers[0]), 'no-driver', d.id);
+    else add(whatOf(d.drivers[0]), d.drivers.includes(RK3588_NVME_DRIVER) ? 'freezes' : 'no-driver', d.id);
   }
   // The firmware files: placed by the install, or named by the script the first start runs, or neither.
   const placed = new Set(o.files.filter((f) => f.path.startsWith(`${FIRMWARE_FILES_STAGE}/`)).map((f) => f.path.slice(FIRMWARE_FILES_STAGE.length + 1)));

@@ -59,6 +59,17 @@ for Armbian with the firmware kept, `wholeDisk` for images that replace the
 firmware. The choice is hidden without it. `MASKROM_STUDIO_USB_DISK_TEST=1`
 shows it for every board.
 
+Then run `scripts/gen-docs`: the sections "Writing over USB 3" of the user
+pages come from `docs/dev/usb-disk/` and appear once a board is on. The
+changelog of 0.5.0 does not name the mode, because no board has it there. For
+the release that switches the first board on:
+
+> Writing Windows or Armbian to the eMMC can go over USB 3: the app writes the
+> firmware over MaskROM, the board restarts and shows its storage as a USB
+> disk, and the rest is written there, read back whole and compared. When that
+> does not work the app goes back to MaskROM by itself and writes everything
+> again. "How to write" has the choice, in both modes.
+
 ## Tests
 
 - `test/usb-disk.test.ts`: the contract's test vectors, every way back, the
