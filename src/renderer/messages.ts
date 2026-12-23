@@ -435,6 +435,7 @@ export const MESSAGES: Dict = {
   'maskrom.tspi4m.2': d('', '按住 MSK 键，按一下 RST 键，大约两秒后松开 MSK。'),
   'maskrom.tspi4m.note': d('', '按键在板子下边缘：RST、REC、MSK 和 PWR。REC 加 RST 会进入出厂 U-Boot 的 Loader 模式，不需要加载器；按得太久也会进入 MaskROM。UEFI 固件和 Armbian 的 U-Boot 没有 Loader 模式，请用 MSK。'),
   'maskrom.off': d('On Windows this is not available for the {board} yet. Use Linux or macOS.', '在 Windows 上，{board} 暂时不能使用这项功能，请用 Linux 或 macOS。'),
+  'maskrom.off.built': d('Building Windows on this PC is not available for the eMMC of the {board} yet. Let the board install it.', '暂时不能在这台电脑上生成 Windows 再写入 {board} 的 eMMC，请选择由开发板安装。'),
   'maskrom.off.arm': d('Writing over MaskROM is not available on Windows on Arm: Rockchip has no driver for it. Use Linux, macOS or a PC with Windows x64.', 'ARM 版 Windows 不能通过 MaskROM 写入：瑞芯微没有对应的驱动。请用 Linux、macOS 或 x64 版 Windows 的电脑。'),
   'maskrom.off.web': d('On Linux or macOS, https://flash.gahingwoo.com in Chrome or Edge writes this firmware too.', '在 Linux 或 macOS 上，也可以用 Chrome 或 Edge 打开 https://flash.gahingwoo.com 写入这个固件。'),
   'maskrom.test': d('Test: MaskROM through Rockchip\'s Rockusb driver', '测试：通过瑞芯微 Rockusb 驱动使用 MaskROM'),

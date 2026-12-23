@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/insta
 
 写电脑上的 SD 卡、U 盘和 NVMe 硬盘在 Windows 上可以使用。
 
-通过 MaskROM，Windows（x64）目前只能给 TaishanPi 3M 的 eMMC 写入“保留 UEFI 固件”的 Armbian。其他通过 MaskROM 的功能暂时需要 Linux 或 macOS，应用会在下载之前说明。ARM 版 Windows 不能通过 MaskROM 写入：瑞芯微没有对应的驱动。
+通过 MaskROM，Windows（x64）目前可以给 TaishanPi 3M 的 eMMC 写入两种系统：Windows（随后由开发板自行安装），以及“保留 UEFI 固件”的 Armbian。其他通过 MaskROM 的功能暂时需要 Linux 或 macOS，应用会在下载之前说明。ARM 版 Windows 不能通过 MaskROM 写入：瑞芯微没有对应的驱动。
 
 应用通过瑞芯微自己的驱动连接开发板。先用瑞芯微的 DriverAssistant（`DriverInstall.exe`）安装驱动，再让开发板进入 MaskROM 模式并接上电脑。写入时请关闭 RKDevTool。
 

@@ -28,7 +28,7 @@
 
 ## 功能
 
-通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前只支持一项：给 TaishanPi 3M 写入“保留 UEFI 固件”的 Armbian。写电脑上的 SD 卡和硬盘在 Windows 上也可以。
+通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前支持两项，都只限 TaishanPi 3M：把 Windows 装到 eMMC，以及写入“保留 UEFI 固件”的 Armbian。写电脑上的 SD 卡和硬盘在 Windows 上也可以。
 
 | 功能 | 开发板和说明 |
 |---|---|

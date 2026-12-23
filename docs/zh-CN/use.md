@@ -13,7 +13,7 @@
 - 装 Windows 需要一个 Windows 11 23H2 ARM64 ISO（见 [Windows 映像](#windows-映像)）。
 - 开发板、一根接 MaskROM 口的 USB 线、USB 键盘和显示器。
 - 开发板的 SD 卡槽和 USB 口保持空着：固件会先从它们启动，再轮到 eMMC。
-- 通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前只支持给 TaishanPi 3M 写入“保留 UEFI 固件”的 Armbian（见[安装](install.md#windows)）。
+- 通过 MaskROM 写入需要 Linux 或 macOS 电脑。Windows（x64）目前只支持 TaishanPi 3M：把 Windows 装到 eMMC，或写入“保留 UEFI 固件”的 Armbian（见[安装](install.md#windows)）。
 
 各开发板进入 MaskROM 的方法（"准备"一步里也有）：
 

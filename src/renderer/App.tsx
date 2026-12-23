@@ -616,10 +616,12 @@ export function App() {
   const driveTask = (task === 'armbian' && restoreTo === 'drive') || task === 'uefi-sd';
   // Whether the chosen job reads or writes the board over MaskROM, in part or whole.
   const maskromJob = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive: onPc,
-    boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, keep: armbianKeep }) : null;
+    boardFirst: (driveTask && armbianKeepSd) || (onPc && hybridSd), hybrid: hybridOn, built: method === 'host', keep: armbianKeep }) : null;
   const needsMaskrom = maskromJob !== null;
   // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
   const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test));
+  // Built on this PC is off, but the board may install it itself: the note says that instead of naming other systems.
+  const offNote = maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test) ? 'maskrom.off.built' : 'maskrom.off';
   // A test build does not show what nobody may try yet.
   const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build'));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.
@@ -1278,7 +1280,7 @@ export function App() {
           {hybridNoFirmware && <Content component="p" className="muted" id="hybrid-no-firmware">{t('hybrid.noFirmware', { board: board.name, tag: fwTag })}</Content>}
         </Form>
       )}
-      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {onBoard && task === 'windows' && here?.emmcRefusal && (
         <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(here.emmcRefusal)}</Alert>
       )}
@@ -1841,7 +1843,7 @@ export function App() {
   );
 
   // Armbian next to Windows on an SD card reads the board's firmware over MaskROM first, though Windows may go to a drive.
-  const maskromCard = maskromOffHere ? <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
+  const maskromCard = maskromOffHere ? <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} /> : board && needsMaskrom && (
     <Card>
       <CardTitle>{t('maskrom.title')}</CardTitle>
       <CardBody>
@@ -2092,7 +2094,7 @@ export function App() {
     </>
   );
   // Over any other reason: nothing else to choose would make it work here.
-  if (maskromOffHere) why = maskromOffText(t, board?.name ?? '');
+  if (maskromOffHere) why = maskromOffText(t, board?.name ?? '', offNote);
   const reviewStep = (
     <StepPage title={t('step.review')}>
       <Review rows={reviewRows} />
@@ -2389,7 +2391,7 @@ export function App() {
           </FormGroup>
         )}
       </Form>
-      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       <Content component="p" className="muted">{t('s.more')}</Content>
     </StepPage>
   );
@@ -2424,7 +2426,7 @@ export function App() {
           </CardBody>
         </Card>
       )}
-      {maskromOffHere && <MaskromOffNote board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
+      {maskromOffHere && <MaskromOffNote note={offNote} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
       {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
       {simpleMaskrom && !maskromOffHere && (

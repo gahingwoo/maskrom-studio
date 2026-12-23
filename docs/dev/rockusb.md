@@ -3,10 +3,11 @@
 On Windows the app cannot use WebUSB for these boards: on the PCs tried, the
 board was found and opened with WinUSB, but every control transfer failed.
 The cause is not known. So on x64 Windows the app reaches the board through
-Rockchip's own Rockusb driver. It is off for users until each function was
-run on a real board: `WINDOWS_OPEN` in `src/shared/maskrom-host.ts` lists
-what is open, by function and board. A pass on one board opens nothing on
-another one, even with the same chip.
+Rockchip's own Rockusb driver. Functions are opened one by one:
+`WINDOWS_OPEN` in `src/shared/maskrom-host.ts` lists what is open, by function
+and board. One board opens nothing on another one, even with the same chip.
+What a tester confirmed is in [testing.md](testing.md); Windows onto the eMMC
+of the TaishanPi 3M was opened by decision, before such a run.
 
 ## Parts
 
@@ -74,7 +75,7 @@ the test mode on (a file
 named TEST-BUILD beside the helper) for what `TEST_BUILD_OPEN` lists, "TEST" in the window title, and a file name
 the updater does not take. With it come the steps for the person with the
 board and a list with one entry per function (`packaging/rockusb-app-test`). An entry in
-`WINDOWS_OPEN` is opened after its own test on that board.
+`WINDOWS_OPEN` is for one board.
 
 Every push of the branch builds the installer as a workflow artifact. Only a
 push whose last commit message has `[publish test build]` puts it on the `ci`

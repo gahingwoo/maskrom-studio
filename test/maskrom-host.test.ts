@@ -11,15 +11,15 @@ const job = (task: string, more: Partial<HostJob> = {}): HostJob => ({ task, onB
 
 describe('MaskROM by system', () => {
   const boards = WOA_BOARDS.map((b) => b.id);
-  it('on Windows only what ran on that very board is open; elsewhere everything', () => {
+  it('on Windows two jobs of the TaishanPi 3M are open and nothing else; elsewhere everything', () => {
     const open = MASKROM_FUNCTIONS.flatMap((f) => boards.filter((b) => !maskromOff('win32', f, b)).map((b) => `${f} ${b}`));
-    expect(open).toEqual(['armbian-keep tspi3m']);
+    expect(open).toEqual(['windows-emmc tspi3m', 'armbian-keep tspi3m']);
     for (const f of MASKROM_FUNCTIONS) for (const b of boards) for (const p of ['linux', 'darwin']) expect(maskromOff(p, f, b), `${p} ${f} ${b}`).toBe(false);
     expect(boards.filter((b) => !maskromAllOff('win32', b))).toEqual(['tspi3m']);
     expect(maskromAllOff('linux', 'cm5io')).toBe(false);
   });
   it('is opened one function on one board at a time: the same chip on another board stays off', () => {
-    const open = { ...WINDOWS_OPEN, 'armbian-keep': [], armbian: ['tspi3m'] as const };
+    const open = { ...WINDOWS_OPEN, 'windows-emmc': [], 'armbian-keep': [], armbian: ['tspi3m'] as const };
     expect(maskromOff('win32', 'armbian', 'tspi3m', null, open)).toBe(false);
     for (const b of boards.filter((x) => x !== 'tspi3m')) {
       expect(maskromOff('win32', 'armbian', b, null, open), b).toBe(true);
@@ -31,7 +31,7 @@ describe('MaskROM by system', () => {
   it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, and the factory image nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory'));
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory'));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });
@@ -39,6 +39,9 @@ describe('MaskROM by system', () => {
     const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
+    // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.
+    expect(maskromFunction(job('windows', { built: true }))).toBe('windows-built');
+    expect(maskromFunction(job('windows', { built: true, windowsToDrive: true }))).toBeNull();
     expect(maskromFunction(job('armbian', { keep: true }))).toBe('armbian-keep');
     // Armbian next to Windows on a card: the board is read first.
     expect(maskromFunction(job('armbian', { toDrive: true, boardFirst: true }))).toBe('armbian-keep');

@@ -35,8 +35,9 @@ the first time.
 
 Writing SD cards, USB drives and NVMe drives in the PC works on Windows.
 
-Over MaskROM, Windows (x64) can write Armbian with the UEFI firmware kept
-to the eMMC of the TaishanPi 3M. Every other job over MaskROM needs Linux or
+Over MaskROM, Windows (x64) can write two things to the eMMC of the
+TaishanPi 3M: Windows, which the board then installs by itself, and Armbian
+with the UEFI firmware kept. Every other job over MaskROM needs Linux or
 macOS for now; the app says so before anything is downloaded. Windows on Arm
 cannot write over MaskROM: Rockchip has no driver for it.
 

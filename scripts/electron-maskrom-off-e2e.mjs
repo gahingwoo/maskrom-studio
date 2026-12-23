@@ -1,6 +1,8 @@
-// MaskROM writes are off on Windows (src/shared/maskrom-host.ts): the real app
+// Most MaskROM writes are off on Windows (src/shared/maskrom-host.ts): the real app
 // shown as a Windows, Linux and macOS computer, made-up releases and drives.
-//   Windows: every MaskROM task says so on the task step and on the review,
+//   Windows, TaishanPi 3M: Windows onto the eMMC has the MaskROM steps and can
+//   be started, in both modes. Every other MaskROM task here says that it is
+//   off on the task step and on the review,
 //   Start is greyed out, no live line and no worker, and the main process
 //   gives out no loader; Armbian onto an SD card can still be started.
 //   Linux and macOS: the same reviews show the MaskROM steps and the live line.
@@ -81,7 +83,16 @@ const TASKS = ['windows', 'uefi', 'uefi-keep', 'upgrade', 'settings', 'armbian']
 try {
   for (const [lang, words] of [['en', EN], ['zh-CN', ZH]]) {
     await session('win32', lang, 'advanced', async (page) => {
-      for (const task of TASKS) {
+      const open = await review(page, 'windows');
+      check(!open.onTask.includes(words) && !open.text.includes(words) && open.live && !open.disabled, `Windows, ${lang}, windows: the MaskROM steps with the live line, Start enabled`);
+      await page.reload();
+      await page.waitForSelector('h2');
+      await page.click('label[for="board-tspi3m"]');
+      await next(page);
+      await page.click('label[for="task-windows"]');
+      await page.click('label[for="method-host"]');
+      check((await body(page)).includes(lang === 'en' ? 'Building Windows on this PC is not available for the eMMC' : '暂时不能在这台电脑上生成 Windows'), `Windows, ${lang}: built on this PC for the eMMC is off, and the page names the other way`);
+      for (const task of TASKS.filter((x) => x !== 'windows')) {
         const r = await review(page, task);
         check(r.onTask.includes(words) && r.text.includes(words), `Windows, ${lang}, ${task}: said on the task step and on the review`);
         check(r.disabled && !r.live && r.workers === 0, `Windows, ${lang}, ${task}: Start greyed out, no live line, no worker`);
@@ -93,6 +104,19 @@ try {
       check(loader.error === MAIN, `Windows, ${lang}: the main process gives out no loader`);
     });
     await session('win32', lang, 'simple', async (page) => {
+      await page.click('#s-board-tspi3m');
+      await next(page);
+      await page.click('label[for="s-task-windows"]');
+      await page.click('#s-win');
+      await page.waitForSelector('#s-win-ok');
+      check(!(await body(page)).includes(words), `Windows, ${lang}, Simple mode: Windows onto the eMMC is offered`);
+      await next(page);
+      await page.waitForSelector('#maskrom-live');
+      await next(page);
+      await page.click('label[for="s-understand"]');
+      check(!(await page.isDisabled(PRIMARY)) && !(await body(page)).includes(words), `Windows, ${lang}, Simple mode: and it can be started`);
+      await page.reload();
+      await page.waitForSelector('h2');
       await page.click('#s-board-tspi3m');
       await next(page);
       await page.click('label[for="s-task-upgrade"]');

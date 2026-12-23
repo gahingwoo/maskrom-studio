@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Windows (x64): Windows can now be written onto the eMMC of the TaishanPi 3M
+  over MaskROM, in Simple and Advanced mode; the board then installs it by
+  itself. Building Windows for the eMMC on the PC is not available yet. The
+  other jobs over MaskROM still need Linux or macOS, except Armbian with the
+  UEFI firmware kept on the same board.
+
 ## 0.4.0
 
 - Windows (x64): the first job over MaskROM works, Armbian with the UEFI
