@@ -295,6 +295,10 @@ export function App() {
   const worker = useRef<Worker | null>(null);
   const servedTokens = useRef<string[]>([]);
   const etas = useRef(new EtaBoard());
+  /** Stop was pressed: what runs between two downloads or writes looks here, since there is nothing to end then. */
+  const stopped = useRef(false);
+  /** This run has written something, or been told to over MaskROM. */
+  const writing = useRef(false);
   /** Which loadUpgrade() counts, and the one that runs. */
   const upgradeAsked = useRef(0);
   const upgradeLoad = useRef<Promise<void> | null>(null);
@@ -760,6 +764,12 @@ export function App() {
 
   const STAGE_NEXT = ['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k));
 
+  /** Ends the run when Stop was pressed; true then. */
+  const stopHere = (): boolean => {
+    if (stopped.current) finish({ ok: false, title: t(writing.current ? 'result.cancelled.between' : 'result.cancelled.before') });
+    return stopped.current;
+  };
+
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
     if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
@@ -767,6 +777,7 @@ export function App() {
     for (const p of prep) {
       setStage(p.id, { percent: 0, note: t('run.starting') });
       const s = await withProgress(p.id, p.get);
+      if (stopHere()) { if ('token' in s) api.releaseServed(s.token); return; }
       if ('error' in s) { finish({ ok: false, title: errorText(s.error) }); return; }
       served[p.id] = s;
       servedTokens.current.push(s.token);
@@ -776,6 +787,7 @@ export function App() {
     if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId || extras.ehci)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
+      if (stopHere()) return;
       if ('error' in x) { finish({ ok: false, title: errorText(x.error) }); return; }
       extraFiles = x.files;
       if (x.audit) { const audit = x.audit; update((r) => ({ ...r, audit })); }
@@ -784,8 +796,10 @@ export function App() {
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
     const loader = await api.getLoader(board!.loader, loaderJob);
+    if (stopHere()) return;
     if ('error' in loader) { finish({ ok: false, title: t('result.loader'), detail: loader.error }); return; }
     const settingsNow = await api.getSettings();
+    if (stopHere()) return;
     const job = jobFor(served, extraFiles);
     if (job.kind === 'firmware' || job.kind === 'whole' || job.kind === 'armbian-keep' || job.kind === 'factory' || job.kind === 'upgrade' || job.kind === 'settings') job.resetAfter = settingsNow.resetAfterMaskrom;
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
@@ -795,6 +809,7 @@ export function App() {
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
       else if (m.type === 'stage') {
+        if (m.stage === 'write') writing.current = true;
         if (m.stage === 'write' || m.stage === 'check' || m.stage === 'reset') setStage('board', { percent: 100, note: t('run.connected') });
         if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
         const target = m.stage === 'write' ? 'write' : m.stage === 'check' || m.stage === 'reset' ? 'check' : 'board';
@@ -850,6 +865,7 @@ export function App() {
 
   const answer = (ok: boolean) => {
     update((r) => ({ ...r, confirm: null }));
+    if (ok) writing.current = true;
     worker.current?.postMessage({ type: 'woa-confirm', ok } satisfies WoaWorkerRequest);
   };
 
@@ -870,6 +886,7 @@ export function App() {
   const stageWindows = async (b: WoaBoard, onWritten?: () => Promise<void>) => {
     const ed = edition!;
     const hash = await withProgress('image', () => api.hashWindows(windows!.token));
+    if (stopHere()) return;
     if ('error' in hash) { finish({ ok: false, title: errorText(hash.error) }); return; }
     await startMaskrom((s, extras) => ({
       kind: 'stage', boardId: b.id, appVersion: api.version, spotCheck: true, resetAfter: true, setup, extras,
@@ -890,7 +907,7 @@ export function App() {
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
-  const start = () => { startedAt.current = Date.now(); setSavedLog(null); return startJob().catch((e: unknown) => {
+  const start = () => { startedAt.current = Date.now(); stopped.current = false; writing.current = false; setSavedLog(null); return startJob().catch((e: unknown) => {
     const reason = String((e as Error)?.message ?? e);
     setRun((r) => ({ ...(r ?? { title: t('run.stopped'), stages: [], log: [], confirm: null }), confirm: null,
       result: { ok: false, title: errorText(reason), reason } }));
@@ -1040,6 +1057,7 @@ export function App() {
   const checkArmbianOnce = async (b: WoaBoard, stageId = 'board', resetAfter = true, boot: BootChoice | null = null, bootRequired = false): Promise<JobOutcome> => {
     if (maskromOffHere) return { ok: false, written: 0, reason: MASKROM_OFF };
     const loader = await api.getLoader(b.loader, loaderJob);
+    if (stopped.current) return { ok: false, written: 0, reason: 'Cancelled. Nothing was written.' };
     if ('error' in loader) return { ok: false, written: 0, reason: t('result.loader'), detail: loader.error };
     const w = new Worker(api.testWorker ?? 'woa-worker.js', { type: 'module' });
     worker.current = w;
@@ -1048,6 +1066,7 @@ export function App() {
       const done = (r: JobOutcome) => { w.terminate(); worker.current = null; resolve(r); };
       w.onmessage = (e: MessageEvent<WoaWorkerEvent>) => {
         const m = e.data;
+        if (m.type === 'stage' && m.stage === 'write') writing.current = true;
         if (m.type === 'log') addLog(m.line);
         else if (m.type === 'stage' && m.stage !== 'write' && m.stage !== 'confirm') setStage(stageId, { note: t(m.stage === 'probe' && b.spi ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
         else if (m.type === 'pre-backup') {
@@ -1132,10 +1151,12 @@ export function App() {
   const [stopAsk, setStopAsk] = useState(false);
   const cancel = () => {
     setStopAsk(false);
+    stopped.current = true;
     if (worker.current) {
       worker.current.terminate();
       worker.current = null;
-      finish({ ok: false, title: t('result.cancelled') });
+      const storage = t(board?.spi ? 'storage.spinor' : 'storage.emmc');
+      finish({ ok: false, title: writing.current ? t('result.cancelled', { storage }) : t('result.cancelled.before'), ...(writing.current ? { partly: board?.spi ? 'SPI NOR flash' : 'eMMC' } : {}) });
     } else api.cancel();
   };
   // After a failure the wizard opens where the run was started (Confirm or Review), with every choice kept.

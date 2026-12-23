@@ -50,6 +50,9 @@
   also in Simple mode. After one failed download the firmware choice stayed
   dead until the app was started again. The download shows how far it is, and
   no longer blocks another job or shows up for another board.
+- Stop works at any time: also between two downloads, and while the password
+  is asked for, where the write began anyway once it was given. The page
+  then says whether anything was written.
 
 ## 0.4.1
 

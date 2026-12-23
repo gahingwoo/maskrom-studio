@@ -96,6 +96,20 @@ describe('starting the writer', () => {
     expect(out.ok).toBe(false);
   });
 
+  it('ends a helper that starts after Stop was pressed at the password dialog', async () => {
+    const script = `
+      const a = process.argv; const get = (k) => a[a.indexOf('--' + k) + 1];
+      const s = require('net').connect(get('socket'), () => {
+        s.write(JSON.stringify({ type: 'hello', token: get('token') }) + '\\n');
+        setTimeout(() => s.end(JSON.stringify({ type: 'done', ok: true, sha256: 'written' }) + '\\n'), 3000);
+      });
+      s.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });`;
+    const stop = new AbortController();
+    const out = await runHelper({ launch, args: (socket, token) => ['--socket', socket, '--token', token], onMessage: () => {}, signal: stop.signal,
+      elevate: (cmd) => { stop.abort(); return fakeElevate(script)(cmd); } });
+    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/^Cancelled/) });
+  });
+
   it('says plainly when administrator rights were refused', async () => {
     const out = await runHelper({ launch, args: () => [], onMessage: () => {},
       elevate: async () => { throw new Error('User did not grant permission.'); } });
