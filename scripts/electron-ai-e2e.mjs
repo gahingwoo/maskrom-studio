@@ -219,7 +219,7 @@ try {
     same(asked.state, 'preparing', 'request_start reads the board first');
     await person.window();
     const text = await person.page.evaluate(() => document.getElementById('ai-ask').innerText);
-    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && new RegExp(`${EMMC} B`).test(text) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
+    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && new RegExp(`${EMMC} B`).test(text) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && /Only the start-up firmware is replaced/.test(text) && !/confirm it again/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
     check(await person.page.evaluate(() => document.activeElement?.id) !== 'ai-ask-start' && await person.page.evaluate(() => document.getElementById('ai-ask-start').disabled), 'the start button is off and has no focus');
     same((await person.board()).writes, 0, 'nothing is written while the window is open');
     await person.shot('window');
@@ -295,6 +295,8 @@ try {
     await person.plug();
     await a.request();
     await person.window();
+    const seen = await person.page.evaluate(() => { const red = [...document.querySelectorAll('#ai-ask .pf-m-danger')].find((x) => /Everything on the eMMC will be lost/.test(x.textContent)); const at = red?.getBoundingClientRect(); return !!at && at.bottom < innerHeight - 110; });
+    check(seen && !await person.page.$('#ai-ask-erased'), 'what is lost is in sight without scrolling, and said once');
     const p = await a.until('waiting_for_person');
     check(p.board_read?.erases_everything === true && /for the ArmSoM CM5-IO, not the/.test(await person.text()), 'another board\'s firmware: the app says so and that everything would be erased');
     await person.shot('window-other-board');

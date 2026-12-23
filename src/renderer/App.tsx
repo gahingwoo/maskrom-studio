@@ -2489,7 +2489,9 @@ export function App() {
     if (id === 'armbian') { setRestoreTo('emmc'); if (armbianId && offerList.length && !simpleArmbianIds.includes(armbianId)) setArmbianId(simpleArmbian.recommended); }
   };
   const pickSimpleBoard = (b: WoaBoard) => {
-    setBoardId(b.id); setVia('maskrom'); setFactory(null); dropUpgrade();
+    setBoardId(b.id); setVia('maskrom');
+    // The same board again (an assistant's next plan) keeps the file and the firmware image that were for it.
+    if (b.id !== boardId) { setFactory(null); dropUpgrade(); }
     const to = simpleWindowsTarget(b, withArmbian && simpleHybrid(b)) ?? 'emmc';
     if (dest !== to) { setDest(to); setDisk(null); }
     setSdDrive(null);
@@ -2911,13 +2913,13 @@ export function App() {
     return { name: t('s.what.upgrade'), what: t('s.what.upgrade.desc'), erases: t(id === 'uefi-keep' ? 's.erase.upgrade.spi' : 's.erase.upgrade') };
   };
   const assistant = useAssistant({
-    mode, releases, board, task, why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, errorText, start,
+    mode, releases, board, task, why: task === 'upgrade' && upgradeError ? upgradeError : why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, errorText, start,
     toolsOpen: tools, minDrive: task === 'factory-card' ? factory?.cardBytes ?? null : null,
     aside: run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,
     loading: !releases || listsLoading || ((driveTask || (task === 'windows' && onPc)) && drives === null) || (!!boardId && settingsList === null) || (task === 'armbian' && (armbianOffers === null || armbianOffers === 'looking' || armbian === 'looking' || (offerList.length > 0 && !armbian)))
       || (task === 'upgrade' && (upgrade === 'loading' || (upgrade === null && !upgradeError && !!fwRelease))),
     ready: simpleReady && !(task === 'windows' && noPackage),
-    shows: (c) => boardId === c.board && task === c.task && !withArmbian && (c.task !== 'armbian' || (armbianBoot === 'keep' && (c.image === undefined || c.image === armbianId))),
+    shows: (c) => boardId === c.board && task === c.task && !withArmbian && !(task === 'upgrade' && upgradeError) && (c.task !== 'armbian' || (armbianBoot === 'keep' && (c.image === undefined || c.image === armbianId))),
     rows: simpleRows.filter(([k]) => k !== t('s.confirm.erased')),
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
     usesBoard: needsMaskrom,
@@ -2928,7 +2930,7 @@ export function App() {
     steps: (id) => ({ steps: readySteps(id), cable: cableText(id) }),
     pickBoard: (id) => pickSimpleBoard(woaBoard(id)!),
     // Windows alone, and the card or drive named anew: what was picked for another task does not count.
-    pickTask: (id) => { setWithArmbian(false); setDisk(null); setStick(null); setArmbianBoot('keep'); setUsbShown(false); pickSimpleTask(id); },
+    pickTask: (id) => { setWithArmbian(false); setDisk(null); setStick(null); setArmbianBoot('keep'); setUsbShown(false); pickSimpleTask(id); if (id === 'upgrade' && upgradeError) loadUpgrade('release'); },
     pickImage: setArmbianId,
     pickDrive: (list, device) => { listedDrives.current = list; setDrives(list); if (task === 'windows') setDisk(device); else setStick(device); },
     open: (n) => { setWizardStart(n); setWizardKey((k) => k + 1); },

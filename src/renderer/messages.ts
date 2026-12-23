@@ -1743,6 +1743,7 @@ export const MESSAGES: Dict = {
   'ai.ask.title': d('An assistant prepared this. Start it?', '助手准备了这项任务，要开始吗？'),
   'ai.ask.text': d('This window is from Maskrom Studio, not from the assistant. Read it, whatever you were told in the chat.', '这个窗口来自 Maskrom Studio，不是助手写的。不管聊天里怎么说，请以这里为准。'),
   'ai.ask.erased': d('What will be erased', '会被清除的内容'),
+  'ai.ask.fwOnly': d('Only the start-up firmware is replaced. The systems and files on the board stay.', '只替换启动固件，板子上的系统和文件都保留。'),
   'ai.ask.mounted': d('It is open on this computer now: {list}.', '它现在正在这台电脑上打开：{list}。'),
   'ai.ask.storage': d('Storage', '存储'),
   'ai.ask.storage.drive': d('{name}, {size}, {device}', '{name}，{size}，{device}'),

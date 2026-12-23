@@ -135,6 +135,8 @@ const windowsFile = (b: WoaBoard, lang: 'en' | 'zh-CN') => ({
   help: HINTS.windows_file, download_size: '5 GB',
   addresses: WINDOWS_SOURCES.filter((s) => sourceFits(s, b.soc)).map((s) => ({ address: s.url, name: s.title[lang], what: s.text[lang], recommended: !!s.recommended })),
 });
+/** The tasks that replace what the person had on the storage; the firmware updates do not. */
+const WIPES = ['windows', 'armbian', 'uefi', 'factory'];
 /** Below this the computer is told to be nearly full. */
 const LOW_SPACE = 10e9;
 
@@ -251,7 +253,8 @@ export function useAssistant(host: Host) {
     const blocked = h.file?.refuse ?? (!missing.length && (!h.ready || h.why) ? h.why ?? tt('ai.notReady') : null);
     const need = spaceNeeded(c);
     const free = (await api.ai?.computer().catch(() => null))?.freeBytes ?? null;
-    const wipes = !chosen.drive && ['windows', 'armbian', 'uefi', 'factory'].includes(c.task);
+    const usb: Record<string, unknown> = h.usesBoard ? await connected(b) : { state: 'not_needed' };
+    const wipes = !chosen.drive && WIPES.includes(c.task);
     const digest = missing.length || blocked ? null : digestOf(JSON.stringify([c, h.rows, h.file, h.erases]));
     return {
       digest, drive: chosen.drive, moved: chosen.moved,
@@ -265,8 +268,9 @@ export function useAssistant(host: Host) {
         ...(digest && wipes ? { good_to_know: HINTS.erase } : {}),
         ...(missing.length ? { missing } : {}),
         ...(blocked ? { blocked: { code: h.file?.refuse ? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
-        connected: h.usesBoard ? await connected(b) : { state: 'not_needed' },
-        next: digest ? 'Tell the person what is written and erased, then request_start.' : 'Settle what is missing or blocked, then plan_task again.',
+        connected: usb,
+        next: digest && usb.state !== 'ready' && usb.state !== 'not_needed' ? 'Connect the board first (get_connection_steps, then get_status until it is ready). Then tell the person what is written and erased, and request_start.'
+          : digest ? 'Tell the person what is written and erased, then request_start.' : 'Settle what is missing or blocked, then plan_task again.',
       },
     };
   };
@@ -301,7 +305,7 @@ export function useAssistant(host: Host) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
       if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
       if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
-      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), to_stop: HINTS.stop, change_key: `run${at}${h.aside?.text ?? ''}` };
+      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}), change_key: `run${at}${h.aside?.text ?? ''}` };
     }
     if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...(h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
     const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
@@ -311,8 +315,9 @@ export function useAssistant(host: Host) {
   /** The storage as the board reported it, for the window the page shows now. */
   const boardRead = (summary: object): Record<string, unknown> => {
     const s = summary as { capacity?: number | null; lost?: { partitions?: Array<{ name: string; bytes: number }> }; removed?: Array<{ name: string; bytes: number }>; fresh?: unknown };
-    const parts = s.lost?.partitions ?? s.removed ?? [];
-    return { storage_bytes: s.capacity ?? null, partitions_there_now: parts.slice(0, 40).map((p) => ({ name: asData('board', p.name, 80), size: formatBytes(p.bytes) })), ...(s.fresh ? { erases_everything: true } : {}) };
+    // Left out when the job does not tell: an empty list would say that there are none.
+    const parts = s.lost?.partitions ?? s.removed;
+    return { storage_bytes: s.capacity ?? null, ...(parts ? { partitions_there_now: parts.slice(0, 40).map((p) => ({ name: asData('board', p.name, 80), size: formatBytes(p.bytes) })) } : {}), ...(s.fresh ? { erases_everything: true } : {}) };
   };
 
   const files = (c: Choice): Array<() => Promise<Served | { error: string }>> => {
@@ -376,7 +381,7 @@ export function useAssistant(host: Host) {
         if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
         return yes({ board: b.name, ...h.steps(b.id), ...(b.maskromEntry === 'pads' ? { picture: tt('ai.steps.picture') } : {}),
           driver: tt(api.platform === 'win32' ? 'noboard.windows' : api.platform === 'linux' ? 'ai.steps.linux' : 'drivers.mac'),
-          when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}. ${tt('ai.steps.dark')}`,
+          when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}${words.current.lang === 'en' ? '. ' : '。'}${tt('ai.steps.dark')}`,
           ...(b.id in HINTS.connection ? { help: HINTS.connection[b.id as keyof typeof HINTS.connection] } : {}) });
       }
       case 'releases': {
@@ -538,14 +543,14 @@ export function useAssistant(host: Host) {
   const element = (
     <>
       <AssistantBanner state={state} off={off} onAllow={() => { refusals.current = 0; setOff(false); }} />
-      {ask && shown && <AskWindow key={lang} ask={ask} read={question ? (host.run!.confirm as { capacity?: number | null }).capacity ?? null : null} facts={question ? host.confirmFacts : null} onStart={personStarts} onRefuse={personRefuses} />}
+      {ask && shown && <AskWindow key={lang} ask={ask} read={question ? (host.run!.confirm as { capacity?: number | null }).capacity ?? null : null} facts={question ? host.confirmFacts : null} fresh={question && !!(host.run!.confirm as { fresh?: unknown }).fresh} onStart={personStarts} onRefuse={personRefuses} />}
     </>
   );
   return { element, makeWay, asks: !!ask && ask.phase !== 'ask' };
 }
 
 /** The app's own window for what an assistant prepared. Every text is the app's; the assistant's name is given as its claim. */
-function AskWindow({ ask, read, facts: said, onStart, onRefuse }: { ask: Request; read: number | null; facts: React.ReactNode; onStart: () => Promise<void>; onRefuse: () => void }) {
+function AskWindow({ ask, read, facts: said, fresh, onStart, onRefuse }: { ask: Request; read: number | null; facts: React.ReactNode; /** The board has no firmware to update: all of it is written anew, and `facts` says so in red. */ fresh: boolean; onStart: () => Promise<void>; onRefuse: () => void }) {
   const { t } = useI18n();
   const [ticked, setTicked] = useState(false);
   const [going, setGoing] = useState(false);
@@ -560,17 +565,19 @@ function AskWindow({ ask, read, facts: said, onStart, onRefuse }: { ask: Request
     ? t('ai.ask.storage.drive', { name: cleanText(ask.drive.description, 80), size: `${formatBytes(ask.drive.size)}, ${ask.drive.size} B`, device: ask.drive.device })
     : t(read === null ? 'ai.ask.storage.unknown' : 'ai.ask.storage.board', { storage: t(facts.storage === 'spinor' ? 'storage.spinor' : 'storage.emmc'), board: b.name, size: read === null ? '' : `${formatBytes(read)}, ${read} B` });
   const rows: Array<[string, string]> = [[t('ai.ask.storage'), storage], ...ask.rows];
+  // "If the board has this firmware ..." is settled once the board was read: then only what is true for it is said.
+  const settled = !!said && (ask.choice.task === 'upgrade' || (ask.choice.task === 'uefi-keep' && !b.otherUefi));
   return (
     <Modal isOpen onClose={() => { if (armed) onRefuse(); }} variant="medium" aria-labelledby="ai-ask-title" id="ai-ask">
       <ModalHeader title={t('ai.ask.title')} labelId="ai-ask-title" titleIconVariant="warning" />
       <ModalBody>
         <Stack hasGutter>
           <Content component="p">{t('ai.ask.text')}</Content>
-          <Alert isInline variant="danger" title={t('ai.ask.erased')} id="ai-ask-erased">{ask.erases}{ask.drive?.mountpoints.length ? ` ${t('ai.ask.mounted', { list: ask.drive.mountpoints.map((m) => cleanText(m, 80)).join(', ') })}` : ''}</Alert>
+          {!(settled && fresh) && <Alert isInline variant="danger" title={t('ai.ask.erased')} id="ai-ask-erased">{settled ? t('ai.ask.fwOnly') : ask.erases}{ask.drive?.mountpoints.length ? ` ${t('ai.ask.mounted', { list: ask.drive.mountpoints.map((m) => cleanText(m, 80)).join(', ') })}` : ''}</Alert>}
+          {said && <><Content component="h3">{t('ai.ask.read')}</Content>{said}</>}
           <DescriptionList isHorizontal>
             {rows.map(([k, v]) => <DescriptionListGroup key={k}><DescriptionListTerm>{k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>)}
           </DescriptionList>
-          {said && <><Content component="h3">{t('ai.ask.read')}</Content>{said}</>}
           <Content component="p" className="muted" id="ai-ask-who">{t('ai.ask.who', { name: ask.client.name })}</Content>
           <Checkbox id="ai-ask-understood" label={t('ai.ask.tick')} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
         </Stack>
