@@ -108,9 +108,11 @@ export async function findArmbian(board: BoardId, id: string, fetchFn: FetchFn, 
 }
 
 /** Check the downloaded .img.xz against Armbian's signature; a sentence when it does not match. */
-export async function checkArmbianSignature(path: string, asc: string, onBytes?: (done: number) => void, signal?: AbortSignal): Promise<string | null> {
-  const key = readPublicKey(Uint8Array.from(Buffer.from(ARMBIAN_SIGNING_KEY.packet, 'base64')));
-  if (key.fingerprint !== ARMBIAN_SIGNING_KEY.fingerprint) throw new Error('The pinned Armbian key does not have its fingerprint.');
+export async function checkArmbianSignature(path: string, asc: string, onBytes?: (done: number) => void, signal?: AbortSignal,
+  /** Another key only for the tests. */
+  pinned: { fingerprint: string; packet: string } = ARMBIAN_SIGNING_KEY): Promise<string | null> {
+  const key = readPublicKey(Uint8Array.from(Buffer.from(pinned.packet, 'base64')));
+  if (key.fingerprint !== pinned.fingerprint) throw new Error('The pinned Armbian key does not have its fingerprint.');
   const v = signatureVerifier(readSignature(asc), key);
   let done = 0;
   for await (const c of createReadStream(path, { highWaterMark: 4 << 20, signal })) {

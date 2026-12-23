@@ -14,11 +14,12 @@
 // nothing.
 
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, truncateSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, rmSync, statSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { CatalogImage } from '../shared/catalog';
+import { diskFull, moveFile } from './files';
 
 export type Progress = (p: { stage: 'download' | 'check' | 'decompress'; bytes: number; total: number }) => void;
 
@@ -140,6 +141,7 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
             if (sizeOf(part) !== end) throw new Error(`The download${src.name ? ` of ${src.name}` : ''} ended early.`);
             break;
           } catch (e) {
+            if ((e as NodeJS.ErrnoException)?.code === 'ENOSPC') throw diskFull(e, cacheDir);
             if (signal?.aborted || e instanceof Mismatch || e instanceof Refused || attempt >= retries) throw e;
             await wait(backoff * 2 ** attempt, signal);
           }
@@ -161,7 +163,7 @@ export async function downloadReleaseFile(img: ReleaseFile, cacheDir: string, pr
       if (resumed && !fresh) continue;
       throw e;
     }
-    renameSync(part, dest);
+    await moveFile(part, dest);
     return dest;
   }
 }

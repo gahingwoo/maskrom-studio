@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: The macOS job too (its runners are few)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -104,6 +109,8 @@ jobs:
         run: xvfb-run -a node scripts/electron-rockusb-e2e.mjs
       - name: Windows onto the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
         run: xvfb-run -a node scripts/electron-windows-emmc-e2e.mjs
+      - name: Windows and Armbian on the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
+        run: ROOT_MIB=512 xvfb-run -a node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
         run: |
           for e in woa rock4d rock4d-hybrid rock4d-armbian cm5io-hybrid tspi1m-armbian tspi1m-windows; do
@@ -304,7 +311,7 @@ jobs:
     name: Windows onto the eMMC from a Windows PC, simulated board
     needs: wasm
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -319,11 +326,15 @@ jobs:
       - run: npm run build
       - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
         run: node scripts/electron-windows-emmc-e2e.mjs
+      # Armbian's image is 4.5 GiB unpacked here, about what a real one is.
+      - name: Windows and Armbian on one eMMC, from the download to the restart, 32 GB refused, on Windows itself
+        run: node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts
 
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
+    if: github.event_name != 'workflow_dispatch' || inputs.macos
     runs-on: macos-15
     timeout-minutes: 20
     steps:

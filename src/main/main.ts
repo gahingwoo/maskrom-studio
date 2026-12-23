@@ -20,6 +20,7 @@ import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer
 import type { ArmbianChoice, DriveWriteRequest, FactoryChoice } from '../shared/ipc';
 import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
+import { moveFile, needSpace } from './files';
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
 import { keepAwake } from './keep-awake';
@@ -428,6 +429,9 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (s
   }
 }, { error: 'Another job is running.' }));
 
+/** An older unpacked image. Tried again while Windows says that a file in it is in use. */
+const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
 /** The WinPE image, decompressed once into the cache (about 540 MB). */
 let winpeImg: { tag: string; path: string; size: number; sha256: string } | null = null;
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
@@ -446,9 +450,9 @@ async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof w
       return winpeImg;
     }
   } catch { /* not there yet */ }
-  rmSync(dir, { recursive: true, force: true });
+  removeDir(dir);
   const out = await decompress(xz, dir, (p) => sendProgress(wc, p), signal);
-  renameSync(out.path, keep);
+  await moveFile(out.path, keep);
   writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
   winpeImg = { tag: winpe.tag, path: keep, size: out.size, sha256: out.sha256 };
   return winpeImg;
@@ -624,6 +628,11 @@ ipcMain.handle('settings:pick-backup', async () => {
 
 // --- restoring Armbian or a factory image ----------------------------------
 
+// Tests: a local server in place of Armbian's (every address goes to it, behind its own), and the key its images are signed with.
+const TEST_ARMBIAN = !app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN
+  ? JSON.parse(process.env.WOA_IMAGER_TEST_ARMBIAN) as { base: string; key: { fingerprint: string; packet: string } } : null;
+const armbianFetch = (url: string, init?: Parameters<typeof net.fetch>[1]) => net.fetch(TEST_ARMBIAN ? `${TEST_ARMBIAN.base}/${encodeURIComponent(url)}` : url, init);
+const FAKE_ARMBIAN = FAKE_RELEASES && !TEST_ARMBIAN;
 const armbianFound = new Map<string, ArmbianImage>();
 const armbianKey = (board: BoardId, id: string) => `${board}:${id}`;
 /** The offers last listed that are nightly builds (looked up on dl.armbian.com/nightly/). */
@@ -648,7 +657,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
 
 ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }> => {
   try {
-    const offers = FAKE_RELEASES ? fakeArmbianOffers(board) : await listArmbian(board, (url, init) => net.fetch(url, init));
+    const offers = FAKE_ARMBIAN ? fakeArmbianOffers(board) : await listArmbian(board, armbianFetch);
     for (const o of offers) armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id));
     return { offers };
   } catch (err) {
@@ -659,7 +668,7 @@ ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ off
 ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): Promise<ArmbianChoice | { error: string }> => {
   try {
     let a: ArmbianImage;
-    if (FAKE_RELEASES) {
+    if (FAKE_ARMBIAN) {
       const o = fakeArmbianOffers(board).find((x) => x.id === id);
       if (!o) throw new Error(`No ${id}.`);
       const imageBytes = o.desktop ? 6979321856 : 2059403264;
@@ -667,7 +676,7 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
       a = { board, id, branch: o.branch, file: `Armbian_community_${o.version}_${slugName}_${o.distro}_${o.branch}_${o.kernel}_${o.variant}${o.desktop ? '_desktop' : ''}.img.xz`,
         url: 'https://example.invalid/a.img.xz', size: o.size, sha256: '0'.repeat(64), asc: '', version: o.version, kernel: o.kernel, distro: o.distro,
         variant: o.variant, signed: o.date, desktop: o.desktop, imageBytes, minBytes: minimumDiskBytes(imageBytes, o.desktop) };
-    } else a = await findArmbian(board, id, (url, init) => net.fetch(url, init), undefined, armbianNightly.has(armbianKey(board, id)));
+    } else a = await findArmbian(board, id, armbianFetch, undefined, armbianNightly.has(armbianKey(board, id)));
     armbianFound.set(armbianKey(board, id), a);
     return { id, branch: a.branch, file: a.file, size: a.size, version: a.version, kernel: a.kernel, distro: a.distro, variant: a.variant,
       signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes };
@@ -681,20 +690,29 @@ async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: 
   const a = armbianFound.get(armbianKey(board, id));
   if (!a) throw new Error('Look up the Armbian image again.');
   const progress = (p: JobProgress) => sendProgress(wc, p);
-  const xz = await fetchImage({ file: a.file, url: a.url, size: a.size, sha256: a.sha256, sample: false }, cacheDir(), progress, signal);
-  const bad = await checkArmbianSignature(xz, a.asc, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal);
-  if (bad) { rmSync(xz, { force: true }); throw new Error(`${bad} The download was deleted.`); }
   const dir = join(cacheDir(), 'armbian');
   const name = a.file.replace(/\.xz$/, '');
   const keep = join(dir, name);
   const done = (size: number, sha256: string) => ({ path: keep, name, size, sha256, minBytes: minimumDiskBytes(size, a.desktop) });
-  try {
-    const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
-    if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return done(Number(size), sum);
-  } catch { /* not there yet */ }
-  rmSync(dir, { recursive: true, force: true });
-  const out = await decompress(xz, dir, progress, signal);
-  renameSync(out.path, keep);
+  /** The unpacked copy of an earlier run. */
+  const unpacked = () => {
+    try {
+      const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
+      if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return done(Number(size), sum);
+    } catch { /* not there yet */ }
+    return null;
+  };
+  // Room for the download and the unpacked image (a desktop: about 8 GB) before the first byte, not after an hour.
+  const there = (f: string) => { try { return statSync(join(cacheDir(), f)).size; } catch { return 0; } };
+  if (!unpacked()) removeDir(dir);
+  await needSpace(cacheDir(), Math.max(0, a.size - Math.max(there(a.file), there(`${a.file}.part`))) + (unpacked() ? 0 : a.imageBytes ?? 0), 'the Armbian image');
+  const xz = await fetchImage({ file: a.file, url: a.url, size: a.size, sha256: a.sha256, sample: false }, cacheDir(), progress, signal, armbianFetch);
+  const bad = await checkArmbianSignature(xz, a.asc, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal, TEST_ARMBIAN?.key);
+  if (bad) { rmSync(xz, { force: true }); throw new Error(`${bad} The download was deleted.`); }
+  const had = unpacked();
+  if (had) return had;
+  const out = await decompress(xz, dir, progress, signal, a.imageBytes ?? undefined);
+  await moveFile(out.path, keep);
   writeFileSync(`${keep}.sha256`, `${out.sha256} ${out.size}\n`);
   return done(out.size, out.sha256);
 }

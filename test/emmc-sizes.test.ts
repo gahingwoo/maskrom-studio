@@ -123,6 +123,14 @@ describe('eMMC sizes', () => {
       it.skipIf(!tools)(`puts Armbian at the end of a ${name} ${id} eMMC next to Windows`, () => {
         const parts = readArmbianImage(bytesSource(fakeArmbian()));
         const armbianBytes = 12 * GiB;
+        if (name === '32 GB') {
+          // Windows alone needs 32 GiB: no share of this eMMC is small enough for Armbian.
+          for (const partitionBytes of [4 * GiB, armbianBytes, 24 * GiB, 40 * GiB]) {
+            expect(() => planStage({ board: woaBoard(id)!, diskBytes: bytes, head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes } }))
+              .toThrow('The eMMC on this board has 31.3 GB (31272730624 bytes), which is too small for Windows and Armbian together: Windows alone needs 32 GB. Use a board with 64 GB or more, or install only one of the two. Nothing was written.');
+          }
+          return;
+        }
         const plan = planStage({ board: woaBoard(id)!, diskBytes: bytes, head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes: armbianBytes } });
         const backup = plan.regions.find((r) => r.label === 'backup partition table')!;
         const t = checkTable(plan.regions[plan.regions.length - 1].source.read(0, 34 * SECTOR), { lba: backup.lba, size: backup.source.size }, bytes);
@@ -148,6 +156,13 @@ describe('eMMC sizes', () => {
       });
     }
   }
+
+  it.skipIf(!tools)('refuses a share for Armbian that leaves Windows less than 32 GB, and says how much it can be', () => {
+    const parts = readArmbianImage(bytesSource(fakeArmbian()));
+    const share = (gb: number) => () => planStage({ board: woaBoard('tspi3m')!, diskBytes: SIZES['64 GB'], head, winpe: fakeWinpe(), image, rand, appVersion: 't', armbian: { parts, partitionBytes: gb * GiB } });
+    expect(share(25)).not.toThrow();
+    expect(share(26)).toThrow(/leaves at most 25 GB for Armbian, because Windows needs 32 GB\. .*Nothing was written\./);
+  }, 60000);
 
   it('a Windows host build grows Windows over the rest of a bigger eMMC at its first start', () => {
     const grow = setupComplete({ skipSetup: null, ssh: false, sshKey: '', growWindows: true });
