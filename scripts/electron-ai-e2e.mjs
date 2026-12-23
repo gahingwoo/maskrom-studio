@@ -222,7 +222,7 @@ try {
     same(asked.state, 'preparing', 'request_start reads the board first');
     await person.window();
     const text = await person.page.evaluate(() => document.getElementById('confirm-window').textContent);
-    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && text.includes(`eMMC, ${(EMMC / 1e9).toFixed(1)} GB`) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && /Only the start-up firmware is replaced/.test(text) && !/confirm it again/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
+    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && text.includes(`(eMMC), ${(EMMC / 1e9).toFixed(1)} GB`) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && /Only the boot firmware is replaced/.test(text) && !/confirm it again/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
     check(await person.page.evaluate(() => document.activeElement?.id) !== 'confirm-go' && await person.page.evaluate(() => document.getElementById('confirm-go').disabled), 'the start button is off and has no focus');
     same((await person.board()).writes, 0, 'nothing is written while the window is open');
     await person.shot('window');
@@ -280,7 +280,7 @@ try {
     check(!!p.plan_id && p.storage.size_bytes === 31914983424 && /Generic SD\/MMC/.test(p.erases.untrusted_text), `the plan names the card (${JSON.stringify(p.erases ?? p)})`);
     await a('request_start', { plan_id: p.plan_id });
     await person.window();
-    check(/Generic SD\/MMC \(29\.7 GiB, \/dev\/sdb\)/.test(await person.page.evaluate(() => document.getElementById('confirm-window').textContent)), 'the window names the card, its size and device');
+    check(/Generic SD\/MMC \(31\.9 GB, \/dev\/sdb\)/.test(await person.page.evaluate(() => document.getElementById('confirm-window').textContent)), 'the window names the card, its size and device');
     check((await a('withdraw_request')).withdrawn === true && !await person.page.waitForSelector('#confirm-window', { state: 'detached' }), 'its own request can be taken back');
 
     p = await a('plan_task', { board: 'tspi3m', task: 'windows' });

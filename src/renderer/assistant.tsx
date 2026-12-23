@@ -15,7 +15,7 @@ import { simpleOffers } from '../woa/armbian-restore';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
 import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode';
-import { formatBytes } from '../shared/format';
+import { formatBytes, sizeWords } from '../shared/format';
 import type { ArmbianChoice, Releases, Served } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
@@ -261,7 +261,7 @@ export function useAssistant(host: Host) {
       const least = c.task === 'armbian' ? h().image?.minBytes : h().minDrive;
       if (drive && least && drive.size < least) return no('STORAGE_TOO_SMALL');
       if (drive && c.drive !== undefined && drive.device !== byHand) {
-        const name = (x: Target) => `${cleanText(x.description, 80)} (${formatBytes(x.size)}, ${x.device})`;
+        const name = (x: Target) => `${cleanText(x.description, 80)} (${sizeWords(x.size)}, ${x.device})`;
         if (picked && own.current && !agreed) return askChange(client, c, { from: name(picked), to: name(drive) });
         h().pickDrive(all.filter((x) => !x.disabled), drive.device);
         await pause(100);
@@ -383,7 +383,7 @@ export function useAssistant(host: Host) {
     };
   };
   const storageOf = (b: WoaBoard, s: 'emmc' | 'spinor' | 'drive', drive: Target | null): Record<string, unknown> => (s === 'drive'
-    ? { kind: 'card_or_drive', ...(drive ? { name: asData('drive name', drive.description, 80), size_bytes: drive.size, size: formatBytes(drive.size) } : {}) }
+    ? { kind: 'card_or_drive', ...(drive ? { name: asData('drive name', drive.description, 80), size_bytes: drive.size, size: sizeWords(drive.size) } : {}) }
     : { kind: s === 'emmc' ? 'board_emmc' : 'board_spi_nor_flash', sizes_sold_gb: s === 'emmc' ? b.emmc?.sizesGB ?? [] : [], note: words.current.t('ai.storage.later') });
 
   const same = async (client: Client, c: Choice, digest: string): Promise<Plan & { digest: string } | PageAnswer> => {
@@ -528,7 +528,7 @@ export function useAssistant(host: Host) {
       }
       case 'drives': {
         const all = namedDrives((await api.listDrives(4e9)).targets);
-        return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: formatBytes(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', ...(lettersOf(x).length ? { drive_letters: lettersOf(x) } : {}), in_use_by_the_desktop: x.mountpoints.length > 0 })),
+        return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: sizeWords(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', ...(lettersOf(x).length ? { drive_letters: lettersOf(x) } : {}), in_use_by_the_desktop: x.mountpoints.length > 0 })),
           note: tt('ai.drives.note') });
       }
       case 'log': return yes({ lines: (h.run?.log ?? []).slice(-req.lines).map((l) => asData('log', l, 400)) });

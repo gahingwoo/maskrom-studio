@@ -56,7 +56,7 @@ try {
     await page.waitForSelector('text=The board was disconnected', { timeout: 90000 });
     const text = await page.evaluate(() => document.body.innerText);
     if (process.env.DEBUG_E2E) console.log(text);
-    check(/Put it back into MaskROM mode/.test(text) && /pads marked MSK/.test(text), `round ${round}: says how to get the board back into MaskROM mode`);
+    check(/Put it back into flashing mode/.test(text) && /pads marked MSK/.test(text), `round ${round}: says how to get the board back into MaskROM mode`);
     check(await page.locator('#maskrom-live').count() === 1, `round ${round}: the live MaskROM line is shown`);
     for (const b of ['Try again', 'Back to the steps', 'Report a problem', 'Save full log']) {
       check(await page.locator(`button:has-text("${b}")`).count() > 0, `round ${round}: "${b}" is offered`);

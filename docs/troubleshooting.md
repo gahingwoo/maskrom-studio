@@ -6,12 +6,13 @@
 
 | Sign | Cause | What to do |
 |---|---|---|
-| "No board in MaskROM mode yet", and the board shows a picture | It started its system | Unplug it and do the [MaskROM steps](use.md#maskrom-mode) of your board again |
+| "No board in flashing mode yet", and the board shows a picture | It started its system | Unplug it and do the [MaskROM steps](use.md#maskrom-mode) of your board again |
 | The same, no picture | Wrong port, a charge-only cable, or a USB hub | Use a data cable, straight into the computer. The port on the board: TaishanPi 3M `OTG+DP` (not `PWR`), TaishanPi 4M `OTG`, TaishanPi 1M and CM5-IO the USB-C port, ROCK 4D the upper USB 3.0 port with a USB-A to USB-A cable (its USB-C port has no data) |
 | The same on Linux, with the AppImage | No right to use the USB device | Add the udev rule ([install](install.md#linux)) |
+| The app runs in a virtual machine | The board is connected to the other system | In the USB menu of Parallels or VMware connect the board to the virtual machine, again after each restart of the board. Or run the app on the computer itself |
 | "Windows has no driver for it" | Rockchip's driver is missing | Install [DriverAssistant](install.md#windows) (`DriverInstall.exe`), then unplug the board and connect it again |
 | "on the WinUSB driver, not on Rockchip's Rockusb driver" | The driver was replaced with Zadig | [Remove WinUSB, install Rockchip's driver](install.md#remove-a-winusb-driver) |
-| "A Rockchip device that is not an ... in MaskROM mode" | Another board is chosen, or connected | Choose the board you have. RK3576 is `2207:350e`, RK3566 (TaishanPi 1M) `2207:350a`, RK3588 (TaishanPi 4M) `2207:350b` |
+| "The connected device is not an ... board in flashing mode" | Another board is chosen, or connected | Choose the board you have. RK3576 is `2207:350e`, RK3566 (TaishanPi 1M) `2207:350a`, RK3588 (TaishanPi 4M) `2207:350b` |
 | "... Rockchip devices are connected" | More than one board on USB | Leave only the board you want to write |
 | Loader mode: the board does not switch to MaskROM mode | Its boot loader does not follow the command | Do the [MaskROM steps](use.md#maskrom-mode) by hand |
 
@@ -46,7 +47,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | Sign | Cause | What to do |
 |---|---|---|
 | "need the ARMv8.1 atomic instructions" | The RK3576 cannot run 24H2 and later | Use 23H2 |
-| "it is an x64 Windows ISO" | The ISO is for PCs | Get an ARM64 ISO |
+| "This is an x64 Windows ISO" | The ISO is for PCs | Get an ARM64 ISO |
 | "is a preview (Insider) or server build" with Microsoft's current ISO | 26H2 (26300) installs only on the TaishanPi 4M | On the other boards use 23H2 |
 
 ## Not enough space

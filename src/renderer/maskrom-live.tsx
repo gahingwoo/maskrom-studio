@@ -9,7 +9,6 @@ import { useEffect, useState } from 'react';
 import { Alert } from '@patternfly/react-core';
 import { maskromStatus, rockusbStatus, ROCKCHIP_VID, type MaskromStatus } from '../shared/maskrom-detect';
 import { api } from './common';
-import { withHelp } from './help';
 import { useI18n } from './i18n';
 
 export async function look(pid: number): Promise<MaskromStatus> {
@@ -48,14 +47,14 @@ export function MaskromLive({ board, soc, pid, loaderModeOff, onStatus }: { boar
   const s = status;
   const inLoader = s.kind === 'ready' && s.loader === true;
   return (
-    <Alert isInline id="maskrom-live" variant={inLoader && loaderModeOff ? 'warning' : s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
+    <Alert isInline isLiveRegion id="maskrom-live" variant={inLoader && loaderModeOff ? 'warning' : s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
       title={inLoader ? t('live.loader', { board, soc }) : s.kind === 'ready' ? t('live.ready', { board, soc })
         : s.kind === 'no-driver' ? t('live.win.noDriver')
         : s.kind === 'wrong-driver' ? t('live.win.wrongDriver', { service: s.service })
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t('live.none')}>
-      {inLoader ? t(loaderModeOff ? 'live.loader.off' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'none' ? withHelp(t('live.none.text'), 'loaderMode') : null}
+      {inLoader ? t(loaderModeOff ? 'live.loader.off' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'other-soc' ? t('live.other.text') : s.kind === 'none' ? t('live.none.text') : null}
     </Alert>
   );
 }

@@ -68,7 +68,7 @@ Windows 装在 eMMC 上，NVMe 硬盘可以放文件。
 
 ## Windows 的选项
 
-**推荐精简**默认打开：删除后台应用、Copilot 和小组件，并安装 Chrome。Windows 更新照常工作。[完整列表和恢复方法](../dev/design.md#trimming-windows)（英文）。
+**精简 Windows（推荐）**默认打开：删除后台应用、Copilot 和小组件，并安装 Chrome。Windows 更新照常工作。[完整列表和恢复方法](../dev/design.md#trimming-windows)（英文）。
 
 高级模式还有：
 

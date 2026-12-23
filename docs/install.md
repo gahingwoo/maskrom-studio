@@ -13,8 +13,9 @@ The packages have no paid signature, so your system warns the first time.
 1. Run `maskrom-studio-<version>-windows-x64-setup.exe`.
 2. "Windows protected your PC" appears. Click **More info**, then **Run
    anyway**.
-3. To write a board over USB, install Rockchip's driver too: run
-   `DriverInstall.exe` from Rockchip's DriverAssistant.
+3. To write a board over USB, install Rockchip's driver too: download
+   [DriverAssistant](https://dl.radxa.com/tools/windows/DriverAssitant_v5.0.zip) (hosted by
+   Radxa), unpack it and run `DriverInstall.exe`.
 4. Close RKDevTool before you use the app.
 
 ### What works on Windows

@@ -97,7 +97,7 @@ try {
     check(/Install or update the boot firmware/.test(before[0]) && !/[Uu]pdate the boot firmware\n/.test(before[0].replace(/Install or update the boot firmware/g, '')), 'one firmware choice, install or update');
     check(before.slice(1).every((x) => /If not: everything on the built-in storage/.test(x)) && !before.some((x) => /Nothing is erased/.test(x)), 'the pages before the start say both outcomes');
     await page.waitForSelector('#confirm-window', WAIT);
-    check(/Your files stay: eMMC/.test(await body(page)) && /installed 0\.4\.1, new 0\.4\.2/.test(await asked(page)), 'firmware there: an update that keeps the files, without a fresh install');
+    check(/Your files stay: built-in storage \(eMMC\)/.test(await body(page)) && /installed 0\.4\.1, new 0\.4\.2/.test(await asked(page)), 'firmware there: an update that keeps the files, without a fresh install');
     await page.click('label[for="confirm-tick"]');
     await page.click('#confirm-go');
     await page.waitForSelector('text=The firmware is upgraded', WAIT);
@@ -117,7 +117,7 @@ try {
   await run('tspi3m', 'linux', async (page, dump, _shot) => {
     await page.waitForSelector('#confirm-window', WAIT);
     const text = await body(page);
-    check(/Erased: eMMC, [\d.]+ GB/.test(text) && /rootfs and all files on it/.test(text) && /not on the eMMC, so there is nothing to update/.test(text), 'another system: says what is on it and that it is erased');
+    check(/Erased: built-in storage \(eMMC\), [\d.]+ GB/.test(text) && /rootfs and all files on it/.test(text) && /not on the built-in storage \(eMMC\), so there is nothing to update/.test(text), 'another system: says what is on it and that it is erased');
     check(await go(page) === true, 'the button is off until the box is ticked');
     await page.click('#confirm-stop');
     await page.waitForSelector('text=Nothing was written', WAIT);

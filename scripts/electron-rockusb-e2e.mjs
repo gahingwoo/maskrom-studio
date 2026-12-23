@@ -114,7 +114,7 @@ try {
     await upgrade(page);
     check(await (await a.browserWindow(page)).evaluate((w) => w.getTitle()) === 'Maskrom Studio TEST', 'the window title says TEST');
     const t = await body(page);
-    check(/board in MaskROM mode is connected/.test(t) && /Test: MaskROM through Rockchip's Rockusb driver/.test(t), 'the review: the board is ready on Rockusb, and this is a test');
+    check(/Found: an RK3576 board in flashing mode/.test(t) && /Test: MaskROM through Rockchip's Rockusb driver/.test(t), 'the review: the board is ready on Rockusb, and this is a test');
     await next(page);
     await page.click('label[for="confirm-tick"]', { timeout: 90000 });
     await page.click('#confirm-go');
@@ -184,7 +184,7 @@ try {
   const inLoader = { ...board, loaderMode: true };
   await app(inLoader, [{ ...ROCKUSB[0], loader: true }], async (page) => {
     await upgrade(page);
-    check(/RK3576 board in Loader mode is connected/.test(await page.evaluate(() => document.querySelector('#maskrom-live').textContent)), 'the line names Loader mode');
+    check(/Found: an RK3576 board in Loader mode/.test(await page.evaluate(() => document.querySelector('#maskrom-live').textContent)), 'the line names Loader mode');
     await next(page);
     await page.click('label[for="confirm-tick"]', { timeout: 90000 });
     await page.click('#confirm-go');
@@ -204,7 +204,7 @@ try {
     check(!r.result.ok && /^The board is in Loader mode, which is not available on Windows/.test(r.result.reason) && !r.lines.some((x) => /opened /.test(x)), 'where Loader mode is closed the board is not even opened');
   }, { MASKROM_STUDIO_ROCKUSB_TEST: '' });
 
-  for (const [pnp, words] of [[[{ productId: 0x350e, service: 'WinUSB' }], /on the WinUSB driver, not on Rockchip's Rockusb driver/], [[{ productId: 0x350e, service: '' }], /Windows has no driver for it/], [[], /No board in MaskROM mode yet/]]) {
+  for (const [pnp, words] of [[[{ productId: 0x350e, service: 'WinUSB' }], /on the WinUSB driver, not on Rockchip's Rockusb driver/], [[{ productId: 0x350e, service: '' }], /Windows has no driver for it/], [[], /No board in flashing mode yet/]]) {
     await app(board, pnp, async (page) => {
       await upgrade(page);
       check(words.test(await page.evaluate(() => document.querySelector('#maskrom-live').textContent)), `the driver line with ${JSON.stringify(pnp)}`);

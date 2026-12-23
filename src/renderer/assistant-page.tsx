@@ -73,6 +73,7 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
             )}
             <FormSection title={t('aip.setup')} titleElement="h3" id="ai-clients">
               <Content component="p">{t(info.on ? 'aip.setup.then' : 'aip.setup.first')}</Content>
+              {info.on && <div id="ai-say"><CopyBlock text={t('aip.say')} /><CopyBlock text={t('aip.say.broken')} /></div>}
               {clients.map((c) => (
                 <FormGroup key={c.id} fieldId={`ai-add-${c.id}`} label={c.name} role="group">
                   {c.state !== 'absent' && (
@@ -85,7 +86,7 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
               {info.launcher.commands.map((c) => (
                 <FormGroup key={c.name} fieldId={`ai-command-${c.name.replace(/\W+/g, '-')}`} label={c.name} role="group" className="ai-command">
                   {info.on && <CopyBlock text={c.command} />}
-                  <FormHelperText><HelperText><HelperTextItem>{t('aip.command', { name: c.name })}</HelperTextItem></HelperText></FormHelperText>
+                  {info.on && <FormHelperText><HelperText><HelperTextItem>{t('aip.command', { name: c.name })}</HelperTextItem></HelperText></FormHelperText>}
                 </FormGroup>
               ))}
             </FormSection>

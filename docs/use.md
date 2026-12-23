@@ -51,11 +51,12 @@ flashing mode. The board's screen stays dark.
 
 1. Unplug the power.
 2. Connect the USB-C port marked `OTG+DP` to the computer.
-3. Hold the `RECOVERY` key, plug the power in and count to three. Then let go.
+3. A new board, another system, or a board that does not start: touch the two
+   `MSK` pads together with tweezers, plug the power in and count to three.
+   Then let go.
 
-This needs the UEFI firmware 0.6.3 or later on the board. With an older one,
-press F4 during its countdown. Without it, touch the two `MSK` pads together
-with tweezers, plug the power in and count to three.
+With the UEFI firmware 0.6.3 or later on the board you need no tweezers: hold
+the `RECOVERY` key instead. With an older one, press F4 during its countdown.
 
 **TaishanPi 1M**
 
