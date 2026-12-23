@@ -303,7 +303,7 @@ function checkWords(c: UpdateCheck, t: T): string {
 
 type AppSettings = { updateCheck: boolean; appChannel: Channel; firmwareChannel: Channel; resetAfterMaskrom: boolean };
 
-export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdate, writing, onAbout, onFirmwareChannel, mode, onMode }: {
+export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdate, writing, onAbout, onFirmwareChannel, mode, onMode, assistant }: {
   mode?: UiMode | null; onMode?: (m: UiMode) => void;
   /** The firmware tier changed: the releases are read again. */
   onFirmwareChannel?: () => void;
@@ -315,6 +315,8 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
   /** The user wants it. */
   onUpdate: () => void;
   writing: boolean;
+  /** The section for AI assistants (assistant.tsx). */
+  assistant?: React.ReactNode;
 }) {
   const { t, lang, setLang, msg } = useI18n();
   const [s, setS] = useState<AppSettings | null>(null);
@@ -392,6 +394,7 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
                   onChange={(_e, v) => { set({ resetAfterMaskrom: v }); }} />
               </FormGroup>
             </FormSection>
+            {assistant}
             <FormSection title={t('cache.label')} titleElement="h3">
               <FormGroup fieldId="clear-cache">
                 <Content component="p">{cache ? t('cache.size', { size: formatBytes(cacheBytes), files: cache.images.files + cache.loaders.files }) : t('cache.looking')}</Content>

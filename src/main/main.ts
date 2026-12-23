@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
-import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
+import { fullLog, issueUrl, scrub, type ReportFacts, type Who } from '../shared/report';
 import { dirname, join } from 'node:path';
 import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
@@ -31,6 +31,10 @@ import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
+import { AiServer, type PageAnswer, type PageRequest } from './ai-server';
+import { installLauncher, launcherInfo } from './ai-install';
+import type { AiInfo } from '../shared/ipc';
+import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
@@ -1291,7 +1295,9 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
   });
   if (r.canceled || !r.filePath) return null;
   try {
-    writeFileSync(r.filePath, fullLog(reportFacts(f), reporter()));
+    const facts = reportFacts(f);
+    const calls = ai.callLines();
+    writeFileSync(r.filePath, fullLog({ ...facts, log: [...facts.log, ...(calls.length ? ['', 'Calls of assistants and the command line:', ...calls] : [])] }, reporter()));
     return { path: shownPath(r.filePath) };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -1299,6 +1305,54 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
 });
 
 ipcMain.handle('job:cancel', () => { job?.abort(); });
+
+// --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
+
+const aiDir = () => join(app.getPath('userData'), 'ai');
+/** What starts the launcher: the AppImage itself, whose mounted files are gone when it ends. */
+const aiExe = () => process.env.APPIMAGE ?? process.execPath;
+const aiAsked = new Map<number, (a: PageAnswer) => void>();
+let aiNext = 1;
+/** Hands a call to the page, which has the choices and their checks. The page may wait for a list or a download. */
+function askPage(req: PageRequest): Promise<PageAnswer> {
+  const wc = win?.webContents;
+  if (!wc || wc.isDestroyed()) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
+  const n = aiNext++;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done({ ok: false, code: 'APP_NOT_READY' }), 100_000);
+    const done = (a: PageAnswer) => { clearTimeout(timer); aiAsked.delete(n); resolve(a); };
+    aiAsked.set(n, done);
+    wc.send('ai:request', { n, req });
+  });
+}
+const pageLang = { now: null as string | null };
+const ai = new AiServer({
+  dir: aiDir(), version: app.getVersion(), page: askPage,
+  lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
+  onState: (s) => { if (win && !win.webContents.isDestroyed()) win.webContents.send('ai:changed', s); },
+  log: (line) => console.log(line),
+  scrub: (text) => scrub(text, reporter()),
+});
+const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
+async function aiStart(): Promise<void> {
+  installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
+  await ai.start();
+}
+ipcMain.handle('ai:state', () => aiInfo());
+ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
+  try {
+    if (on === true) await aiStart(); else ai.stop();
+    saveSettings({ ...loadSettings(), aiControl: on === true });
+    return aiInfo();
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+ipcMain.handle('ai:cli-writes', (_e, on: unknown) => ai.setCliWrites(on === true));
+ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === win?.webContents) aiAsked.get(n)?.(answer); });
+ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
+ipcMain.on('ai:attention', () => { if (!HIDDEN) win?.flashFrame(true); });
+app.on('will-quit', () => ai.stop());
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------
 
@@ -1439,6 +1493,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb);
   createWindow();
+  if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });
 
 app.on('window-all-closed', () => app.quit());

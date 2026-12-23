@@ -2,7 +2,7 @@
 // the page and the Maskrom worker (browser, ES modules), and the WASM
 // rkdeveloptool from vendor/rkdeveloptool-wasm/ (scripts/build-wasm.sh).
 import { build } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 // For the About dialog: the commit this is built from (CI's, else git's), the
@@ -22,6 +22,17 @@ const node = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', 
   define: { __BUILD_COMMIT__: JSON.stringify(commit) } };
 await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'build/main/main.js' });
 await build({ ...node, entryPoints: ['src/preload/preload.ts'], outfile: 'build/preload/preload.js' });
+// Runs from the app's data folder as plain Node, so everything is in the one file (main/ai-install.ts).
+const launcher = await build({ ...node, external: [], sourcemap: false, metafile: true, minify: prod, entryPoints: ['src/ai/launcher.ts'], outfile: 'build/ai/launcher.js',
+  define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) } });
+// The licences of what is in that file (MIT and BSD: the MCP SDK and what it uses).
+const packed = [...new Set(Object.keys(launcher.metafile.inputs).map((f) => /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(f)?.[1]).filter(Boolean))].sort();
+writeFileSync('build/ai/launcher.LICENSES.txt', packed.map((dir) => {
+  const { name, version, license } = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8'));
+  const text = readdirSync(dir).filter((f) => /^licen[cs]e/i.test(f)).map((f) => readFileSync(`${dir}/${f}`, 'utf8').trim()).join('\n\n');
+  if (!/^(MIT|BSD-[23]-Clause|ISC)$/.test(license)) throw new Error(`${name} ${version} in the launcher is ${license}, not one of the licences checked for this app (GPL-2.0-only)`);
+  return `${name} ${version} (${license})\n\n${text}\n`;
+}).join(`\n${'-'.repeat(70)}\n\n`));
 await build({ ...node, entryPoints: ['src/helper/write-helper.ts'], outfile: 'build/helper/write-helper.js' });
 
 const web = { bundle: true, platform: 'browser', target: 'chrome130', format: 'esm', minify: prod, sourcemap: !prod, logLevel: 'warning' };

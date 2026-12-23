@@ -134,3 +134,6 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 .boot-order .boot-off td { color: var(--pf-t--global--text--color--subtle); }
 .boot-order .boot-move { display: flex; gap: var(--pf-t--global--spacer--xs); }
 .boot-order .boot-file { overflow-wrap: anywhere; }
+
+/* What an assistant or the command line called (assistant.tsx). */
+.ai-calls { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); }

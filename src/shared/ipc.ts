@@ -12,6 +12,8 @@ import type { CacheInfo, ClearResult } from '../main/cache';
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import type { Soc, WindowsVersion } from './windows-version';
 import type { DriverRelease } from './driver-releases';
+import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
+import type { LauncherInfo } from '../main/ai-install';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -214,6 +216,23 @@ export type BoardJobRequest =
   | { kind: 'firmware'; boardId: BoardId; device: string; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
 
+/** Control by an AI assistant or the command line (docs/dev/ai-control.md). */
+export type AiInfo = AiState & { launcher: LauncherInfo };
+export interface AiApi {
+  state(): Promise<AiInfo>;
+  /** Only the switch in Settings and the Stop button call these. */
+  set(on: boolean): Promise<AiInfo | { error: string }>;
+  setCliWrites(on: boolean): Promise<void>;
+  onState(cb: (s: AiState) => void): () => void;
+  /** The page answers each request once. */
+  onRequest(cb: (n: number, req: PageRequest) => void): () => void;
+  reply(n: number, answer: PageAnswer): void;
+  /** Marks the app's window in the taskbar; it is not brought to the front under the person's hands. */
+  attention(): void;
+  /** The page's language: the server's own answers use it too. */
+  setLang(lang: string): void;
+}
+
 export interface ImagerApi {
   platform: string;
   version: string;
@@ -304,6 +323,7 @@ export interface ImagerApi {
   copyText?(text: string): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   setTheme(theme: 'light' | 'dark'): void;
+  ai?: AiApi;
   /** A write is running (the words to ask with before the window closes), or null once it has ended. */
   setBusy?(ask: { title: string; text: string; stay: string; leave: string } | null): void;
 }

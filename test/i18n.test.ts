@@ -18,8 +18,8 @@ describe('i18n', () => {
 
   it('has every key the page uses, in both languages', () => {
     const used = new Set<string>();
-    for (const f of ['App.tsx', 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx']) {
-      for (const m of src(f).matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
+    for (const f of ['App.tsx', 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx', 'assistant.tsx']) {
+      for (const m of src(f).matchAll(/\btt?\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
     }
     const missing = [...used].filter((k) => !MESSAGES[k]);
     expect(missing).toEqual([]);
