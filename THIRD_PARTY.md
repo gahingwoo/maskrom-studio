@@ -13,6 +13,7 @@ has this file, LICENSE and `licenses` in the app's `resources` folder.
 | libusb 1.0.29, linked into it | the same WebAssembly file | LGPL-2.1-or-later (`LGPL-2.1.txt`) |
 | etcher-sdk 10.2.20, Balena | `node_modules` in `app.asar`, and the writer | Apache-2.0 (`Apache-2.0.txt`) |
 | the npm packages etcher-sdk and drivelist need | the same | mostly MIT, ISC and Apache-2.0; each package's own licence file, or `npm-bundled.txt` where it has none |
+| smol-toml 1.9.1 | compiled into `build/main` | BSD-3-Clause (`npm-bundled.txt`) |
 | React, PatternFly, focus-trap, @noble/hashes and the packages they need | compiled into `build/renderer` | MIT, 0BSD (`npm-bundled.txt`) |
 | Red Hat Display, Text and Mono fonts | `build/renderer/assets` | OFL-1.1 (`RedHatFont-OFL-1.1.txt`) |
 | Font Awesome Free and PatternFly icon fonts | `build/renderer/assets` | OFL-1.1 (`FontAwesome.txt`); MIT |

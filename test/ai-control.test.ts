@@ -420,7 +420,7 @@ describe('texts and tables', () => {
       ['The board was disconnected. The eMMC is only partly written: run the same write again.', 'BOARD_GONE_PARTLY_WRITTEN'], ['The board was disconnected.', 'BOARD_GONE'], ['Stopped before writing. Nothing was written.', 'REFUSED_BY_PERSON'],
       ['Administrator rights were not granted. Nothing was written.', 'NOT_ADMIN'], ['net::ERR_INTERNET_DISCONNECTED', 'DOWNLOAD_FAILED'], ['3 of 40 samples do not read back as written.', 'READBACK_WRONG'],
       ['The firmware on the eMMC is for the ArmSoM CM5-IO, not the Radxa ROCK 4D. Turn on', 'WRONG_BOARD'], ['Reading the eMMC failed at sector 64.', 'STORAGE_UNREADABLE'], ['Another job is running.', 'JOB_RUNNING'],
-      ['The download does not match the release', 'CHECKSUM_WRONG'], ['Cancelled.', 'CANCELLED'], ['Something nobody knows', 'FAILED'],
+      ['The download does not match the release', 'CHECKSUM_WRONG'], ['Cancelled.', 'CANCELLED'], ['"x.iso" was replaced or changed after it was checked. Choose it again. Nothing was written.', 'PLAN_CHANGED'], ['Something nobody knows', 'FAILED'],
     ] as const) expect(codeOf(m), m).toBe(c);
     for (const c of ERROR_CODES) for (const lang of ['en', 'zh-CN'] as const) {
       const e = explain(c, lang);
