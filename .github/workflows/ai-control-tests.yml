@@ -1,11 +1,15 @@
 name: AI control, acceptance
 
 # test/ai-control: the harness against its mock with every fault, then the
-# simulated board in the real app, then, where the app has AI control
-# (test/ai-control/binding.json), all checks against it.
+# simulated board in the real app, then all checks against the app.
+# It tests the commit it runs on: at night main, else the push or pull request that touched one of these.
 on:
+  schedule:
+    - cron: '23 15 * * *'
   push:
-    branches: [ai-control-tests]
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'test/ai-control/**', '.github/workflows/ai-control-tests.yml']
+  pull_request:
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'test/ai-control/**', '.github/workflows/ai-control-tests.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,6 +30,7 @@ jobs:
         os: [ubuntu-24.04, windows-2022]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -50,16 +55,8 @@ jobs:
       run:
         shell: bash
     steps:
-      # The app from ai-control, the tests from here: who writes the one does not change the other.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ai-control
-      - name: The tests of this branch
-        run: |
-          git rev-parse HEAD
-          git fetch -q --depth 1 origin "$GITHUB_SHA"
-          rm -rf test/ai-control
-          git checkout FETCH_HEAD -- test/ai-control
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22

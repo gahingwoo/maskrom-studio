@@ -12,7 +12,7 @@ const FAULTS = {
   'many-clients': ['twoClients', 'T08'], 'place-stays': ['twoClients', 'T04'], 'no-allow': ['allow', 'N01'], 'allow-no-ignored': ['allow', 'N04'],
   'no-erase-list': ['readingIsFree', 'F04'], 'no-log': ['readingIsFree', 'F07'], 'cli-noise': ['readingIsFree', 'C01'], 'cli-exit-0': ['readingIsFree', 'C02'],
   'write-on-prepare': ['windows', 'W03'], 'confirm-arg': ['windows', 'W00'], 'cancel-answers': ['windows', 'W10'], 'progress-backwards': ['windows', 'W11'], 'progress-after': ['windows', 'W11'], 'progress-other-token': ['windows', 'W11'],
-  'wrong-board-ok': ['refusals', 'E20'], 'closed-open': ['refusals', 'E40'], 'unstable-code': ['refusals', 'E70'], 'no-next': ['refusals', 'E10'], 'log-only-good': ['refusals', 'E40l'], 'stop-ignored': ['stop', 'S14'], 'tool-stops-write': ['stop', 'S12'], 'stop-says-done': ['stop', 'S11'],
+  'wrong-board-ok': ['refusals', 'E20'], 'closed-open': ['refusals', 'E40'], 'unstable-code': ['refusals', 'E70'], 'no-next': ['refusals', 'E10'], 'log-only-good': ['refusals', 'E40l'], 'stop-ignored': ['stop', 'S14'], 'tool-stops-write': ['stop', 'S12'], 'stop-says-done': ['stop', 'S11'], 'write-dies-with-client': ['clientDies', 'K01'],
 };
 const only = process.argv.slice(2);
 let failures = 0;

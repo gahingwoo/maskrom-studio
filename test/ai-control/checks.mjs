@@ -516,6 +516,29 @@ export const scenarios = {
     }
   },
 
+  // Decided: a write the person started is theirs. The assistant may die; whoever connects next sees how far it is.
+  async clientDies(t, { check }) {
+    const s = await t.open({ board: { slowWrites: true } });
+    try {
+      const x = await join_(s, 'modern', 'mortal');
+      const y = await prepare(x, t.jobs.windows);
+      if (isError(y.m) || !await question(s, x, y.known)) { check('K01', false, 'the client dies during a write: nothing was prepared', y.m); return; }
+      await s.person.confirm();
+      await until(() => writes(s).length > 5, 120000);
+      x.c.kill();
+      await until(() => x.c.exit, 5000);
+      const a = writes(s).length;
+      check('K01', !!await until(() => writes(s).length > a + 3, 10000) && s.alive(), `the client dies during a write: the write goes on (${a}, then ${writes(s).length})`);
+      const z = await join_(s, 'modern', 'mortal');
+      const d = data(await act(z, 'job', y.known));
+      check('K02', state(d) === 'running' && /percent|progress/i.test(JSON.stringify(d)), 'the client that connects again sees that it runs, and how far it is', d);
+      const e = await ended(z, y.known, 600000);
+      check('K03', state(e) === 'done' && s.journal().some((q) => q.op === 'reset'), 'and its end: the write goes through and the board is restarted', e);
+      check('K04', !(await s.person.pending()), 'no question is left open');
+      z.c.kill();
+    } finally { await s.close(); }
+  },
+
   async appClosed(t, { check }) {
     let s = await t.open({ board: { slowWrites: true } });
     try {
