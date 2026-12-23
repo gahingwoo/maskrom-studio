@@ -355,6 +355,18 @@ jobs:
           reg load HKLM\CHS "$w\Windows\System32\config\SOFTWARE" | Out-Null
           $run = (Get-ItemProperty 'HKLM:\CHS\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'Maskrom Studio first boot'
           if (-not $run) { $bad += 'the Run value' }
+          # No search for updates in Windows setup (oobe-updates.ts), and each value noted for the first-boot script.
+          $oobe = @(foreach ($v in @('Microsoft\Windows\CurrentVersion\OOBE\TestHooks|TestZDPScanTimeoutSeconds', 1), @('Microsoft\Windows\CurrentVersion\Setup\OOBE|SkipZDP', 1),
+              @('Policies\Microsoft\Windows\OOBE|AllowOOBEUpdates', 0), @('Policies\Microsoft\Windows\WindowsUpdate|DeferQualityUpdates', 1),
+              @('Policies\Microsoft\Windows\WindowsUpdate|DeferQualityUpdatesPeriodInDays', 0),
+              @('Policies\Microsoft\Windows\WindowsUpdate|PauseQualityUpdatesStartTime', (Get-Date).ToUniversalTime().AddDays(-7).ToString('yyyy-MM-dd'))) {
+            $k, $n = $v[0] -split '\|'
+            $has = [Microsoft.Win32.Registry]::GetValue("HKEY_LOCAL_MACHINE\CHS\$k", $n, $null)
+            $noted = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\CHS\Maskrom Studio\FirstBoot\oobe-updates\Set', $v[0], $null)
+            if ("$has" -ne "$($v[1])" -or "$noted" -ne "$($v[1])") { $bad += "$($v[0]): $has, noted $noted" }
+            "$n=$has"
+          })
+          Write-Host "Updates in setup: $($oobe -join ' ')"
           $certs = @(Get-ChildItem 'HKLM:\CHS\Microsoft\SystemCertificates\TrustedPublisher\Certificates' -ErrorAction SilentlyContinue).Count
           if (-not $certs) { $bad += 'the certificates' }
           Write-Host "Run: $run; $certs certificates; $((Get-Content C:\hb\rk3576-drivers\infs.txt | Where-Object { $_ -ne 'nosuch.inf' }).Count) INFs"
@@ -389,6 +401,91 @@ jobs:
           $out
           if ($LASTEXITCODE -ne 1 -or $out[-1] -notmatch '^FAIL' -or -not ($out -match 'nosuch\.inf')) { throw 'the self-test did not report' }
           $global:LASTEXITCODE = 0
+      - name: Updates during setup, taken back on the desktop, in Windows PowerShell 5.1
+        if: matrix.board == 'tspi3m'
+        shell: powershell
+        run: |
+          # The install's own script, on this runner's registry instead of an offline hive.
+          (Get-Content C:\hb\woa-oobe-updates.cmd -Raw).Replace('HKLM\WOAOFF', 'HKLM\SOFTWARE') | Set-Content -Encoding ascii C:\w\oobe.cmd
+          $wu = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+          Remove-Item $wu -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item $wu -Force | Out-Null; Set-ItemProperty $wu ExcludeWUDriversInQualityUpdate 1
+          cmd /c C:\w\oobe.cmd | Out-Null
+          . C:\hb\woa-firstboot.ps1 -Phase Status
+          function Left { @(Get-OobeSetValues).Count }
+          if ((Left) -ne 6) { throw "$(Left) values noted" }
+          # Setup, or nobody at the desktop: it waits, and that is no attempt.
+          function Test-SetupLeftBehind { $false }
+          if (Invoke-Steps $MachineSteps $MachineKey @('oobe-updates')) { throw 'finished without a desktop' }
+          $s = Get-StepState $MachineKey 'oobe-updates'
+          if ($s.State -ne 'waiting' -or $s.Attempts -ne 0 -or (Left) -ne 6) { throw "$($s.State) $($s.Attempts)" }
+          # A value somebody has changed since is theirs.
+          Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' AllowOOBEUpdates 1
+          function Test-SetupLeftBehind { $true }
+          if (-not (Invoke-Steps $MachineSteps $MachineKey @('oobe-updates'))) { throw 'not finished on the desktop' }
+          if ((Get-StepState $MachineKey 'oobe-updates').State -ne 'done' -or (Left)) { throw "$(Left) values left" }
+          if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE\TestHooks') { throw 'TestHooks is still there' }
+          if ((Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\OOBE').GetValue('SkipZDP')) { throw 'SkipZDP is still there' }
+          $names = (Get-Item $wu).GetValueNames() -join ' '
+          if ($names -ne 'ExcludeWUDriversInQualityUpdate') { throw "WindowsUpdate policy: $names" }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE').AllowOOBEUpdates -ne 1) { throw 'a value of somebody else was taken' }
+          # The next start: nothing more to do.
+          if (-not (Invoke-Steps $MachineSteps $MachineKey @('oobe-updates'))) { throw 'not finished at the next start' }
+          # An image with its own deferral policy keeps it.
+          Set-ItemProperty $wu DeferQualityUpdates 1; Set-ItemProperty $wu DeferQualityUpdatesPeriodInDays 5
+          cmd /c C:\w\oobe.cmd | Out-Null
+          if ((Get-ItemProperty $wu).DeferQualityUpdatesPeriodInDays -ne 5 -or (Get-Item $wu).GetValue('PauseQualityUpdatesStartTime')) { throw 'the policy of the image was changed' }
+          [void](Remove-OobeSetValues)
+          if ((Get-ItemProperty $wu).DeferQualityUpdates -ne 1) { throw 'the policy of the image was taken out' }
+          Remove-Item $wu -Recurse -Force
+          $global:LASTEXITCODE = 0
+      - name: The window at the first sign-in
+        if: matrix.board == 'tspi3m'
+        shell: powershell
+        run: |
+          # As installed: the script beside SetupComplete.cmd; a process that stands for the per-user steps.
+          New-Item -ItemType Directory -Force C:\Windows\Setup\Scripts, C:\w\shots | Out-Null
+          Copy-Item C:\hb\SetupComplete.cmd, C:\hb\woa-firstboot.ps1, C:\hb\woa-selftest.ps1 C:\Windows\Setup\Scripts\
+          . C:\hb\woa-firstboot.ps1 -Phase Status
+          Set-Content C:\Windows\Setup\Scripts\woa-charsiu.ps1 '#'; Set-Content (Join-Path $DataDir 'charsiu-desktop-setup.exe') 'x'
+          foreach ($n in Get-MachineStepNames) { Set-StepState $MachineKey $n 'done' 1 '' }
+          Set-StepState $MachineKey 'timesync' 'gave-up' 3 ''
+          Set-RegValue $UserKey 'Running' 'charsiu-desktop'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("C:\w\shots\$name.png")
+          }
+          foreach ($c in 'zh-CN', 'en-US') {
+            Set-Culture $c
+            $Lang = if ($c -eq 'zh-CN') { 1 } else { 0 }
+            Set-StepState $UserKey 'charsiu-desktop' '' 0 ''; Set-StepState $UserKey 'selftest' '' 0 ''
+            Set-RegValue $UserKey 'Running' 'charsiu-desktop'
+            $steps = Start-Process powershell -ArgumentList '-NoProfile -Command Start-Sleep 600' -WindowStyle Hidden -PassThru
+            # Just as Start-StepWindow starts it.
+            $p = Start-Process powershell -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\Scripts\woa-firstboot.ps1 -Phase Window -From $($steps.Id)" -WindowStyle Hidden -PassThru
+            for ($i = 0; $i -lt 40 -and -not $p.MainWindowTitle; $i++) { Start-Sleep 1; $p.Refresh() }
+            Write-Host "$c, window after $i s: '$($p.MainWindowTitle)'"
+            Start-Sleep 3; Shot "$c-running"
+            $v = Get-StepView $true 5
+            Write-Host ($v | Out-String); if ($v.Over -or -not ($v.Lines -match 'Charsiu')) { throw 'the running step is not named' }
+            if ($p.MainWindowTitle -ne 'Maskrom Studio') { throw 'no window to see' }
+            Set-StepState $UserKey 'charsiu-desktop' 'done' 1 ''; Set-StepState $UserKey 'selftest' 'done' 1 ''
+            Remove-RegValue $UserKey 'Running'; Stop-Process $steps.Id
+            Start-Sleep 6; Shot "$c-end"
+            $v = Get-StepView $false 90
+            Write-Host ($v | Out-String); if (-not $v.Over -or -not ($v.Lines -match 'Charsiu Desktop') -or -not ($v.Lines -match 'woa-firstboot\.log')) { throw 'the end does not say what is there and what failed' }
+            $p.Refresh(); if ($p.HasExited) { throw 'the window with a failure did not stay' }
+            Stop-Process $p.Id
+          }
+          Get-Content $MainLog -Tail 5
+          $global:LASTEXITCODE = 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.board == 'tspi3m'
+        with:
+          name: first-sign-in-window
+          path: C:\w\shots
       # For a board installed before: copy it there and run it with -Console.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && matrix.board == 'tspi3m'

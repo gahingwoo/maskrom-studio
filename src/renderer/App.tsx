@@ -241,6 +241,8 @@ export function App() {
   const [trimSimple, setTrimSimple] = useState(true);
   const [trimPick, setTrimPick] = useState<TrimOptions>(RECOMMENDED_TRIM);
   const [rkToolsOn, setRkToolsOn] = useState(true);
+  // Windows' first setup does not look for updates (oobe-updates.ts): always in Simple mode, a switch in Advanced mode.
+  const [oobeSkipPick, setOobeSkipPick] = useState(true);
   // Charsiu Desktop, on by default (decided 2026-11-25; charsiu-desktop.ts): the app only, no model.
   const [charsiuOn, setCharsiuOn] = useState(DEFAULT_SETUP.charsiuDesktop === true);
   // worproject's usbehci_nointerlocked, downloaded at install time (third-party-drivers.ts): on unless the user skips it.
@@ -607,13 +609,14 @@ export function App() {
   const charsiuThere = !!releases?.charsiu && !!board?.npu;
   const charsiuDesktop = charsiuOn && charsiuThere;
   const skipOn = skip && mode !== 'simple';
+  const oobeSkip = mode === 'simple' || oobeSkipPick;
   // Optional drivers (Advanced mode): what the chosen package offers for this board and build, and what is ticked of it.
   const optOffered = mode === 'advanced' && task === 'windows' && packageThere ? optionalFor(driverRel, boardId, edition?.build) : [];
   const optChosen = optPick.filter((d) => optOffered.some((x) => x.dir === d));
   const setup: SetupOptions = { skipSetup: skipOn ? account : null, ssh, sshKey: ssh ? sshKey : '', ...(layoutChoice ? { layout: layoutChoice } : {}),
     ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}), ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}),
     ...(hybridOn && hybridDefault === 'armbian' ? { osSetupPending: true } : {}),
-    ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
+    ...(oobeSkip ? {} : { skipOobeUpdates: false }), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
   const accountErr = skipOn ? accountProblem(account) : null;
   const passwordMismatch = skipOn && account.password !== password2;
   const keyErr = ssh ? sshKeyProblem(sshKey) : null;
@@ -2035,6 +2038,10 @@ export function App() {
             <Content component="p" className="muted">{t('setup.secret')}</Content>
           </>
         )}
+        <FormGroup label={t('setup.updates')} fieldId="oobe-updates" role="group">
+          <Switch id="oobe-updates" label={t('setup.updates.off')} isChecked={oobeSkipPick} onChange={(_e, v) => setOobeSkipPick(v)} />
+          <FormHelperText><HelperText><HelperTextItem>{t('setup.updates.desc')}</HelperTextItem></HelperText></FormHelperText>
+        </FormGroup>
         <FormGroup label={t('setup.ssh')} labelHelp={<Help id="ssh" />} fieldId="ssh" role="group">
           <Switch id="ssh" label={t('setup.ssh.on')} isChecked={ssh} onChange={(_e, v) => setSsh(v)} />
           <FormHelperText><HelperText><HelperTextItem>{t('setup.ssh.desc', { version: OPENSSH.version })}</HelperTextItem></HelperText></FormHelperText>
@@ -2143,6 +2150,7 @@ export function App() {
           keyboard: account.keyboard || (account.locale ? account.locale : t('setup.locale.none')),
           zone: account.timeZone || t('setup.timezone.none'),
         })] as [string, string]] : []),
+        [t('setup.updates'), t(oobeSkip ? 'review.updates.off' : 'review.updates.on')],
         [t('review.ssh'), ssh ? t('review.ssh.on', { key: sshKey.trim() ? t('review.ssh.key') : '' }) : t('review.ssh.off')],
         [t('review.drivers'), t(packageThere ? 'review.drivers.package' : 'review.drivers.value', { label: driverWords, file: driverFile, extra: drivers ? t('review.drivers.extra', { name: drivers.name }) : '' })
           + (driverNotice === 'warn' ? t('review.drivers.win10') : '') + (optChosen.length ? t('review.drivers.optional', { list: optChosen.join(', ') }) : '')
@@ -2757,6 +2765,7 @@ export function App() {
         + (armbianKeepSd ? `. ${t('armbian.boot.keep.windows')}` : '')] as [string, string]] : []),
       [t('s.confirm.erased'), eraseText],
       [t('s.confirm.checked'), checkedText()],
+      ...(task === 'windows' ? [[t('setup.updates'), t('review.updates.off')] as [string, string]] : []),
       ...(task === 'windows' ? [[t('s.confirm.time'), t(onPc ? 's.time.windows.drive' : 's.time.windows')] as [string, string]]
         : task === 'armbian' && armbianFound ? [[t('s.confirm.time'), t('s.time.armbian', { size: formatBytes(armbianFound.size) })] as [string, string]] : []),
       [t('s.confirm.after'), [otherTarget ? fwText(board, otherTarget, 'done') : t(task === 'windows' && onPc ? 's.after.windows.drive' : armbianKeepSd ? 's.after.armbianKeepSd' : armbianKeep ? 's.after.armbianKeep'

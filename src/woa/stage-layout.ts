@@ -45,6 +45,7 @@ import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
 import { SELFTEST_FILE, selfTestScript } from './selftest';
 import { desktopScripts } from './desktop-tools';
 import { BROWSER_GPU_FILE, browserGpuScript } from './browser-gpu';
+import { OOBE_UPDATES_FILE, oobeUpdatesCmd } from './oobe-updates';
 import { ESP_MIB, GiB, layoutIni, MiB, MIN_WINDOWS_CHOSEN, MSR_MIB, planLayout, WHOLE_DISK, type Layout, type LayoutChoice } from './windows-layout';
 import { ATTR_LEGACY_BOOTABLE, minArmbianBytes, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts } from './armbian-hybrid';
 import type { FreshFirmware } from './fresh-firmware';
@@ -292,6 +293,7 @@ export function planStage(o: StageInput): StagePlan {
   const certs = trustedCerts(catalogs);
   const generated = [
     ...(certs.length ? [{ name: 'woa-certs.cmd', source: bytesSource(crlf(certsCmd(certs))) }] : []),
+    ...(setup.skipOobeUpdates !== false ? [{ name: OOBE_UPDATES_FILE, source: bytesSource(crlf(oobeUpdatesCmd())) }] : []),
     { name: 'SetupComplete.cmd', source: bytesSource(crlf(setupComplete(setup))) },
     { name: FIRSTBOOT_FILE, source: bytesSource(crlf(firstBootScript())) },
     { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion, soc: o.board.soc }))) },

@@ -94,6 +94,8 @@ export interface SetupOptions {
   rkTools?: boolean;
   /** Install Charsiu Desktop (charsiu-desktop.ts) for the first user who signs in; no model. */
   charsiuDesktop?: boolean;
+  /** Windows' first setup does not look for updates (oobe-updates.ts): on unless false. */
+  skipOobeUpdates?: boolean;
   /**
    * Take an older tools bundle's --disable-direct-composition back out of
    * Edge, Chrome and WebView2 (browser-gpu.ts): on unless false.

@@ -59,9 +59,9 @@ export const WIFI_FIRMWARE_FILE = 'woa-wifi-firmware.ps1';
 export const DRIVER_FIRMWARE_DIR = 'woa-firmware';
 export const FIRSTBOOT_LOG = '%WINDIR%\\Logs\\woa-firstboot.log';
 /** The machine steps in the order the script runs them (its $MachineSteps). */
-export const MACHINE_STEPS = ['grow-windows', 'ssh', 'timesync', 'wifi-firmware', 'driver-firmware', 'setup-pending', 'chrome', 'rk3576-tools', 'browser-gpu', 'desktop-tools', 'autologon', 'unattend'] as const;
+export const MACHINE_STEPS = ['oobe-updates', 'grow-windows', 'ssh', 'timesync', 'wifi-firmware', 'driver-firmware', 'setup-pending', 'chrome', 'rk3576-tools', 'browser-gpu', 'desktop-tools', 'autologon', 'unattend'] as const;
 /** Machine steps the script runs without a SetupComplete.cmd section: they check for themselves whether they apply. */
-export const SCRIPT_STEPS = ['wifi-firmware', 'driver-firmware'] as const;
+export const SCRIPT_STEPS = ['oobe-updates', 'wifi-firmware', 'driver-firmware'] as const;
 export type MachineStep = Exclude<(typeof MACHINE_STEPS)[number], (typeof SCRIPT_STEPS)[number]>;
 
 export function firstBootScript(): string {

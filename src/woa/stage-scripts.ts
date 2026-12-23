@@ -237,6 +237,13 @@ reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 echo Letting OOBE finish without a network.
 reg load HKLM\WOAOFF W:\Windows\System32\config\SOFTWARE >> "%LOG%" 2>&1 || goto :faillog
 reg add HKLM\WOAOFF\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: Windows setup may ask for a network.
+rem Windows setup does not look for updates (oobe-updates.ts); the first-boot script takes this back on the desktop.
+if exist "%STAGE%\woa-oobe-updates.cmd" (
+  echo Windows setup: no search for updates until the desktop.
+  set OOBEBAD=
+  call "%STAGE%\woa-oobe-updates.cmd" >> "%LOG%" 2>&1
+  if defined OOBEBAD >> "%LEFT%" echo Registry: Windows setup may look for updates, which takes a while.
+)
 rem The first-boot steps at every sign-in until they are finished (firstboot.ts): Windows 10
 rem with an OEM key never runs SetupComplete.cmd, and a RunOnce value written here never ran
 rem there; the RK3576 tools' Run value, written the same way, did.
