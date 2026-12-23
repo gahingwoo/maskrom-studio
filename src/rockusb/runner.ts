@@ -14,7 +14,7 @@
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
 import type { Runner } from '../maskrom/sequence';
 import { factoryGpt, SPARSE_MAGIC, sparsePieces } from './factory';
-import { changeStorage, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, writeLba } from './protocol';
+import { capability, changeStorage, chipInfo, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, TO_MASKROM, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
 
 /** Sectors per command, as rkflash and rkdeveloptool use with this driver. */
@@ -48,6 +48,19 @@ const TABLE_SECTORS = 34;
 export function serialOf(d: UsbDevice): string | null {
   const last = d.instance.split('\\').pop() ?? '';
   return last && !last.includes('&') ? last : null;
+}
+
+/**
+ * Rockchip's Loader mode: the maker's U-Boot runs, not a loader this app sent. By the USB version in the device
+ * descriptor, as rkdeveloptool does: odd (0x0201, 0x0301) in Loader mode, even in MaskROM and in the loader for it
+ * (Rockchip's U-Boot, f_rockusb.c). Without the descriptor every serial number but that loader's counts as Loader mode:
+ * then the board is asked, never just written.
+ */
+export function inLoaderMode(d: UsbDevice): boolean {
+  const version = /\bdescriptor bcdUSB ([0-9a-f]{4})\b/i.exec(d.details)?.[1];
+  if (version) return (parseInt(version, 16) & 1) === 1;
+  const serial = serialOf(d);
+  return serial !== null && serial.toUpperCase() !== 'ROCKCHIP';
 }
 
 /** The board or its driver is left in a state only unplugging ends; the page shows how (messages.ts stuck.*). */
@@ -138,7 +151,7 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
     const d = theOne(await list());
     if (who && d.location !== who.location) throw changed(`USB port ${d.location || '?'}, before ${who.location || '?'}`);
     // Not in MaskROM: the open itself is harmless, but only a command can follow it here.
-    if (serialOf(d) === null) throw new Error('the board is in MaskROM mode, which takes only the loader; nothing was sent');
+    if (serialOf(d) === null && !inLoaderMode(d)) throw new Error('the board is in MaskROM mode, which takes only the loader; nothing was sent');
     await t.open(d.path);
     step(`opened ${d.instance}`);
     open = d;
@@ -209,13 +222,14 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
   };
 
   const commands: Record<string, (a: string[], say: (l: string) => void) => Promise<void>> = {
-    // Always "Maskrom": with "Loader" the write flow would take the loader as running without asking (rfi).
+    // "Loader" only for Loader mode, which maskrom/loader-mode.ts asks first. The loader this app sends says
+    // "Maskrom", as on the RK3576: with "Loader" the write flow would take it as running without asking (rfi).
     async ld(_a, say) {
       const boards = await list();
       if (open && !boards.some((d) => d.path === open!.path)) await close();
       if (boards.length === 0) { say('not found any devices!'); return; }
       if (boards.length === 1) theOne(boards);
-      boards.forEach((d, i) => say(`DevNo=${i + 1}\tVid=0x${d.vid.toString(16)},Pid=0x${d.pid.toString(16)},LocationID=${d.location || '?'}\tMaskrom`));
+      boards.forEach((d, i) => say(`DevNo=${i + 1}\tVid=0x${d.vid.toString(16)},Pid=0x${d.pid.toString(16)},LocationID=${d.location || '?'}\t${inLoaderMode(d) ? 'Loader' : 'Maskrom'}`));
     },
     async db([path], say) {
       const file = files.get(path);
@@ -242,12 +256,13 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
       await sleep(1000); // rkdeveloptool waits here too
     },
     async rfi(_a, say) {
-      let asked = false;
+      let asked: UsbDevice | null = null;
       let f: FlashInfo;
       const from = now();
-      try { f = await onBoard(() => { asked = true; return flashInfo(t); }); } catch (e) {
+      try { f = await onBoard(() => { asked = open; return flashInfo(t); }); } catch (e) {
         // Whatever has the serial number does not run our loader, and the failed command may have blocked it.
-        if (asked && !loaderSent && !who) spoiled = `rfi: ${String((e as Error)?.message ?? e)}`;
+        // In Loader mode a missing command is an answer, and MaskROM mode comes after a restart.
+        if (asked && !inLoaderMode(asked) && !loaderSent && !who) spoiled = `rfi: ${String((e as Error)?.message ?? e)}`;
         throw e;
       }
       step(`rfi answered in ${(now() - from).toFixed(0)} ms`);
@@ -258,6 +273,15 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
       say(`\tManufacturer: ${makerName(f.maker)}, value=${f.maker.toString(16).toUpperCase().padStart(2, '0')}`);
       say(`\tFlash Size: ${Math.floor(f.sectors / 2048)} MB`);
       say(`\tFlash Size: ${f.sectors} Sectors`);
+    },
+    // In rkdeveloptool's words. Asked before rfi: they say nothing about which board it is.
+    async rci(_a, say) {
+      const d = await onBoard(() => chipInfo(t));
+      say(`Chip Info: ${[...d].map((x) => ` ${x.toString(16).toUpperCase()}`).join('')}`);
+    },
+    async rcb(_a, say) {
+      const d = await onBoard(() => capability(t));
+      say(`Capability:${[...d].map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ')} `);
     },
     async wl([where, path], say) {
       const lba = num(where);
@@ -331,9 +355,15 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
       if (!(await onBoard(() => changeStorage(t, n)))) throw new Error(`storage ${n} is not available`);
       say('Change Storage OK.');
     },
-    async rd(_a, say) {
-      needsAnswer();
-      try { await onBoard(() => resetDevice(t)); } finally { who = null; table = null; checked = false; loaderSent = false; await close(); }
+    async rd([code], say) {
+      const sub = code === undefined ? 0 : num(code);
+      if (sub === TO_MASKROM) {
+        // Its loader may have no rfi, so that is not asked for here, nor when the board is opened again.
+        if (!inLoaderMode(theOne(await list()))) throw new Error('the board is not in Loader mode');
+        who = null;
+      } else if (sub === 0) needsAnswer();
+      else throw new Error(`reset subcode ${sub} is not used`);
+      try { await onBoard(() => resetDevice(t, sub)); } finally { who = null; table = null; checked = false; loaderSent = false; await close(); }
       say('Reset Device OK.');
     },
   };

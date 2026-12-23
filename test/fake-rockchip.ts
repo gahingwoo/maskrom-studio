@@ -33,6 +33,16 @@ export interface FakeOptions {
   loaderLooksLikeMaskrom?: boolean;
   /** The loader already runs (an earlier attempt), looking like Maskrom. */
   loaderAlreadyRunning?: boolean;
+  /** Rockchip's Loader mode: the maker's U-Boot runs (bcdUSB 0x0201). It takes no loader (db). */
+  loaderMode?: boolean;
+  /** The chip as the loader names it; from the product ID unless given, '' for zeros (mainline U-Boot). */
+  chip?: string;
+  /** The first two capability bytes, 0x15 0x07 (Rockchip's U-Boot, eMMC) unless given. */
+  capability?: [number, number];
+  /** Commands the loader does not have: it answers with a failed status and no data, as mainline U-Boot does. */
+  lacks?: number[];
+  /** What reset with subcode 3 brings: MaskROM mode unless given; the same Loader again; or no Rockchip device (the system starts). */
+  resetTo?: 'maskrom' | 'loader' | 'away';
   /** The USB product ID: 0x350e (RK3576) unless given; 0x350a for an RK3566. */
   productId?: number;
   /** The status every write (0x15), or every read (0x14), ends with; 2 is a phase error. */
@@ -103,6 +113,8 @@ export class FakeBoard {
   current: number;
   loaderBytes = 0;
   resets = 0;
+  /** Resets with subcode 3, not counted in `resets`. */
+  toMaskromResets = 0;
   loaderTimer: any = undefined;
   devices: FakeUsbDevice[] = [];
   log: string[] = [];
@@ -110,7 +122,7 @@ export class FakeBoard {
   constructor(public opts: FakeOptions) {
     for (const [code, size] of Object.entries(opts.storages)) this.storages.set(Number(code), new Storage(size));
     this.current = opts.defaultStorage;
-    this.devices = [opts.loaderAlreadyRunning ? new FakeUsbDevice(this, true, false) : new FakeUsbDevice(this, false)];
+    this.devices = [opts.loaderMode ? new FakeUsbDevice(this, true, true) : opts.loaderAlreadyRunning ? new FakeUsbDevice(this, true, false) : new FakeUsbDevice(this, false)];
   }
 
   /** What navigator.usb looks like for this board. */
@@ -124,6 +136,15 @@ export class FakeBoard {
     this.devices = [];
     if (this.opts.stayAway) return;
     setTimeout(() => { this.devices = [new FakeUsbDevice(this, true, !this.opts.loaderLooksLikeMaskrom)]; }, 300);
+  }
+
+  /** Reset with subcode 3, in Loader mode. */
+  toMaskrom() {
+    this.toMaskromResets++;
+    this.devices = [];
+    const to = this.opts.resetTo ?? 'maskrom';
+    if (to === 'away') return;
+    setTimeout(() => { this.devices = [new FakeUsbDevice(this, to === 'loader')]; }, 300);
   }
 
   contents(code: number, length: number): Uint8Array {
@@ -215,6 +236,7 @@ class FakeUsbDevice {
     const count = v.getUint16(22, false);
     const cmd = { op, tag, addr, count, reserved, len };
     this.board.log.push(`cmd 0x${op.toString(16)}`);
+    if (this.board.opts.lacks?.includes(op)) { this.csw(tag, 1); return { status: 'ok', bytesWritten: bytes.length }; }
     switch (op) {
       case 0x2a: { // CHANGE_STORAGE
         if (this.board.storages.has(reserved)) this.board.current = reserved;
@@ -258,15 +280,23 @@ class FakeUsbDevice {
         break;
       }
       case 0xaa: // READ_CAPABILITY: takes the newer loader block
-        this.inQueue.push(Uint8Array.of(0, 1, 0, 0, 0, 0, 0, 0));
+        this.inQueue.push(Uint8Array.of(...(this.board.opts.capability ?? (this.board.opts.loaderMode ? [0x15, 0x07] : [0, 1])), 0, 0, 0, 0, 0, 0));
         this.csw(tag);
         break;
+      case 0x1b: { // READ_CHIP_INFO: the name with its last letter first
+        const b = new Uint8Array(16);
+        const name = this.board.opts.chip ?? ({ 0x350a: '3568', 0x350b: '3588' } as Record<number, string>)[this.productId] ?? '3576';
+        b.set([...name].reverse().map((c) => c.charCodeAt(0)));
+        this.inQueue.push(b);
+        this.csw(tag);
+        break;
+      }
       case 0x25: // ERASE_LBA
         this.csw(tag);
         break;
       case 0xff: // DEVICE_RESET
-        this.board.resets++;
         this.csw(tag);
+        if (reserved === 3) setTimeout(() => this.board.toMaskrom(), 20); else this.board.resets++;
         break;
       default:
         this.csw(tag, 1);

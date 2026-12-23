@@ -23,7 +23,9 @@
 - **JLCLab (LCKFB) TaishanPi 1M：** 没有按键。拔掉线，短接 micro HDMI 口下方的 `GND` 和 `MSK` 两个焊盘，再用 USB-C 口连电脑。板上还是出厂系统时，按住 REC 键再连电脑也可以；Armbian 的 U-Boot 没有这个模式。板上是 UEFI 固件时，可以不短接焊盘，在启动管理器中选“Reset to MaskROM”。
 - **JLCLab (LCKFB) TaishanPi 4M：** 给板子通电，用标有 OTG 的 USB-C 口连电脑，按住 MSK 再按一下 RST，大约两秒后松开 MSK。
 
-"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），TaishanPi 1M 的 RK3566（2207:350a），或 TaishanPi 4M 的 RK3588（2207:350b）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。
+在 Linux 和 macOS 上，也可以用瑞芯微的 **Loader 模式**。板上是厂家的出厂系统时，开机时按住 REC，或在板子的终端里运行 `reboot loader`，就会进入这个模式。写入之前，应用会先向开发板查询芯片、存储和容量，和所选开发板不符就停止。任务需要 MaskROM 模式，或者板上的引导程序缺少需要的功能时，应用会自动让开发板切换过去；如果没有切换成功，请按上面的方法手动进入 MaskROM。UEFI 固件和 Armbian 没有 Loader 模式。
+
+"准备"页有一行实时状态，检测到 MaskROM 或 Loader 模式的对应芯片时变绿：RK3576（2207:350e），TaishanPi 1M 的 RK3566（2207:350a），或 TaishanPi 4M 的 RK3588（2207:350b）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。
 
 ## 把 Windows 装到 eMMC
 
@@ -264,4 +266,4 @@ Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any
 
 任何失败都不会让你从头再来。结果页提供**重试**（同样的任务和选择；重新寻找开发板，下载好的或下到一半的文件从缓存取）、**返回步骤**、**报告问题**（GitHub issue，带版本、系统、失败的步骤和日志的最后几行；主目录、用户名、地址和序列号会被去掉）和**保存完整日志**。开发板从 USB 上掉了时，页面显示"开发板已断开"，并再次给出 MaskROM 步骤。
 
-找不到开发板时，检查：是否真的进了 MaskROM（屏幕有画面就说明正常启动了）、数据线和接口、Linux 上的 udev 规则、是否只连了一个 Rockchip 设备。
+找不到开发板时，检查：是否真的进了 MaskROM 或 Loader 模式（屏幕有画面就说明正常启动了）、数据线和接口、Linux 上的 udev 规则、是否只连了一个 Rockchip 设备。

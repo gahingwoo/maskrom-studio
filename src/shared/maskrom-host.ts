@@ -30,6 +30,11 @@ export const MASKROM_FUNCTIONS = [
   /** Armbian with the UEFI firmware kept. */
   'armbian-keep',
   'factory',
+  /**
+   * Not a job but a state: a board in Rockchip's Loader mode is used for a job that is open, or sent to MaskROM mode
+   * (maskrom/loader-mode.ts). Where it is closed the board has to be put into MaskROM mode by hand.
+   */
+  'loader-mode',
 ] as const;
 export type MaskromFunction = typeof MASKROM_FUNCTIONS[number];
 
@@ -41,14 +46,15 @@ export const WINDOWS_OPEN: Open = {
   'windows-built': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], factory: [],
   // TaishanPi 3M, 2026-12-23: Armbian vendor 6.1.172 behind edk2-rk3576 0.6.2.
   'armbian-keep': ['tspi3m'],
+  'loader-mode': [],
 };
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
-/** What a test build opens. The factory image is not in it before its own run with a real update.img. */
+/** What a test build opens. The factory image is not in it before its own run with a real update.img, nor Loader mode before its own. */
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'],
-  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [],
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [], 'loader-mode': [],
 };
 
 /** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */

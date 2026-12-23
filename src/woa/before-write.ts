@@ -6,10 +6,25 @@
 // eMMC.
 
 import type { WatchedRunner } from '../maskrom/checked-runner';
+import type { LoaderModeJob } from '../maskrom/loader-mode';
+import { STORAGES } from '../maskrom/boards';
+import { emmcStorageProblem } from './armbian-once';
+import type { WoaBoard } from './boards';
+import { spiStorageProblem } from './spi-image';
 import type { Probe, RegionResult } from './maskrom-regions';
 import { PRIMARY_SECTORS, SECTOR } from './gpt';
 import { tableOn } from './install-or-update';
 import { readPreWriteBackup, type PreWriteBackup } from './pre-write-backup';
+
+/** What a board in Loader mode is asked for before the job (maskrom/loader-mode.ts). `kind`: the job's (woa-worker.ts). */
+export function loaderModeJob(board: WoaBoard, kind: string, closed: boolean): LoaderModeJob {
+  return {
+    board: board.name, soc: board.soc, storage: board.spi ? STORAGES.spinor : STORAGES.emmc, closed,
+    storageProblem: (bytes) => spiStorageProblem(board, bytes) ?? emmcStorageProblem(board, bytes),
+    // rkdeveloptool writes a partition table (gpt) in MaskROM mode only; the same on every system.
+    needsMaskrom: kind === 'factory' ? 'a factory image brings its own partition table and boot loader' : null,
+  };
+}
 
 /** What the eMMC holds by its partition table; `none`: no table of any kind. */
 export type Lost = ReturnType<typeof tableOn>;
