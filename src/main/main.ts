@@ -723,8 +723,8 @@ app.on('will-quit', () => { for (const token of [...backups.keys()]) dropBackup(
 // --- restoring Armbian or a factory image ----------------------------------
 
 // Tests: a local server in place of Armbian's (every address goes to it, behind its own), and the key its images are signed with.
-const TEST_ARMBIAN = !app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN
-  ? JSON.parse(process.env.WOA_IMAGER_TEST_ARMBIAN) as { base: string; key: { fingerprint: string; packet: string } } : null;
+const testArmbian = app.isPackaged ? undefined : process.env.WOA_IMAGER_TEST_ARMBIAN;
+const TEST_ARMBIAN = testArmbian ? JSON.parse(testArmbian) as { base: string; key: { fingerprint: string; packet: string } } : null;
 const armbianFetch = (url: string, init?: RequestInit) => fetchHttps(TEST_ARMBIAN ? `${TEST_ARMBIAN.base}/${encodeURIComponent(url)}` : url, init);
 const FAKE_ARMBIAN = FAKE_RELEASES && !TEST_ARMBIAN;
 const armbianFound = new Map<string, ArmbianImage>();
