@@ -13,7 +13,7 @@ import { boardSettingsRegion } from '../src/woa/settings-board';
 import { woaBoard } from '../src/woa/boards';
 import { SECTOR } from '../src/woa/edk2-image';
 import { setupComplete } from '../src/woa/setup-files';
-import { CONFIGURE } from '../src/woa/stage-scripts';
+import { CONFIGURE, INSTALL } from '../src/woa/stage-scripts';
 import { edk2Image } from './edk2-fixture';
 
 const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'edk2-boot-options.json'), 'utf8'));
@@ -84,8 +84,13 @@ describe('on the board', () => {
 
 describe('while Windows setup runs', () => {
   it('puts the marker on the ESP after bcdboot when asked, and SetupComplete.cmd takes it away', () => {
-    expect(CONFIGURE).toMatch(/if "%W_os_setup_pending%"=="1" \(\n {2}mkdir S:\\EFI\\Rockchip 2>nul\n {2}echo [^\n]*> S:\\EFI\\Rockchip\\os-setup-pending/);
-    expect(CONFIGURE.indexOf('os-setup-pending')).toBeGreaterThan(CONFIGURE.indexOf('bcdboot W:\\Windows'));
+    expect(CONFIGURE).toMatch(/if "%MARK%"=="1" \(\n {2}mkdir S:\\EFI\\Rockchip 2>nul\n {2}echo [^\n]*> S:\\EFI\\Rockchip\\os-setup-pending/);
+    // After everything that can fail: an install that stopped must not leave it behind.
+    expect(CONFIGURE.indexOf('rem --- 4e.')).toBeGreaterThan(CONFIGURE.lastIndexOf('goto :faillog'));
+    expect(CONFIGURE.indexOf('mkdir S:\\EFI\\Rockchip')).toBeGreaterThan(CONFIGURE.indexOf('rem --- 4e.'));
+    // Before the staging partitions go: from then on boot.wim no longer holds Armbian back.
+    expect(INSTALL.indexOf('mkdir S:\\EFI\\Rockchip')).toBeLessThan(INSTALL.indexOf('delete volume override'));
+    expect(INSTALL.indexOf('mkdir S:\\EFI\\Rockchip')).toBeLessThan(INSTALL.indexOf('boot.wim.installed'));
     const base = { skipSetup: null, ssh: false, sshKey: '' };
     expect(setupComplete(base)).not.toMatch(/os-setup-pending/);
     const sc = setupComplete({ ...base, osSetupPending: true });

@@ -337,7 +337,7 @@ jobs:
       - name: Windows and Armbian on one eMMC, from the download to the restart, 32 GB refused, on Windows itself
         run: node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts test/setup-restarts.test.ts
 
   mac-needed:
     name: Did files of the macOS job change

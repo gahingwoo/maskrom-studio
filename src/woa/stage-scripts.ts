@@ -168,13 +168,6 @@ if not exist S:\EFI\Boot\bootaa64.efi (
   mkdir S:\EFI\Boot 2>nul
   copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootaa64.efi >> "%LOG%" 2>&1
 )
-rem Armbian is the default system: until SetupComplete.cmd removes this file,
-rem edk2-rk3576 boots the boot order unasked, so Windows setup's restarts reach Windows.
-if "%W_os_setup_pending%"=="1" (
-  mkdir S:\EFI\Rockchip 2>nul
-  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
-  echo os-setup-pending written to the ESP >> "%LOG%"
-)
 
 rem The same settings for every target; only what is said differs.
 if /i "%W_target%"=="emmc" echo Making the eMMC's disk driver boot-start, and keeping sdbus off the eMMC.
@@ -307,6 +300,28 @@ if exist "%LEFT%" (
   type "%LEFT%" >> "%LOG%"
   mkdir "W:\ProgramData\Maskrom Studio" 2>nul
   copy /y "%LEFT%" "W:\ProgramData\Maskrom Studio\install-left-out.txt" >> "%LOG%" 2>&1
+)
+
+rem --- 4e. the restarts of Windows setup must come back to it --------------------
+rem Until SetupComplete.cmd (or woa-firstboot.ps1) deletes this file, the firmware follows the boot order
+rem unasked and does not start Armbian, even when that is the default system. Last, after everything that can
+rem fail: left behind by an install that stopped it would hide the firmware's list of systems for good.
+rem auto: not when the board has another Windows, which the boot order starts first and only the list gets past.
+set MARK=%W_os_setup_pending%
+if /i "%MARK%"=="auto" (
+  set MARK=1
+  for %%L in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%L:\Windows\System32\config\SYSTEM set MARK=
+)
+if "%MARK%"=="1" (
+  mkdir S:\EFI\Rockchip 2>nul
+  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
+  echo os-setup-pending written to the ESP >> "%LOG%"
+)
+if /i "%W_os_setup_pending%"=="auto" if not "%MARK%"=="1" (
+  echo.
+  echo This board has another Windows too. At every restart, choose the new one in the
+  echo firmware's list of systems until Windows is set up.
+  echo another Windows is on this board: no os-setup-pending >> "%LOG%"
 )
 
 `;
@@ -596,8 +611,8 @@ goto :end
 :sddone
 rem --- 5 (stage_disk=sd). the SD card off the boot path -------------------------
 rem The card would start WinPE and this install again, and while it holds
-rem \sources\boot.wim edk2-rk3576 treats every start as an OS installation
-rem (no system list, Armbian not started: OsPicker.c PlatformOsSetupPending).
+rem \sources\boot.wim edk2-rk3576 does not start Armbian as the default, and older
+rem releases show no list of systems (newer ones do when something else starts first).
 rem WinPE runs from its RAM disk by now, so its files on the card can be renamed.
 mkdir W:\Windows\Logs 2>nul
 set SDOFF=1

@@ -267,9 +267,10 @@ export function planStage(o: StageInput): StagePlan {
   // the script's numbers do not change its cluster count, so two passes settle it.
   // The drivers' test certificates: WinPE's driver catalogs, the driver package's and those of the extra drivers.
   const setup0: SetupOptions = o.setup ?? { skipSetup: null, ssh: false, sshKey: '' };
-  // From an SD card: os-setup-pending on the new ESP until SetupComplete.cmd, so that the firmware follows the
-  // boot order through Windows setup's restarts even when Armbian was the default system (OsPicker.c).
-  const setup: SetupOptions = viaSd ? { ...setup0, osSetupPending: true } : setup0;
+  // On every install: the board's default system may be Armbian, from an install before this one or set by hand,
+  // and the app cannot see that for a drive. Without os-setup-pending on the new ESP (stage-scripts.ts 4e)
+  // Armbian would take the restarts of Windows setup.
+  const setup: SetupOptions = { ...setup0, osSetupPending: true };
   const extras = (o.extras ?? []).filter((e) => e.data.length > 0);
   for (const e of extras) {
     if (!/^(openssh|extra-drivers|rk3576-drivers|third-party|chrome|rk3576-tools|charsiu)\/[^\\:*?"<>|]+$/.test(e.path) || e.path.split('/').some((p) => p === '..' || p === '')) {
@@ -372,7 +373,7 @@ export function planStage(o: StageInput): StagePlan {
     certificates: certs.map((c) => c.thumbprint).join(' ') || 'none',
     linux_offset: o.armbian ? linuxFirst * SECTOR : 'none',
     ...(setup.armbianOnSd ? { armbian_sd: 1 } : {}),
-    ...(setup.osSetupPending ? { os_setup_pending: 1 } : {}),
+    os_setup_pending: 'auto',
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
   });
   const when = o.now ?? new Date();
