@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Windows (x64): the first job over MaskROM works, Armbian with the UEFI
   firmware kept onto the eMMC of the TaishanPi 3M. The app uses Rockchip's
