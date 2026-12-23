@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- When the list of releases could not be loaded, the app said that the
+  firmware does not support something ("keep the UEFI firmware" for Armbian
+  was off, and replacing the firmware was chosen instead). It now says that
+  the list is missing and why, tries again by itself, and chooses nothing in
+  its place.
+- The release lists no longer depend on GitHub's API alone: the app also
+  reads them from github.com, and starts with the lists it saved last when
+  neither can be reached.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI
