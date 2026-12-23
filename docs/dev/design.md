@@ -403,6 +403,27 @@ bundle built before version 2 (the woa-rockchip `ci` release has one) still
 installs version 1 at its first boot; on a Windows without the switch it
 changes nothing. `browserGpu: false` in `SetupOptions` leaves it out.
 
+## What each firmware choice writes
+
+From `src/woa/boards.ts`.
+
+<!-- generated:firmware-writes -->
+
+| Board | Choice | Writes |
+|---|---|---|
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 3M | UEFI firmware, keep the partitions | sectors 64 to 43647 |
+| ArmSoM CM5-IO | UEFI firmware, whole image | the whole image, from sector 0 |
+| ArmSoM CM5-IO | UEFI firmware, keep the partitions | sectors 64 to 43647 |
+| Radxa ROCK 4D | UEFI firmware | the whole image, from sector 0 |
+| Radxa ROCK 4D | UEFI firmware, keep the settings | sectors 0 to 32255 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, whole image | the whole image, from sector 0 |
+| JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
+
+<!-- /generated -->
+
 ## Disk size for Windows
 
 `src/woa/windows-layout.ts`. Default: the whole disk. For a staged install
