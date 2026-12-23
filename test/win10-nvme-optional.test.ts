@@ -92,13 +92,14 @@ describe('stornvme off PCI\\CC_010802 on Windows 10 (win10-nvme.cmd)', () => {
     expect(nvme10({ W_windows_family: 'win10', W_target: 'emmc' }, [])).toBe(false);
   });
 
-  it('deletes the stornvme.inf value in the DRIVERS hive and checks it went, before the boot files', () => {
+  it('deletes the stornvme.inf value in the DRIVERS and SYSTEM hives and checks it went, before the boot files', () => {
     const block = CONFIGURE.slice(CONFIGURE.indexOf('if defined NVME10 ('), CONFIGURE.indexOf('echo Writing the boot files.'));
-    expect(block).toContain('reg load HKLM\\WOANVDB W:\\Windows\\System32\\config\\DRIVERS');
+    expect(block).toContain('for %%H in (DRIVERS SYSTEM) do (');
+    expect(block).toContain('reg load HKLM\\WOANVDB W:\\Windows\\System32\\config\\%%H');
     expect(block).toContain('reg delete HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf /f');
     expect(block).toContain('reg query HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf >nul 2>&1 && (');
     expect(block).toContain('find /i "oem"');
-    expect(block.match(/reg unload HKLM\\WOANVDB/g)!.length).toBe(3);
+    expect(block.match(/reg unload HKLM\\WOANVDB/g)!.length).toBe(2);
     // On a PC the build runs as an administrator, who may not write there: a SYSTEM task does, before the check.
     expect(block.indexOf('schtasks /run /tn MaskromStudioNvme')).toBeGreaterThan(block.indexOf('/v stornvme.inf /f >>'));
     expect(block.indexOf('schtasks /delete /tn MaskromStudioNvme')).toBeLessThan(block.indexOf('echo Could not remove stornvme.inf'));
