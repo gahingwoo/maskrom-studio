@@ -20,8 +20,10 @@ export interface WriteHooks {
 export class CompareError extends Error {}
 
 export interface WriteState {
-  /** The boot region was touched: until all of it is written the board may not start at all. */
+  /** The boot region was touched, but for the start of the loader. */
   boot: boolean;
+  /** The start of the loader is gone: until the end the board starts nothing and comes up in MaskROM. */
+  stopped: boolean;
   /** Something was sent to the disk, the interim table included: what was on it no longer starts. */
   touched: boolean;
   written: number;
@@ -35,9 +37,10 @@ const padded = (n: number) => Math.ceil(n / SECTOR) * SECTOR;
  * First the interim table (split.ts), and the real ones only after everything else was read back and is equal: at no
  * moment is there a table that leads into a system that is not complete, whether the old one or the new one.
  *
- * An image with its own boot loader: before the boot region is touched the start of the loader is zeroed, and it is
- * written only when everything else has been compared. In between the boot ROM finds nothing to start and ends in
- * MaskROM by itself, whatever breaks off (docs/USB-DISK-AUTO.md, "The order for a whole disk").
+ * An image with its own boot loader: the very first write zeroes the start of the loader, and the last one, when
+ * everything else has been compared, writes the new one. In between a board that loses its power finds nothing to
+ * start and ends in MaskROM by itself (docs/USB-DISK-AUTO.md, "The order for a whole disk"). One that only lost the
+ * cable runs from memory and still shows its disk.
  */
 export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: WriteState): Promise<{ bytes: number; speed: number }> {
   const now = h.now ?? (() => performance.now());
@@ -73,6 +76,11 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
 
   h.stage('write');
   state.touched = true;
+  if (parts.loader.length) {
+    state.stopped = true;
+    await disk.write(LOADER.first * SECTOR, new Uint8Array((LOADER.last - LOADER.first + 1) * SECTOR));
+    await disk.flush();
+  }
   for (const r of parts.interim) await disk.write(r.lba * SECTOR, r.source.read(0, r.source.size));
   if (parts.interim.length) await disk.flush();
   const from = now();
@@ -81,8 +89,6 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
       // What was sent so far is on the storage before the part without which nothing starts.
       await disk.flush();
       state.boot = true;
-      if (parts.loader.length) await disk.write(LOADER.first * SECTOR, new Uint8Array((LOADER.last - LOADER.first + 1) * SECTOR));
-      await disk.flush();
     }
     await write(r);
   }

@@ -25,8 +25,8 @@ export type FlowResult =
   /** `restarts`: the board took the command to restart. */
   | { ok: true; bytes: number; speed: number; restarts: boolean }
   /**
-   * `partly`: the storage holds a part of the system; `boot`: the boot region was touched and not finished, so the
-   * board may not start; `ended`: the board took the command to restart into MaskROM, so nobody has to do it.
+   * `partly`: the storage holds a part of the system; `boot`: the board cannot start: its loader is zeroed, or
+   * the boot region is only partly written; `ended`: the board took the command to restart into MaskROM, so nobody has to do it.
    */
   | { ok: false; cause: Cause; detail: string; partly: boolean; boot: boolean; ended: boolean };
 
@@ -35,8 +35,9 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
   const parts = usbOrder(o.regions, Math.floor(o.diskBytes / 512), rangesOf(o.boot), o.request.wholeDisk);
   if (parts.boot.length + parts.loader.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
   let partly = false;
+  let stopped = false;
   for (let tried = 1; ; tried++) {
-    const state: WriteState = { boot: false, touched: false, written: 0 };
+    const state: WriteState = { boot: false, stopped: false, touched: false, written: 0 };
     let opened: OpenedDisk | null = null;
     let cause: Cause;
     let detail: string;
@@ -73,8 +74,9 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
       opened?.close();
     }
     partly ||= state.touched;
+    stopped ||= state.stopped;
     d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.touched ? ` (after ${state.written} bytes)` : ''}`);
-    if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: state.boot, ended };
+    if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: stopped || state.boot, ended };
     d.tell(`${FALLBACK[cause].say}.again`);
   }
 }

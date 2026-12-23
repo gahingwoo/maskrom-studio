@@ -203,16 +203,40 @@ describe('writing over USB', () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
     const { r } = await run({ disks: () => [d], request: { wholeDisk: true }, regions: [region(0, 24000, 5, 'image')] });
     expect(r.ok).toBe(true);
-    // The loader's place: zeroed when the boot region begins, written at the very end.
-    const loader = d.order.flatMap((at, i) => (at === 64 * S ? [i] : []));
-    expect(loader.length).toBe(2);
-    expect(loader[1]).toBe(d.order.length - 1);
+    // The loader's place: zeroed by the very first write, on the storage before the next one, and written by the last.
+    const loader = d.order.flatMap((at, k) => (at === 64 * S ? [k] : []));
+    expect(loader).toEqual([0, d.order.length - 1]);
+    expect(d.flushes).toEqual(expect.arrayContaining([1, d.order.length - 1, d.order.length]));
     const inBoot = (at: number) => at >= 34 * S && at < 18432 * S && at !== 2047 * S;
-    expect(d.order.slice(0, loader[0]).some(inBoot)).toBe(false);
-    // After it only the boot region, the real table and the loader.
-    expect(d.order.slice(loader[0]).filter((at) => !inBoot(at))).toEqual([0]);
+    const from = d.order.findIndex((at, k) => k > 0 && inBoot(at));
+    // From there on only the boot region, the real table and the loader, with a flush before.
+    expect(d.order.slice(from).filter((at) => !inBoot(at))).toEqual([0]);
     expect(d.order.at(-2)).toBe(0);
-    expect(d.flushes).toEqual(expect.arrayContaining([loader[0], loader[0] + 1, loader[1], loader[1] + 1]));
+    expect(d.flushes).toContain(from);
+    expect(d.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
+  });
+  it('whenever such a write breaks off, the board starts nothing and comes up in MaskROM', async () => {
+    const image = () => [region(0, 24000, 5, 'image')];
+    const good = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
+    expect((await run({ disks: () => [good], request: { wholeDisk: true }, regions: image() })).r.ok).toBe(true);
+    for (let at = 1; at <= good.writes; at++) {
+      const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
+      d.data.fill(3); // the old system and its loader
+      d.onWrite = (n) => { if (n === at) d.present = false; };
+      const { r } = await run({ disks: () => [d], request: { wholeDisk: true }, regions: image() });
+      expect(r).toMatchObject({ ok: false, boot: true, partly: true });
+      const loader = d.data.subarray(64 * S, 72 * S);
+      if (at === 1) expect(d.data.every((x) => x === 3)).toBe(true); // nothing was written: all as before
+      else expect(loader.every((x) => x === 0), `write ${at}`).toBe(true);
+    }
+  });
+  it('a lost cable gets its second try over USB for such an image too', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, wholeDisk: true });
+    let lost = false;
+    d.onWrite = (n) => { if (n === 3 && !lost) { lost = true; d.present = false; } };
+    const { r, told } = await run({ disks: () => [d], request: { wholeDisk: true }, regions: [region(0, 24000, 5, 'image')], deps: { sleep: async () => { d.present = true; }, waitMs: 1e9 } });
+    expect(r.ok).toBe(true);
+    expect(told).toContain('usb.back.linkLost.again');
     expect(d.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
   });
   it('a plan that writes protected regions without the flag never starts', async () => {

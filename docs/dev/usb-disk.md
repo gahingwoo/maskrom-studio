@@ -16,9 +16,10 @@ says where the app's side is and what it guarantees.
    which proves the disk and opens it.
 5. `src/usbdisk/write.ts` first puts an interim partition table in place, with
    nothing but the firmware's partitions, so that no half-written system can
-   start. It writes the data and (only for an image with its own boot loader) the
-   boot region, reads everything back, and writes the real tables after that. The start of that loader is zeroed before the boot region is touched and
-   written at the very end: until then the boot ROM ends in MaskROM by itself.
+   start. It writes the data, reads it back, and writes the real tables after
+   that. For an image with its own boot loader the start of the loader is zeroed
+   before everything else and written at the very end: a board that loses its
+   power in between comes up in MaskROM by itself.
 
 ## The helpers
 
@@ -46,8 +47,10 @@ job again. It asks again unless the board has the same size and one of the
 partition tables this job knows: the old one, the interim one or the new one. A
 session started from the board's menu is always asked about again, since the way
 back also writes the firmware. A request that no firmware has taken is cleared
-by the next write over MaskROM. After the
-boot region was touched there is no second try over USB.
+by the next write over MaskROM. A lost
+cable gets a second try over USB, also for such an image: the firmware runs
+from memory and still shows the disk. There is none after the rest of the boot
+region was touched.
 
 ## Switching a board on
 
