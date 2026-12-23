@@ -3,10 +3,10 @@
 // throwaway RSA 2048 key, SHA-512 detached signature); the Armbian .asc is
 // the one published for trunk.137's TaishanPi 3M vendor minimal image.
 import { describe, expect, it } from 'vitest';
-import { synthUpdateImg } from './update-fixture';
+import { LOADER, synthUpdateImg } from './update-fixture';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readPublicKey, readSignature, signatureVerifier } from '../src/shared/openpgp';
@@ -14,6 +14,8 @@ import { ARMBIAN_RESTORE, ARMBIAN_SIGNING_KEY, armbianRedirect, minimumDiskBytes
 import { chipName, parseParameter, readUpdateImage, RK3576 } from '../src/woa/rkfw';
 import { BACKUP_GPT_SECTORS, planFactoryRegions, planWhole } from '../src/woa/restore-plan';
 import { bytesSource } from '../src/woa/pieces';
+import { loaderBlock } from '../src/woa/loader-block';
+import { blockProblem } from '../scripts/lib/rkns-check.mjs';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian } from '../src/main/restore';
 
 const fx = (n: string) => join(__dirname, 'fixtures', 'openpgp', n);
@@ -198,10 +200,11 @@ describe('a factory update.img', () => {
     expect(img.parts.map((p) => [p.name, p.lba, p.sparse])).toEqual([['parameter', null, false], ['uboot', 0x4000, false], ['boot', 0x6800, false], ['userdata', 0x26800, true]]);
     const plan = planFactoryRegions(bytesSource(file), img, 32e9);
     if ('stop' in plan) throw new Error(plan.stop);
-    expect(plan.regions.map((r) => [r.lba, r.source.size])).toEqual([[0x4000, 4096], [0x6800, 6000], [0x26800, 64]]);
+    expect(plan.regions.map((r) => [r.lba, r.source.size])).toEqual([[0x4000, 4096], [0x6800, 6000], [0x26800, 64], [64, loaderBlock(LOADER).length]]);
     expect(plan.regions[0].source.read(0, 4)).toEqual(Uint8Array.of(0x55, 0x55, 0x55, 0x55));
     expect(new TextDecoder().decode(plan.parameter)).toMatch(/^FIRMWARE_VER/);
-    expect(plan.loader.subarray(0, 4)).toEqual(new TextEncoder().encode('LDR '));
+    const block = plan.regions[3].source;
+    expect(blockProblem(block.read(0, block.size))).toBeNull();
   });
   it('refuses another chip, another chip\'s loader, a partition image too large for its place, an RKAF alone', () => {
     const other = readUpdateImage(bytesSource(synthUpdateImg({ chip: 0x33353838 })));
@@ -210,9 +213,13 @@ describe('a factory update.img', () => {
     expect(planFactoryRegions(bytesSource(new Uint8Array(1)), loader, null)).toMatchObject({ stop: expect.stringMatching(/loader .* RK3588/) });
     const big = synthUpdateImg({ bigBoot: true });
     expect(planFactoryRegions(bytesSource(big), readUpdateImage(bytesSource(big)), null)).toMatchObject({ stop: expect.stringMatching(/boot .* larger than its partition/) });
+    const broken = LOADER.slice();
+    broken[9000] ^= 1;
+    const bad = synthUpdateImg({ loader: broken });
+    expect(planFactoryRegions(bytesSource(bad), readUpdateImage(bytesSource(bad)), null)).toEqual({ stop: 'The boot loader in this package cannot be used: its checksum is wrong. Nothing was written.' });
     const file = synthUpdateImg();
-    expect(() => readUpdateImage(bytesSource(file.slice(0x66 + 4096)))).toThrow(/RKAF archive without its RKFW header/);
-    expect(() => readUpdateImage(bytesSource(file.slice(0, 5000)))).toThrow(/incomplete/);
+    expect(() => readUpdateImage(bytesSource(file.slice(0x66 + LOADER.length)))).toThrow(/RKAF archive without its RKFW header/);
+    expect(() => readUpdateImage(bytesSource(file.slice(0, LOADER.length + 5000)))).toThrow(/incomplete/);
   });
   it('checks the MD5 at its end', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rkfw-'));
@@ -220,11 +227,100 @@ describe('a factory update.img', () => {
     writeFileSync(p, synthUpdateImg());
     expect(await checkFactoryMd5(inspectFactory(p))).toBeNull();
     const bad = synthUpdateImg();
-    bad[0x66 + 4096 + 2048 + 10] ^= 1;
+    bad[0x66 + LOADER.length + 2048 + 10] ^= 1;
     writeFileSync(p, bad);
     expect(await checkFactoryMd5(inspectFactory(p))).toMatch(/does not match the MD5/);
     rmSync(dir, { recursive: true, force: true });
     expect(existsSync(dir)).toBe(false);
+  });
+});
+
+/**
+ * A package over 4 GiB, as Rockchip's packer lays it out: only its headers, the first bytes of each part and the
+ * MD5 are there, everything else reads as zero. `marks`: the high halves are where they belong.
+ */
+function largeUpdateImg(o: { header?: boolean; offsets?: boolean; sizes?: boolean } = {}) {
+  const G = 2 ** 30;
+  const small = synthUpdateImg();
+  const fw = 0x66 + LOADER.length;
+  const parm = small.slice(fw + 2048, fw + 4096);
+  const text = 'CMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00c00000@0x00008000(system),0x00001000@0x00c08000(vbmeta),-@0x00c09000(userdata:grow)\n';
+  parm.fill(0); parm.set(new TextEncoder().encode('PARM')); new DataView(parm.buffer).setUint32(4, text.length, true); parm.set(new TextEncoder().encode(text), 8);
+  const parts: Array<[string, string, number]> = [['parameter', 'parameter.txt', 8 + text.length + 4], ['uboot', 'Image/uboot.img', 4096], ['system', 'Image/system.img', 5 * G + 4096], ['vbmeta', 'Image/vbmeta.img', 4096], ['userdata', 'Image/userdata.img', 8192]];
+  const rkaf = new Uint8Array(2048);
+  const v = new DataView(rkaf.buffer);
+  rkaf.set(small.subarray(fw, fw + 136));
+  v.setUint32(136, parts.length, true);
+  const at: Record<string, number> = {};
+  let pos = 2048;
+  parts.forEach(([name, file, size], i) => {
+    const e = 140 + 112 * i;
+    at[name] = pos;
+    rkaf.set(new TextEncoder().encode(name), e);
+    rkaf.set(new TextEncoder().encode(file), e + 32);
+    v.setUint32(e + 96, pos % 2 ** 32, true);
+    v.setUint32(e + 108, size % 2 ** 32, true);
+    if (o.offsets !== false && pos >= 2 ** 32) { rkaf[e + 82] = 0x48; v.setUint32(e + 83, Math.floor(pos / 2 ** 32), true); }
+    if (o.sizes !== false && size >= 2 ** 32) { rkaf[e + 87] = 0x48; v.setUint32(e + 88, Math.floor(size / 2 ** 32), true); }
+    pos += Math.ceil(size / 2048) * 2048;
+  });
+  const head = small.slice(0, 0x66);
+  const hv = new DataView(head.buffer);
+  hv.setUint32(0x25, pos % 2 ** 32, true);
+  if (o.header !== false) { head.set([0x48, 0x49], 55); hv.setUint32(57, Math.floor(pos / 2 ** 32), true); }
+  const pieces: Array<[number, Uint8Array]> = [[0, head], [0x66, LOADER], [fw, rkaf], [fw + 2048, parm], [fw + pos, new TextEncoder().encode('0123456789abcdef'.repeat(2))]];
+  parts.slice(1).forEach(([name], i) => pieces.push([fw + at[name], new Uint8Array(16).fill(0xa0 + i)]));
+  const size = fw + pos + 32;
+  return { size, pieces, fw, at, read(position: number, length: number) {
+    const out = new Uint8Array(length);
+    for (const [p, d] of pieces) {
+      const from = Math.max(position, p);
+      const to = Math.min(position + length, p + d.length);
+      if (from < to) out.set(d.subarray(from - p, to - p), from - position);
+    }
+    return out;
+  } };
+}
+
+describe('an update.img over 4 GiB', () => {
+  const G = 2 ** 30;
+  it('is read with its high halves: every part where it is, the MD5 at the end', () => {
+    const src = largeUpdateImg();
+    expect(src.size).toBeGreaterThan(5 * G);
+    const img = readUpdateImage(src);
+    expect(img.md5).toBe('0123456789abcdef'.repeat(2));
+    expect(img.dataEnd).toBe(src.size - 32);
+    const plan = planFactoryRegions(src, img, 32e9);
+    if ('stop' in plan) throw new Error(plan.stop);
+    expect(plan.regions.map((r) => [r.lba, r.source.size, r.source.read(0, 1)[0]])).toEqual([
+      [0x4000, 4096, 0xa0], [0x8000, 5 * G + 4096, 0xa1], [0xc08000, 4096, 0xa2], [0xc09000, 8192, 0xa3], [64, loaderBlock(LOADER).length, 0x52]]);
+  });
+  it('the same from a file on the disk', () => {
+    const src = largeUpdateImg();
+    const dir = mkdtempSync(join(tmpdir(), 'rkfw-large-'));
+    const p = join(dir, 'update.img');
+    const f = openSync(p, 'w');
+    for (const [at, d] of src.pieces) writeSync(f, d, 0, d.length, at); // everything between is a hole
+    closeSync(f);
+    try {
+      const { info, size } = inspectFactory(p);
+      expect(size).toBe(src.size);
+      expect(info.parts.map((x) => [x.name, x.offset, x.size])).toEqual(readUpdateImage(src).parts.map((x) => [x.name, x.offset, x.size]));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it.each([
+    ['the header\'s', { header: false }, /larger than 4 GiB, but its header does not say how large/],
+    ['the offsets\'', { offsets: false }, /where its part \w+ lies is not certain/],
+    ['the sizes\'', { sizes: false }, /where its part system lies is not certain/],
+    ['the offsets\' and sizes\'', { offsets: false, sizes: false }, /is not certain/],
+  ])('is refused without %s high half', (_n, o, why) => {
+    expect(() => readUpdateImage(largeUpdateImg(o))).toThrow(why);
+  });
+  it('a part name that has an H at the place of a mark is a name', () => {
+    const file = synthUpdateImg();
+    const e = 0x66 + LOADER.length + 140 + 112;
+    file.fill(0x48, e + 32, e + 92);
+    expect(readUpdateImage(bytesSource(file)).parts[1]).toMatchObject({ name: 'uboot', size: 4096 });
   });
 });
 

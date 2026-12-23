@@ -15,7 +15,7 @@ what is open, by function and chip.
 - `src/rockusb/`: the protocol in TypeScript, without Electron, Node.js or
   worker code: messages (`frames.ts`), loader upload and commands
   (`protocol.ts`), what a factory image needs (`factory.ts`: partition
-  table, boot loader, sparse images), and a Runner in place of
+  table, sparse images), and a Runner in place of
   rkdeveloptool (`runner.ts`).
 - `src/main/rockusb-helper.ts`: one helper process per job, between the
   worker's message port and the helper's pipes.
@@ -57,9 +57,9 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   2024-05-20) holds x86 and x64 drivers only, and its `rockusb.inf` names
   `NTx86` and `NTamd64`.
 
-- The helper carries out the loader requests 0x471 and 0x472 and seven
+- The helper carries out the loader requests 0x471 and 0x472 and six
   commands: flash info, read and write sectors, select and read storage,
-  capability, reset. Nothing else.
+  reset. Nothing else.
 - A sparse image's "don't care" stretches are left as they are, as fastboot
   does; rkdeveloptool erases the range first.
 

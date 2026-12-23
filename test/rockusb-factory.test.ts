@@ -6,12 +6,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { FakeBoard } from './fake-rockchip';
 import { FakeRockusb } from './fake-rockusb';
-import { syntheticLoader } from './synthetic-loader';
 import { createRunner } from '../src/maskrom/runner';
 import type { Runner } from '../src/maskrom/sequence';
 import { createRockusbRunner } from '../src/rockusb/runner';
 import { HelperTransport } from '../src/rockusb/transport';
-import { factoryGpt, loaderBlock, sparsePieces } from '../src/rockusb/factory';
+import { factoryGpt, sparsePieces } from '../src/rockusb/factory';
 import { parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
 
@@ -19,7 +18,6 @@ const WASM_DIR = new URL('../vendor/rkdeveloptool-wasm/', import.meta.url);
 const haveWasm = existsSync(new URL('rkdeveloptool.wasm', WASM_DIR));
 const MiB = 1 << 20;
 const SIZE = 256 * MiB;
-const loader = syntheticLoader();
 const PARAMETER = `FIRMWARE_VER: 1.0
 TYPE: GPT
 CMDLINE: mtdparts=rk29xxnand:0x00002000@0x00004000(uboot),0x00020000@0x00008000(boot:bootable),0x00010000@0x00030000(rootfs),-@0x00050000(userdata:grow)
@@ -63,15 +61,6 @@ describe.skipIf(!haveWasm)('as rkdeveloptool writes it', () => {
     expect(parsePrimaryGpt(b.board.store.read(0, head)).partitions.map((p) => [p.name, p.firstLba, p.lastLba])).toEqual([
       ['uboot', 0x4000, 0x5fff], ['boot', 0x8000, 0x27fff], ['rootfs', 0x30000, 0x3ffff], ['userdata', 0x50000, SIZE / 512 - 34]]);
   });
-  it('the boot loader at sector 64', async () => {
-    const a = await wasmBoard();
-    const b = await windowsBoard();
-    for (const x of [a, b]) expect((await x.runner.run(['ul', x.runner.writeFile('MiniLoaderAll.bin', loader)])).code).toBe(0);
-    const n = loaderBlock(loader).length;
-    expect(n).toBeGreaterThan(300_000);
-    expect(same(a.board.storages.get(1)!.read(0, 2 * MiB), b.board.store.read(0, 2 * MiB))).toBe(true);
-    expect(same(b.board.store.read(64 * 512, n), loaderBlock(loader))).toBe(true);
-  });
   it('a sparse image, unpacked', async () => {
     const block = 4096;
     const raw = Uint8Array.from({ length: 40 * block }, (_, i) => (i * 31) ^ (i >> 8));
@@ -100,10 +89,5 @@ describe('what it refuses', () => {
     expect(() => factoryGpt('CMDLINE: mtdparts=x:0x100000@0x4000(big)', 0x80000, rnd)).toThrow(/big does not fit/);
     expect(() => factoryGpt('CMDLINE: mtdparts=x:0x10@0x4000(a),what', 0x80000, rnd)).toThrow(/cannot read: what/);
     expect(() => factoryGpt('TYPE: GPT', 0x80000, rnd)).toThrow(/no mtdparts/);
-  });
-  it('a damaged loader', () => {
-    const bad = loader.slice();
-    bad[9000] ^= 1;
-    expect(() => loaderBlock(bad)).toThrow(/checksum/);
   });
 });

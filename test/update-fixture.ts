@@ -1,6 +1,10 @@
 // A made-up factory update.img, for the restore tests and the Windows way's.
 import { createHash } from 'node:crypto';
 import { RK3576 } from '../src/woa/rkfw';
+import { syntheticLoader } from './synthetic-loader';
+
+/** The loader in the package unless another one is given. */
+export const LOADER = syntheticLoader();
 
 /** A small update.img as afptool and rkImageMaker lay it out. */
 export function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean; loader?: Uint8Array; sparse?: Uint8Array } = {}): Uint8Array {
@@ -32,10 +36,10 @@ export function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBo
     dv.setUint32(o + 108, p.d.length, true);
     rkaf.set(p.d, p.at);
   });
-  const loader = opts.loader ?? new Uint8Array(4096);
-  if (!opts.loader) {
+  const loader = opts.loader ?? (opts.loaderChip ? new Uint8Array(4096) : LOADER);
+  if (opts.loaderChip) {
     loader.set(new TextEncoder().encode('LDR '), 0);
-    new DataView(loader.buffer).setUint32(0x15, opts.loaderChip ?? RK3576, true);
+    new DataView(loader.buffer).setUint32(0x15, opts.loaderChip, true);
   }
   const head = new Uint8Array(0x66);
   const hv = new DataView(head.buffer);

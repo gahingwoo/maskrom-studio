@@ -13,8 +13,8 @@
 
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
 import type { Runner } from '../maskrom/sequence';
-import { factoryGpt, loaderBlock, SPARSE_MAGIC, sparsePieces } from './factory';
-import { changeStorage, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, takesNewLoader, writeLba } from './protocol';
+import { factoryGpt, SPARSE_MAGIC, sparsePieces } from './factory';
+import { changeStorage, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
 
 /** Sectors per command, as rkflash and rkdeveloptool use with this driver. */
@@ -307,19 +307,6 @@ export function createRockusbRunner(t: Transport, o: RockusbOptions): RockusbRun
         await writeLba(t, disk - 33, g.backup);
       });
       say('Writing gpt succeeded.');
-    },
-    // The boot loader of a factory image, at sector 64.
-    async ul([path], say) {
-      const file = files.get(path);
-      if (!file) throw new Error(`no such file: ${path}`);
-      const data = loaderBlock(file);
-      needsAnswer();
-      await onBoard(async () => {
-        if (!(await takesNewLoader(t))) throw new Error('the board does not take this kind of boot loader');
-        await beforeWriting();
-        await blocks('Boot loader', 64, data.length / SECTOR, (at, n, index) => writeLba(t, at, data.subarray(index * SECTOR, (index + n) * SECTOR)));
-      });
-      say('Upgrading loader succeeded.');
     },
     async rl([where, count, path], say) {
       const lba = num(where);

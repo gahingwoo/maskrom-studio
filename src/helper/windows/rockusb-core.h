@@ -358,7 +358,6 @@ static bool Allowed(const BYTE *cbw, DWORD in, DWORD out)
 	case 0x1A: return in == 512 && out == 0;                 // flash info
 	case 0x2A: return in == 0 && out == 0;                   // select storage
 	case 0x2B: return in == 4 && out == 0;                   // read storage
-	case 0xAA: return in == 8 && out == 0;                   // capability
 	case 0xFF: return in == 0 && out == 0 && cbw[16] == 0;   // reset
 	}
 	return false;
