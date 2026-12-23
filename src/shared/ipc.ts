@@ -13,6 +13,9 @@ import type { CacheInfo, ClearResult } from '../main/cache';
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import type { Soc, WindowsVersion } from './windows-version';
 import type { DriverRelease } from './driver-releases';
+import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
+import type { LauncherInfo } from '../main/ai-install';
+import type { ClientEntry, ClientId } from '../main/ai-clients';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -231,6 +234,39 @@ export type BoardJobRequest =
   | { kind: 'firmware'; boardId: BoardId; device: string; drive: DriveId | null; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
 
+/** Control by an AI assistant or the command line (docs/dev/ai-control.md). */
+export type AiInfo = AiState & { launcher: LauncherInfo };
+/** What an assistant should know of this computer before it promises anything. */
+export interface ComputerFacts {
+  /** "Windows arm64", "macOS arm64", "Linux x64": the processor's own kind, also when the app runs translated. */
+  words: string;
+  windowsOnArm: boolean;
+  /** Free space where the app keeps its downloads; null when it cannot be told. */
+  freeBytes: number | null;
+  /** The address of the app's own release lists answers. */
+  online: boolean;
+}
+
+export interface AiApi {
+  computer(): Promise<ComputerFacts>;
+  /** The assistants whose settings the app can write, and whether it has. */
+  clients(): Promise<ClientEntry[]>;
+  addToClient(id: ClientId): Promise<boolean>;
+  state(): Promise<AiInfo>;
+  /** Only the switch in Settings and the Stop button call these. */
+  set(on: boolean): Promise<AiInfo | { error: string }>;
+  /** The person's answer to "Allow", for the program shown (AiState.asks.key). */
+  allow(key: string, yes: boolean): Promise<void>;
+  onState(cb: (s: AiState) => void): () => void;
+  /** The page answers each request once. */
+  onRequest(cb: (n: number, req: PageRequest) => void): () => void;
+  reply(n: number, answer: PageAnswer): void;
+  /** Marks the app in the taskbar; the window is never raised or focused under the person's hands. */
+  attention(): void;
+  /** The page's language: the server's own answers use it too. */
+  setLang(lang: string): void;
+}
+
 export interface ImagerApi {
   platform: string;
   version: string;
@@ -335,6 +371,7 @@ export interface ImagerApi {
   copyText?(text: string): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   setTheme(theme: 'light' | 'dark'): void;
+  ai?: AiApi;
   /** A write is running (the words to ask with before the window closes), or null once it has ended. */
   setBusy?(ask: { title: string; text: string; stay: string; leave: string } | null): void;
 }

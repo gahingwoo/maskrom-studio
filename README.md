@@ -51,12 +51,14 @@ licence.
 - [Troubleshooting](docs/troubleshooting.md)
 - [Getting a Windows 11 23H2 ARM64 image](docs/windows-image.md)
 - [What the app contacts and keeps](docs/network.md)
+- [AI assistant](docs/ai-assistant.md) that guides you
 - [Screenshots](docs/screenshots.md)
 - Want to change something? [CONTRIBUTING](CONTRIBUTING.md), one evening is enough
 - Developers: [overview](docs/dev/overview.md), [building](docs/dev/building.md), [design](docs/dev/design.md),
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
-  [releasing](docs/dev/release.md)
+  [releasing](docs/dev/release.md),
+  [AI assistants](docs/dev/ai-control.md) and their [security](docs/dev/ai-control-security.md)
 
 A fork of [Roxora Imager](https://github.com/roxora-os/imager), keeping its
 history; the `upstream` remote points there. The board list and firmware

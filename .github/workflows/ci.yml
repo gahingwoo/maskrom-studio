@@ -162,6 +162,8 @@ jobs:
       - name: The RK3576 driver package in the Windows setup step inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-drivers-e2e.mjs
+      - name: Control by an AI assistant (launcher, socket, the app's own window) inside Electron
+        run: xvfb-run -a node scripts/electron-ai-e2e.mjs
       - name: Scrolling and text selection inside Electron at small window sizes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-scroll-e2e.mjs

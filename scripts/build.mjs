@@ -22,6 +22,9 @@ const node = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', 
   define: { __BUILD_COMMIT__: JSON.stringify(commit) } };
 await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'build/main/main.js' });
 await build({ ...node, entryPoints: ['src/preload/preload.ts'], outfile: 'build/preload/preload.js' });
+// Runs from the app's data folder as plain Node, so everything is in the one file (main/ai-install.ts).
+await build({ ...node, external: [], sourcemap: false, minify: prod, entryPoints: ['src/ai/launcher.ts'], outfile: 'build/ai/launcher.js',
+  define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) } });
 await build({ ...node, entryPoints: ['src/helper/write-helper.ts'], outfile: 'build/helper/write-helper.js' });
 
 const web = { bundle: true, platform: 'browser', target: 'chrome130', format: 'esm', minify: prod, sourcemap: !prod, logLevel: 'warning' };

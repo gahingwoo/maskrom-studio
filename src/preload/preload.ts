@@ -1,6 +1,7 @@
 // The page's only way to the main process: window.imager (see shared/ipc.ts).
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { ImagerApi, JobProgress } from '../shared/ipc';
+import type { AiInfo, ImagerApi, JobProgress } from '../shared/ipc';
+import type { AiState, PageRequest } from '../main/ai-server';
 import type { TestMode } from '../shared/maskrom-host';
 
 const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number }; usbDiskTest?: boolean };
@@ -71,6 +72,19 @@ const api: ImagerApi = {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   setTheme: (t) => ipcRenderer.send('theme', t),
   setBusy: (ask) => ipcRenderer.send('app:busy', ask),
+  ai: {
+    state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,
+    set: (v) => ipcRenderer.invoke('ai:set', v === true),
+    computer: () => ipcRenderer.invoke('ai:computer'),
+    clients: () => ipcRenderer.invoke('ai:clients'),
+    addToClient: (id) => ipcRenderer.invoke('ai:add-client', id),
+    allow: (key, yes) => ipcRenderer.invoke('ai:allow', key, yes === true),
+    onState: (cb) => on<AiState>('ai:changed', cb),
+    onRequest: (cb) => on<{ n: number; req: PageRequest }>('ai:request', ({ n, req }) => cb(n, req)),
+    reply: (n, answer) => ipcRenderer.send('ai:reply', n, answer),
+    attention: () => ipcRenderer.send('ai:attention'),
+    setLang: (l) => ipcRenderer.send('ai:lang', l),
+  },
 };
 
 // The page hands over one end of each of the MaskROM worker's channels; a port cannot go through window.imager.

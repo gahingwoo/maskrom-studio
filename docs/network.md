@@ -43,6 +43,8 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
 - `loaders/`: the MaskROM loader built from rkbin.
 - `ai/`, once the [AI assistant](ai-assistant.md) was turned on: what connects
   the assistant to the app, on this computer only. No network port is opened.
+  When an assistant asks for the state, the app checks that the address of its
+  release lists answers.
 
 **Settings**, **Clear cache** deletes `images/` and `loaders/`. The copies in
 `nvdata-backups/` stay unless you tick their box.

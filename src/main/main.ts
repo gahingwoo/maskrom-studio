@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
-import { fullLog, issueUrl, type ReportFacts, type Who } from '../shared/report';
+import { fullLog, issueUrl, scrub, type ReportFacts, type Who } from '../shared/report';
 import { basename, dirname, join } from 'node:path';
 import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
@@ -39,6 +39,11 @@ import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
+import { AiServer, type PageAnswer, type PageRequest } from './ai-server';
+import { installLauncher, launcherInfo } from './ai-install';
+import { addToClient, listClients } from './ai-clients';
+import type { AiInfo, ComputerFacts } from '../shared/ipc';
+import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
@@ -74,6 +79,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -108,7 +114,7 @@ const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_S
 const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
-const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
+const ROCKUSB = shownPlatform() === 'win32' && ((process.arch === 'x64' && !app.runningUnderARM64Translation) || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
 const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
@@ -1504,7 +1510,9 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
   });
   if (r.canceled || !r.filePath) return null;
   try {
-    writeFileSync(r.filePath, fullLog(reportFacts(f), reporter()));
+    const facts = reportFacts(f);
+    const calls = ai.callLines();
+    writeFileSync(r.filePath, fullLog({ ...facts, log: [...facts.log, ...(calls.length ? ['', 'Calls of assistants and the command line:', ...calls] : [])] }, reporter()));
     return { path: shownPath(r.filePath) };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -1512,6 +1520,81 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
 });
 
 ipcMain.handle('job:cancel', () => { job?.abort(); });
+
+// --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
+
+/** The page, while there is one: a closed window has no webContents, and asking it for them stops the app from ending. */
+const aiPage = (): WebContents | null => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null);
+const aiDir = () => join(app.getPath('userData'), 'ai');
+/** What starts the launcher: the AppImage itself, whose mounted files are gone when it ends. */
+const aiExe = () => process.env.APPIMAGE ?? process.execPath;
+const aiAsked = new Map<number, (a: PageAnswer) => void>();
+let aiNext = 1;
+/** Hands a call to the page, which has the choices and their checks. The page may wait for a list or a download. */
+function askPage(req: PageRequest): Promise<PageAnswer> {
+  const wc = aiPage();
+  if (!wc) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
+  const n = aiNext++;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done({ ok: false, code: 'APP_NOT_READY' }), 100_000);
+    const done = (a: PageAnswer) => { clearTimeout(timer); aiAsked.delete(n); resolve(a); };
+    aiAsked.set(n, done);
+    wc.send('ai:request', { n, req });
+  });
+}
+const pageLang = { now: null as string | null };
+const ai = new AiServer({
+  dir: aiDir(), version: app.getVersion(), page: askPage,
+  lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
+  onState: (s) => { aiPage()?.send('ai:changed', s); },
+  log: (line) => console.log(line),
+  scrub: (text) => scrub(text, reporter()),
+});
+const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
+async function aiStart(): Promise<void> {
+  installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
+  await ai.start();
+}
+/** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
+const aiPlaces = () => {
+  const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
+  return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData'), codexHome: process.env.CODEX_HOME };
+};
+let online: { at: number; yes: boolean } | null = null;
+/** Asks the address the release lists come from, which the app contacts anyway; a sign-in page of a hotel does not pass for it. */
+async function isOnline(): Promise<boolean> {
+  if (FAKE_RELEASES) return true;
+  if (!net.isOnline()) return false;
+  if (online && Date.now() - online.at < (online.yes ? 60_000 : 10_000)) return online.yes;
+  const yes = await fetchHttps(CATALOG_URL, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => r.status < 500, () => false);
+  online = { at: Date.now(), yes };
+  return yes;
+}
+ipcMain.handle('ai:computer', async (): Promise<ComputerFacts> => {
+  const os = shownPlatform();
+  const arch = app.runningUnderARM64Translation ? 'arm64' : process.arch;
+  return {
+    words: `${os === 'win32' ? 'Windows' : os === 'darwin' ? 'macOS' : 'Linux'} ${arch}`, windowsOnArm: os === 'win32' && !ROCKUSB,
+    freeBytes: await statfs(app.getPath('userData')).then((s) => s.bavail * s.bsize, () => null), online: await isOnline(),
+  };
+});
+ipcMain.handle('ai:clients', () => listClients(aiPlaces(), aiInfo().launcher));
+ipcMain.handle('ai:add-client', (_e, id: unknown) => { try { return addToClient(id, aiPlaces(), aiInfo().launcher); } catch (e) { console.log(`assistant settings: ${(e as Error).message}`); return false; } });
+ipcMain.handle('ai:state', () => aiInfo());
+ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
+  try {
+    if (on === true) await aiStart(); else ai.stop();
+    saveSettings({ ...loadSettings(), aiControl: on === true });
+    return aiInfo();
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === aiPage()?.mainFrame) ai.allow(key, yes === true); });
+ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
+ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
+ipcMain.on('ai:attention', () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); });
+app.on('will-quit', () => ai.stop());
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------
 
@@ -1683,6 +1766,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb);
   createWindow();
+  if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });
 
 app.on('window-all-closed', () => app.quit());

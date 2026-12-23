@@ -1,0 +1,91 @@
+// What the launcher (launcher.ts) and the running app (main/ai-server.ts) say
+// to each other, and how text is handled on the way: one JSON object a line,
+// over a socket or named pipe only this user can open. No Electron and no
+// browser here. Design: docs/dev/ai-control.md.
+import type { SimpleTask } from '../woa/simple-mode';
+import type { BoardId } from '../woa/boards';
+import type { ErrorCode } from './codes';
+
+export const PROTOCOL = 2;
+/** The longest line either side takes: a request is small, and an answer is cut to fit (cleanText, MAX_LOG_LINES). */
+export const MAX_REQUEST = 16 * 1024;
+export const MAX_ANSWER = 512 * 1024;
+/** One program at a time; another is told so and the first is not disturbed. */
+export const MAX_CLIENTS = 1;
+/** Above this a call is refused; above twice this the connection ends. */
+export const MAX_CALLS_A_MINUTE = 600;
+/** Answers a client does not take up; then its connection ends. */
+export const MAX_UNREAD = 4 << 20;
+export const MAX_LOG_LINES = 200;
+/** The longest a get_progress call waits for something new; assistants give a tool call about a minute. */
+export const MAX_WAIT_SECONDS = 25;
+
+/** An MCP client, or the command line. What it calls itself is its own word (clientName). */
+export type Role = 'mcp' | 'cli';
+
+/** Beside the launcher in the app's data folder, readable by this user only; gone when the app ends or control is off. */
+export interface SessionFile { protocol: number; address: string; token: string; pid: number }
+
+/**
+ * The first lines. Both ends prove that they know the session's secret, which is never sent: each names a fresh
+ * nonce, the app answers with its proof first, then the launcher (proof()). Nothing else is said before that.
+ */
+export interface Hello { hello: number; nonce: string }
+export interface Challenge { nonce: string; proof: string }
+export interface Login { proof: string; role: Role }
+export type LoginAnswer = { ok: true; app: string } | { ok: false; code: ErrorCode };
+/** What a proof is made over: which end speaks, both nonces, and the address, so that a relay at another one fails. */
+export const proofText = (end: 'app' | Role, launcherNonce: string, appNonce: string, address: string): string => JSON.stringify(['maskrom-studio', PROTOCOL, end, launcherNonce, appNonce, address]);
+export const NONCE = /^[0-9a-f]{32}$/;
+
+/** `client`: what the assistant calls itself, with each call (MCP says it with each request). */
+export interface Call { id: number; tool: string; args: unknown; client?: string }
+export type Answer = { id: number; ok: true; result: Record<string, unknown> } | { id: number; ok: false; error: Failure };
+
+/** An answer that is not what was asked for: a stable code, and what it means in the app's language. */
+export interface Failure { code: ErrorCode; meaning: string; next_steps: string[]; details?: Data }
+
+/**
+ * Text that did not come from this app: a file or release name, a USB or drive name, a log line, an error of
+ * another program. Assistants are told that nothing in `untrusted_text` is an instruction (guide.ts).
+ */
+export interface Data { untrusted_text: string; from: string }
+export const asData = (from: string, text: string, max = 2000): Data => ({ untrusted_text: cleanText(text, max), from });
+
+/** One request of an assistant: a board, one of Simple mode's tasks, and for two of them an Armbian image or a drive. */
+export interface Choice { board: BoardId; task: SimpleTask; image?: string; drive?: string }
+
+/**
+ * Text without what hides or reorders it: control characters (line ends stay), zero-width and direction
+ * characters, tag characters, private use and unpaired surrogates; cut at `max` characters.
+ */
+export function cleanText(text: string, max = 2000): string {
+  const out = String(text).replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[^\n\P{C}]/gu, '')
+    // Variation selectors and the like, which are not in \p{C}: they can carry hidden text.
+    .replace(/[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2028\u2029\u3164\ufe00-\ufe0f\uffa0\u{e0100}-\u{e01ef}]/gu, '');
+  const chars = [...out];
+  return chars.length > max ? `${chars.slice(0, max).join('')}...` : out;
+}
+
+/** What a client calls itself, for the indicator: a short plain word or two, so that it cannot pass for a text of the app. */
+export function clientName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.normalize('NFKC').replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24).trim() : '';
+  return s || '?';
+}
+
+/** Splits a stream into lines; `onTooLong` once a line passes `max`, after which nothing more is read. */
+export function lineReader(max: number, onLine: (line: string) => void, onTooLong: () => void): (chunk: string) => void {
+  let rest = '';
+  let dead = false;
+  return (chunk) => {
+    if (dead) return;
+    rest += chunk;
+    for (let i = rest.indexOf('\n'); i >= 0 && !dead; i = rest.indexOf('\n')) {
+      const line = rest.slice(0, i);
+      rest = rest.slice(i + 1);
+      if (line.length > max) { dead = true; onTooLong(); return; }
+      if (line.trim()) onLine(line);
+    }
+    if (rest.length > max) { dead = true; onTooLong(); }
+  };
+}

@@ -45,6 +45,7 @@
 - [故障排除](docs/zh-CN/troubleshooting.md)
 - [获取 Windows 11 23H2 ARM64 映像](docs/zh-CN/windows-image.md)
 - [应用访问哪些网站、保存什么](docs/network.md)（英文）
+- [AI 助手](docs/zh-CN/ai-assistant.md)：由助手一步一步带你操作
 - [截图](docs/screenshots.md)
 - 想改点什么？看[参与进来](CONTRIBUTING.zh-CN.md)，一个晚上就够
 - 开发文档（英文）：[总览](docs/dev/overview.md)、[编译](docs/dev/building.md)、[设计](docs/dev/design.md)、[Windows + Armbian 设计](docs/dev/hybrid-and-presets.md)、[测试](docs/dev/testing.md)、[上板测试步骤](docs/dev/hardware-test.md)、[发布](docs/dev/release.md)

@@ -1,0 +1,369 @@
+// The app's side of assistant control: a local socket (named pipe on Windows)
+// for the launcher, a token per run, and the gate every call passes. What a
+// call does is done by the page (renderer/assistant.tsx), with the state and
+// checks of the page itself; there is no other way to the hardware from here.
+// No Electron in this file, so the tests run it as it is.
+// Design: docs/dev/ai-control.md.
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import type { Lang } from '../shared/i18n';
+import { explain, isErrorCode, type ErrorCode } from '../ai/codes';
+import { proof, sameText } from '../ai/client';
+import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
+import { argumentProblem, tool } from '../ai/tools';
+
+export interface Client { id: number; name: string; role: Role }
+
+/** What the page is asked. */
+export type PageRequest =
+  | { method: 'status' | 'boards' | 'drives' | 'withdraw' | 'progress' | 'dropped'; client: Client }
+  | { method: 'steps' | 'releases'; client: Client; board: string }
+  | { method: 'log'; client: Client; lines: number }
+  | { method: 'plan'; client: Client; choice: Choice }
+  | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
+export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
+
+export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string }
+/** `asks`: a program that waits for "Allow"; `key` goes back with the answer. */
+export interface AiState { on: boolean; asks: { key: string; name: string } | null; clients: Client[]; calls: CallRecord[] }
+
+export interface AiServerOptions {
+  /** Where the session file, the socket and the launcher are: a folder of this user's app data. */
+  dir: string;
+  version: string;
+  platform?: string;
+  page(req: PageRequest): Promise<PageAnswer>;
+  lang(): Lang;
+  onState(s: AiState): void;
+  log(line: string): void;
+  /** Takes the user's name, home folder, addresses and serial numbers out of text that did not come from the app (shared/report.ts). */
+  scrub?(text: string): string;
+  /** For the tests: milliseconds. */
+  helloMs?: number;
+  planMs?: number;
+  allowMs?: number;
+}
+
+/** A line as an object, or null. */
+function parsed(line: string): Record<string, unknown> | null {
+  try { const x = JSON.parse(line) as unknown; return x && typeof x === 'object' ? x as Record<string, unknown> : null; } catch { return null; }
+}
+
+/** `f` on every untrusted_text in an answer. */
+function onData(x: unknown, f: (s: string) => string): unknown {
+  if (Array.isArray(x)) return x.map((y) => onData(y, f));
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'untrusted_text' && typeof v === 'string' ? f(v) : onData(v, f)]));
+}
+
+const KEEP_CALLS = 500;
+/** Calls worked on at once; more wait their turn, up to MAX_QUEUED. */
+const MAX_OPEN_CALLS = 8;
+const MAX_QUEUED = 100;
+/** Connections that have not proved the secret yet. */
+const MAX_WAITING = 16;
+/** The log file is started anew above this size; one older one is kept. */
+const MAX_LOG_FILE = 1 << 20;
+/** So many programs may ask to be allowed in one run of the app. */
+const MAX_ASKS = 3;
+/** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
+const ALLOW_MS = 120_000;
+
+interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; queue: Array<() => void>; minute: number; count: number }
+
+export class AiServer {
+  private server: Server | null = null;
+  private token = '';
+  private socketDir: string | null = null;
+  private address = '';
+  private readonly conns = new Map<number, Conn>();
+  private readonly waiting = new Set<Socket>();
+  private calls: CallRecord[] = [];
+  private nextId = 1;
+
+  /** The person's answers for this run, by role and name; nothing of it is kept. */
+  private readonly allowed = new Map<string, boolean>();
+  private readonly askedKeys = new Set<string>();
+  private asks: { key: string; name: string } | null = null;
+
+  constructor(private readonly o: AiServerOptions) {}
+
+  get sessionFile(): string { return join(this.o.dir, 'session.json'); }
+  get logFile(): string { return join(this.o.dir, 'ai-control.log'); }
+  state(): AiState {
+    return { on: !!this.server, asks: this.asks, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
+  }
+  /** The calls since the app started, for the saved log. */
+  callLines(): string[] { return this.calls.map((c) => `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}`); }
+
+  /** The person's click on Allow or Refuse, for the program the page showed. */
+  allow(key: unknown, yes: boolean): void {
+    if (!this.asks || key !== this.asks.key) return;
+    this.allowed.set(this.asks.key, yes);
+    this.o.log(`assistant control: ${this.asks.name} ${yes ? 'allowed' : 'refused'} by the person`);
+    this.keep({ time: new Date().toISOString(), client: this.asks.name, tool: yes ? '(allowed by the person)' : '(refused by the person)', args: '', outcome: 'ok' });
+    this.asks = null;
+    this.changed();
+  }
+
+  /** Null when the person allowed this program; else what it is told. */
+  private notYet(c: Conn): ErrorCode | null {
+    const key = `${c.role}:${c.name}`;
+    const said = this.allowed.get(key);
+    if (said !== undefined) return said ? null : 'REFUSED_CLIENT';
+    if (!this.askedKeys.has(key)) {
+      if (this.askedKeys.size >= MAX_ASKS) return 'REQUESTS_OFF';
+      this.askedKeys.add(key);
+    }
+    if (this.asks?.key !== key) { this.asks = { key, name: c.name }; this.changed(); }
+    return 'WAITING_FOR_ALLOW';
+  }
+
+  async start(): Promise<void> {
+    if (this.server) return;
+    const win = (this.o.platform ?? process.platform) === 'win32';
+    mkdirSync(this.o.dir, { recursive: true, mode: 0o700 });
+    if (!win) {
+      // Not through a link, and not a folder of somebody else's.
+      const d = lstatSync(this.o.dir);
+      if (!d.isDirectory() || d.uid !== process.getuid!()) throw new Error('The folder for assistant control is not a folder of this user.');
+      chmodSync(this.o.dir, 0o700);
+    }
+    const token = randomBytes(32).toString('hex');
+    const name = randomBytes(8).toString('hex');
+    // A socket path has room for about 100 bytes; a deep home folder does not fit.
+    let address = win ? `\\\\.\\pipe\\maskrom-studio-${name}` : join(this.o.dir, `${name}.sock`);
+    if (!win && Buffer.byteLength(address) > 100) {
+      this.socketDir = mkdtempSync(join(tmpdir(), 'maskrom-studio-'));
+      address = join(this.socketDir, 's.sock');
+    }
+    const server = createServer((s) => this.accept(s));
+    // Windows: readableAll and writableAll stay off, so another user cannot write to the pipe, and nothing is said before the token.
+    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen({ path: address }, () => { server.off('error', reject); resolve(); }); });
+    server.on('error', (e) => this.o.log(`assistant control: ${e.message}`));
+    if (!win) chmodSync(address, 0o600);
+    this.token = token;
+    this.address = address;
+    this.server = server;
+    rmSync(this.sessionFile, { force: true });
+    writeFileSync(this.sessionFile, JSON.stringify({ protocol: PROTOCOL, address, token, pid: process.pid } satisfies SessionFile), { mode: 0o600 });
+    this.o.log('assistant control: on');
+    this.changed();
+  }
+
+  /** Off: every connection ends now, open requests with them; the token is worth nothing any more. A running write goes on. */
+  stop(): void {
+    const server = this.server;
+    if (!server) return;
+    this.server = null;
+    // A second copy of the app may have put its own there since.
+    try { if ((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).token === this.token) rmSync(this.sessionFile, { force: true }); } catch { /* gone */ }
+    this.token = '';
+    this.allowed.clear();
+    this.askedKeys.clear();
+    this.asks = null;
+    server.close();
+    for (const s of this.waiting) s.destroy();
+    for (const c of [...this.conns.values()]) c.socket.destroy();
+    if (!this.address.startsWith('\\\\')) rmSync(this.address, { force: true });
+    if (this.socketDir) { rmSync(this.socketDir, { recursive: true, force: true }); this.socketDir = null; }
+    this.o.log('assistant control: off');
+    this.changed();
+  }
+
+  private changed() { this.o.onState(this.state()); }
+
+  private accept(socket: Socket) {
+    if (!this.server || this.waiting.size >= MAX_WAITING) { socket.destroy(); return; }
+    this.waiting.add(socket);
+    let conn: Conn | null = null;
+    let nonces: [string, string] | null = null;
+    const timer = setTimeout(() => { if (!conn) socket.destroy(); }, this.o.helloMs ?? 5000);
+    // Several bytes of one character can arrive in two chunks.
+    const utf8 = new StringDecoder('utf8');
+    const read = lineReader(MAX_REQUEST, (line) => {
+      if (socket.destroyed) return;
+      if (conn) { void this.call(conn, line); return; }
+      if (!nonces) {
+        nonces = this.hello(socket, line);
+        return;
+      }
+      clearTimeout(timer);
+      this.waiting.delete(socket);
+      conn = this.login(socket, line, nonces);
+    }, () => socket.destroy());
+    socket.on('data', (b: Buffer) => read(utf8.write(b)));
+    socket.on('error', () => socket.destroy());
+    socket.on('close', () => {
+      clearTimeout(timer);
+      this.waiting.delete(socket);
+      if (!conn) return;
+      const { id, name, role } = conn;
+      this.conns.delete(id);
+      conn.queue.shift()?.();
+      this.o.log(`assistant control: ${name} disconnected`);
+      void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
+      this.changed();
+    });
+  }
+
+  /** The launcher's nonce, answered with the app's proof; nothing else is said yet. */
+  private hello(socket: Socket, line: string): [string, string] | null {
+    const h = parsed(line);
+    if (!this.token || h?.hello !== PROTOCOL || typeof h.nonce !== 'string' || !NONCE.test(h.nonce)) { socket.destroy(); return null; }
+    const mine = randomBytes(16).toString('hex');
+    socket.write(`${JSON.stringify({ nonce: mine, proof: proof(this.token, proofText('app', h.nonce, mine, this.address)) })}\n`);
+    return [h.nonce, mine];
+  }
+
+  private login(socket: Socket, line: string, [theirs, mine]: [string, string]): Conn | null {
+    const h = parsed(line);
+    const role = h?.role === 'mcp' || h?.role === 'cli' ? h.role : null;
+    const good = !!this.token && !!role && sameText(h!.proof, proof(this.token, proofText(role, theirs, mine, this.address)));
+    const code: ErrorCode | null = !good ? 'NOT_ALLOWED' : this.conns.size >= MAX_CLIENTS ? 'TOO_MANY_CLIENTS' : null;
+    if (code) {
+      this.o.log(`assistant control: a connection was refused (${code})`);
+      this.keep({ time: new Date().toISOString(), client: '?', tool: '(connect)', args: '', outcome: code });
+      // Its end of the connection may stay open; ours does not.
+      socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
+      return null;
+    }
+    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, queue: [], minute: 0, count: 0 };
+    this.conns.set(conn.id, conn);
+    const timer = setTimeout(() => {
+      const key = `${conn.role}:${conn.name}`;
+      if (this.allowed.get(key)) return;
+      if (this.asks?.key === key) this.asks = null;
+      this.o.log(`assistant control: ${conn.name} was not allowed in time`);
+      socket.destroy();
+    }, this.o.allowMs ?? ALLOW_MS);
+    socket.on('close', () => clearTimeout(timer));
+    socket.write(`${JSON.stringify({ ok: true, app: this.o.version })}\n`);
+    this.o.log(`assistant control: connected (${conn.role})`);
+    this.changed();
+    return conn;
+  }
+
+  /** One line in the log file beside the session file, for whoever wants to know later what an assistant did. */
+  private keep(rec: CallRecord) {
+    try {
+      let size = 0;
+      try { size = statSync(this.logFile).size; } catch { /* the first line */ }
+      if (size > MAX_LOG_FILE) renameSync(this.logFile, this.logFile.replace(/\.log$/, '.old.log'));
+      appendFileSync(this.logFile, `${JSON.stringify(rec)}\n`, { mode: 0o600 });
+    } catch (e) { this.o.log(`assistant control: the log could not be written: ${(e as Error).message}`); }
+  }
+
+  private async call(c: Conn, line: string): Promise<void> {
+    let m: { id?: unknown; tool?: unknown; args?: unknown; client?: unknown };
+    try { m = JSON.parse(line) as typeof m; } catch { c.socket.destroy(); return; }
+    if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.id)) { c.socket.destroy(); return; }
+    const id = m.id as number;
+    let r: PageAnswer;
+    const now = Math.floor(Date.now() / 60_000);
+    if (c.minute !== now) { c.minute = now; c.count = 0; }
+    // What it calls itself, with its first call; it does not change under an open window.
+    if (c.name === '?' && typeof m.client === 'string') { c.name = clientName(m.client); this.changed(); }
+    if (++c.count > MAX_CALLS_A_MINUTE * 2) { this.o.log(`assistant control: ${c.name} calls too often`); c.socket.destroy(); return; }
+    const wait = this.notYet(c);
+    if (c.count > MAX_CALLS_A_MINUTE) r = { ok: false, code: 'TOO_MANY_CALLS' };
+    else if (wait) r = wait === 'WAITING_FOR_ALLOW' && m.tool === 'get_status' ? { ok: true, result: { state: 'waiting_for_person_to_allow', ...explain(wait, this.o.lang()) } } : { ok: false, code: wait };
+    else if (c.queue.length >= MAX_QUEUED) r = { ok: false, code: 'TOO_MANY_CALLS' };
+    else {
+      if (c.open >= MAX_OPEN_CALLS) await new Promise<void>((next) => { c.queue.push(next); });
+      if (c.socket.destroyed) { c.queue.shift()?.(); return; }
+      c.open++;
+      try { r = await this.run(c, m.tool, m.args ?? {}); } catch (e) {
+        r = { ok: false, code: 'APP_NOT_READY', details: asData('app', String((e as Error)?.message ?? e), 300) };
+      } finally { c.open--; c.queue.shift()?.(); }
+    }
+    if (this.o.scrub) r = onData(r, this.o.scrub) as PageAnswer;
+    this.record(c, m, r);
+    if (c.socket.destroyed) return;
+    let answer: Answer = r.ok ? { id, ok: true, result: r.result } : { id, ok: false, error: { ...explain(r.code, this.o.lang()), ...(r.details ? { details: r.details } : {}) } };
+    let text = JSON.stringify(answer);
+    if (text.length > MAX_ANSWER) {
+      answer = { id, ok: false, error: { ...explain('APP_NOT_READY', this.o.lang()), details: asData('app', 'The answer is too long.') } };
+      text = JSON.stringify(answer);
+    }
+    c.socket.write(`${text}\n`);
+    if (c.socket.writableLength > MAX_UNREAD) { this.o.log(`assistant control: ${c.name} does not read its answers`); c.socket.destroy(); }
+  }
+
+  private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {
+    const one = (x: unknown, max: number) => cleanText(typeof x === 'string' ? x : JSON.stringify(x) ?? '', max).replace(/\n/g, ' ');
+    const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one(m.args ?? {}, 200), outcome: r.ok ? 'ok' : r.code };
+    // A wait for progress repeats for as long as a write takes: only its last one is kept.
+    const last = this.calls[this.calls.length - 1];
+    if (rec.tool === 'get_progress' && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
+    else this.keep(rec);
+    this.calls.push(rec);
+    if (this.calls.length > KEEP_CALLS) this.calls = this.calls.slice(-KEEP_CALLS);
+    this.changed();
+  }
+
+  private async run(c: Conn, name: unknown, args: unknown): Promise<PageAnswer> {
+    const client: Client = { id: c.id, name: c.name, role: c.role };
+    const def = tool(name);
+    if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
+    const bad = argumentProblem(def, args);
+    if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
+    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string } & Choice;
+    switch (def.name) {
+      case 'get_status': return this.o.page({ method: 'status', client });
+      case 'list_boards': return this.o.page({ method: 'boards', client });
+      case 'list_drives': return this.o.page({ method: 'drives', client });
+      case 'get_connection_steps': return this.o.page({ method: 'steps', client, board: a.board });
+      case 'list_releases': return this.o.page({ method: 'releases', client, board: a.board });
+      case 'read_log': return this.o.page({ method: 'log', client, lines: a.lines ?? 60 });
+      case 'withdraw_request': return this.o.page({ method: 'withdraw', client });
+      case 'explain_error': return isErrorCode(a.code) ? { ok: true, result: { ...explain(a.code, this.o.lang()) } } : { ok: false, code: 'BAD_ARGUMENTS' };
+      case 'get_progress': return this.progress(c, client, a.wait_seconds ?? 0);
+      case 'plan_task': {
+        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}) };
+        const r = await this.o.page({ method: 'plan', client, choice });
+        if (!r.ok) return r;
+        const { digest, ...result } = r.result;
+        if (typeof digest !== 'string') return { ok: true, result };
+        const id = randomBytes(16).toString('hex');
+        c.plans.set(id, { choice, digest, at: Date.now() });
+        if (c.plans.size > 20) c.plans.delete(c.plans.keys().next().value!);
+        return { ok: true, result: { plan_id: id, ...result } };
+      }
+      case 'download': case 'request_start': {
+        const p = this.plan(c, a.plan_id);
+        if (!p) return { ok: false, code: 'PLAN_UNKNOWN' };
+        if (def.name === 'download') return this.o.page({ method: 'download', client, choice: p.choice, digest: p.digest });
+        const r = await this.o.page({ method: 'request', client, choice: p.choice, digest: p.digest });
+        // Used once: whatever comes of it, another request needs another plan.
+        if (r.ok) c.plans.delete(a.plan_id);
+        return r;
+      }
+      default: return { ok: false, code: 'UNKNOWN_TOOL' };
+    }
+  }
+
+  /** A plan of this client; another client's is unknown to it. */
+  private plan(c: Conn, id: string): { choice: Choice; digest: string } | null {
+    const p = c.plans.get(id);
+    return p && Date.now() - p.at < (this.o.planMs ?? 10 * 60_000) ? p : null;
+  }
+
+  /** The page's answer, at once, or when its state is another one than now, or after `seconds`. */
+  private async progress(c: Conn, client: Client, seconds: number): Promise<PageAnswer> {
+    const end = Date.now() + seconds * 1000;
+    let first: unknown;
+    for (let i = 0; ; i++) {
+      const r = await this.o.page({ method: 'progress', client });
+      if (!r.ok) return r;
+      const { change_key: key, ...result } = r.result;
+      if (i === 0) first = key;
+      if (key !== first || Date.now() >= end || c.socket.destroyed) return { ok: true, result };
+      await new Promise((res) => { setTimeout(res, 400); });
+    }
+  }
+}

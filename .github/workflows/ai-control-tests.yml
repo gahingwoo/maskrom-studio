@@ -1,0 +1,85 @@
+name: AI control, acceptance
+
+# test/ai-control: the harness against its mock with every fault, then the
+# simulated board in the real app, then, where the app has AI control
+# (test/ai-control/binding.json), all checks against it.
+on:
+  push:
+    branches: [ai-control-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-control-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: Harness, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node test/ai-control/self-test.mjs
+
+  wasm:
+    name: rkdeveloptool WASM
+    uses: ./.github/workflows/wasm.yml
+
+  app:
+    name: The app, ${{ matrix.os }}
+    needs: wasm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, x: xvfb-run -a }
+          - { os: windows-2022, x: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The app from ai-control, the tests from here: who writes the one does not change the other.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ai-control
+      - name: The tests of this branch
+        run: |
+          git rev-parse HEAD
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          rm -rf test/ai-control
+          git checkout FETCH_HEAD -- test/ai-control
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+      - name: The simulated board and the window
+        run: ${{ matrix.x }} node test/ai-control/app-oracle.mjs
+      - name: AI control
+        env:
+          AI_CONTROL_REPORT: report.json
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.x }} node test/ai-control/run.mjs app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ai-control-report-${{ matrix.os }}
+          path: report.json
+          if-no-files-found: ignore

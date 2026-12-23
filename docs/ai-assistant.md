@@ -9,14 +9,18 @@ an error means. It prepares the job in Maskrom Studio. You start it.
 
 1. In Simple mode open **Settings**, **AI assistant**, and turn on **Let an AI
    assistant help**.
-2. Click **Add to Claude Desktop** or **Add to Cursor**. Quit that program
-   completely and open it again. For another assistant, copy the command or the
+2. Click **Add to Claude Desktop**, **Add to ChatGPT** or **Add to Cursor**.
+   Quit that program completely and open it again. For another assistant, copy the command or the
    text shown there.
 3. Ask it: "Help me set up my board with Maskrom Studio."
 4. Maskrom Studio asks about the assistant. Click **Allow** if you just started
-   it.
+   it. This holds for its name until you close Maskrom Studio.
 
-Keep Maskrom Studio open.
+Keep Maskrom Studio open. It takes one assistant at a time.
+
+ChatGPT means the desktop app and Codex, in a chat that runs on this computer.
+ChatGPT in the browser only takes servers on the internet, and Maskrom Studio
+does not open itself to the network.
 
 ## Start a write
 

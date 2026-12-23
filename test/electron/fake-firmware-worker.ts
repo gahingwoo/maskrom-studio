@@ -13,7 +13,8 @@ const q = new URL(self.location.href).searchParams;
 const spi = q.get('board') === 'rock4d';
 const has = q.get('has') ?? 'empty';
 const EMMC = 62008590336;
-const board = new FakeBoard({ storages: spi ? { 9: 16 << 20 } : { 1: EMMC }, defaultStorage: spi ? 9 : 1 });
+// ?pid= is another chip's USB product ID, in hex.
+const board = new FakeBoard({ ...(q.get('pid') ? { productId: parseInt(q.get('pid')!, 16) } : {}), storages: spi ? { 9: 16 << 20 } : { 1: EMMC }, defaultStorage: spi ? 9 : 1 });
 const st = board.storages.get(spi ? 9 : 1)!;
 if (has === 'linux') {
   st.write(0, buildGpt({ diskSectors: EMMC / 512, diskGuid: '11111111-2222-3333-4444-555555555555', keep: null, parts: [

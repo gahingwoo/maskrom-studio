@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- An AI assistant can guide you: it sees which board is connected, plans,
+  downloads and asks through the Model Context Protocol. Only your click in
+  this app starts a write. Off until you turn it on in Settings:
+  [AI assistant](docs/ai-assistant.md). The same functions are there as a
+  command line with JSON answers.
 - macOS: a new version is offered once its DMG is there. Linux and Windows
   files can now come out earlier, and `install.sh` takes the release before
   it until then.
