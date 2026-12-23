@@ -26,12 +26,14 @@ import {
 } from '../shared/update';
 import { loadSettings, saveSettings } from './settings';
 import { pickRelease, type Channel } from '../shared/channel';
+import type { ReleaseSignature } from '../shared/release-signature';
+import { refusal } from '../woa/release-signature';
 import { isReleaseFile } from '../woa/release-trust';
 import { httpsOnly } from './https-fetch';
 import { brewUpgrade, findBrew, NotInPlace, removeOldBundle, run, swapAppFromDmg } from './update-mac';
 import {
   APP_REPO, cleanUpdateTemps, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage, restartArgs,
-  shellCommand, type Fetch,
+  shellCommand, updateSignature, type Fetch,
 } from './update-install';
 
 const owns = (cmd: string, args: string[]) => {
@@ -103,7 +105,7 @@ function fakeCheck(): UpdateCheck {
 }
 
 /** The release the last check offered, with the file to download. */
-let offered: { release: AppRelease; asset: ReleaseAsset | null; kind: InstallKind } | null = null;
+let offered: { release: AppRelease; asset: ReleaseAsset | null; kind: InstallKind; signature?: ReleaseSignature | null } | null = null;
 
 declare const __BUILD_COMMIT__: string;
 /** The commit this copy was built from (scripts/build.mjs), for the CI tier. */
@@ -128,9 +130,15 @@ export async function checkForUpdate(force = false): Promise<UpdateCheck | null>
   if (FAKE) return force || FAKE === 'newer' || FAKE === 'brew' || FAKE === 'apt' ? fakeCheck() : null;
   const s = loadSettings();
   const now = Date.now();
-  const remembered = () => {
+  const signed = async (r: UpdateCheck): Promise<UpdateCheck> => {
+    if (r.state !== 'newer' || !offered?.asset) return r;
+    const o = offered;
+    o.signature = await updateSignature(o.release, o.asset!, fetchHttps);
+    return { ...r, offer: { ...r.offer, signature: o.signature } };
+  };
+  const remembered = async () => {
     const r = s.knownRelease ? judge([s.knownRelease], s.appChannel) : null;
-    return r?.state === 'newer' ? r : null;
+    return r?.state === 'newer' ? signed(r) : null;
   };
   if (!force && !checkDue(s.updateCheck, s.lastUpdateCheck, now)) return s.updateCheck ? remembered() : null;
   let list: AppRelease[];
@@ -144,10 +152,10 @@ export async function checkForUpdate(force = false): Promise<UpdateCheck | null>
   // Only what the next start needs: the release and the one file for this install.
   const keep = res.state === 'newer' && offered ? {
     tag_name: offered.release.tag_name, name: offered.release.name ?? null, html_url: offered.release.html_url, prerelease: offered.release.prerelease === true,
-    body: (offered.release.body ?? '').slice(0, 2000), assets: offered.asset ? [offered.asset] : [],
+    body: (offered.release.body ?? '').slice(0, 2000), assets: (offered.release.assets ?? []).filter((a) => a === offered!.asset || /^SHA256SUMS(\.txt)?(\.sig)?$/.test(a.name)),
   } : null;
   saveSettings({ ...loadSettings(), lastUpdateCheck: now, knownRelease: keep });
-  return res;
+  return signed(res);
 }
 
 let running: AbortController | null = null;
@@ -204,6 +212,8 @@ export async function installUpdate(wc: WebContents): Promise<UpdateResult> {
   const asset = o.asset;
   if (o.kind === 'none' || !asset) return { ok: false, reason: 'The app cannot update this copy itself. Get the new version from the release page.' };
   if (!isReleaseFile(asset.browser_download_url, APP_REPO, o.release.tag_name, asset.name)) return { ok: false, reason: 'The release lists a download that is not on the Maskrom Studio release page. Nothing was downloaded.' };
+  const refused = refusal(o.signature, 'Maskrom Studio', o.release.tag_name.replace(/^v/, ''));
+  if (refused) return { ok: false, reason: `${refused} Nothing was downloaded.` };
   const version = o.release.tag_name.replace(/^v/, '');
   running = new AbortController();
   const signal = running.signal;

@@ -68,6 +68,12 @@ async function make() {
     if (typeof r === 'string') throw new Error(r);
     console.log(`${b.id}: ${r.project} ${r.tag}`);
   }
+  // The signed releases' lists with their signatures (src/woa/release-signature.ts), whether this app version looks at them or not.
+  for (const rel of Object.values(lists).flat()) {
+    const sums = app.sumsAsset(rel);
+    const sig = sums && rel.assets.find((a) => a.name === `${sums.name}.sig`);
+    if (sig) for (const a of [sums, sig]) if (!(await fetchFn(a.browser_download_url)).ok) throw new Error(`${a.browser_download_url} could not be read`);
+  }
   // Nothing in it that is not there.
   const urls = Object.values(lists).flat().flatMap((r) => r.assets.map((a) => a.browser_download_url));
   const gone = [];

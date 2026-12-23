@@ -67,6 +67,8 @@ export interface SourceOptions {
   /** For one request, its body included. */
   timeoutMs?: number;
   now?(): Date;
+  /** Look for SHA256SUMS.txt.sig too where the API does not name the files (release-signature.ts). */
+  signatures?: boolean;
 }
 
 export interface ReleaseSource {
@@ -212,6 +214,8 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
       const at = `${base}/download/${encodeURIComponent(e.tag)}`;
       const sums = await file(`${at}/SHA256SUMS.txt`);
       if (sums.status !== 200) return null; // its files cannot be named without the API
+      // One that does not answer is listed: whoever checks it then says so, instead of "there is none".
+      const signed = !!o.signatures && (await file(`${at}/SHA256SUMS.txt.sig`).catch(() => null))?.status !== 404;
       const names = sums.text.split(/\r?\n/).flatMap((l) => /^[0-9a-f]{64}\s+\*?(?:\.\/)?([^\s/]+)$/i.exec(l.trim())?.[1] ?? []);
       const assets = await Promise.all(names.map(async (name): Promise<GithubAsset | null> => {
         const link = `${at}/${encodeURIComponent(name)}`;
@@ -222,7 +226,8 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
         return { name, size: r.length, browser_download_url: link };
       }));
       return { tag_name: e.tag, name: e.title, body: e.body, draft: false, prerelease: e.tag !== latestTag && pre(e), html_url: `${base}/tag/${encodeURIComponent(e.tag)}`,
-        published_at: e.updated, assets: [...assets.filter((x): x is GithubAsset => x !== null), { name: 'SHA256SUMS.txt', size: 0, browser_download_url: `${at}/SHA256SUMS.txt` }] };
+        published_at: e.updated, assets: [...assets.filter((x): x is GithubAsset => x !== null), { name: 'SHA256SUMS.txt', size: 0, browser_download_url: `${at}/SHA256SUMS.txt` },
+          ...(signed ? [{ name: 'SHA256SUMS.txt.sig', size: 0, browser_download_url: `${at}/SHA256SUMS.txt.sig` }] : [])] };
     }))).filter((x): x is GithubRelease => x !== null);
     // Without one release whose files are known, "there is none" would be a guess.
     if (list.length === 0) throw new ListError('server', `github.com names no files for the ${repo} releases`);

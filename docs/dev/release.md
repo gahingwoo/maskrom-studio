@@ -23,6 +23,10 @@ Secrets and variables, Actions. Without it the job only says it was
 skipped; the cask can be written by hand with
 `node scripts/bump-cask.mjs vX.Y.Z` and committed to the tap.
 
+## Signatures
+
+Not in use yet: [release-signing](release-signing.md).
+
 ## The rolling ci release
 
 Every push to main runs the Release workflow too, and when the Linux and

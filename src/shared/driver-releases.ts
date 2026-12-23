@@ -14,6 +14,7 @@
 // os column at all) it was only built and run on Windows 11.
 
 import { CI_TAG, type Channel } from './channel';
+import type { ReleaseSignature } from './release-signature';
 import { compareVersions } from './update';
 
 export type Win10Support = 'yes' | 'no' | 'unknown';
@@ -36,6 +37,8 @@ export interface DriverRelease {
   optional?: DriverOptional[] | null;
   /** The boards its package has drivers for (tableBoards), or null when the table could not be read or this is not known. */
   boards?: string[] | null;
+  /** What its release's signature says (woa/release-signature.ts); null: not looked at. */
+  signature?: ReleaseSignature | null;
 }
 
 /**

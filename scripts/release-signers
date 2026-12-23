@@ -1,0 +1,2 @@
+# The keys that sign releases, for ssh-keygen (scripts/sign-release.sh, and anyone who checks a download:
+# docs/dev/release-signing.md). The same keys as src/woa/release-keys.ts, without the revoked ones.

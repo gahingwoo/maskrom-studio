@@ -19,6 +19,7 @@ import type { ImagerApi } from '../shared/ipc';
 import type { CacheInfo } from '../main/cache';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
+import { signatureKey, signatureLevel, type ReleaseSignature } from '../shared/release-signature';
 import type { Theme } from './theme';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
@@ -260,6 +261,7 @@ export function UpdateModal({ offer, onClose }: { offer: UpdateOffer | null; onC
             <Content component="p">{t('update.cannot')}</Content>
           )}
           {canInstall && !busy && !result && <Content component="p">{updatePlan(offer, t)}</Content>}
+          {canInstall && !result && <SignatureAlert list={[{ name: `Maskrom Studio ${offer.version}`, signature: offer.signature }]} />}
           {busy && stage === 'download' && progress && (
             <Progress title={t('update.downloading', { name: offer.asset?.name ?? '' })} measureLocation={ProgressMeasureLocation.top}
               value={progress.total ? Math.min(100, Math.floor(progress.bytes * 100 / progress.total)) : 0}
@@ -291,6 +293,20 @@ export function UpdateModal({ offer, onClose }: { offer: UpdateOffer | null; onC
         {!busy && <Button variant="link" onClick={close}>{result?.ok && result.restart ? t('update.later') : result || !canInstall ? t('close') : t('cancel')}</Button>}
       </ModalFooter>
     </Modal>
+  );
+}
+
+/** What is to be said about the signatures of the releases in use: one box, as serious as the worst of them. Nothing while all are signed. */
+export function SignatureAlert({ list }: { list: Array<{ name: string; signature?: ReleaseSignature | null }> }) {
+  const { t } = useI18n();
+  const shown = list.flatMap((x) => (signatureLevel(x.signature) ? [{ name: x.name, s: x.signature!, level: signatureLevel(x.signature)! }] : []));
+  const level = (['danger', 'warning', 'info'] as const).find((l) => shown.some((x) => x.level === l));
+  if (!level) return null;
+  return (
+    <Alert isInline variant={level} id="signatures" title={t(`sig.title.${level}`)}>
+      <List>{shown.map((x) => <ListItem key={x.name}>{t(signatureKey(x.s), { name: x.name, file: x.s.detail ?? '' })}</ListItem>)}</List>
+      {level !== 'info' && <Content component="p">{t(`sig.advice.${level}`)}</Content>}
+    </Alert>
   );
 }
 

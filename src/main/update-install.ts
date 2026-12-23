@@ -9,7 +9,12 @@ import { chmodSync, createWriteStream, existsSync, readdirSync, renameSync, rmdi
 import { basename, dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { AppRelease, InstallKind } from '../shared/update';
+import type { ReleaseSignature } from '../shared/release-signature';
+import { assetSha256, type AppRelease, type InstallKind, type ReleaseAsset } from '../shared/update';
+import { SIGNING, type SigningPolicy } from '../woa/release-keys';
+import { releaseSignature } from '../woa/release-signature';
+import { ownReleases } from '../woa/release-trust';
+import { readSums } from '../woa/releases';
 
 export const APP_REPO = 'gahingwoo/maskrom-studio';
 /** Ten is enough to find the newest normal release behind a few betas. */
@@ -50,6 +55,21 @@ export async function fetchReleases(fetchFn: Fetch, api = RELEASES_API): Promise
   const list = await r.json();
   if (!Array.isArray(list)) throw new Error('not a list of releases');
   return list as AppRelease[];
+}
+
+/**
+ * What the signature of the app's own release says about the file this copy would install; null while signing is
+ * off. The file is downloaded against GitHub's digest, so the signed list must give the same.
+ */
+export async function updateSignature(release: AppRelease, asset: ReleaseAsset, fetchFn: Fetch, policy: SigningPolicy = SIGNING): Promise<ReleaseSignature | null> {
+  if (policy.mode === 'off') return null;
+  const [rel] = ownReleases(APP_REPO, [{ ...release, name: release.name ?? undefined, assets: release.assets ?? [] }]);
+  if (!rel) return { state: 'missing' };
+  try {
+    const { sums, list } = await readSums(rel, APP_REPO, fetchFn);
+    const s = await releaseSignature(rel, APP_REPO, list, fetchFn, policy);
+    return s?.state === 'signed' && sums.get(asset.name) !== assetSha256(asset) ? { state: 'wrong', fault: 'changed' } : s;
+  } catch { return { state: 'unread' }; }
 }
 
 export interface Download {

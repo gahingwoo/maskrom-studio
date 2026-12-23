@@ -1,6 +1,8 @@
 // Is a newer version of the app out, and how would this copy be updated?
 // Pure logic; main/updater.ts and main/update-install.ts do the I/O.
 
+import type { ReleaseSignature } from './release-signature';
+
 export const UPDATE_INTERVAL = 24 * 60 * 60 * 1000;
 
 /**
@@ -222,6 +224,8 @@ export interface UpdateOffer {
   kind: InstallKind;
   /** The file the app would download; null when this copy is updated another way. */
   asset: { name: string; size: number } | null;
+  /** What the release's signature says (woa/release-signature.ts); null or missing: not looked at. */
+  signature?: ReleaseSignature | null;
 }
 
 export type UpdateCheck =

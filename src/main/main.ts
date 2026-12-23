@@ -48,7 +48,10 @@ import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '.
 import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
-import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
+import { SIGNING } from '../woa/release-keys';
+import { refusal, releaseSignature } from '../woa/release-signature';
+import type { ReleaseSignature } from '../shared/release-signature';
+import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, readSums, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
@@ -191,13 +194,27 @@ let charsiuInstaller: CharsiuInstaller | null = null;
 /** The woa-rk3576 releases with a driver package (driver-releases.ts), and their drivers.tsv by ref. */
 let driverRels: Awaited<ReturnType<typeof loadDriverReleases>> | null = null;
 const driverTables = new Map<string, string>();
+/** What each release's signature says (release-signature.ts); null where nothing is looked at, as while signing is off. */
+const signatures: { firmware: ReleaseSignature | null; winpe: ReleaseSignature | null; charsiu: ReleaseSignature | null; uefi: Partial<Record<BoardId, ReleaseSignature | null>> } =
+  { firmware: null, winpe: null, charsiu: null, uefi: {} };
+/** The lists of checksums the driver releases' signatures were checked with, by tag: the package is checked with the same. */
+const driverSums = new Map<string, Map<string, string>>();
+/** Refused (SIGNING.mode "refuse"): as a release that could not be read, with the reason. */
+class NotUsed extends Error {}
+async function signatureOf(rel: GithubRelease, repo: string, list: string, fetchFn: ReleaseSource['fetch'], project: string, label: string): Promise<ReleaseSignature | null> {
+  const s = await releaseSignature(rel, repo, list, fetchFn);
+  if (s) console.log(`${project} ${label}: signature ${s.state}${s.key ? ` (${s.key})` : ''}${s.fault ? ` (${s.fault}${s.detail ? ` ${s.detail}` : ''})` : ''}`);
+  const why = refusal(s, project, label);
+  if (why) throw new NotUsed(why);
+  return s;
+}
 
 /**
  * The release of `repo` for `channel`. A repository without a CI release yet
  * falls back to its Prerelease tier, and says so (used !== asked).
  */
 async function tiered(repo: string, channel: Channel, fetchFn: (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>):
-  Promise<{ rel: GithubRelease; sums: Map<string, string>; tier: Tier }> {
+  Promise<{ rel: GithubRelease; sums: Map<string, string>; list: string; tier: Tier }> {
   let used = channel;
   let got;
   try { got = await tierRelease(repo, channel, fetchFn); } catch (e) {
@@ -285,7 +302,7 @@ async function readReleases(force: boolean): Promise<Releases> {
     loadingReleases.cancel();
     await loadingReleases.done.catch(() => {});
   }
-  const source = releaseSource(fetchHttps, releaseStoreFile, { catalog: useCatalog });
+  const source = releaseSource(fetchHttps, releaseStoreFile, { catalog: useCatalog, signatures: SIGNING.mode !== 'off' });
   const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
   loadingReleases = { done, cancel: () => source.cancel() };
   return done;
@@ -300,11 +317,13 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     const s = source.state(repo);
     return { failed: failed !== null, saved: failed ? null : s?.saved ?? null, fault: failed ?? s?.fault ?? null };
   };
-  const faultOf = (e: unknown): ListFault => (e instanceof ListError ? e.fault : 'server');
+  // A release that is not used is no fault of the list: its reason is among the problems.
+  const faultOf = (e: unknown): ListFault | null => (e instanceof ListError ? e.fault : e instanceof NotUsed ? null : 'server');
   const channel = loadSettings().firmwareChannel;
   if (!firmware || force || firmwareTier?.asked !== channel || firmware.features.failed) {
     try {
-      const { rel, sums, tier } = await tiered(FIRMWARE_REPO, channel, fetchFn);
+      const { rel, sums, list, tier } = await tiered(FIRMWARE_REPO, channel, fetchFn);
+      signatures.firmware = await signatureOf(rel, FIRMWARE_REPO, list, fetchFn, 'edk2-rk3576', tier.label);
       firmware = await loadFirmwareFeatures(firmwareRelease(rel, sums), rel, sums, fetchFn);
       firmwareTier = tier;
       lists.firmware = loaded(FIRMWARE_REPO, firmware.features.failed ? source.state(FIRMWARE_REPO)?.fault ?? 'offline' : null);
@@ -316,7 +335,8 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
   }
   if (!winpe || force || winpeTier?.asked !== channel) {
     try {
-      const { rel, sums, tier } = await tiered(WINPE_REPO, channel, fetchFn);
+      const { rel, sums, list, tier } = await tiered(WINPE_REPO, channel, fetchFn);
+      signatures.winpe = await signatureOf(rel, WINPE_REPO, list, fetchFn, 'woa-rockchip', tier.label);
       winpe = winpeRelease(rel, sums);
       winpeTier = tier;
       lists.winpe = loaded(WINPE_REPO);
@@ -336,7 +356,11 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       if (!o) continue;
       try {
         const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`);
-        const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn));
+        const found = await otherUefiRelease(await r.json() as GithubRelease[], o, async (rel) => {
+          const s = await readSums(rel, o.repo, fetchFn);
+          signatures.uefi[b.id] = await signatureOf(rel, o.repo, s.list, fetchFn, o.project, rel.tag_name);
+          return s.sums;
+        });
         if (typeof found === 'string') otherUefiProblems.push(found); else got[b.id] = found;
         lists.uefi[b.id] = loaded(o.repo);
       } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); lists.uefi[b.id] = loaded(o.repo, faultOf(e)); }
@@ -345,7 +369,15 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
   }
   // Which releases' driver packages can be chosen; none with the made-up releases, so e2e runs stay offline.
   if (!FAKE_RELEASES && (!driverRels || force)) {
-    try { driverRels = await loadDriverReleases(WINPE_REPO, fetchFn, driverTables); } catch (e) {
+    try {
+      driverRels = await loadDriverReleases(WINPE_REPO, fetchFn, driverTables);
+      driverSums.clear();
+      if (SIGNING.mode !== 'off') await Promise.all(driverRels.map(async (x) => {
+        const s = await readSums(x.rel, WINPE_REPO, fetchFn).catch(() => null);
+        x.info.signature = s ? await releaseSignature(x.rel, WINPE_REPO, s.list, fetchFn) : { state: 'unread' };
+        if (s) driverSums.set(x.info.tag, s.sums);
+      }));
+    } catch (e) {
       driverRels = null;
       problems.push(`woa-rockchip driver packages: ${(e as Error).message}`);
     }
@@ -353,7 +385,8 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
   if (!FAKE_RELEASES && (!charsiuInstaller || force)) {
     let found: CharsiuInstaller | string | null = null;
     try {
-      const { rel, sums } = await tierRelease(CHARSIU_REPO, 'stable', fetchFn);
+      const { rel, sums, list } = await tierRelease(CHARSIU_REPO, 'stable', fetchFn);
+      signatures.charsiu = await signatureOf(rel, CHARSIU_REPO, list, fetchFn, 'charsiu-desktop', rel.tag_name);
       found = charsiuFromRelease(rel, sums);
     } catch (e) { found = (e as Error).message; }
     const { installer, why } = chooseCharsiu(found);
@@ -367,15 +400,17 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       sdcard: Object.fromEntries(Object.entries(firmware.sdcard).map(([k, v]) => [k, { file: v!.file, size: v!.size }])),
       features: { from: firmware.features.from, ...(firmware.features.failed ? { failed: true as const } : {}), boards: Object.fromEntries(Object.entries(firmware.features.boards)
         .map(([k, v]) => [k, { features: v!.features, firmwareVersion: v!.firmwareVersion }])) },
-      tier: firmwareTier!,
+      tier: firmwareTier!, signature: signatures.firmware,
     } : null,
-    winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!,
+    winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!, signature: signatures.winpe,
       tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size } : null,
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
-    charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
+    charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size,
+      // The pinned one is checked against the app's own copy of its SHA-256: no signature is needed.
+      signature: charsiuInstaller.from === 'release' ? signatures.charsiu : null },
     driverReleases: driverRels?.map((x) => x.info) ?? [],
-    boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
+    boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size, signature: signatures.uefi[k as BoardId] ?? null }])),
     driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
     windowsGate: gate,
@@ -954,7 +989,9 @@ async function packageAsset(tag?: string): Promise<{ asset: { file: string; url:
   }
   const x = driverRels?.find((r) => r.info.tag === tag);
   if (!x) throw new Error(`woa-rockchip ${tag} is not in the list of driver packages any more. Choose the drivers again. Nothing was written.`);
-  const a = releaseAsset(x.rel, await releaseSums(x.rel, WINPE_REPO, (u) => fetchHttps(u)), x.info.file);
+  const why = refusal(x.info.signature, 'woa-rockchip', x.info.label);
+  if (why) throw new Error(`${why} Nothing was written.`);
+  const a = releaseAsset(x.rel, driverSums.get(tag) ?? await releaseSums(x.rel, WINPE_REPO, (u) => fetchHttps(u)), x.info.file);
   if (typeof a === 'string') throw new Error(`${a}. Nothing was written.`);
   return { asset: a, label: x.info.label, commit: x.info.commit };
 }

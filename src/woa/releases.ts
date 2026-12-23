@@ -45,6 +45,9 @@ export function releaseAsset(rel: GithubRelease, sums: Map<string, string>, name
   return { file: name, url: a.browser_download_url, size: a.size, sha256: (sum ?? digest)!, sample: false };
 }
 
+/** The release's list of checksums. */
+export const sumsAsset = (rel: GithubRelease): GithubAsset | undefined => rel.assets.find((a) => a.name === 'SHA256SUMS.txt' || a.name === 'SHA256SUMS');
+
 export interface FirmwareRelease {
   tag: string;
   url: string | null;
@@ -164,21 +167,13 @@ export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): Win
 
 export type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;
 
-/** The latest release of `repo` and its SHA256SUMS.txt. */
-/** The release of `repo` that `channel` means (channel.ts), with its SHA256SUMS. */
-export async function tierRelease(repo: string, channel: Channel, fetchFn: Fetch): Promise<{ rel: GithubRelease; sums: Map<string, string> }> {
+/** The release of `repo` that `channel` means (channel.ts), with its SHA256SUMS (`list`: as it came, for release-signature.ts). */
+export async function tierRelease(repo: string, channel: Channel, fetchFn: Fetch): Promise<{ rel: GithubRelease; sums: Map<string, string>; list: string }> {
   const r = await fetchFn(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub answered ${r.status} for the ${repo} releases`);
   const rel = pickRelease(await r.json() as GithubRelease[], channel);
   if (!rel) throw new Error(channel === 'ci' ? `${repo} has no CI build release (tag ci)` : `${repo} has no ${channel} release`);
-  const sumsAsset = rel.assets.find((a) => a.name === 'SHA256SUMS.txt' || a.name === 'SHA256SUMS');
-  let sums = new Map<string, string>();
-  if (sumsAsset) {
-    const s = await fetchFn(sumsAsset.browser_download_url);
-    if (!s.ok) throw new Error(`Downloading ${sumsAsset.name} of ${repo} ${rel.tag_name} failed: HTTP ${s.status}`);
-    sums = parseSums(await s.text());
-  }
-  return { rel, sums };
+  return { rel, ...await readSums(rel, repo, fetchFn) };
 }
 
 /** Where a woa-rk3576 release's drivers.tsv is read from (driver-releases.ts). */
@@ -239,11 +234,18 @@ export async function loadDriverReleases(repo: string, fetchFn: Fetch, tables = 
   return list;
 }
 
-/** A release's SHA256SUMS.txt (empty when it has none). */
+/** A release's SHA256SUMS.txt, read and as it came (empty when it has none). */
+export async function readSums(rel: GithubRelease, repo: string, fetchFn: Fetch): Promise<{ sums: Map<string, string>; list: string }> {
+  const a = sumsAsset(rel);
+  if (!a) return { sums: new Map(), list: '' };
+  const s = await fetchFn(a.browser_download_url);
+  if (!s.ok) throw new Error(`Downloading ${a.name} of ${repo} ${rel.tag_name} failed: HTTP ${s.status}`);
+  // A signature is over the bytes, a byte order mark too.
+  const list = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await s.arrayBuffer());
+  return { sums: parseSums(list), list };
+}
+
+/** The checksums alone. */
 export async function releaseSums(rel: GithubRelease, repo: string, fetchFn: Fetch): Promise<Map<string, string>> {
-  const sumsAsset = rel.assets.find((a) => a.name === 'SHA256SUMS.txt' || a.name === 'SHA256SUMS');
-  if (!sumsAsset) return new Map();
-  const s = await fetchFn(sumsAsset.browser_download_url);
-  if (!s.ok) throw new Error(`Downloading ${sumsAsset.name} of ${repo} ${rel.tag_name} failed: HTTP ${s.status}`);
-  return parseSums(await s.text());
+  return (await readSums(rel, repo, fetchFn)).sums;
 }

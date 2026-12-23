@@ -27,7 +27,7 @@ import type { RegionResult, RegionStage } from '../woa/maskrom-regions';
 import type { JobOutcome, Lost } from '../woa/before-write';
 import { accountProblem, DEFAULT_SETUP, OPENSSH, sshKeyProblem, type Account, type SetupOptions } from '../woa/setup-files';
 import { anyTrim, NO_TRIM, RECOMMENDED_TRIM, TRIM_KEYS, type TrimOptions } from '../woa/trim';
-import { AboutModal, api, DriversNote, MaskromOffNote, maskromOffText, RockusbTestNote, SettingsModal, Shell, StepPage, UpdateModal, type UiMode } from './common';
+import { AboutModal, api, DriversNote, MaskromOffNote, maskromOffText, RockusbTestNote, SettingsModal, Shell, SignatureAlert, StepPage, UpdateModal, type UiMode } from './common';
 import { useI18n } from './i18n';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { maxBuild, versionLabel, versionNotes } from '../shared/windows-version';
@@ -555,6 +555,14 @@ export function App() {
   const driverFile = driverRel?.file ?? releases?.winpe?.drivers?.file ?? '';
   const driverName = (r: DriverRelease) => (r.kind === 'ci' ? t('drv.name.ci', { label: r.label, date: r.date ?? '' }) : r.label);
   const driverWords = driverRel ? driverName(driverRel) : releases?.winpe?.tier.label ?? '';
+  // Whether the releases this board gets its files from are signed; nothing to see while they are, or while signing is off (woa/release-keys.ts).
+  const signatureNotice = board && releases && <SignatureAlert list={[
+    ...(hasUefi(board) && releases.firmware ? [{ name: `edk2-rk3576 ${releases.firmware.tier.label}`, signature: releases.firmware.signature }] : []),
+    ...(otherFw ? [{ name: `${otherFw.project} ${otherFw.tag}`, signature: otherFw.signature }] : []),
+    ...(hasWindows(board) && releases.winpe ? [{ name: `woa-rockchip ${releases.winpe.tier.label}`, signature: releases.winpe.signature }] : []),
+    ...(hasWindows(board) && driverRel && driverRel.tag !== releases.winpe?.tag ? [{ name: `woa-rockchip ${driverRel.label}`, signature: driverRel.signature }] : []),
+    ...(board.npu && releases.charsiu ? [{ name: `Charsiu Desktop ${releases.charsiu.tag}`, signature: releases.charsiu.signature }] : []),
+  ]} />;
   // The install log's first line about the drivers (the board's woa-stage.log gets the package's own stamp).
   const driversLog = () => [...(packageThere ? [t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile })] : [])];
   const kindWords = board ? BOARD_EXTRA_KINDS[board.id].map((k) => t(k)) : [];
@@ -1231,6 +1239,7 @@ export function App() {
         </Alert>
       )}
       {tierNotice}
+      {signatureNotice}
       {!hasUefi(board) && (board.otherUefi
         ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: board.name, soc: board.soc, project: board.otherUefi.project })}</Content>
         : <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: board.name, soc: board.soc })}</Content>)}
@@ -2144,6 +2153,7 @@ export function App() {
   if (maskromOffHere) why = maskromOffText(t, board?.name ?? '', offNote);
   const reviewStep = (
     <StepPage title={t('step.review')}>
+      {signatureNotice}
       <Review rows={reviewRows} />
       {drivePickers}
       {(task === 'uefi' || task === 'uefi-keep') && flashPicker}
@@ -2318,6 +2328,7 @@ export function App() {
   const simpleWhatStep = board && (
     <StepPage title={t('s.step.what')} lead={t('s.what.lead', { board: board.name })}>
       {listAlert}
+      {signatureNotice}
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="s-task" aria-label={t('s.step.what')} isStack>
           {/* Every board that takes Windows; behind another project's firmware (TaishanPi 1M) that firmware goes first. */}
@@ -2504,6 +2515,7 @@ export function App() {
   const otherTarget = board?.otherUefi && (task === 'uefi' || task === 'uefi-keep') ? firmwareTargets(board).find((x) => x.id === task) ?? null : null;
   const simpleConfirmStep = board && task && (
     <StepPage title={t('s.step.confirm')} lead={t('s.confirm.lead')}>
+      {signatureNotice}
       <Review rows={[
         [t('s.confirm.board'), board.name],
         [t('s.confirm.what'), otherTarget ? fwText(board, otherTarget, 'label') : t(hybridOn ? 's.what.both' : `s.what.${simpleWhat}`)],

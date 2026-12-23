@@ -13,6 +13,7 @@ import type { CacheInfo, ClearResult } from '../main/cache';
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import type { Soc, WindowsVersion } from './windows-version';
 import type { DriverRelease } from './driver-releases';
+import type { ReleaseSignature } from './release-signature';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -33,16 +34,16 @@ export interface SettingsSchema { tag: string | null; firmwareVersion: string | 
 export interface Releases {
   firmware: { tag: string; url: string | null; boards: Partial<Record<BoardId, { file: string; size: number }>>; sdcard: Partial<Record<BoardId, { file: string; size: number }>>;
     /** What each board's image supports (firmware-features.ts), without the settings section. */
-    features: ReleaseFeatures; tier: ReleaseTier } | null;
-  winpe: { tag: string; url: string | null; file: string; size: number; tier: ReleaseTier; tools: { file: string; size: number } | null;
+    features: ReleaseFeatures; tier: ReleaseTier; signature?: ReleaseSignature | null } | null;
+  winpe: { tag: string; url: string | null; file: string; size: number; tier: ReleaseTier; signature?: ReleaseSignature | null; tools: { file: string; size: number } | null;
     /** The RK3576 Windows driver package of the release; null: the release has none, the WinPE's drivers are installed. */
     drivers?: { file: string; size: number } | null } | null;
   /** Charsiu Desktop's Windows installer (charsiu-desktop.ts: its stable release's, else the pin); null: not offered. */
-  charsiu?: { tag: string; file: string; size: number } | null;
+  charsiu?: { tag: string; file: string; size: number; signature?: ReleaseSignature | null } | null;
   /** The woa-rk3576 releases with a driver package, newest first (driver-releases.ts); empty when they could not be listed. */
   driverReleases?: DriverRelease[];
   /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
-  boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
+  boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number; signature?: ReleaseSignature | null }>>;
   /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
   driversNeeded?: boolean;
   problems: string[];
