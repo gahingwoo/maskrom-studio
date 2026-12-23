@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { given } from './binding.mjs';
-import { until } from './client.mjs';
+import { sleep, until } from './client.mjs';
 import { family, listeners } from './listeners.mjs';
 
 const AI = /\bAI\b|\bMCP\b|assistant/i;
@@ -86,8 +86,13 @@ export async function app() {
             await box.waitFor({ timeout: 10000 });
             await box.click();
           },
+          asked: (ms = 0) => until(async () => (gone || !ui.allow ? null : page.evaluate((q) => { const b = document.querySelector(q); return b && b.getClientRects().length ? { text: (b.closest('.pf-v6-c-alert, .pf-v6-c-banner, .pf-v6-c-modal-box') ?? b.parentElement.parentElement).innerText } : null; }, ui.allow).catch(() => null)), ms, 200),
+          // The click waits until the button is on.
+          allow: async (yes = true) => { await page.click(yes ? ui.allow : ui.disallow, { timeout: 15000 }); await sleep(300); },
           pending: (ms = 0) => until(async () => (gone ? null : asked().catch(() => null)), ms, 200),
           confirm: async () => { for (const c of ui.beforeConfirm ?? []) await page.click(c); await page.click(ui.confirm ?? '.pf-v6-c-modal-box button.pf-m-danger, .pf-v6-c-modal-box button.pf-m-primary, .pf-v6-c-card__body button.pf-m-danger'); },
+          // The run page's own Cancel, and its question.
+          cancel: async () => { await steps(ui.cancel ?? ['button:visible:has-text("Cancel")', '.pf-v6-c-modal-box button:has-text("Stop")']); },
           refuse: async () => { await page.click(ui.refuse ?? '.pf-v6-c-modal-box button:has-text("No"), .pf-v6-c-modal-box button:has-text("Cancel"), .pf-v6-c-card__body button:has-text("Cancel")'); },
         },
         journal: () => (existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
@@ -98,7 +103,10 @@ export async function app() {
         quit: async () => { main.kill('SIGKILL'); await until(() => gone, 10000); },
         close: async () => { if (!gone) await Promise.race([a.close(), new Promise((r) => setTimeout(r, 15000))]).catch(() => {}); if (!gone) main.kill('SIGKILL'); if (own) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); },
       };
-      try { if (enabled) await s.person.enable(true); } catch (e) { const t = await page.evaluate(() => document.body.innerText).catch(() => ''); await s.close(); throw new Error(`AI control could not be turned on in the window: ${e.message.split('\n')[0]}; the page: ${t.slice(0, 400)}`); }
+      try { if (enabled) await s.person.enable(true);
+        // Files are chosen by the person, in the window. Without a network there may be nothing to choose.
+        if (enabled && job === 'windows' && ui.windows) await steps(ui.windows).catch((e) => { if (network !== 'none') throw e; });
+      } catch (e) { const t = await page.evaluate(() => document.body.innerText).catch(() => ''); await s.close(); throw new Error(`AI control could not be turned on in the window: ${e.message.split('\n')[0]}; the page: ${t.slice(0, 400)}`); }
       return s;
     },
   };

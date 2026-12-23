@@ -10,7 +10,8 @@ Written from the rules below and from the MCP specification 2026-07-28, not from
 | Closed functions stay closed | E40, E41 |
 | Off by default, turned on by a person, off again at once | R01 to R07 |
 | This computer only, a new token each start | L01 to L07 |
-| Stop works | S01 to S14 |
+| One client at a time; the person allows each client once per run | T01 to T09, N01 to N08, L08 |
+| A program can take back an open question; a running write is ended only by the person's Cancel in the window | S01 to S15 |
 | All calls are logged, the refused ones too | F07, E..l, W09, L03 |
 | The protocol, also with old and broken clients | P01 to P31, T01 to T04, W07, W10, W11 |
 | The app closed, the network or the board away | Q01 to Q04, E30, E50, E60 |

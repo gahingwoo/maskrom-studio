@@ -2,7 +2,10 @@
 // Prints PASS, FAIL and SKIP lines with the id of each check; ends with 1 when
 // one failed. AI_CONTROL_REPORT: a file for the result as JSON.
 import { writeFileSync } from 'node:fs';
-import { scenarios } from './checks.mjs';
+
+// Said before binding.mjs is loaded: binding.json is about the app only.
+if (process.argv[1]?.endsWith('run.mjs') && process.argv[2] === 'app') process.env.AI_CONTROL_TARGET = 'app';
+const { scenarios } = await import('./checks.mjs');
 
 export async function run(target, names = Object.keys(scenarios), quiet = false) {
   const results = [];

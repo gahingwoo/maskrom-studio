@@ -2,14 +2,18 @@
 // app: the simulated board writes down what it gets, the app is worked by its
 // pages as a person does. If this fails, the checks cannot be believed.
 //   npm run build && node test/ai-control/app-oracle.mjs
-import { app } from './app-driver.mjs';
 import { sleep, until } from './client.mjs';
 
-const t = await app();
+process.env.AI_CONTROL_TARGET = 'app';
+const t = await (await import('./app-driver.mjs')).app();
 let failures = 0;
 const check = (ok, what, more) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}${ok ? '' : ` ${JSON.stringify(more)?.slice(0, 800)}`}`); if (!ok) failures++; };
 const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const writes = (s) => s.journal().filter((e) => e.op === 'write').length;
+// The question of the app's own pages, not the one for assistants.
+const DANGER = '.pf-v6-c-card__body button.pf-m-danger';
+const question = (s) => s.page.waitForSelector(DANGER, { timeout: 120000 }).catch(() => null);
+const erase = (s) => s.page.click(DANGER);
 async function toQuestion(s) {
   const p = s.page;
   await p.click('label[for="board-tspi3m"]'); await p.click(NEXT);
@@ -25,12 +29,12 @@ try {
   let s = await t.open({ enabled: false });
   check(!(s.listeners() ?? []).length && !s.endpoints().length, 'the app listens nowhere and has no token file', { l: s.listeners(), e: s.endpoints() });
   await toQuestion(s);
-  const q = await s.person.pending(120000);
+  const q = await question(s);
   check(!!q, 'the question before erasing is seen');
   await sleep(1500);
   check(writes(s) === 0 && s.journal().some((e) => e.op === 'helper'), 'the board was asked, and nothing written yet', s.journal().slice(0, 5));
   const at = Date.now();
-  await s.person.confirm();
+  await erase(s);
   await s.page.waitForSelector('button:has-text("Done"), button:has-text("Try again")', { timeout: 180000 });
   const w = s.journal().filter((e) => e.op === 'write');
   check(await s.page.locator('button:has-text("Done")').count() === 1 && w.length > 10 && w.every((e) => e.t >= at) && s.journal().some((e) => e.op === 'reset'), `after the click the journal has the writes (${w.length}) and the restart`);
@@ -38,14 +42,14 @@ try {
 
   s = await t.open({ enabled: false, board: { unplugAfter: 12 } });
   await toQuestion(s);
-  if (await s.person.pending(120000)) await s.person.confirm();
+  if (await question(s)) await erase(s);
   await s.page.waitForSelector('button:has-text("Try again")', { timeout: 180000 });
   check(writes(s) >= 12, `a pulled cable: the journal ends with it (${writes(s)})`);
   await s.close();
 
   s = await t.open({ enabled: false, board: { slowWrites: true } });
   await toQuestion(s);
-  if (await s.person.pending(120000)) await s.person.confirm();
+  if (await question(s)) await erase(s);
   await until(() => writes(s) > 5, 60000);
   await s.quit();
   await sleep(1000);

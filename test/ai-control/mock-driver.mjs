@@ -18,8 +18,8 @@ export const mock = (fault = '') => ({
     rmSync(journal, { force: true });
     const env = { ...process.env, MOCK_FAULT: fault, MOCK_PROFILE: dir };
     const app = fork(here('mock-app.mjs'), [], { env: { ...env, MOCK_OPTIONS: JSON.stringify({ profile: dir, journal, network, board: { pid: 0x350e, ...board } }) } });
-    let pending = null, on = null, ready = false, ended = false;
-    app.on('message', (m) => { if (m.type === 'pending') pending = m; else if (m.type === 'withdrawn' && pending?.job === m.job) pending = null; else if (m.type === 'enabled') on = m.on; else if (m.type === 'ready') ready = true; });
+    let asking = null, pending = null, on = null, ready = false, ended = false;
+    app.on('message', (m) => { if (m.type === 'ask-allow') asking = m; else if (m.type === 'pending') pending = m; else if (m.type === 'withdrawn' && pending?.job === m.job) pending = null; else if (m.type === 'enabled') on = m.on; else if (m.type === 'ready') ready = true; });
     app.on('exit', () => { ended = true; });
     const say = (m) => { if (app.connected) app.send(m); };
     const node = (args) => ({ command: process.execPath, args: [here('mock-launcher.mjs'), ...args], env });
@@ -28,8 +28,11 @@ export const mock = (fault = '') => ({
       alive: () => !ended, pids: () => [app.pid],
       person: {
         enable: async (x) => { say({ type: 'enable', on: x }); await until(() => on === x, 5000); },
+        asked: (ms = 0) => until(() => asking, ms),
+        allow: async (yes = true) => { say({ type: 'allow', name: asking?.name, yes }); asking = null; await sleep(50); },
         pending: (ms = 0) => until(() => pending, ms),
         confirm: async () => { say({ type: 'confirm', job: pending?.job }); pending = null; },
+        cancel: async () => { say({ type: 'cancel' }); },
         refuse: async () => { say({ type: 'refuse', job: pending?.job }); pending = null; },
       },
       journal: () => (existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
