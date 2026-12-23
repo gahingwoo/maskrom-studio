@@ -5,8 +5,8 @@ name: docs
 # from src/woa/boards.ts.  Python only, no npm install.
 
 on:
-  push:
-  pull_request:
+  push:    # branches and pull requests: contributor.yml
+    branches: [main]
   workflow_dispatch:
 
 permissions:

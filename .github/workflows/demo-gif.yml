@@ -9,13 +9,12 @@ name: README walkthrough GIF
 # committing them to main would add most of a MiB to its history on each
 # push; the orphan branch is replaced instead, so only the newest pair is
 # kept. Not the "ci" release: release.yml deletes and recreates it on every
-# push, and the app reads it as its CI update tier. Pull requests only
-# upload the GIFs as an artifact.
+# push, and the app reads it as its CI update tier. A manual run on a
+# branch only uploads the GIFs as an artifact.
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
