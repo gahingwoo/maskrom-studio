@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Restoring the factory system on an RK3576 board wrote a boot loader the
+  board does not start: a part of it was missing. The restore reported
+  success and the board came back in MaskROM mode. The loader is now written
+  whole, checked against its own checksums before anything is written, and
+  read back. A board this happened to is not damaged: put it in MaskROM mode
+  and restore the factory system again with this version, or write any other
+  image.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI

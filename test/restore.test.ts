@@ -13,6 +13,9 @@ import { ARMBIAN_RESTORE, ARMBIAN_SIGNING_KEY, armbianRedirect, minimumDiskBytes
 import { chipName, parseParameter, readUpdateImage, RK3576 } from '../src/woa/rkfw';
 import { BACKUP_GPT_SECTORS, planFactoryRegions, planWhole } from '../src/woa/restore-plan';
 import { bytesSource } from '../src/woa/pieces';
+import { loaderBlock } from '../src/woa/loader-block';
+import { blockProblem } from '../scripts/lib/rkns-check.mjs';
+import { syntheticLoader } from './synthetic-loader';
 import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian } from '../src/main/restore';
 
 const fx = (n: string) => join(__dirname, 'fixtures', 'openpgp', n);
@@ -180,8 +183,10 @@ describe('Armbian images', () => {
   });
 });
 
+const LOADER = syntheticLoader();
+
 /** A small update.img as afptool and rkImageMaker lay it out. */
-function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean } = {}): Uint8Array {
+function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: boolean; loader?: Uint8Array } = {}): Uint8Array {
   const parameter = 'FIRMWARE_VER: 14.0\nMACHINE_MODEL: TaishanPi3M\nCMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00000800@0x00006000(misc),0x00020000@0x00006800(boot),-@0x00026800(userdata:grow)\n';
   const parm = new Uint8Array(8 + parameter.length + 4);
   parm.set(new TextEncoder().encode('PARM'), 0);
@@ -210,9 +215,11 @@ function synthUpdateImg(opts: { chip?: number; loaderChip?: number; bigBoot?: bo
     dv.setUint32(o + 108, p.d.length, true);
     rkaf.set(p.d, p.at);
   });
-  const loader = new Uint8Array(4096);
-  loader.set(new TextEncoder().encode('LDR '), 0);
-  new DataView(loader.buffer).setUint32(0x15, opts.loaderChip ?? RK3576, true);
+  const loader = opts.loader ?? (opts.loaderChip ? new Uint8Array(4096) : LOADER);
+  if (opts.loaderChip) {
+    loader.set(new TextEncoder().encode('LDR '), 0);
+    new DataView(loader.buffer).setUint32(0x15, opts.loaderChip, true);
+  }
   const head = new Uint8Array(0x66);
   const hv = new DataView(head.buffer);
   head.set(new TextEncoder().encode('RKFW'), 0);
@@ -249,10 +256,11 @@ describe('a factory update.img', () => {
     expect(img.parts.map((p) => [p.name, p.lba, p.sparse])).toEqual([['parameter', null, false], ['uboot', 0x4000, false], ['boot', 0x6800, false], ['userdata', 0x26800, true]]);
     const plan = planFactoryRegions(bytesSource(file), img, 32e9);
     if ('stop' in plan) throw new Error(plan.stop);
-    expect(plan.regions.map((r) => [r.lba, r.source.size])).toEqual([[0x4000, 4096], [0x6800, 6000], [0x26800, 64]]);
+    expect(plan.regions.map((r) => [r.lba, r.source.size])).toEqual([[0x4000, 4096], [0x6800, 6000], [0x26800, 64], [64, loaderBlock(LOADER).length]]);
     expect(plan.regions[0].source.read(0, 4)).toEqual(Uint8Array.of(0x55, 0x55, 0x55, 0x55));
     expect(new TextDecoder().decode(plan.parameter)).toMatch(/^FIRMWARE_VER/);
-    expect(plan.loader.subarray(0, 4)).toEqual(new TextEncoder().encode('LDR '));
+    const block = plan.regions[3].source;
+    expect(blockProblem(block.read(0, block.size))).toBeNull();
   });
   it('refuses another chip, another chip\'s loader, a partition image too large for its place, an RKAF alone', () => {
     const other = readUpdateImage(bytesSource(synthUpdateImg({ chip: 0x33353838 })));
@@ -261,9 +269,13 @@ describe('a factory update.img', () => {
     expect(planFactoryRegions(bytesSource(new Uint8Array(1)), loader, null)).toMatchObject({ stop: expect.stringMatching(/loader .* RK3588/) });
     const big = synthUpdateImg({ bigBoot: true });
     expect(planFactoryRegions(bytesSource(big), readUpdateImage(bytesSource(big)), null)).toMatchObject({ stop: expect.stringMatching(/boot .* larger than its partition/) });
+    const broken = LOADER.slice();
+    broken[9000] ^= 1;
+    const bad = synthUpdateImg({ loader: broken });
+    expect(planFactoryRegions(bytesSource(bad), readUpdateImage(bytesSource(bad)), null)).toEqual({ stop: 'The boot loader in this package cannot be used: its checksum is wrong. Nothing was written.' });
     const file = synthUpdateImg();
-    expect(() => readUpdateImage(bytesSource(file.slice(0x66 + 4096)))).toThrow(/RKAF archive without its RKFW header/);
-    expect(() => readUpdateImage(bytesSource(file.slice(0, 5000)))).toThrow(/incomplete/);
+    expect(() => readUpdateImage(bytesSource(file.slice(0x66 + LOADER.length)))).toThrow(/RKAF archive without its RKFW header/);
+    expect(() => readUpdateImage(bytesSource(file.slice(0, LOADER.length + 5000)))).toThrow(/incomplete/);
   });
   it('checks the MD5 at its end', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rkfw-'));
@@ -271,7 +283,7 @@ describe('a factory update.img', () => {
     writeFileSync(p, synthUpdateImg());
     expect(await checkFactoryMd5(inspectFactory(p))).toBeNull();
     const bad = synthUpdateImg();
-    bad[0x66 + 4096 + 2048 + 10] ^= 1;
+    bad[0x66 + LOADER.length + 2048 + 10] ^= 1;
     writeFileSync(p, bad);
     expect(await checkFactoryMd5(inspectFactory(p))).toMatch(/does not match the MD5/);
     rmSync(dir, { recursive: true, force: true });
