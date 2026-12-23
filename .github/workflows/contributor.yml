@@ -18,8 +18,7 @@ concurrency:
 
 jobs:
   contributor:
-    # The commit on main once contributor-ci is merged there
-    uses: gahingwoo/edk2-extras/.github/workflows/contributor-check.yml@e3a00aaa04a4eaca219ea4219747c61b67f92706 # contributor-ci
+    uses: gahingwoo/edk2-extras/.github/workflows/contributor-check.yml@228a2139497326985f8227d61d2401e91a7d2486 # main
     with:
       node: '22'
       hints: |

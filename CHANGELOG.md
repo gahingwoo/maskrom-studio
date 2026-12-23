@@ -130,6 +130,8 @@
   how to install without it. A full disk ends that download with the reason.
 - ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
   the card there.
+- Every package holds the licence texts and a list of the third-party code in
+  it (`THIRD_PARTY.md`).
 
 ## 0.4.1
 
