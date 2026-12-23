@@ -25,14 +25,8 @@ jobs:
       hints: |
         python3 scripts/check-docs
         python3 scripts/gen-docs --check
-      # Without the tests that need rkdeveloptool as WebAssembly; the full CI
-      # has them.
       code: |
-        npm run typecheck
-        npx vitest run --exclude test/checked-runner.test.ts --exclude test/file-source.test.ts --exclude test/maskrom-regions.test.ts --exclude test/maskrom.test.ts --exclude test/rockusb-factory.test.ts --exclude test/upgrade.test.ts
-        npm run build
+        npm run check
       run-it-yourself: |
         npm ci
-        npm run typecheck
-        npx vitest run
-        npm run build
+        npm run check
