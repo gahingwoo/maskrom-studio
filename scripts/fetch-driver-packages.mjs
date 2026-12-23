@@ -1,7 +1,7 @@
 // The driver packages the app can offer (releases.ts loadDriverReleases: the newest eight woa-rockchip releases
 // with one, the ci build included) and worproject's USB driver, for test/install-matrix.test.ts:
 //
-//   node scripts/fetch-driver-packages.mjs <dir>      <dir>/<release>/<package>.zip
+//   node scripts/fetch-driver-packages.mjs <dir> [release]      <dir>/<release>/<package>.zip; one release only when named
 //   INSTALL_MATRIX_DIR=<dir> npx vitest run test/install-matrix.test.ts
 //
 // GITHUB_TOKEN is used for the API when it is set. A package of a branch build can be put there by hand.
@@ -17,16 +17,17 @@ const get = async (url, h = {}) => {
     try {
       const r = await fetch(url, { headers: h });
       if (r.ok) return r;
-      if (i === 3) throw new Error(`${url}: HTTP ${r.status}`);
-    } catch (e) { if (i === 3) throw e; }
-    await new Promise((r) => setTimeout(r, i * 5000));
+      if (i === 5) throw new Error(`${url}: HTTP ${r.status}`);
+    } catch (e) { if (i === 5) throw e; }
+    await new Promise((r) => setTimeout(r, i * 10000));
   }
 };
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const rels = await (await get('https://api.github.com/repos/gahingwoo/woa-rockchip/releases?per_page=50', headers)).json();
 // The pattern of src/woa/driver-package.ts DRIVERS_ASSET.
-const list = rels.filter((r) => !r.draft).map((r) => ({ tag: r.tag_name, asset: r.assets.find((a) => /^(rockchip|rk3576)-drivers-arm64.*\.zip$/.test(a.name)) })).filter((x) => x.asset).slice(0, 8);
-if (!list.some((x) => x.tag !== 'ci')) throw new Error('no release with a driver package');
+const list = rels.filter((r) => !r.draft).map((r) => ({ tag: r.tag_name, asset: r.assets.find((a) => /^(rockchip|rk3576)-drivers-arm64.*\.zip$/.test(a.name)) })).filter((x) => x.asset).slice(0, 8)
+  .filter((x) => !process.argv[3] || x.tag === process.argv[3]);
+if (!list.length || (!process.argv[3] && !list.some((x) => x.tag !== 'ci'))) throw new Error('no release with a driver package');
 for (const { tag, asset } of list) {
   const b = Buffer.from(await (await get(asset.browser_download_url)).arrayBuffer());
   if (asset.digest && asset.digest !== `sha256:${sha(b)}`) throw new Error(`${tag} ${asset.name}: not the SHA-256 GitHub gives`);

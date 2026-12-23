@@ -109,8 +109,8 @@ if exist "%STAGE%\third-party" (
   dism /English /Image:W:\ /Add-Driver /Driver:"%STAGE%\third-party" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
 )
 
-rem DISM's exit code is for the whole folder: every INF the app staged (infs.txt, install-extras.ts) must be
-rem in the image. Without the eMMC and SD card drivers Windows would not start: stop.
+rem DISM exits 0 although an INF of the folder could not be read (seen in CI): every INF the app staged
+rem (infs.txt, install-extras.ts) must be in the image. Without the eMMC and SD card drivers Windows would not start: stop.
 if not exist "%STAGE%\rk3576-drivers\infs.txt" goto :infsdone
 dism /English /Image:W:\ /Get-Drivers > "%LOG%.drivers.txt" 2>&1
 if errorlevel 1 (

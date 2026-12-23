@@ -164,7 +164,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node scripts/fetch-driver-packages.mjs C:\p
+          node scripts/fetch-driver-packages.mjs C:\p ci
           if ($LASTEXITCODE) { throw 'packages' }
           gh release download ci -R gahingwoo/woa-rockchip -p 'woa-*-winpe-*.img.xz' -D C:\w
           if ($LASTEXITCODE) { throw 'WinPE' }
@@ -212,11 +212,12 @@ jobs:
           Remove-Item C:\hb\rk3576-drivers\dwcmshc\*.inf
           cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
           if (-not $LASTEXITCODE) { throw 'an install without dwcmshc went on' }
-          # What DISM itself says when one package of the folder is broken (for the log, not a check).
+          # DISM exits 0 with a broken INF in the folder: only the script's own check stops this one.
           Set-Content C:\hb\rk3576-drivers\dwcmshc\dwcmshc.inf 'broken'
           cmd /c C:\hb\host-build.cmd | Select-Object -Last 3
-          Write-Host "::notice::one broken INF in the folder: host-build.cmd exit $LASTEXITCODE"
+          if (-not $LASTEXITCODE) { throw 'a broken dwcmshc.inf went on' }
           Get-Content C:\hb\host-build.log | Select-String -Pattern 'error|dwcmshc' | Select-Object -First 12 | Out-String | Write-Host
+          exit 0
       - name: What is in the image
         run: |
           $d = (Mount-DiskImage -ImagePath C:\w\check.vhd -PassThru | Get-Disk).Number
