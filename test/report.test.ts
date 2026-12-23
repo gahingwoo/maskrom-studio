@@ -20,6 +20,23 @@ describe('scrubbing', () => {
     expect(scrub('GET app://local/file/AbC-123_x ok', linux)).toBe('GET app://local/file/<token> ok');
     expect(scrub('password=hunter2 token: abc ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa', linux)).toBe('password=<removed> token: <removed> <removed>');
   });
+  it.each([
+    ['Authorization: Bearer eyJhbGciOi.abc-def', 'eyJ'], ['sent bearer abcdef.123456', 'abcdef'], ['"authorization":"Basic dXNlcjpwYXNz"', 'dXNl'],
+    ['password: correct horse battery', 'horse|battery'], ['"password": "two words"', 'two|words'], ['passphrase=one two, next', 'one|two'], ['tool --password swordfish -v', 'swordfish'],
+    ['<AdministratorPassword><Value>c2VjcmV0</Value></AdministratorPassword>', 'c2Vj'],
+    ['github_pat_11AAAAAAA0aaaaaaaaaaaa_bbbbbbbbbbbbbb', 'pat_11'], ['psk=0123456789ab', '0123'], ['ssid="Ann home"', 'home'], ['SSID name : My Net', 'My Net'], ['Key Content            : letmein now', 'letmein|now'],
+    ['https://x.example/f?sp=r&sig=AbC%2Fd%3D&se=1', 'AbC'], ['https://x/f?X-Amz-Signature=0a1b2c', '0a1b'],
+    ['key VK7JG-NPHTM-C97JM-9MPGT-3V66T in use', 'VK7JG|3V66T'], ['  iSerial                 3 0123456789ABCDEF', '0123'],
+    ['/home/bob/x.img', 'bob'], ['/run/media/bob/USB', 'bob'], ['/Users/bob lee/x', 'bob|lee'], ['D:\\Users\\Bob Lee\\AppData', 'Bob|Lee'], ['{"p":"C:\\\\Users\\\\Bob\\\\x"}', 'Bob'], ['C:\\Users\\Bob', 'Bob'],
+  ])('removes the private part of: %s', (line, secret) => {
+    const out = scrub(`before\n${line}\nafter`, linux);
+    expect(out).not.toMatch(new RegExp(secret));
+    expect(out).toMatch(/^before\n.*<(removed|serial|user)>.*\nafter$/);
+  });
+  it('keeps what a report is read for', () => {
+    for (const s of ['C:\\Users\\Public\\x', 'The signature does not match the file.', 'sha256 0123456789abcdef', 'rk3576-drivers-arm64-0.8.1.zip', 'the password dialog was dismissed', 'sector 64, 4096 bytes']) expect(scrub(s, linux)).toBe(s);
+    expect(scrub('ssid=Net psk=abc freq=5180', linux)).toBe('ssid=<removed> psk=<removed> freq=5180');
+  });
   it('leaves short or generic user names alone', () => {
     expect(scrub('user root in /root', { home: '/root', user: 'root' })).toBe('user root in ~');
   });

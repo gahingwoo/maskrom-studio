@@ -131,6 +131,12 @@ export function shellCommand(argv: string[]): string {
   return `sudo ${argv.filter((a) => a !== 'env' && !a.startsWith('DEBIAN_FRONTEND=')).map(q).join(' ')}`;
 }
 
+/**
+ * What the new version is started with: only the switches without which the window would not come up on this
+ * computer. Anything else the app was started with (a debugging port, a proxy, a file) ends with it.
+ */
+export const restartArgs = (args: string[]): string[] => args.filter((a) => /^--(no-sandbox|disable-gpu|ozone-platform(-hint)?=(auto|x11|wayland))$/.test(a));
+
 export function programExists(program: string): boolean {
   return ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin'].some((d) => existsSync(join(d, program)));
 }

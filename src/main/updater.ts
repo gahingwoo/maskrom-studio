@@ -30,7 +30,7 @@ import { isReleaseFile } from '../woa/release-trust';
 import { httpsOnly } from './https-fetch';
 import { brewUpgrade, findBrew, NotInPlace, removeOldBundle, run, swapAppFromDmg } from './update-mac';
 import {
-  APP_REPO, cleanUpdateTemps, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage,
+  APP_REPO, cleanUpdateTemps, downloadVerified, fetchReleases, packageInstallCommand, pkexec, programExists, replaceAppImage, restartArgs,
   shellCommand, type Fetch,
 } from './update-install';
 
@@ -162,7 +162,8 @@ let relaunchExe: string | null = null;
 /** Start again with the new version (an AppImage or app bundle has just been replaced under its own name). */
 export function restartApp(): void {
   const execPath = relaunchExe ?? process.env.APPIMAGE;
-  app.relaunch(execPath ? { execPath, args: process.argv.slice(1) } : undefined);
+  // An unpackaged run needs the folder it was started with.
+  app.relaunch({ ...(execPath ? { execPath } : {}), args: app.isPackaged ? restartArgs(process.argv) : process.argv.slice(1) });
   app.quit();
 }
 

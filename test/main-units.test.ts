@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
+import { join } from 'node:path';
 
 vi.mock('electron', () => ({ webContents: {}, protocol: {} }));
 
@@ -146,5 +148,15 @@ describe('data from the old name', () => {
     writeFileSync(join(old, 'settings.json'), '{"changed":true}');
     expect(migrateOldData(appData, now)).toEqual([]);
     expect(readFileSync(join(now, 'settings.json'), 'utf8')).toBe('{"updateCheck":false}');
+  });
+});
+
+describe('variables for tests', () => {
+  it('do nothing in the packaged app, but for the way through the Rockusb driver and what the system sets', () => {
+    const text = readFileSync(join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+    // Read only when unpackaged: directly, or behind FAKE_RELEASES, which is.
+    const loose = text.split('\n').filter((l) => /process\.env\.WOA_IMAGER_/.test(l) && !/!app\.isPackaged|app\.isPackaged \? undefined|FAKE_RELEASES/.test(l)).map((l) => /WOA_IMAGER_\w+/.exec(l)![0]);
+    // Below a guard: the settings file and the features file of FAKE_RELEASES, and the checksum and size beside a guarded address.
+    expect([...new Set(loose)].sort()).toEqual(['WOA_IMAGER_FAKE_SETTINGS', 'WOA_IMAGER_RK3576_DRIVERS_SHA256', 'WOA_IMAGER_RK3576_DRIVERS_SIZE', 'WOA_IMAGER_RK3576_TOOLS_SHA256', 'WOA_IMAGER_RK3576_TOOLS_SIZE', 'WOA_IMAGER_TEST_FEATURES']);
   });
 });
