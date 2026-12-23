@@ -76,6 +76,11 @@ starts the card again. At the end the card clears its own start, so it does
 not do it twice. No recovery, no FAT limit, no update format to guess, and a
 raw image works like a package.
 
+The core was tried in QEMU (U-Boot 2025.10, two virtio disks): `boot.scr` on
+the card's FAT partition ran by itself, copied three runs of sectors onto the
+other disk, compared them and cleared the card's start; the disk was equal
+byte for byte.
+
 It must refuse when the target is the card itself (a mark on the card is
 looked for on both), when the last sector to write cannot be read (eMMC too
 small), and when a read back differs.
