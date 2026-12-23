@@ -71,7 +71,7 @@ const CLIENTS: Record<ClientId, Kind> = {
   'claude-desktop': { name: 'Claude Desktop', file: (p) => join(p.appData, 'Claude', 'claude_desktop_config.json'), ...json(entry) },
   chatgpt: { name: 'ChatGPT', file: (p) => join(p.codexHome && isAbsolute(p.codexHome) ? p.codexHome : join(p.home, '.codex'), 'config.toml'), entry, with: withTomlEntry,
     has: (text) => ((parse(plain(text)) as Obj).mcp_servers as Obj | undefined)?.[NAME] },
-  cursor: { name: 'Cursor (Grok Build)', file: (p) => join(p.home, '.cursor', 'mcp.json'), ...json((l) => ({ type: 'stdio', ...entry(l) })) },
+  cursor: { name: 'Cursor', file: (p) => join(p.home, '.cursor', 'mcp.json'), ...json((l) => ({ type: 'stdio', ...entry(l) })) },
 };
 
 function stateOf(c: Kind, p: Places, l: LauncherInfo): ClientEntry['state'] {

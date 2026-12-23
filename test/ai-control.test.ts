@@ -427,6 +427,8 @@ describe('texts and tables', () => {
     for (const w of GUIDE.match(/\b[a-z]+_[a-z]+\b/g)!) expect(tool(w) || ['untrusted_text', 'wait_seconds'].includes(w), w).toBeTruthy();
     for (const x of TOOLS) for (const [k, p] of Object.entries(x.props)) expect(p.description, `${x.name}.${k}`).toBeTruthy();
     expect(GUIDE).not.toMatch(/[\u2013\u2014]/);
+    // Some clients go by the first 512 characters alone while they choose a server.
+    expect(GUIDE.slice(0, 512)).toMatch(/^Call get_status first\. Only the person can start a write, in the app's own window\./);
   });
 
   it('knows each task as the pages do, and what is closed on Windows stays closed', () => {

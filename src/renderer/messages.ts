@@ -1609,6 +1609,7 @@ export const MESSAGES: Dict = {
   'ai.settings.added': d('Added to {name}', '已添加到 {name}'),
   'ai.settings.add.help': d('Adds Maskrom Studio to the settings of {name}. Everything else in them stays, and a copy is kept beside them.', '把 Maskrom Studio 加入 {name} 的设置。其他内容不变，并在旁边保留一份副本。'),
   'ai.settings.added.help': d('Now quit {name} completely and start it again.', '现在请完全退出 {name}，再重新打开。'),
+  'ai.settings.cursor': d('Also for Grok Build, the name its newer documentation uses. Everything else in the settings stays, and a copy is kept beside them.', '也用于 Grok Build，这是 Cursor 在较新文档里的名称。设置里的其他内容不变，并在旁边保留一份副本。'),
   'ai.settings.chatgpt': d('For the ChatGPT desktop app and Codex, which share these settings. Everything else in them stays, and a copy is kept beside them. ChatGPT in the browser cannot use programs on your computer.',
     '用于 ChatGPT 桌面版和 Codex，它们共用这份设置。其他内容不变，并在旁边保留一份副本。浏览器里的 ChatGPT 不能使用你电脑上的程序。'),
   'ai.settings.chatgpt.added': d('Now quit the ChatGPT desktop app or Codex completely and start it again. Use a chat that runs on this computer, not in the cloud.', '现在请完全退出 ChatGPT 桌面版或 Codex，再重新打开。请使用在这台电脑上运行的对话，不要用云端的。'),

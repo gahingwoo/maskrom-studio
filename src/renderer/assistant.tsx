@@ -654,7 +654,7 @@ export function AssistantSettings({ open }: { open: boolean }) {
                   <Button id={`ai-add-${c.id}`} variant="secondary" isDisabled={c.state === 'added' || c.state === 'unreadable'} onClick={() => { void add(c); }}>
                     {t(c.state === 'added' ? 'ai.settings.added' : c.state === 'other' ? 'ai.settings.renew' : 'ai.settings.add', { name: c.name })}</Button>
                   <HelperText><HelperTextItem variant={failed === c.id || c.state === 'unreadable' ? 'error' : 'default'}>
-                    {t(failed === c.id || c.state === 'unreadable' ? 'ai.settings.add.failed' : c.id === 'chatgpt' ? (c.state === 'added' ? 'ai.settings.chatgpt.added' : 'ai.settings.chatgpt') : c.state === 'added' ? 'ai.settings.added.help' : 'ai.settings.add.help', { name: c.name })}</HelperTextItem></HelperText>
+                    {t(failed === c.id || c.state === 'unreadable' ? 'ai.settings.add.failed' : c.id === 'chatgpt' ? (c.state === 'added' ? 'ai.settings.chatgpt.added' : 'ai.settings.chatgpt') : c.id === 'cursor' && c.state !== 'added' ? 'ai.settings.cursor' : c.state === 'added' ? 'ai.settings.added.help' : 'ai.settings.add.help', { name: c.name })}</HelperTextItem></HelperText>
                 </div>
               ))}
               {clients.length > 0 && clients.every((c) => c.state === 'absent') && <Content component="p">{t('ai.settings.none', { names: clients.map((c) => c.name).join(', ') })}</Content>}
