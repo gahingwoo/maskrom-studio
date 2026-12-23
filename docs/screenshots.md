@@ -1,10 +1,6 @@
 # Screenshots
 
-Taken from the built app with `node scripts/readme-shots.mjs docs/imgs`
-(1100x780, made-up releases, a fresh profile shown as
-`/home/user/.config/Maskrom Studio`). The firmware upgrade runs against a
-pretend JLCLab (LCKFB) TaishanPi 3M with edk2-rk3576 0.4.1 on its eMMC; nothing here is a
-real board.
+Made-up releases and a pretend board; no real data is shown.
 
 Simple mode:
 

@@ -1,0 +1,41 @@
+# 一块板上装 Windows 和 Armbian
+
+[English](../windows-and-armbian.md)
+
+| 开发板 | Windows | Armbian |
+|---|---|---|
+| TaishanPi 3M，eMMC 64 GB 或更大 | eMMC | eMMC |
+| CM5-IO | eMMC（高级模式也可以是 NVMe） | SD 卡 |
+| ROCK 4D | USB 硬盘盒里的 NVMe 硬盘 | SD 卡 |
+
+其他开发板一次只能装一个系统。
+
+## 安装两个系统
+
+会清除表中写到的每个存储。
+
+1. CM5-IO 和 ROCK 4D：把 SD 卡插到电脑上。ROCK 4D：再接上 NVMe 硬盘。
+2. 选择开发板、**安装 Windows** 和 [Windows 文件](windows.md#获取-windows-映像)。
+3. 在**系统**下选 **Windows 和 Armbian**。
+4. 选择一种 Armbian。推荐 GNOME；KDE Plasma 用起来像 Windows。
+5. 在**默认启动**下选择一个系统。
+6. 让开发板进入 [MaskROM 模式](use.md#maskrom-模式)。
+7. 页面要求时选择卡和硬盘，勾选方框，点**开始**。
+8. ROCK 4D：把 NVMe 硬盘装到开发板上，先不插卡，上电。
+9. 开发板安装 Windows，需要 20 到 40 分钟。
+10. CM5-IO 和 ROCK 4D：Windows 装好后，再插上 Armbian 卡。如果 Windows 提示格式化，选“否”。
+
+在 TaishanPi 3M 上，Armbian 占 24 GB。开始之前可以改 **Armbian 占用的 eMMC 空间**，之后不能改。
+
+如果固件不能启动 Armbian，应用会停止，不写入任何内容。请先[更新固件](firmware.md#安装或更新)。
+
+## 开机时选择系统
+
+开机时会显示系统列表 3 秒。用上下键选择，按回车。不按键就启动默认系统。
+
+- 没有列表？在倒计时按 Esc，打开启动管理器，选 **Armbian (U-Boot)** 或 Windows。
+- 修改默认系统：按 Esc，进入 RK3576 平台配置（RK3576 Platform Configuration），启动（Boot）。
+
+Armbian 第一次启动时会要求设置密码和用户名。
+
+**在 Armbian 里不要运行 `armbian-install`，也不要更新引导程序。** 它们会覆盖 UEFI 固件，开发板就不能再启动 Windows。
