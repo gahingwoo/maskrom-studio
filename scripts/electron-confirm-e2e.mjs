@@ -76,7 +76,9 @@ try {
         await page.click(`#s-board-${board}`);
         await next();
         await page.waitForSelector('#s-tasks');
-        const tasks = await page.evaluate((b) => [...document.querySelectorAll('input[name="s-task"]')].filter((x) => !x.disabled && !/factory/.test(x.id)).map((x) => x.id.replace('s-task-', '')).filter((x) => x !== 'upgrade' || b === 'tspi3m'), board);
+        const tasks = await page.evaluate((b) => [...document.querySelectorAll('input[name="s-task"]')].filter((x) => !x.disabled && !/factory/.test(x.id)).map((x) => x.id.replace('s-task-', ''))
+          // The made-up releases have firmware for the TaishanPi 3M's update, and none for the 4M.
+          .filter((x) => (x !== 'upgrade' || b === 'tspi3m') && !(/^uefi/.test(x) && b === 'tspi4m')), board);
         if (n >= tasks.length) break;
         const task = tasks[n], at = `${lang}, ${board}, ${task}`;
         await page.click(`label[for="s-task-${task}"]`);
