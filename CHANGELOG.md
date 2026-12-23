@@ -63,6 +63,10 @@
   offers, can be installed. The list of sources shows only pages whose Windows
   the chosen board takes, and a refused version names those that work there.
 - Armbian images with an encrypted disk (one for the ROCK 4D) are not listed.
+- When Google Chrome cannot be downloaded, the page says that it is Chrome and
+  how to install without it. A full disk ends that download with the reason.
+- ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
+  the card there.
 
 ## 0.4.1
 

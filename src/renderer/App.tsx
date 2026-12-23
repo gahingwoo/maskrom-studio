@@ -686,7 +686,8 @@ export function App() {
   const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test, gate.open));
   const closed = gate.closed.find((c) => c.fn === maskromJob && c.board === board?.id);
   // Built on this PC is off, but the board may install it itself: the note says that instead of naming other systems.
-  const offNote = closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
+  // The ROCK 4D's Armbian card: only the part on the board is off, the card alone can be written.
+  const offNote = !closed && armbianKeepSd ? 'maskrom.off.card' : closed ? 'maskrom.closed' : maskromJob === 'windows-built' && !!board && !maskromOff(api.platform, 'windows-emmc', board.id, api.rockusb?.test, gate.open) ? 'maskrom.off.built' : 'maskrom.off';
   // A test build does not show what nobody may try yet.
   const factoryShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'factory', board.id, 'build', gate.open));
   // A board whose Armbian task has only the card (ROCK 4D): no radio is clicked, so list the drives here.

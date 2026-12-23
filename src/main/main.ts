@@ -62,6 +62,8 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 registerScheme();
 // One copy at a time: two share the download folder, where each deletes the image the other is writing, and both
@@ -983,17 +985,22 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
   const fresh = (() => { try { return Date.now() - statSync(dest).mtimeMs < 7 * 86400e3; } catch { return false; } })();
   if (!fresh) {
     mkdirSync(cacheDir(), { recursive: true });
-    const r = await net.fetch(CHROME_MSI.url, { signal } as RequestInit);
-    if (!r.ok || !r.body) throw new Error(`Downloading Google Chrome failed: HTTP ${r.status}`);
-    const total = Number(r.headers.get('content-length')) || 0;
-    let done = 0;
-    const out = createWriteStream(`${dest}.part`);
-    for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) {
-      done += c.length;
-      sendProgress(wc, { stage: 'download', bytes: done, total: total || done });
-      if (!out.write(c)) await new Promise<void>((res) => { out.once('drain', () => res()); });
+    // Named: it is the one file here from Google, and the one an install can do without.
+    const failed = (why: string) => new Error(`Google Chrome could not be downloaded from dl.google.com (${why}). Try again, or install without it: turn off the recommended trimming, or Chrome alone in Advanced mode. Nothing was written.`);
+    try {
+      const r = await net.fetch(CHROME_MSI.url, { signal } as RequestInit);
+      if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+      const total = Number(r.headers.get('content-length')) || 0;
+      let done = 0;
+      const count = new Transform({ transform(c: Buffer, _enc, cb) { done += c.length; sendProgress(wc, { stage: 'download', bytes: done, total: total || done }); cb(null, c); } });
+      // pipeline: a full disk ends it with an error instead of a run that waits for ever.
+      await pipeline(Readable.fromWeb(r.body as never), count, createWriteStream(`${dest}.part`), { signal });
+      if (total && done !== total) throw new Error('the download ended early');
+    } catch (e) {
+      rmSync(`${dest}.part`, { force: true });
+      if (signal.aborted) throw e;
+      throw failed(String((e as Error)?.message ?? e));
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
     renameSync(`${dest}.part`, dest);
   }
   const data = new Uint8Array(readFileSync(dest));

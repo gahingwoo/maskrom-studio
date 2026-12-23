@@ -144,7 +144,7 @@ export function MaskromOffNote({ note, reason, board, web }: { note: string; rea
 }
 
 /** Why a job is off on this computer: this board on Windows, or Windows on Arm altogether. */
-export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string, note: string): string => (api.rockusb ? t(note, { board }) : t('maskrom.off.arm'));
+export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string, note: string): string => (api.rockusb || note === 'maskrom.off.card' ? t(note, { board }) : t('maskrom.off.arm'));
 
 /** Windows, test mode only: says that this way is a test. */
 export function RockusbTestNote() {
