@@ -172,15 +172,27 @@ export interface BoardUsb {
 const OFF: BoardUsb = { on: false, wholeDisk: false };
 
 /**
- * Switched on for a board when its board test has passed. A firmware without the mode has no card, and everything
- * goes over MaskROM then, so this may be on before such a firmware is published.
+ * The boards the app's way over USB is made and tested for. It is offered only when the firmware release says that
+ * its image takes it too (usbMayWrite), so a firmware release switches it on. The TaishanPi 4M comes after a full
+ * write on a board whose eMMC may be erased.
  */
 export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {
   tspi3m: { on: true, wholeDisk: false },
-  tspi4m: { on: true, wholeDisk: false },
 };
 
+/** The user pages describe it (scripts/gen-docs). Only with a firmware release that has it; until then no text promises it. */
+export const USB_DISK_IN_DOCS = false;
+
 export const boardUsb = (id: BoardId, all = false): BoardUsb => (all ? { on: true, wholeDisk: true } : USB_DISK_BOARDS[id] ?? OFF);
+
+/**
+ * May this board and job use the USB disk mode? `released`: the firmware release says so (FEATURES.json usbDiskWrite);
+ * not known is no. `whole`: the image replaces the firmware too. `test`: the developers' switch, for every board.
+ */
+export function usbMayWrite(id: BoardId, whole: boolean, released: boolean | null, test = false): boolean {
+  const b = boardUsb(id, test);
+  return (test || released === true) && (whole ? b.wholeDisk : b.on);
+}
 
 /**
  * A USB 2 link below this many bytes a second is not worth staying on. MaskROM wrote about 12 MB/s to a TaishanPi 3M;

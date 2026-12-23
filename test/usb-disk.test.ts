@@ -6,7 +6,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, constants, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS } from '../src/usbdisk/contract';
+import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS, USB_DISK_IN_DOCS, usbMayWrite } from '../src/usbdisk/contract';
 import { FALLBACK, nextStep, type Cause } from '../src/usbdisk/fallback';
 import { writeOverUsb, type FlowResult } from '../src/usbdisk/flow';
 import { decodeOpen, diskOver, DISK_OP, encodeOpen, openedInfo } from '../src/usbdisk/frames';
@@ -18,6 +18,7 @@ import { namesVirtualMachine } from '../src/main/virtual';
 import { buildGpt, parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
 import { WOA_BOARDS } from '../src/woa/boards';
+import { builtinFeatures, FEATURE_KEYS, hasFeature, parseFeatures } from '../src/woa/firmware-features';
 import type { Region } from '../src/woa/stage-layout';
 import { FakeDisk, infoBlock, REGIONS, S, TOKEN } from './fake-usb-disk';
 
@@ -63,9 +64,26 @@ describe('the contract', () => {
     expect(() => requestBlock({ token: new Uint8Array(16), storage: 'emmc', wholeDisk: false })).toThrow(/not all zero/);
     expect(() => commandBlock('restart', new Uint8Array(8))).toThrow();
   });
-  it('knows every board, and is on for the TaishanPi 3M and 4M, not for images that replace the firmware', () => {
-    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id]).toBeGreaterThan(0); expect(boardUsb(b.id)).toEqual({ on: ['tspi3m', 'tspi4m'].includes(b.id), wholeDisk: false }); }
-    expect(Object.keys(USB_DISK_BOARDS)).toEqual(['tspi3m', 'tspi4m']);
+  it('is made for the TaishanPi 3M only, not for images that replace the firmware', () => {
+    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id]).toBeGreaterThan(0); expect(boardUsb(b.id)).toEqual({ on: b.id === 'tspi3m', wholeDisk: false }); }
+    expect(Object.keys(USB_DISK_BOARDS)).toEqual(['tspi3m']);
+  });
+  it('is offered when the firmware release says so, and not before', () => {
+    const release = (usbDiskWrite?: unknown) => parseFeatures(JSON.stringify({ schema: 1, boards: Object.fromEntries(['TaishanPi3M', 'CM5IO'].map((b) => [b, { features: { windows: { built: true }, ...(usbDiskWrite ? { usbDiskWrite } : {}) } }])) }));
+    const says = (f?: unknown, id: 'tspi3m' | 'cm5io' = 'tspi3m') => usbMayWrite(id, false, hasFeature({ from: 'release', boards: release(f) }, id, 'usbDiskWrite'));
+    expect(says({ built: true, request: 1 })).toBe(true);
+    expect([says(), says({ built: false }), says({ built: 'yes' }), says({ built: true, request: 1 }, 'cm5io')]).toEqual([false, false, false, false]);
+    expect(usbMayWrite('tspi3m', false, hasFeature(builtinFeatures('0.4.1'), 'tspi3m', 'usbDiskWrite'))).toBe(false);
+    expect(usbMayWrite('tspi3m', false, hasFeature(null, 'tspi3m', 'usbDiskWrite'))).toBe(false);
+    expect([usbMayWrite('tspi3m', true, true), usbMayWrite('tspi4m', false, true)]).toEqual([false, false]);
+    expect([usbMayWrite('tspi4m', false, null, true), usbMayWrite('tspi1m', true, null, true)]).toEqual([true, true]);
+  });
+  it('no user page and no changelog names it before that, and the list of what a firmware has does not either', () => {
+    expect((FEATURE_KEYS as readonly string[]).includes('usbDiskWrite')).toBe(false);
+    if (USB_DISK_IN_DOCS) return;
+    for (const f of ['CHANGELOG.md', 'README.md', 'README.zh-CN.md', ...['use', 'troubleshooting', 'install'].flatMap((n) => [`docs/${n}.md`, `docs/zh-CN/${n}.md`])]) {
+      expect(readFileSync(join(__dirname, '..', f), 'utf8'), f).not.toMatch(/writing over USB|written over USB|USB disk mode|通过 USB 3 写入|USB 磁盘模式/i);
+    }
   });
   it('two waits end before the board gives up', () => {
     for (const ms of [DISK_WAIT_MS, VM_WAIT_MS]) expect(2 * ms).toBeLessThan(TIMEOUT_S * 1000);

@@ -718,7 +718,7 @@ export function App() {
   const partsShown = !(board && api.rockusb?.test === 'build' && maskromOff(api.platform, 'partitions', board.id, 'build', gate.open));
   // USB disk mode: what writes the whole system to the eMMC over MaskROM, where the board's firmware is known to have it.
   const usbJob = !!board && !onBoard && needsMaskrom && !maskromOffHere && !onPc && !driveTask && (task === 'windows' || task === 'armbian')
-    && usbOffered(board.id, task === 'armbian' && !armbianKeep);
+    && usbOffered(board.id, task === 'armbian' && !armbianKeep, fwHas('usbDiskWrite'));
   const usbFirst = usbJob && way === 'auto';
   // The firmware and its settings cannot be written from there, so only what leaves them alone.
   const shownOffered = usbJob && task === 'windows' && !hybridOn;

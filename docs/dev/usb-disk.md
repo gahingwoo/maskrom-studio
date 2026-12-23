@@ -71,19 +71,26 @@ In a virtual machine (`src/main/virtual.ts`) the page says when to hand the
 board over: once as "Rockchip USB Disk eMMC", and once more if it goes back to
 MaskROM. The app waits longer there.
 
-## Switching a board on
+## Switching it on
 
-`USB_DISK_BOARDS` in `src/usbdisk/contract.ts`, per board: `on` for Windows and
-for Armbian with the firmware kept, `wholeDisk` for images that replace the
-firmware. The choice is hidden without it. `MASKROM_STUDIO_USB_DISK_TEST=1`
-shows it for every board.
+The app offers it when both are true, and says nothing about it otherwise:
 
-The TaishanPi 3M and 4M are on, without `wholeDisk`. A firmware without the
-mode has no card, and the job goes over MaskROM in the same session.
+- `USB_DISK_BOARDS` in `src/usbdisk/contract.ts` has the board: `on` for
+  Windows and for Armbian with the firmware kept, `wholeDisk` for images that
+  replace the firmware. The TaishanPi 3M is on, without `wholeDisk`. The
+  TaishanPi 4M waits for a full write on a board whose eMMC may be erased.
+- The chosen firmware release has `usbDiskWrite` built for the board in its
+  `FEATURES.json`. edk2-rk3576 sets it for an image with the mode, the card and
+  a USB ID of its own.
 
-Then run `scripts/gen-docs`: the sections "Writing over USB 3" of the user
-pages come from `docs/dev/usb-disk/` and appear once a board is on. The
-changelog has:
+So a firmware release switches it on, without an update of the app. A firmware
+kept on the board that is older has no card, and the job goes over MaskROM in
+the same session. `MASKROM_STUDIO_USB_DISK_TEST=1` offers it for every board and
+firmware.
+
+With that firmware release, set `USB_DISK_IN_DOCS` and run `scripts/gen-docs`:
+the sections "Writing over USB 3" of the user pages come from
+`docs/dev/usb-disk/`. For the changelog of the next app release:
 
 > Writing Windows or Armbian to the eMMC can go over USB 3: the app writes the
 > firmware over MaskROM, the board restarts and shows its storage as a USB

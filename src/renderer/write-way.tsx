@@ -1,10 +1,11 @@
 // How a board's eMMC is written: "Automatic (USB 3 first)" or "MaskROM
 // only". One control for Simple and Advanced mode and for every board; it is
-// not there at all until the board is switched on in usbdisk/contract.ts.
+// not there at all until the firmware release has the mode for a board of
+// usbdisk/contract.ts.
 
 import { useEffect, useState } from 'react';
 import { Checkbox, Radio, Stack, StackItem } from '@patternfly/react-core';
-import { boardUsb } from '../usbdisk/contract';
+import { usbMayWrite } from '../usbdisk/contract';
 import type { BoardId } from '../woa/boards';
 import { api } from './common';
 import { withHelp } from './help';
@@ -12,11 +13,8 @@ import { useI18n } from './i18n';
 
 export type WriteWay = 'auto' | 'maskrom';
 
-/** May this board and job use the USB disk mode? `whole`: the image replaces the firmware too. */
-export function usbOffered(board: BoardId, whole: boolean): boolean {
-  const b = boardUsb(board, api.usbDiskTest === true);
-  return whole ? b.wholeDisk : b.on;
-}
+/** `released`: what the chosen firmware release says about its image for the board. */
+export const usbOffered = (board: BoardId, whole: boolean, released: boolean | null): boolean => usbMayWrite(board, whole, released, api.usbDiskTest === true);
 
 export function useWriteWay(): [WriteWay, (w: WriteWay) => void] {
   const [way, setWay] = useState<WriteWay>('auto');
