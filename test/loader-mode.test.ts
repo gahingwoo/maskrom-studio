@@ -5,7 +5,6 @@
 // (Windows). Nothing here is a real board.
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { FakeBoard } from './fake-rockchip';
 import { FakeRockusb, type FakeRockusbOptions } from './fake-rockusb';
 import { syntheticLoader } from './synthetic-loader';
@@ -57,7 +56,7 @@ async function run(way: 'webusb' | 'rockusb', id: BoardId, o: Options, more: { k
   const { mode, ...rest } = o;
   const board = new FakeBoard({ ...rest, storages, defaultStorage: current, productId: b.maskromPid, loaderMode: mode === 'loader' });
   Object.defineProperty(globalThis.navigator, 'usb', { value: board.usb(), configurable: true });
-  const mod = await import(pathToFileURL(new URL('rkdeveloptool.js', WASM_DIR).pathname).href);
+  const mod = await import(new URL('rkdeveloptool.js', WASM_DIR).href);
   const runner = checkedRunner(await createRunner(mod.default, { log: (l) => log.push(l), wasmBinary: readFileSync(new URL('rkdeveloptool.wasm', WASM_DIR)) }), b.maskromPid);
   const result = await go(runner);
   const commands = board.log.flatMap((l) => (l.startsWith('cmd ') ? [Number(l.slice(4))] : []));
