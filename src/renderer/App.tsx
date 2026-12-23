@@ -53,6 +53,7 @@ import { defaultDriverRelease, optionalFor, releasesForBoard, WIN10_REFERENCE, w
 import { FEATURE_KEYS, hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { settingOptions, type SettingOption, type SettingsRequest } from '../woa/uefi-settings';
 import { bootEdits, bootSupport, parseTimeout, PICKER_TIMEOUT_DEFAULT, type BootChoice, type HybridDefault } from '../woa/boot-choice';
+import type { AcpiState } from '../woa/system-table';
 import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
@@ -136,6 +137,8 @@ interface StageSummary extends HasLost { kind: 'stage'; capacity: number; window
   armbian?: { bytes: number; label: string } | null;
   /** The default system set in the board's UEFI settings (boot-choice.ts), or why it was not. */
   boot?: { variables: string[]; skipped: string | null };
+  /** TaishanPi 1M: "System Table Selection" for Windows (system-table.ts). */
+  acpi?: AcpiState;
   /** The firmware: written first (a fresh install, fresh-firmware.ts), or kept and checked. */
   firmware?: { mode: 'fresh'; next: string | null; installed: string | null; settings: 'kept' | 'default'; why: string | null; bytes: number } | { mode: 'kept'; installed: string | null } }
 /** Armbian alone with the UEFI firmware kept (woa-worker.ts armbian-keep). */
@@ -938,6 +941,8 @@ export function App() {
         // The settings write was skipped (a store the app does not write): SDIO Wi-Fi stays as it was.
         const boot = m.result.ok && job.kind !== 'armbian-keep' ? (m.result.summary as { boot?: { skipped: string | null } } | null)?.boot : undefined;
         if (wifiValues && boot?.skipped) noteWifiSetting();
+        // By hand while the board restarts: without it neither WinPE nor Windows starts.
+        const byHand = m.result.ok && (m.result.summary as { acpi?: AcpiState } | null)?.acpi?.state === 'by-hand' ? [t('next.acpi')] : [];
         const wroteFresh = m.result.ok && !!(m.result.summary as { fresh?: unknown } | null)?.fresh;
         const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
         if (m.result.ok && onWritten) {
@@ -952,7 +957,7 @@ export function App() {
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
           : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
           wroteFresh ? [fwText(board!, firmwareTargets(board!).find((x) => x.id === 'uefi')!, 'done'), t('s.fresh.next')]
-          : job.kind === 'stage' ? STAGE_NEXT : job.kind === 'vhd' ? [t('next.hostEmmc')]
+          : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc')]
           : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
         finish(done);
         // The virtual disk is many GB: not kept until the result page is closed.
@@ -2841,9 +2846,11 @@ export function App() {
         }) : t('confirm.windowsGets.value', { size: GB(c.windowsBytes) })],
         ...(c.armbian ? [[t('confirm.armbian'), t('confirm.armbian.value', { size: GB(c.armbian.bytes), file: c.armbian.label })] as [string, string]] : []),
         ...(c.boot ? [[t('confirm.boot'), c.boot.skipped ? t('confirm.boot.skipped', { why: c.boot.skipped }) : c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')] as [string, string]] : []),
+        ...(c.acpi ? [[t('confirm.boot'), t(`confirm.acpi.${c.acpi.state}`, c.acpi.state === 'by-hand' ? { why: c.acpi.why } : {})] as [string, string]] : []),
         [t('confirm.sent'), formatBytes(c.totalBytes)],
         ...usbRow,
       ]} />
+      {c.acpi?.state === 'by-hand' && <Alert isInline variant="warning" id="acpi-by-hand" title={t('confirm.acpi.title')}><p>{t('next.acpi')}</p></Alert>}
     </Stack>
   ) : (
     <Review rows={[

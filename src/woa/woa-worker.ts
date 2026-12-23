@@ -39,6 +39,7 @@ import { STORAGES } from '../maskrom/boards';
 import type { Probe } from './maskrom-regions';
 import { boardSettingsRegion, readBoardArea, tryPlan, withFlashSettings, type BoardArea, type FlashSettings } from './settings-board';
 import type { BootChoice } from './boot-choice';
+import { acpiForWindows } from './system-table';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
@@ -355,7 +356,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
               ? (job.boot ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } } : undefined)
               : job.boot ? await bootRegion(board, p, job.boot) : undefined;
             // Before the two partition tables, which stay last.
-            const regions = boot?.region ? [...plan.regions.slice(0, -2), boot.region, ...plan.regions.slice(-2)] : plan.regions;
+            const acpi = await acpiForWindows(board, p.read, hooks.log);
+            const settings = [boot?.region, acpi?.region].filter((r) => !!r);
+            const regions = [...plan.regions.slice(0, -2), ...settings, ...plan.regions.slice(-2)];
             return {
               regions,
               summary: {
@@ -363,7 +366,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
                 diskGuid: plan.diskGuid, certificates: plan.certificates, layout: plan.layout, chosen: !!job.setup?.layout,
                 armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label } : null,
-                ...(boot ? { boot: boot.summary } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -389,12 +392,14 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
             // SDIO Wi-Fi in the UEFI settings, as the staged install sets it.
             const boot = !job.boot ? undefined
               : fw.fresh ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } } : await bootRegion(board, p, job.boot);
+            const acpi = await acpiForWindows(board, p.read, hooks.log);
+            const settings = [boot?.region, acpi?.region].filter((r) => !!r);
             return {
-              regions: boot?.region ? [...plan.regions.slice(0, -2), boot.region, ...plan.regions.slice(-2)] : plan.regions,
+              regions: [...plan.regions.slice(0, -2), ...settings, ...plan.regions.slice(-2)],
               summary: {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
-                ...(boot ? { boot: boot.summary } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {

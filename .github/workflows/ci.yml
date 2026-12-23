@@ -74,7 +74,7 @@ jobs:
           set -eu
           git clone -q --depth 1 --filter=blob:none --sparse -b edk2-stable202602 https://github.com/tianocore/edk2 /tmp/edk2
           git -C /tmp/edk2 sparse-checkout set MdePkg/Include MdeModulePkg/Include
-          VARSTORE_OUT=/tmp/varstores npx vitest run test/uefi-vars.test.ts test/boot-options.test.ts
+          VARSTORE_OUT=/tmp/varstores npx vitest run test/uefi-vars.test.ts test/boot-options.test.ts test/system-table.test.ts
           sh scripts/varstore/check-all.sh /tmp/edk2 /tmp/varstores
       - name: Maskrom loader built from rkbin matches its pin
         run: node scripts/check-loader.mjs
@@ -177,6 +177,13 @@ jobs:
         run: node scripts/fetch-driver-packages.mjs "$RUNNER_TEMP/packages"
       - name: The matrix
         run: INSTALL_MATRIX_DIR="$RUNNER_TEMP/packages" npx vitest run test/install-matrix.test.ts
+      - name: The settings of the newest TaishanPi 1M firmware can be written
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api 'repos/gahingwoo/quartz64_uefi/releases?per_page=50' --jq '[.[] | select((.draft | not) and any(.assets[]; .name == "TAISHANPI-1M_EFI.img.gz"))][0].tag_name')
+          gh release download "$tag" -R gahingwoo/quartz64_uefi -p TAISHANPI-1M_EFI.img.gz -D "$RUNNER_TEMP/tspi1m"
+          TSPI1M_IMAGE="$RUNNER_TEMP/tspi1m/TAISHANPI-1M_EFI.img.gz" npx vitest run test/system-table.test.ts
       - name: The device table is woa-rockchip main's
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/board-ids.tsv" https://raw.githubusercontent.com/gahingwoo/woa-rockchip/main/tools/rk3576-drivers/board-ids.tsv

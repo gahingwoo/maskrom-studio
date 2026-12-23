@@ -96,6 +96,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 
 | Sign | Cause | What to do |
 |---|---|---|
+| TaishanPi 1M: the Windows installer does not start | The firmware is set to Devicetree only; the app sets ACPI when it can | At the logo press Esc, open **RK356x Platform Configuration**, set **System Table Selection** to **ACPI + Devicetree**, press F10, then Y, and restart |
 | TaishanPi 4M: Windows, or its installer, freezes at the start with an NVMe drive in the board | Microsoft's NVMe driver does not work on this board | Take the drive out. [When it can go in](windows.md#nvme-drives-on-the-taishanpi-4m) |
 | ROCK 4D: the installer finds no NVMe drive, or more than one | It installs only when there is exactly one | Power off, seat the drive again, remove the others |
 | ROCK 4D, CM5-IO: Windows 10 stops with a blue screen | Drivers without Windows 10 support | Choose driver package 0.6.0 or later |

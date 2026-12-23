@@ -25,6 +25,10 @@
 - TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
   Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
   this board, is turned off. Windows itself still goes onto the eMMC only.
+- TaishanPi 1M: installing Windows turns on ACPI in the board's UEFI settings
+  ("System Table Selection"). The board comes with Devicetree only, and
+  Windows does not start then. When the settings cannot be written, the page
+  says how to do it in the firmware's menu.
 - TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
   the page says before the write that Windows freezes at its start while an
   NVMe drive is in the board.
