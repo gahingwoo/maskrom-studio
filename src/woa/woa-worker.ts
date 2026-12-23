@@ -39,12 +39,13 @@ import { checkArmbianOnce, emmcStorageProblem } from './armbian-once';
 import { STORAGES } from '../maskrom/boards';
 import type { Probe } from './maskrom-regions';
 import { boardSettingsRegion, readBoardArea, tryPlan, withFlashSettings, type BoardArea, type FlashSettings } from './settings-board';
-import type { BootChoice } from './boot-choice';
+import { DEFAULT_BOOT_OS, type BootChoice } from './boot-choice';
 import { acpiForWindows } from './system-table';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
 import { openOver } from '../usbdisk/port';
+import { withoutOldSystems } from './old-systems';
 import { sameBoardOnly, withoutRequest, writeThroughUsb, writeToShownDisk, type UsbHooks, type UsbJobResult } from './usb-job';
 import { checkBoardFirmware, planFreshFirmware, type FreshFirmware, type FreshSummary } from './fresh-firmware';
 
@@ -306,7 +307,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     }
 
     // The jobs that may go through USB disk mode; `firmware`: the image written with it, null when the board's is kept.
-    const write = (region: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
+    const write = (given: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
+      const region = wholeDisk ? given : withoutOldSystems(given, { board, setsDefault: 'boot' in job && !!job.boot && DEFAULT_BOOT_OS in job.boot.edits, settings: !usb?.shown }, log);
       if (!usb) {
         const job = board.spi ? region : withoutRequest(region, log);
         return writeRegions(runner, m.confirmed ? sameBoardOnly(job, m.confirmed, log) : job, hooks);
