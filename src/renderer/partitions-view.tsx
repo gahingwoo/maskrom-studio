@@ -64,13 +64,13 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
         <Stack hasGutter>
           <Rows rows={[
             [t('parts.row.board'), `${board.name}, ${storage}, ${formatBytes(plan.capacity)}`],
-            ...(plan.area ? [[t('parts.row.where'), `${target}, ${place({ firstLba: plan.area.firstLba, sectors: plan.area.sectors })}`] as [string, string]] : []),
+            ...(plan.area ? [[t('parts.row.where'), t('parts.where', { target, place: place({ firstLba: plan.area.firstLba, sectors: plan.area.sectors }) })] as [string, string]] : []),
             ...(plan.now ? [[t('parts.row.now'), found(plan.now)] as [string, string]] : []),
             ...(plan.touched.length ? [[t('parts.row.touched'), plan.touched.join(', ')] as [string, string]] : []),
             ...(plan.file ? [[t('parts.row.file'), plan.kind === 'import' ? plan.file.name : t('parts.file.what', { name: plan.file.name, size: formatBytes(plan.file.size), what: found(plan.file.content) })] as [string, string]] : []),
-            [t('confirm.write'), t(plan.kind === 'erase' ? 'parts.zeros' : 'parts.bytes', { size: formatBytes(plan.bytes) })
-              + (plan.kind === 'write' && plan.area!.name && plan.bytes < plan.area!.sectors * SECTOR ? ` ${t('parts.rest')}` : '')],
-            [t('review.checked'), t(plan.compared === plan.bytes ? 'parts.check.all' : plan.compared === 0 ? 'parts.check.none' : 'parts.check.some', { size: formatBytes(plan.compared) })],
+            [t('confirm.write'), t(plan.kind === 'erase' ? 'parts.zeros' : plan.kind === 'import' ? 'parts.bytes.table'
+              : plan.area!.name && plan.bytes < plan.area!.sectors * SECTOR ? 'parts.bytes.rest' : 'parts.bytes', { size: formatBytes(plan.bytes) })],
+            [t('review.checked'), t(plan.compared === plan.bytes ? 'parts.check.all' : plan.kind === 'import' ? 'parts.check.table' : plan.compared === 0 ? 'parts.check.none' : 'parts.check.some', { size: formatBytes(plan.compared) })],
           ]} />
           {plan.kind === 'import' && (
             <>
@@ -278,7 +278,7 @@ export function PartitionsView({ board, steps, mode, onBusy, onClose }: {
     const f = await api.pickTable();
     if (!f) return;
     if ('error' in f) { setDone({ ok: false, title: msg(f.error), lines: [] }); return; }
-    await act(t('parts.run.import'), { kind: 'import', boardId: board.id, shown: read.shown, fileName: f.name, file: f.data }, () => ({ title: t('parts.done.import'), lines: [t('parts.done.compared.import')] }));
+    await act(t('parts.run.import'), { kind: 'import', boardId: board.id, shown: read.shown, fileName: f.name, file: f.data }, (r) => ({ title: t('parts.done.import'), lines: [t(r.compared === r.written ? 'parts.done.compared' : 'parts.done.table.part'), t('parts.done.restart')] }));
   };
   const restartAndClose = async () => {
     setDone(null);
