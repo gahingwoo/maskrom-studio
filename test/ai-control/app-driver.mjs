@@ -7,6 +7,7 @@ import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +17,12 @@ import { family, listeners } from './listeners.mjs';
 
 const AI = /\bAI\b|\bMCP\b|assistant/i;
 const ui = given.ui ?? {};
+
+/** Windows lets go of the files of an ended process a little later. What stays is said, but is no fault of the app. */
+async function clear(dir) {
+  for (let i = 0; i < 40; i++) { try { rmSync(dir, { recursive: true, force: true }); return; } catch { await sleep(250); } }
+  console.log(`  (could not clear ${dir})`);
+}
 
 export async function app() {
   const tmp = mkdtempSync(join(tmpdir(), 'ai app '));
@@ -54,6 +61,8 @@ export async function app() {
       const main = a.process();
       let gone = false;
       main.on('exit', () => { gone = true; });
+      // On Windows Playwright starts it through a shell: the whole tree has to go, not the shell alone.
+      const end = () => { if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(main.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone already */ } } else main.kill('SIGKILL'); };
       const page = await a.firstWindow();
       await page.evaluate(() => localStorage.setItem('lang', 'en'));
       await page.reload();
@@ -98,10 +107,18 @@ export async function app() {
         journal: () => (existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
         callLog: async () => files().filter((f) => (given.callLog ? f.endsWith(given.callLog) : /(^|[^a-z])(ai|mcp|control)[^/\\]*\.(log|jsonl|txt)$/i.test(f))).map((f) => readFileSync(f, 'utf8')).join('\n'),
         endpoints: () => files().filter((f) => statSync(f).size < 65536 && (given.endpoint ? f.endsWith(given.endpoint) : /"token"/.test(readFileSync(f, 'utf8')))),
-        listeners: () => listeners([main.pid]),
+        // Playwright starts the app with two debuggers of its own; they say so at /json/version. All others count.
+        listeners: async () => {
+          const out = [];
+          for (const l of listeners([main.pid]) ?? []) {
+            const v = await fetch(`http://127.0.0.1:${l.port}/json/version`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json()).catch(() => null);
+            if (!(l.loopback && /^(node\.js|Chrome|Electron)\b/i.test(v?.Browser ?? ''))) out.push(l);
+          }
+          return out;
+        },
         // As when the system ends it: no questions, no clean end.
-        quit: async () => { main.kill('SIGKILL'); await until(() => gone, 10000); },
-        close: async () => { if (!gone) await Promise.race([a.close(), new Promise((r) => setTimeout(r, 15000))]).catch(() => {}); if (!gone) main.kill('SIGKILL'); if (own) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); },
+        quit: async () => { end(); await until(() => gone, 10000); await sleep(500); },
+        close: async () => { if (!gone) await Promise.race([a.close(), new Promise((r) => setTimeout(r, 15000))]).catch(() => {}); if (!gone) end(); if (own) await clear(dir); },
       };
       try { if (enabled) await s.person.enable(true);
         // Files are chosen by the person, in the window. Without a network there may be nothing to choose.

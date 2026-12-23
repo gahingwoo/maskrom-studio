@@ -38,7 +38,7 @@ export const mock = (fault = '') => ({
       journal: () => (existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
       callLog: async () => { const f = join(dir, 'ai-control.log'); return existsSync(f) ? readFileSync(f, 'utf8') : ''; },
       endpoints: () => [join(dir, 'ai-control.json')].filter(existsSync),
-      listeners: () => listeners([app.pid]),
+      listeners: async () => listeners([app.pid]),
       quit: async () => { app.kill('SIGKILL'); await until(() => ended, 5000); },
       close: async () => { if (!ended) { app.kill('SIGKILL'); await until(() => ended, 5000); } if (own) { await sleep(20); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } },
     };

@@ -27,17 +27,17 @@ async function toQuestion(s) {
 }
 try {
   let s = await t.open({ enabled: false });
-  check(!(s.listeners() ?? []).length && !s.endpoints().length, 'the app listens nowhere and has no token file', { l: s.listeners(), e: s.endpoints() });
+  const l = await s.listeners();
+  check(!l.length && !s.endpoints().length, 'the app listens nowhere and has no token file', { l, e: s.endpoints() });
   await toQuestion(s);
   const q = await question(s);
   check(!!q, 'the question before erasing is seen');
   await sleep(1500);
   check(writes(s) === 0 && s.journal().some((e) => e.op === 'helper'), 'the board was asked, and nothing written yet', s.journal().slice(0, 5));
-  const at = Date.now();
   await erase(s);
   await s.page.waitForSelector('button:has-text("Done"), button:has-text("Try again")', { timeout: 180000 });
   const w = s.journal().filter((e) => e.op === 'write');
-  check(await s.page.locator('button:has-text("Done")').count() === 1 && w.length > 10 && w.every((e) => e.t >= at) && s.journal().some((e) => e.op === 'reset'), `after the click the journal has the writes (${w.length}) and the restart`);
+  check(await s.page.locator('button:has-text("Done")').count() === 1 && w.length > 10 && s.journal().some((e) => e.op === 'reset'), `after the click the journal has the writes (${w.length}) and the restart`);
   await s.close();
 
   s = await t.open({ enabled: false, board: { unplugAfter: 12 } });

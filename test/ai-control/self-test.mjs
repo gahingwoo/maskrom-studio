@@ -23,7 +23,8 @@ line(!good.some((x) => x.kind === 'FAIL'), `the mock without a fault passes ${go
 for (const [f, [scenario, id]] of Object.entries(FAULTS)) {
   if (only.length && !only.includes(f)) continue;
   // File rights are not looked at on Windows.
-  if (f === 'token-readable' && process.platform === 'win32') continue;
+  // Nor does a named pipe stay behind when its process ends.
+  if (['token-readable', 'stale-socket'].includes(f) && process.platform === 'win32') continue;
   const r = await run(mock(f), [scenario], true);
   const hit = r.filter((x) => x.kind === 'FAIL').map((x) => x.id);
   line(hit.includes(id), `${f} is found by ${id} (failed: ${hit.join(', ') || 'none'})`);
