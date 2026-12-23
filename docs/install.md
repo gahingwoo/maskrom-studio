@@ -33,7 +33,7 @@ the first time.
 2. SmartScreen says "Windows protected your PC": click **More info**, then
    **Run anyway**.
 
-Writing SD cards, USB drives and NVMe drives in the PC works on Windows.
+SD cards, USB drives and NVMe drives in the PC can be written on Windows.
 
 Over MaskROM, Windows (x64) can write two things to the eMMC of the
 TaishanPi 3M: Windows, which the board then installs by itself, and Armbian
@@ -45,14 +45,24 @@ The app reaches the board through Rockchip's own driver. Install it with
 Rockchip's DriverAssistant (`DriverInstall.exe`), then connect the board in
 MaskROM mode. Close RKDevTool while the app writes.
 
-If you replaced the board's driver with Zadig for an earlier version of
-this app, go back to Rockchip's driver:
+### Remove a WinUSB driver
 
-1. Connect the board in MaskROM mode.
-2. In Device Manager, right-click the board's device, choose **Uninstall
-   device** and tick the box that also deletes the driver.
-3. Run Rockchip's DriverAssistant and install the driver, then reconnect
-   the board.
+For a board whose driver was replaced with WinUSB, by Zadig for example
+(version 0.3.1 and older asked for it). The app then says that the board is
+on the WinUSB driver.
+
+1. Close Maskrom Studio, RKDevTool, Zadig and every browser page that writes
+   boards.
+2. Connect the board in MaskROM mode.
+3. In Device Manager find the board, often under **Universal Serial Bus
+   devices**. Its hardware ID starts with `USB\VID_2207`.
+4. Right-click it, choose **Uninstall device**, tick the box that also deletes
+   the driver, and confirm.
+5. Unplug the board. Run DriverAssistant's `DriverInstall.exe` and install
+   the driver.
+6. Put the board in MaskROM mode again and connect it. Device Manager now
+   shows **Rockusb Device**. If it still shows the WinUSB device, repeat
+   steps 3 to 6.
 
 ## macOS
 
@@ -66,7 +76,7 @@ brew install --cask gahingwoo/tap/maskrom-studio@beta      # Prerelease
 brew install --cask gahingwoo/tap/maskrom-studio@nightly   # CI: latest build of main
 ```
 
-The stable and beta casks appear once a tagged release exists. Or open the
+The beta cask appears once there is a pre-release. Or open the
 DMG and drag Maskrom Studio to Applications. The app is not notarized, so
 on first launch:
 

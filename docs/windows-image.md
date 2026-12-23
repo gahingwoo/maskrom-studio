@@ -5,7 +5,7 @@
 Maskrom Studio needs Windows 11 **23H2** (build 22631) for **ARM64**. It does
 not download, host or pass on Windows itself. Microsoft's own ARM64 ISO page
 only offers the current release (24H2 and later), which needs ARMv8.1 and
-does not run on RK3576. [UUP dump](https://uupdump.net) builds a 23H2 ARM64
+does not run on RK3576. ([What each board takes](troubleshooting.md#which-windows-image).) [UUP dump](https://uupdump.net) builds a 23H2 ARM64
 ISO on your own computer from the files Microsoft's update servers publish.
 You need a valid Windows licence for the result.
 

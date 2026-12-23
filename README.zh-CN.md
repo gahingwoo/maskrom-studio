@@ -36,7 +36,7 @@
 | 把 Windows 写到电脑上的 NVMe 硬盘 | Windows 11 或 Windows 10 |
 | ROCK 4D：用 SD 卡把 Windows 装到板上的 NVMe 硬盘 | 不需要硬盘盒 |
 | 把 Windows 写到电脑上的 SD 卡 | |
-| 在 Windows 电脑上用 DISM 生成 Windows | |
+| 在 Windows 电脑上用 DISM 生成 Windows | 写到电脑上的 SD 卡或 NVMe 硬盘，不能写到 eMMC |
 | 驱动包中的可选驱动 | 高级模式 |
 | 同一块 eMMC 上装 Windows 和 Armbian | TaishanPi 3M，默认关闭 |
 | ROCK 4D：Windows 装到 NVMe，Armbian 写到 SD 卡 | |
@@ -48,12 +48,12 @@
 | ROCK 4D：把 UEFI 固件写到 SPI NOR | 整个写入或保留设置 |
 | TaishanPi 4M：UEFI 固件（edk2-rk3588） | 需要 edk2-rk3588 v1.1-tspi4m.1 或更新 |
 | TaishanPi 4M：Windows | 需要 woa-rockchip 0.8.0 或更新 |
-| Armbian 写到 eMMC、SD 卡或 U 盘 | Armbian 还没有为 TaishanPi 4M 发布映像 |
+| Armbian 写到 eMMC、SD 卡或 U 盘 | TaishanPi 4M：等 Armbian 的映像列表收录之后 |
 | 出厂 `update.img` | |
 | 在开发板上的 Linux 里直接写入本机 | |
 | WinPE 启动 U 盘 | |
 
-RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2 及更新版本。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
+RK3576 是 ARMv8.0，跑不了 Windows 11 24H2 及更新版本，这些映像会被拒绝。TaishanPi 4M 只接受 Windows 11 23H2、24H2 和 25H2。应用不提供也不下载 Windows：映像和许可证需要你自己准备。
 
 ## 安装
 
@@ -62,6 +62,7 @@ Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwo
 ## 文档
 
 - [使用说明](docs/zh-CN/use.md)
+- [故障排除](docs/zh-CN/troubleshooting.md)
 - [获取 Windows 11 23H2 ARM64 映像](docs/zh-CN/windows-image.md)
 - [应用访问哪些网站、保存什么](docs/network.md)（英文）
 - [AI 助手](docs/zh-CN/ai-assistant.md)：由助手一步一步带你操作
