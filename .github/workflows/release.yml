@@ -223,6 +223,24 @@ jobs:
           app=$(ls -d dist/${{ matrix.out }}/*.app | head -1)
           [ "$app" = "dist/${{ matrix.out }}/Maskrom Studio.app" ] || mv "$app" "dist/${{ matrix.out }}/Maskrom Studio.app"
           ls "dist/${{ matrix.out }}/Maskrom Studio.app/Contents/MacOS" "dist/${{ matrix.out }}/Maskrom Studio.app/Contents/Resources"
+      # electron-builder puts these two beside the program on Linux and
+      # Windows and leaves them out of a macOS app. Before signing: the seal
+      # covers Resources.
+      - name: Electron's and Chromium's licences
+        run: |
+          set -e
+          res="dist/${{ matrix.out }}/Maskrom Studio.app/Contents/Resources"
+          v=$(node -p "require('./package.json').devDependencies.electron")
+          name="electron-v$v-darwin-${{ matrix.eb }}.zip"
+          zip=$(find "$HOME/Library/Caches" -name "$name" -type f 2>/dev/null | head -1)
+          if [ -z "$zip" ]; then
+            zip="$RUNNER_TEMP/$name"
+            curl -fsSL -o "$zip" "https://github.com/electron/electron/releases/download/v$v/$name"
+          fi
+          unzip -p "$zip" LICENSE > "$res/LICENSE.electron.txt"
+          unzip -p "$zip" LICENSES.chromium.html > "$res/LICENSES.chromium.html"
+          test -s "$res/LICENSE.electron.txt" && test -s "$res/LICENSES.chromium.html"
+          test -s "$res/LICENSE" && test -s "$res/THIRD_PARTY.md" && test -d "$res/licenses"
       # Developer ID + hardened runtime when the signing secrets are set,
       # ad hoc otherwise.
       - name: Sign the app

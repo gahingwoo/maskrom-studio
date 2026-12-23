@@ -71,4 +71,4 @@ Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwo
 
 ## 许可证
 
-GPL-2.0，作者 Ga Hing Woo。rkdeveloptool 是 GPL-2.0-or-later，libusb 是 LGPL-2.1，etcher-sdk 是 Apache-2.0。本仓库和安装包都不包含 Rockchip 的 loader，首次需要时从 rkbin 下载。
+GPL-2.0，作者 Ga Hing Woo。rkdeveloptool 是 GPL-2.0-or-later，libusb 是 LGPL-2.1，etcher-sdk 是 Apache-2.0；安装包里的全部第三方代码见 [THIRD_PARTY.md](THIRD_PARTY.md)。本仓库和安装包都不包含 Rockchip 的 loader，首次需要时从 rkbin 下载。
