@@ -77,7 +77,7 @@ describe('the TaishanPi 1M takes Windows', () => {
       expect(windowsVersion(b, 'RK3566')?.tested).toBe('less');
       expect(windowsVersion(b)).toBeNull();
     }
-    expect(checkEdition({ arch: 12, build: 26120 }, 'RK3566')).toMatchObject({ level: 'refuse', code: 'preview' });
+    expect(checkEdition({ arch: 12, build: 26120 }, 'RK3566')).toMatchObject({ level: 'refuse', code: 'notlisted' });
     expect(checkEdition({ arch: 12, build: 22631 }, 'RK3566')).toMatchObject({ level: 'ok' });
     expect(maxBuild('RK3566')).toBeNull();
     expect(maxBuild('RK3576')).toBe(22631);

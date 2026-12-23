@@ -42,6 +42,43 @@
   board's settings, and a second build on the same PC stopped because the
   first one left its drive letters reserved.
 
+- After every run, a good one too, "Save full log" keeps the log with the
+  result, the time it took, each step and what was read back. The page says
+  where the file is.
+- Starting the app a second time shows the window that is already open. Two
+  copies used the same download folder and could delete each other's files.
+- SD cards and drives of this computer: right before the write the app checks
+  that the drive is still the one you chose. A drive changed during a long
+  download could get the old one's name and be erased.
+- The list of drives also shows the volumes that are open on each one, and
+  warns about large and fixed drives. The confirmation names the drive with
+  its size and device.
+- Simple mode always writes the board on the USB cable and always uses the
+  stable firmware and WinPE. On a computer that is itself one of the boards
+  it could write that computer's own storage, and the release tier for
+  firmware could be changed in Settings.
+- A list or image that could not be loaded has "Try again" beside the reason,
+  also in Simple mode. After one failed download the firmware choice stayed
+  dead until the app was started again. The download shows how far it is, and
+  no longer blocks another job or shows up for another board.
+- Stop works at any time: also between two downloads, and while the password
+  is asked for, where the write began anyway once it was given. The page
+  then says whether anything was written.
+- Windows with Armbian on an SD card: Armbian is downloaded and checked before
+  anything is erased. A failed download used to end the run after Windows
+  was written.
+- TaishanPi 1M: a Windows image that cannot fit its 16 GB eMMC is refused
+  when it is chosen, with the largest size and what to use instead, not after
+  every download with the board connected.
+- TaishanPi 4M: Windows 11 26H2 (26300), the version Microsoft's ARM64 page
+  offers, can be installed. The list of sources shows only pages whose Windows
+  the chosen board takes, and a refused version names those that work there.
+- Armbian images with an encrypted disk (one for the ROCK 4D) are not listed.
+- When Google Chrome cannot be downloaded, the page says that it is Chrome and
+  how to install without it. A full disk ends that download with the reason.
+- ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
+  the card there.
+
 ## 0.4.1
 
 - Windows (x64): Windows can now be written onto the eMMC of the TaishanPi 3M

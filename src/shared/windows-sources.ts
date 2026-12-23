@@ -3,14 +3,16 @@
 // links the user follows, and the app opens no other URLs of these sites.
 import data from './windows-sources.json';
 import type { Lang } from './i18n';
-import { ARMV81_SOCS, type Soc } from './windows-version';
+import type { Soc } from './windows-version';
 
 export interface WindowsSource {
   id: string;
   /** false: the page offers no image that runs on RK3576; shown so it is not mistaken for one. */
   fits: boolean;
-  /** true: its images (24H2 and later) run on a SoC with ARMv8.1 (shared/windows-version.ts ARMV81_SOCS), the RK3566. */
-  fitsArmv81?: boolean;
+  /** The SoCs that take what a page with fits: false offers (24H2 and later, shared/windows-version.ts). */
+  alsoFor?: string[];
+  /** The SoCs that do not take what it offers though the RK3576 does (Windows 10 on the RK3588). */
+  notFor?: string[];
   /** A short label such as "recommended", or null. */
   recommended: Record<Lang, string> | null;
   url: string;
@@ -24,7 +26,7 @@ export const WINDOWS_SOURCES: WindowsSource[] = data.sources;
 
 /** Whether the page offers an image that runs on this SoC (default RK3576). */
 export function sourceFits(src: WindowsSource, soc: Soc = 'RK3576'): boolean {
-  return src.fits || (!!src.fitsArmv81 && ARMV81_SOCS.includes(soc));
+  return src.fits ? !src.notFor?.includes(soc) : !!src.alsoFor?.includes(soc);
 }
 
 /** Whether a link is one of the listed sources (the main process opens these in the browser). */

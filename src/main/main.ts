@@ -66,8 +66,19 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 registerScheme();
+// One copy at a time: two share the download folder, where each deletes the image the other is writing, and both
+// would ask for the board. A second start shows the window of the first and ends here.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || HIDDEN) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 // Before anything reads the settings: carry them over from the old name's folder.
 migrateOldData(app.getPath('appData'), app.getPath('userData'));
 
@@ -971,17 +982,23 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
   const fresh = (() => { try { return Date.now() - statSync(dest).mtimeMs < 7 * 86400e3; } catch { return false; } })();
   if (!fresh) {
     mkdirSync(cacheDir(), { recursive: true });
-    const r = await fetchHttps(CHROME_MSI.url, { signal });
-    if (!r.ok || !r.body) throw new Error(`Downloading Google Chrome failed: HTTP ${r.status}`);
-    const total = Number(r.headers.get('content-length')) || 0;
-    let done = 0;
-    const out = createWriteStream(`${dest}.part`);
-    for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) {
-      done += c.length;
-      sendProgress(wc, { stage: 'download', bytes: done, total: total || done });
-      if (!out.write(c)) await new Promise<void>((res) => { out.once('drain', () => res()); });
+    // Named: it is the one file here from Google, and the one an install can do without.
+    const failed = (why: string) => new Error(`Google Chrome could not be downloaded from dl.google.com (${why}). Try again, or install without it: turn off the recommended trimming, or Chrome alone in Advanced mode. Nothing was written.`);
+    try {
+      const r = await fetchHttps(CHROME_MSI.url, { signal });
+      if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+      // Google sends it gzipped: content-length is the size on the way, not the file's, which has a header of its own.
+      const total = Number(r.headers.get('x-identity-content-length') ?? (r.headers.get('content-encoding') ? 0 : r.headers.get('content-length'))) || 0;
+      let done = 0;
+      const count = new Transform({ transform(c: Buffer, _enc, cb) { done += c.length; sendProgress(wc, { stage: 'download', bytes: done, total: total || done }); cb(null, c); } });
+      // pipeline: a full disk ends it with an error instead of a run that waits for ever.
+      await pipeline(Readable.fromWeb(r.body as never), count, createWriteStream(`${dest}.part`), { signal });
+      if (total && done !== total) throw new Error('the download ended early');
+    } catch (e) {
+      rmSync(`${dest}.part`, { force: true });
+      if (signal.aborted) throw e;
+      throw failed(String((e as Error)?.message ?? e));
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
     renameSync(`${dest}.part`, dest);
   }
   const data = new Uint8Array(readFileSync(dest));
@@ -1091,6 +1108,9 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     } finally {
       winpeSrc.close();
     }
+    // Before the files: the answer file among them may hold the password.
+    const other = req.target !== 'emmc' ? await otherDrive(req.device!, await driveSize(req.device!), req.drive) : null;
+    if (other) return { ok: false, reason: other };
     for (const f of files) {
       const p = join(dir, ...f.path.split('/'));
       mkdirSync(dirname(p), { recursive: true });
@@ -1237,6 +1257,10 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
+  if (bj.kind === 'stage-disk') {
+    const other = await otherDrive(bj.device, await driveSize(bj.device), bj.expect);
+    if (other) return { ok: false, reason: other };
+  }
   if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
   const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
   const jobFile = join(dir, 'job.json');
@@ -1285,6 +1309,8 @@ const reportFacts = (f: Partial<ReportFacts>): ReportFacts => ({
   board: typeof f.board === 'string' ? f.board : null, mode: typeof f.mode === 'string' ? f.mode : '?',
   task: typeof f.task === 'string' ? f.task : null, step: typeof f.step === 'string' ? f.step : null,
   error: typeof f.error === 'string' ? f.error : null, detail: typeof f.detail === 'string' ? f.detail : null,
+  result: typeof f.result === 'string' ? f.result : null, took: typeof f.took === 'string' ? f.took : null,
+  steps: Array.isArray(f.steps) ? f.steps.map(String).slice(0, 30) : [],
   log: Array.isArray(f.log) ? f.log.map(String).slice(-5000) : [],
 });
 
@@ -1439,6 +1465,7 @@ const awake = keepAwake(powerSaveBlocker);
 ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
 
 app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;
   afterUpdateCleanup();
   handleProtocol(join(appDir, 'build', 'renderer'), resourcesDir, loaderDir());
   const testVid = !app.isPackaged ? Number(process.env.WOA_IMAGER_USB_TEST_VID ?? NaN) : NaN;

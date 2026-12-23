@@ -16,8 +16,9 @@ on the setup step, recorded as `optional=` in
 
 ## Refused in every mode
 
-Images that are not ARM64, unreadable images, 24H2 and later on the RK3576
-boards, a disk that is too small, the wrong board, a driver package without the drivers Windows starts from.
+Images that are not ARM64, Windows versions the board cannot run (24H2 and
+later on RK3576 boards, [Windows images](#windows-images)), unreadable images, a disk that is too small, the wrong
+board, a driver package without the drivers Windows starts from.
 
 ## Before you start
 
@@ -143,10 +144,11 @@ does), then deletes itself and its copy.
 Installed: Windows 10 2004 to 22H2 (builds 19041 to 19045) and Windows 11
 21H2, 22H2 and 23H2 (22000, 22621, 22631), ARM64. Windows 11 23H2 is
 recommended. The app shows the version it read, for example "Windows 10
-22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the RK3576
-boards (24H2 and later need ARMv8.1 atomics, which its cores lack; the
-TaishanPi 1M and 4M take them), previews,
-older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
+22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the
+RK3576 boards (24H2 and later need ARMv8.1 atomics, which its cores lack),
+previews, older builds, and PC ISOs (bootx64.efi without bootaa64.efi). The
+TaishanPi 4M takes Windows 11 23H2 to 26H2 (22631, 26100, 26200, 26300), the
+TaishanPi 1M also 24H2 and 25H2. An ISO is read
 in place, never copied.
 
 Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
@@ -154,8 +156,9 @@ the install takes Microsoft's stornvme off NVMe drives, which faults on
 RK3576 under Windows 10. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rockchip 0.6.0 or later.
 
-Microsoft's ARM64 ISO page offers only the current release, which is too
-new. The Windows step lists sources for 23H2 ARM64 (and, further down,
+Microsoft's ARM64 ISO page offers only the current release (26H2), which
+only the TaishanPi 4M takes. On the TaishanPi 1M the image must hold one
+edition only: its 16 GB eMMC has no room for more than about 4.7 GB of it. The Windows step lists sources for 23H2 ARM64 (and, further down,
 Windows 10 22H2 ARM64 from the same two sites):
 [NTriver](https://ntriver.org/download-windows-11) (recommended: direct
 downloads that also work from mainland China; volume licence Pro and IoT
@@ -533,7 +536,7 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Windows on the TaishanPi 4M** (both modes):
   needs an edk2-rk3588 release with the 4M firmware. Write "UEFI
   firmware, whole image" first; Windows is staged behind its `uboot`
-  partition. Windows 11 23H2 or later (24H2 and 25H2 too); Windows 10 and
+  partition. Windows 11 23H2 or later (24H2, 25H2 and 26H2 too); Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
   package names the 4M (0.8.0 or later).
 
@@ -594,7 +597,8 @@ again** (same job and choices; the board is looked for again, finished or
 partial downloads come from the cache), **Back to the steps**, **Report a
 problem** (a GitHub issue with version, system, failed step and the last
 log lines, with home folder, user name, addresses and serial numbers
-removed) and **Save full log**. If the board left the USB bus, the page
+removed) and **Save full log**. After a good
+run **Save full log** is there too. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
 If no board is found, check that it is really in MaskROM mode (a picture on

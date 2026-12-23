@@ -19,7 +19,7 @@
 //   (TaishanPi 4M, Cortex-A76 and A55), where Windows 11 23H2 (22631) is
 //   the oldest build taken (MIN_BUILD_BY_SOC): its driver package has no
 //   Windows 10 builds of the drivers it needs (Ethernet, Wi-Fi), and only
-//   22631 and 26300 have run on the board.
+//   22631 and 26H2 (26300) have run on the board. 26H2 is taken there only: no RK3566 has run it.
 
 import { windowsOnNvme, type WindowsTarget, type WoaBoard } from '../woa/boards';
 
@@ -80,18 +80,28 @@ export const ARMV81_VERSIONS: WindowsVersion[] = [
   v(26200, 'win11', '25H2', 'less'),
 ];
 
+/** 26H2, what Microsoft's own ARM64 page offers now, on the SoC it has run on. */
+const W26H2 = v(26300, 'win11', '26H2', 'less');
+const NEWER_BY_SOC: Partial<Record<Soc, WindowsVersion[]>> = { RK3588: [W26H2] };
+const armv81Versions = (soc: Soc): WindowsVersion[] => (ARMV81_SOCS.includes(soc) ? [...ARMV81_VERSIONS, ...(NEWER_BY_SOC[soc] ?? [])] : []);
+
+/** What to use instead of a build that is not taken on this SoC, for the page and the log ("23H2 (22631), 24H2 (26100)"). */
+export function acceptedWin11(soc: Soc): string {
+  return [...WINDOWS_VERSIONS.filter((x) => x.build === NEWEST_BUILD), ...armv81Versions(soc)].map((x) => `${x.release} (${x.build})`).join(', ');
+}
+
 export const OLDEST_BUILD = 19041;
 /** The newest build installed on RK3576. */
 export const NEWEST_BUILD = 22631;
 
 /**
  * The release a build is, or null when this app does not install it on this
- * SoC (default RK3576). 24H2 and 25H2 only on a SoC with ARMv8.1.
+ * SoC (default RK3576). 24H2 and later only on a SoC with ARMv8.1.
  */
 export function windowsVersion(build: number | null | undefined, soc: Soc = 'RK3576'): WindowsVersion | null {
   if (typeof build === 'number' && build < minBuild(soc)) return null;
   return WINDOWS_VERSIONS.find((x) => x.build === build)
-    ?? (ARMV81_SOCS.includes(soc) ? ARMV81_VERSIONS.find((x) => x.build === build) ?? null : null);
+    ?? armv81Versions(soc).find((x) => x.build === build) ?? null;
 }
 
 /** The newest build installed on this SoC; null when there is no limit (a SoC with ARMv8.1). */
@@ -129,7 +139,7 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
   // 24H2 and 25H2 (only on a SoC with ARMv8.1) have their own note.
-  if (ARMV81_VERSIONS.includes(x)) out.push('ver.note.armv81');
+  if (ARMV81_VERSIONS.includes(x) || x === W26H2) out.push('ver.note.armv81');
   return out;
 }
 
@@ -141,7 +151,7 @@ export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[])
  * it) still gets its family from the build number.
  */
 export function versionIni(build: number): Record<string, string> {
-  const x = windowsVersion(build) ?? ARMV81_VERSIONS.find((y) => y.build === build) ?? null;
+  const x = windowsVersion(build) ?? [...ARMV81_VERSIONS, W26H2].find((y) => y.build === build) ?? null;
   const family = x?.family ?? familyOfBuild(build);
   return {
     windows_family: family,

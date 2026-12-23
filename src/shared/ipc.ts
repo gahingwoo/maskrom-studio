@@ -260,7 +260,7 @@ export interface ImagerApi {
   /** Open a new GitHub issue for what went wrong (scrubbed in the main process). */
   reportProblem(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; log?: string[] }): Promise<void>;
   /** Save the whole log, scrubbed, to a file the user picks. */
-  saveLog(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; log?: string[] }): Promise<{ path: string } | { error: string } | null>;
+  saveLog(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; result?: string | null; steps?: string[]; took?: string | null; log?: string[] }): Promise<{ path: string } | { error: string } | null>;
   saveBeforeWrite(board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]): Promise<{ path: string } | { error: string }>;
   /** The release's settings section for a board (FEATURES.json, uefi-settings.ts reads it), with the firmware version it was made for. */
   settingsSchema(board: BoardId): Promise<SettingsSchema>;
