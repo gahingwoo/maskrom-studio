@@ -1489,6 +1489,8 @@ ipcMain.handle('job:cancel', () => { job?.abort(); });
 
 // --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
 
+/** The page, while there is one: a closed window has no webContents, and asking it for them stops the app from ending. */
+const aiPage = (): WebContents | null => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null);
 const aiDir = () => join(app.getPath('userData'), 'ai');
 /** What starts the launcher: the AppImage itself, whose mounted files are gone when it ends. */
 const aiExe = () => process.env.APPIMAGE ?? process.execPath;
@@ -1496,8 +1498,8 @@ const aiAsked = new Map<number, (a: PageAnswer) => void>();
 let aiNext = 1;
 /** Hands a call to the page, which has the choices and their checks. The page may wait for a list or a download. */
 function askPage(req: PageRequest): Promise<PageAnswer> {
-  const wc = win?.webContents;
-  if (!wc || wc.isDestroyed()) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
+  const wc = aiPage();
+  if (!wc) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
   const n = aiNext++;
   return new Promise((resolve) => {
     const timer = setTimeout(() => done({ ok: false, code: 'APP_NOT_READY' }), 100_000);
@@ -1510,7 +1512,7 @@ const pageLang = { now: null as string | null };
 const ai = new AiServer({
   dir: aiDir(), version: app.getVersion(), page: askPage,
   lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
-  onState: (s) => { if (win && !win.webContents.isDestroyed()) win.webContents.send('ai:changed', s); },
+  onState: (s) => { aiPage()?.send('ai:changed', s); },
   log: (line) => console.log(line),
   scrub: (text) => scrub(text, reporter()),
 });
@@ -1554,10 +1556,10 @@ ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: stri
     return { error: String((err as Error).message ?? err) };
   }
 });
-ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === win?.webContents.mainFrame) ai.allow(key, yes === true); });
-ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === win?.webContents) aiAsked.get(n)?.(answer); });
+ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === aiPage()?.mainFrame) ai.allow(key, yes === true); });
+ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
 ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
-ipcMain.on('ai:attention', () => { if (!HIDDEN) win?.flashFrame(true); });
+ipcMain.on('ai:attention', () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); });
 app.on('will-quit', () => ai.stop());
 
 // --- Maskrom loader, USB, settings, updates ---------------------------------------

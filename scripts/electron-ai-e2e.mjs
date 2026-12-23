@@ -38,6 +38,15 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); i
 const same = (got, want, what) => check(got === want, `${what} (${got})`);
 const clients = [];
 
+/** Ends the app; one that does not end by itself is a fault, and is ended all the same. */
+async function quit(app) {
+  const child = app.process();
+  let late;
+  const timer = new Promise((r) => { late = setTimeout(() => r('late'), 20000); });
+  if (await Promise.race([app.close().then(() => 'closed'), timer]) === 'late') { check(false, 'the app ends when its window closes'); child.kill('SIGKILL'); }
+  clearTimeout(late);
+}
+
 /** One start of the app, control off; `body` gets what a person and an assistant can do. */
 async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} }, body) {
   console.log(`--- ${title}`);
@@ -115,7 +124,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
     check(false, `${title}: ${e.stack ?? e}`);
   } finally {
     for (const c of clients.splice(0)) await c.close().catch(() => {});
-    await app.close();
+    await quit(app);
   }
 }
 
@@ -179,6 +188,7 @@ try {
     // Not allowed: it gets nothing.
     const x = await assistant(config, 'Nobody', null);
     same((await x('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'nothing is answered before the person allows it');
+    await person.page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
     await person.page.evaluate(() => document.getElementById('ai-allow-yes').click());
     same((await x('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'a click made by a script does not allow it');
     await person.page.click('#ai-allow-no');

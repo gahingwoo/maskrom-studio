@@ -20,6 +20,15 @@ let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary';
 
+/** Ends the app; one that does not end by itself is a fault, and is ended all the same. */
+async function quit(app) {
+  const child = app.process();
+  let late;
+  const timer = new Promise((r) => { late = setTimeout(() => r('late'), 20000); });
+  if (await Promise.race([app.close().then(() => 'closed'), timer]) === 'late') { check(false, 'the app ends when its window closes'); child.kill('SIGKILL'); }
+  clearTimeout(late);
+}
+
 async function run(title, body) {
   console.log(`--- ${title}`);
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current', WOA_IMAGER_TEST_FIRMWARE: image,
@@ -43,7 +52,7 @@ async function run(title, body) {
     await page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
     await page.click('#ai-allow-yes');
     await body(page, call);
-  } catch (e) { check(false, `${title}: ${e.stack ?? e}`); } finally { await client?.close().catch(() => {}); await app.close(); }
+  } catch (e) { check(false, `${title}: ${e.stack ?? e}`); } finally { await client?.close().catch(() => {}); await quit(app); }
 }
 
 try {

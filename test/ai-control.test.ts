@@ -38,7 +38,7 @@ interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): 
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
 
-async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; helloMs?: number; ask?: boolean } = {}): Promise<Rig> {
+async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; helloMs?: number; allowMs?: number; ask?: boolean } = {}): Promise<Rig> {
   const dir = mkdtempSync(join(tmp, 'd-'));
   const asked: PageRequest[] = [], states: AiState[] = [], log: string[] = [];
   const server = new AiServer({ dir, version: '9.9.9', lang: () => 'en', onState: (s) => { states.push(s); if (s.asks && !more.ask) setTimeout(() => server.allow(s.asks!.key, true), 0); }, log: (l) => log.push(l), scrub: (t) => t.replace('/home/ann', '~'), ...more,
@@ -166,6 +166,19 @@ describe('the gate', () => {
     r.server.stop();
     await r.server.start();
     expect(code(await r.client('Claude').call('list_boards')), 'after a stop it is asked again').toBe('WAITING_FOR_ALLOW');
+  });
+
+  it('gives the one place away when nobody allows the program', async () => {
+    const r = await rig(undefined, { ask: true, allowMs: 200 });
+    const a = r.client('A'), b = r.client('B');
+    expect(code(await a.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    expect(code(await b.call('list_boards'))).toBe('TOO_MANY_CLIENTS');
+    await until(() => r.server.state().clients.length === 0);
+    expect(r.server.state().asks).toBeNull();
+    expect(code(await b.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    r.server.allow('mcp:B', true);
+    await new Promise((x) => { setTimeout(x, 300); });
+    expect(r.server.state().clients.map((x) => x.name), 'an allowed one stays').toEqual(['B']);
   });
 
   it('takes one client at a time, and a plan belongs to its connection', async () => {
@@ -313,7 +326,7 @@ describe('the launcher, as an assistant starts it', () => {
     expect(cliScript(win)).toContain('" %*');
     expect(cliScript({ ...win, exe: 'C:\\100%\\x.exe' })).toBeNull();
     const lin = { dir: "/home/o'neil/$(x)/ai", exe: '/tmp/Maskrom Studio.AppImage', platform: 'linux' };
-    expect(cliScript(lin)).toBe(`#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '/home/o'\\''neil/$(x)/ai/launcher.js' "$@"\n`);
+    expect(cliScript(lin)).toBe(`#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '${join(lin.dir, 'launcher.js').replace("'", "'\\''")}' "$@"\n`);
     expect(launcherInfo(lin)).toMatchObject({ command: '/tmp/Maskrom Studio.AppImage', env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } });
     expect(JSON.stringify(launcherInfo(lin))).not.toMatch(/token/);
   });
@@ -379,7 +392,7 @@ describe('the settings of an assistant', () => {
   });
   it('or a whole command to paste', () => {
     const [claude, code] = clientCommands(l, 'linux');
-    expect(claude.command).toBe("claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user maskrom-studio -- '/opt/Ann'\\''s/maskrom-studio' '/home/ann/.config/Maskrom Studio/ai/launcher.js' 'mcp'");
+    expect(claude.command).toBe("claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user maskrom-studio -- '/opt/Ann'\\''s/maskrom-studio' " + `'${join('/home/ann/.config/Maskrom Studio/ai', 'launcher.js')}' 'mcp'`);
     expect(code.command).toMatch(/^code --add-mcp '\{"name":"maskrom-studio","type":"stdio",/);
     const win = clientCommands(launcherInfo({ dir: 'C:\\a b\\ai', exe: 'C:\\a b\\x.exe', platform: 'win32' }), 'win32');
     expect(win[0].command).toContain('-- "C:\\a b\\x.exe" "');
@@ -454,4 +467,3 @@ describe('texts and tables', () => {
     expect(new Set([d({}), d({ size: 32e9 + 512 }), d({ description: 'Other' }), d({ device: '/dev/sdc' })].map(driveId)).size).toBe(4);
   });
 });
-

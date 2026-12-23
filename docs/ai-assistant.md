@@ -14,7 +14,7 @@ an error means. It prepares the job in Maskrom Studio. You start it.
    text shown there.
 3. Ask it: "Help me set up my board with Maskrom Studio."
 4. Maskrom Studio asks about the assistant. Click **Allow** if you just started
-   it.
+   it. This holds for its name until you close Maskrom Studio.
 
 Keep Maskrom Studio open. It takes one assistant at a time.
 

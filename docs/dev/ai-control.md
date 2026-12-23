@@ -88,7 +88,8 @@ socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
 network port. One program is connected at a time. In each run of the app the
 person allows each program once, by the name it gives itself; until then
-`get_status` says that it waits and everything else fails. The launcher and the app each prove with an HMAC over two fresh
+`get_status` says that it waits and everything else fails, and after two
+minutes the place is free for another. The launcher and the app each prove with an HMAC over two fresh
 nonces and the address that they know the secret; it is never sent. "Stop the
 assistant" closes every connection and turns the switch off.
 
@@ -126,7 +127,6 @@ lists.
 | --- | --- | --- |
 | 2, 8: plan and checks in the main process | In the page | That is where the app's choices and checks are today. The main process checks drives, files, loaders and closed functions again |
 | 9: no drive that is mounted | Listed when only the desktop mounted it, as on the pages; the window says so | A desktop mounts every card that is put in |
-| 12: "Allow" for each connection | Once for each name and run | An assistant connects anew whenever it is restarted |
 | J1: launcher in a place for administrators | In the user's data folder | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
 
 ## Texts

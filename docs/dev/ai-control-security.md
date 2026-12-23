@@ -87,7 +87,9 @@ These cannot be closed inside the app, and the user documentation says so:
     trusted, never inside a sentence of ours.
 12. **Off until allowed.** The interface is off by default. It is turned on in
     the window, not by a file, variable or argument. Every new client waits for
-    "Allow", for this run of the app only.
+    "Allow", for this run of the app only. "Allow" holds for the name the client
+    gives itself until the app is closed, also when it connects again; one that
+    nobody allows loses its place after two minutes.
 13. **Both ends prove themselves.** The secret is 32 random bytes, new at every
     start of the app, in a file only the user can read. Each side sends a fresh
     nonce and proves the secret with an HMAC over both nonces and its role. The
@@ -211,7 +213,7 @@ file tokens of the app.
 | I5 | A recorded proof or message is sent again; the secret of the last run is used | Refused: fresh nonces, role in the HMAC, a new secret per run, constant time compare | S: record a session and send it again, in the same and the next run | High |
 | I6 | An old plan id, one of another client, a guessed one | "Unknown or ended". Ids have 128 random bits and belong to one connection | S | High |
 | I7 | A second client comes, or two at the same moment | Rule 14. It learns only "busy" | S: 20 at once, exactly one gets through | Medium |
-| I8 | The first client is killed and another takes its place | The open plan ends, "Allow" is asked again | S | High |
+| I8 | The first client is killed and another takes its place | The open plan ends. "Allow" is asked again unless it comes under a name allowed in this run (rule 12) | S | High |
 | I9 | The app ends or crashes | Socket and secret are removed; left-over ones are replaced at the next start and useless before | S: kill, start again | Medium |
 | J1 | The launcher is replaced by another program | It gains nothing over I2: no rights, no secret inside, no confirmation. The setup text shows the full path of the installed launcher, from a place that needs administrator rights where there is one, never `npx` or a download at each start | S: a false launcher gets at most what a client gets | High |
 | J2 | The launcher loads code from the working directory, `PATH`, `NODE_OPTIONS` or a DLL next to it | It loads its own files only, by absolute path, and starts no other program | S: start it in a folder with planted files and variables that write a marker; no marker. W for DLLs | High |

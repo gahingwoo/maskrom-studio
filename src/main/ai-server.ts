@@ -45,6 +45,7 @@ export interface AiServerOptions {
   /** For the tests: milliseconds. */
   helloMs?: number;
   planMs?: number;
+  allowMs?: number;
 }
 
 /** A line as an object, or null. */
@@ -67,6 +68,8 @@ const MAX_WAITING = 16;
 const MAX_LOG_FILE = 1 << 20;
 /** So many programs may ask to be allowed in one run of the app. */
 const MAX_ASKS = 3;
+/** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
+const ALLOW_MS = 120_000;
 
 interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; open: number; minute: number; count: number }
 
@@ -228,6 +231,14 @@ export class AiServer {
     }
     const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), open: 0, minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
+    const timer = setTimeout(() => {
+      const key = `${conn.role}:${conn.name}`;
+      if (this.allowed.get(key)) return;
+      if (this.asks?.key === key) this.asks = null;
+      this.o.log(`assistant control: ${conn.name} was not allowed in time`);
+      socket.destroy();
+    }, this.o.allowMs ?? ALLOW_MS);
+    socket.on('close', () => clearTimeout(timer));
     socket.write(`${JSON.stringify({ ok: true, app: this.o.version })}\n`);
     this.o.log(`assistant control: connected (${conn.role})`);
     this.changed();
