@@ -101,7 +101,7 @@ try {
     keep: await has(page, '#armbian-boot-keep'),
   };
   console.log(JSON.stringify(restore, null, 2));
-  expect(restore.emmc === true && /the factory system or the UEFI firmware too/.test(restore.emmcText ?? '') && !restore.drive && !restore.keep, 'Armbian goes onto the eMMC only, whole, with nothing to keep');
+  expect(restore.emmc === true && /the factory system or the UEFI firmware too/.test(restore.emmcText ?? '') && restore.drive && !restore.keep, 'Armbian goes onto the eMMC by default, whole, with nothing to keep, or onto a card');
   await next(page);
   await page.waitForSelector('#review-erase');
   // The live line shows up after its first look at the USB devices.
