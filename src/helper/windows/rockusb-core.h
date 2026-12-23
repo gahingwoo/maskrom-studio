@@ -23,6 +23,7 @@
 #include <winioctl.h>
 #include <usbioctl.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -146,17 +147,30 @@ static std::string DescriptorOf(HDEVINFO info, SP_DEVINFO_DATA *dev)
 		+ ", speed " + std::to_string(n->Speed) + ", open pipes " + std::to_string(n->NumberOfOpenPipes);
 }
 
-/** For the log. Kept per device instance: the list is asked for twice a second. */
+/**
+ * For the log, and for LoaderMode. The driver is kept per device path: the list is asked for twice a second. The
+ * descriptor is not kept: a board that goes from Loader to MaskROM mode may come back under the same path.
+ */
 static std::string DetailsOf(HDEVINFO info, SP_DEVINFO_DATA *dev, const std::string &instance)
 {
 	static std::map<std::string, std::string> known;
 	std::map<std::string, std::string>::iterator it = known.find(instance);
-	if (it != known.end()) return it->second;
-	std::string s = DriverOf(info, dev), d = DescriptorOf(info, dev);
-	char hw[512] = "";
-	if (SetupDiGetDeviceRegistryPropertyA(info, dev, SPDRP_HARDWAREID, NULL, (PBYTE)hw, sizeof hw - 2, NULL)) s += std::string(", ") + hw;
-	if (!d.empty()) s += ", " + d;
-	return known[instance] = s;
+	if (it == known.end()) {
+		std::string s = DriverOf(info, dev);
+		char hw[512] = "";
+		if (SetupDiGetDeviceRegistryPropertyA(info, dev, SPDRP_HARDWAREID, NULL, (PBYTE)hw, sizeof hw - 2, NULL)) s += std::string(", ") + hw;
+		it = known.insert(std::make_pair(instance, s)).first;
+	}
+	const std::string d = DescriptorOf(info, dev);
+	return d.empty() ? it->second : it->second + ", " + d;
+}
+
+/** An odd USB version in the descriptor is Rockchip's Loader mode, never the boot ROM (rockusb/runner.ts inLoaderMode). */
+static bool LoaderMode(const std::string &details)
+{
+	static const char key[] = "descriptor bcdUSB ";
+	const size_t at = details.rfind(key);
+	return at != std::string::npos && (strtoul(details.substr(at + sizeof key - 1, 4).c_str(), NULL, 16) & 1) != 0;
 }
 
 /** Every present USB device with vendor ID 2207; false with *err when Windows gives no list. */
@@ -244,7 +258,7 @@ static void OpenBoard(const std::string &path)
 			known = true;
 			// Without a serial number Windows makes the instance name itself, with "&" in it.
 			const std::string last = all[i].instance.substr(all[i].instance.rfind('\\') + 1);
-			g_maskrom = last.empty() || last.find('&') != std::string::npos;
+			g_maskrom = (last.empty() || last.find('&') != std::string::npos) && !LoaderMode(all[i].details);
 		}
 	if (!known) { Fail("open: not a board on the Rockusb driver", ERROR_FILE_NOT_FOUND); return; }
 	// The share modes are the driver's: with others the pipes lock each other out.
@@ -356,9 +370,11 @@ static bool Allowed(const BYTE *cbw, DWORD in, DWORD out)
 	case 0x14: return bytes > 0 && in == bytes && out == 0;  // read sectors
 	case 0x15: return bytes > 0 && out == bytes && in == 0;  // write sectors
 	case 0x1A: return in == 512 && out == 0;                 // flash info
+	case 0x1B: return in == 512 && out == 0;                 // chip info
+	case 0xAA: return in == 512 && out == 0;                 // capability
 	case 0x2A: return in == 0 && out == 0;                   // select storage
 	case 0x2B: return in == 4 && out == 0;                   // read storage
-	case 0xFF: return in == 0 && out == 0 && cbw[16] == 0;   // reset
+	case 0xFF: return in == 0 && out == 0 && (cbw[16] == 0 || cbw[16] == 3); // reset; 3: to MaskROM mode
 	}
 	return false;
 }
@@ -378,6 +394,13 @@ static void Bulk(Bytes &f)
 	Bytes a(1 + 13 + in, 0);
 	DWORD got = 0;
 	if (in && !Transfer(g_pipeIn, &a[14], in, true, timeout, &got, &e, "receive the data")) { FailBulk("receive the data", e, got); return; }
+	// A loader without the command sends the status at once (mainline U-Boot): no data then, and no second status to wait for.
+	if (in && got == 13 && Le32(&a[14]) == 0x53425355 && Le32(&a[18]) == Le32(cbw + 4)) {
+		a.erase(a.begin() + 1, a.begin() + 14);
+		a.resize(14);
+		g_answer(a);
+		return;
+	}
 	if (!Transfer(g_pipeIn, &a[1], 13, true, timeout, &n, &e, "receive the status") || n != 13) { FailBulk("receive the status", e, n); return; }
 	a.resize(14 + got);
 	g_answer(a);

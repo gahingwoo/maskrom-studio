@@ -288,7 +288,7 @@ export interface ImagerApi {
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
   /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
-  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string } | { error: string }>;
+  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string; /** A board in Loader mode may be used too. */ loaderMode: boolean } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;

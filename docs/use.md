@@ -50,8 +50,17 @@ MaskROM mode, per board (the Get ready step shows the same):
   OTG to the PC, hold MSK and press RST, then let go of MSK after about two
   seconds.
 
+Rockchip's **Loader mode** works too, on Linux and macOS. A board with the
+maker's factory system goes there when REC is held while it starts, or with
+`reboot loader` in its terminal. The app asks such a board for its chip, its
+storage and the storage's size before anything is written, and stops when they
+are not the chosen board's. When a job needs MaskROM mode, or the board's own
+loader cannot do what is needed, the app switches the board there by itself;
+if the board does not follow, use the steps above. The UEFI firmware and
+Armbian have no Loader mode.
+
 The Get ready page shows a live line that turns green when the board's chip
-is seen in MaskROM mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
+is seen in MaskROM or Loader mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
 (2207:350a) or the TaishanPi 4M's RK3588 (2207:350b). All boards with one chip share the ID, so check it is the board
 you chose.
 
@@ -601,6 +610,6 @@ removed) and **Save full log**. After a good
 run **Save full log** is there too. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
-If no board is found, check that it is really in MaskROM mode (a picture on
-its screen means it booted normally), the cable and port, the udev rule
+If no board is found, check that it is really in MaskROM or Loader mode (a
+picture on its screen means it booted normally), the cable and port, the udev rule
 on Linux, and that only one Rockchip device is connected.

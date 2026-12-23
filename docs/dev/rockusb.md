@@ -46,12 +46,23 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   goes straight to `db`, and the helper refuses anything else. On a
   TaishanPi 3M (2026-12-23) `rfi` in MaskROM failed with error 31, the reset of
   the pipes timed out, and the loader request after it timed out with error 121.
-  That the first caused the last is likely, not proven. `bcdUSB` cannot tell the
-  two modes apart: it is 0x0200 in both.
+  That the first caused the last is likely, not proven. `bcdUSB` cannot tell
+  MaskROM from the loader the app sends: it is 0x0200 in both.
 - With a serial number `rfi` may be asked, and only its answer shows that the
   loader runs; `ld` always says Maskrom here. When it fails, the loader is not
   sent after it, and the user is told to unplug the board. Without an answer
   nothing is read or written.
+- Loader mode is an odd `bcdUSB` (0x0201, over USB 3 0x0301): the maker's U-Boot
+  runs. Then `ld` says Loader, and `src/maskrom/loader-mode.ts` asks chip,
+  capability, flash info and storage before the write flow starts. Without a
+  descriptor a serial number other than `ROCKCHIP` counts as Loader mode. A
+  command the loader lacks sends the board to MaskROM mode (reset with subcode
+  3), and so does a factory image. This runs the same way on Linux and macOS.
+  On Windows it is the function `loader-mode` in the lists of
+  `src/shared/maskrom-host.ts`, closed for every board; closed, the board is
+  not even opened.
+- The helper reads the descriptor again for every list: a board back in
+  MaskROM mode may have the path it had in Loader mode.
 - One block per command, 128 sectors (64 KiB) as in rkflash, one at a time.
   The size a write reports is what the board confirmed.
 - A transfer that times out is cancelled; the command fails and is not tried
@@ -60,9 +71,9 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   2024-05-20) holds x86 and x64 drivers only, and its `rockusb.inf` names
   `NTx86` and `NTamd64`.
 
-- The helper carries out the loader requests 0x471 and 0x472 and six
-  commands: flash info, read and write sectors, select and read storage,
-  reset. Nothing else.
+- The helper carries out the loader requests 0x471 and 0x472 and eight
+  commands: flash info, chip info, capability, read and write sectors, select
+  and read storage, reset (subcodes 0 and 3). Nothing else.
 - A sparse image's "don't care" stretches are left as they are, as fastboot
   does; rkdeveloptool erases the range first.
 
@@ -85,7 +96,8 @@ pre-release and takes the one before away.
 ## Tests without a board
 
 `test/rockusb.test.ts` (protocol, large sizes, the write flow),
-`test/rockusb-factory.test.ts` (compared byte for byte with rkdeveloptool),
+`test/loader-mode.test.ts` (Loader mode and MaskROM mode, over WebUSB and over
+this driver), `test/rockusb-factory.test.ts` (compared byte for byte with rkdeveloptool),
 `test/rockusb-helper.test.ts` (the process ends in every case),
 `scripts/electron-rockusb-e2e.mjs` (page to helper), and the other jobs'
 end-to-end scripts with `VIA_ROCKUSB=1`, all against a simulated driver, and `scripts/rockusb-helper-check.mjs` with the real helper on

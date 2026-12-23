@@ -23,10 +23,13 @@ export function parsePnp(stdout: string): PnpDevice[] {
   const out: PnpDevice[] = [];
   for (const r of list) {
     const id = typeof (r as { id?: unknown })?.id === 'string' ? (r as { id: string }).id : '';
-    const m = /^USB\\VID_2207&PID_([0-9A-F]{4})(?:\\|$)/i.exec(id);
+    const m = /^USB\\VID_2207&PID_([0-9A-F]{4})(?:\\(.*)|$)/i.exec(id);
     if (!m) continue; // interfaces of composite devices (&MI_xx) and other buses
     const service = typeof (r as { service?: unknown }).service === 'string' ? (r as { service: string }).service : '';
-    out.push({ productId: parseInt(m[1], 16), service });
+    // No serial number (Windows then makes a name with "&"): MaskROM. "ROCKCHIP": the loader this app sends.
+    const serial = m[2] ?? '';
+    const loader = serial !== '' && !serial.includes('&') && serial.toUpperCase() !== 'ROCKCHIP';
+    out.push({ productId: parseInt(m[1], 16), service, ...(loader ? { loader } : {}) });
   }
   return out;
 }

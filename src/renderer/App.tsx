@@ -687,6 +687,7 @@ export function App() {
   const gate = releases?.windowsGate ?? BUILT_IN_GATE;
   // Without `rockusb` (Windows on Arm) there is no way to a board on Windows, whatever the table says.
   const maskromOffHere = !!board && maskromJob !== null && ((WIN_HOST && !api.rockusb) || maskromOff(api.platform, maskromJob, board.id, api.rockusb?.test, gate.open));
+  const loaderModeOff = !!board && maskromOff(api.platform, 'loader-mode', board.id, api.rockusb?.test, gate.open);
   const closed = gate.closed.find((c) => c.fn === maskromJob && c.board === board?.id);
   // Built on this PC is off, but the board may install it itself: the note says that instead of naming other systems.
   // The ROCK 4D's Armbian card: only the part on the board is off, the card alone can be written.
@@ -763,7 +764,7 @@ export function App() {
       return { ok: true, title: okTitle, ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
     return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
-      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found/.test(r.reason) ? { help: 'noBoard' as const }
+      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found|^The board did not switch from Loader mode|^The board is in Loader mode, which/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 
@@ -869,7 +870,7 @@ export function App() {
       }
     };
     w.onerror = (e) => { finish({ ok: false, title: t('result.workerStopped'), detail: e.message }); w.terminate(); };
-    startWorker(w, { type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url });
+    startWorker(w, { type: 'woa-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode });
   };
 
   const answer = (ok: boolean) => {
@@ -1088,7 +1089,7 @@ export function App() {
       };
       w.onerror = (e) => done({ ok: false, written: 0, reason: t('result.workerStopped'), detail: e.message });
       startWorker(w, { type: 'woa-start', job: { kind: 'armbian-once-check', boardId: b.id, resetAfter, ...(boot ? { boot } : {}), ...(bootRequired ? { bootRequired } : {}) },
-        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url });
+        moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode });
     });
   };
 
@@ -1990,7 +1991,7 @@ export function App() {
           <RockusbTestNote />
           <List component="ol" type={OrderType.number}>{maskromSteps(board).map((s) => <ListItem key={s}>{s}</ListItem>)}</List>
           {maskromNote(board) && <Content component="p">{maskromNote(board)}</Content>}
-          <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
+          <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />
           <DriversNote />
         </Stack>
       </CardBody>
@@ -2572,7 +2573,7 @@ export function App() {
       )}
       {maskromOffHere && <MaskromOffNote note={offNote} reason={closed?.reason?.[lang]} board={board?.name ?? ''} web={maskromJob !== null && onWebflash(maskromJob, !!board?.webflash)} />}
       {simpleMaskrom && !maskromOffHere && <RockusbTestNote />}
-      {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+      {simpleMaskrom && !maskromOffHere && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />}
       {simpleMaskrom && !maskromOffHere && (
         <Card isPlain>
           <CardTitle>{term(t('s.ready.title'), t('s.ready.term.help'))}</CardTitle>
@@ -2799,7 +2800,7 @@ export function App() {
                   <Stack hasGutter>
                     <Content component="p">{t(run.result.help === 'stuck' ? 'stuck.text' : 'gone.text')}</Content>
                     <List component="ol" type={OrderType.number}>{maskromSteps(board).map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
-                    <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
+                    <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />
                     <Content component="p">{t('gone.retry')}</Content>
                   </Stack>
                 </CardBody>
@@ -2810,7 +2811,7 @@ export function App() {
                 <CardTitle>{t('noboard.title')}</CardTitle>
                 <CardBody>
                   {/* On Windows the line names the driver when that is the reason. */}
-                  {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />}
+                  {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />}
                   <List>
                     <ListItem>{t('noboard.mode')}</ListItem>
                     <ListItem>{t('noboard.cable')}</ListItem>

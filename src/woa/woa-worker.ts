@@ -8,6 +8,7 @@
 
 import { createRunner } from '../maskrom/runner';
 import { checkedRunner } from '../maskrom/checked-runner';
+import { prepareLoaderMode } from '../maskrom/loader-mode';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
 import { isSparse, sparseSources } from '../rockusb/factory';
@@ -30,7 +31,7 @@ import { readUpdateImage } from './rkfw';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { planUpgrade } from './upgrade-plan';
 import { checkInstalled, planFreshInstall } from './install-or-update';
-import { keepEmmc, outcome, type JobOutcome, type Lost } from './before-write';
+import { keepEmmc, loaderModeJob, outcome, type JobOutcome, type Lost } from './before-write';
 import { readSpiPreWriteBackup } from './pre-write-backup';
 import { spiStorageProblem } from './spi-image';
 import { checkArmbianOnce, emmcStorageProblem } from './armbian-once';
@@ -103,7 +104,9 @@ export type WoaJob =
 export type WoaWorkerRequest =
   | { type: 'woa-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: WoaJob; reconnectTimeout?: number;
       /** Windows: the port to the USB helper, used in place of the WASM rkdeveloptool. */
-      rockusb?: { port: MessagePort; blockSectors: number } }
+      rockusb?: { port: MessagePort; blockSectors: number };
+      /** Windows: whether a board in Loader mode may be used, as the main process said with the loader (maskrom-host.ts 'loader-mode'). */
+      loaderMode?: boolean }
   | { type: 'woa-confirm'; ok: boolean }
   /** The page saved the settings backup (or could not). */
   | { type: 'woa-backup-saved'; path: string | null; error?: string }
@@ -267,6 +270,17 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       // For the confirmation: the partitions on the eMMC now.
       return 'stop' in planned || !lost ? planned : { ...planned, summary: { ...(planned.summary as object), lost } };
     };
+
+    // A board in Loader mode is asked first, and sent to MaskROM mode when the job or its loader needs that.
+    const ready = await prepareLoaderMode(runner, {
+      ...loaderModeJob(board, job.kind, !!rockusb && m.loaderMode !== true),
+      ...(m.reconnectTimeout ? { returnTimeout: m.reconnectTimeout } : {}),
+    }, hooks);
+    if ('stop' in ready) {
+      const r: RegionResult = { ok: false, written: 0, reason: ready.stop, ...(ready.detail ? { detail: ready.detail } : {}) };
+      post({ type: 'result', result: outcome(r, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb) });
+      return;
+    }
 
     let result: RegionResult;
     if (job.kind === 'stage') {

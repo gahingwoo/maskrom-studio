@@ -17,6 +17,11 @@
   tells the firmware that Windows setup is not done, so its restarts no
   longer go to Armbian. Before, only installs that also wrote Armbian did,
   and Windows onto the NVMe drive from an SD card.
+- Linux and macOS: a board in Rockchip's Loader mode is written too, not only
+  one in MaskROM mode. The app asks it for its chip, storage and size first
+  and stops when they are not the chosen board's; when MaskROM mode is needed
+  it switches the board there by itself. On Windows Loader mode is not
+  available yet: the app says so and sends nothing to the board.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board

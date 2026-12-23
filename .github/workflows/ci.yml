@@ -87,6 +87,10 @@ jobs:
         run: xvfb-run -a node scripts/electron-maskrom-e2e.mjs
       - name: Staged Windows install inside Electron against a pretend TaishanPi 3M
         run: xvfb-run -a node scripts/electron-woa-e2e.mjs
+      - name: The same with the board in Loader mode, through WebUSB and through the Windows way
+        run: |
+          LOADER_MODE=1 xvfb-run -a node scripts/electron-woa-e2e.mjs
+          LOADER_MODE=1 VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-woa-e2e.mjs
       - name: ROCK 4D firmware to the SPI NOR, keeping the UEFI settings, inside Electron against a pretend ROCK 4D
         run: xvfb-run -a node scripts/electron-rock4d-e2e.mjs
       - name: ROCK 4D Armbian next to Windows (NVMe and SD card), the firmware checked first, inside Electron
@@ -337,7 +341,7 @@ jobs:
       - name: Windows and Armbian on one eMMC, from the download to the restart, 32 GB refused, on Windows itself
         run: node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts test/setup-restarts.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts test/setup-restarts.test.ts test/loader-mode.test.ts
 
   mac-needed:
     name: Did files of the macOS job change

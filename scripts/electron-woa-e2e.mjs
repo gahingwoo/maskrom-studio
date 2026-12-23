@@ -6,6 +6,7 @@
 // navigator.usb is replaced (test/fake-rockchip.ts). A fresh install: the
 // pretend eMMC has a partition table but no firmware, and the job writes the
 // edk2-rk3576 image (test/edk2-fixture.ts) first.
+// With LOADER_MODE=1 the pretend board is in Rockchip's Loader mode: the same install, and no loader sent.
 //   node scripts/electron-woa-e2e.mjs      (needs mkfs.vfat, mtools, sgdisk, xz)
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
@@ -14,7 +15,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-await build({ entryPoints: ['test/electron/fake-woa-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
+const LOADER_MODE = process.env.LOADER_MODE === '1';
+await build({ entryPoints: ['test/electron/fake-woa-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1'), LOADER_MODE: String(LOADER_MODE) }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-woa-worker.js', logLevel: 'warning' });
 const dir = mkdtempSync(join(tmpdir(), 'woa-e2e-'));
 // A small stand-in for woa-rk3576's winpe.img (the layout test builds the same).
@@ -92,6 +94,7 @@ try {
     && oem(res.dump.dataSector) === 'EXFAT   ' && res.dump.bootSector[510] === 0x55
     && res.dump.backupSig === 'EFI PART' && res.dump.resets === 1 && res.planned?.removed?.[0]?.name === 'data'
     && res.backup?.files?.[0] === 'gpt-sectors-0-33.bin:17408' && res.backup.notes.includes('board: tspi3m')
+    && (res.dump.loaderBytes > 0) !== LOADER_MODE && res.dump.toMaskromResets === 0
     && res.dump.spl === 'RKNS' && res.dump.fit === 'd00dfeed'
     && res.planned?.firmware?.mode === 'fresh' && res.planned.firmware.next === '0.5.0' && res.planned.firmware.settings === 'default';
 } finally {

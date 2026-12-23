@@ -1394,7 +1394,10 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
   try {
     await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
     loaderGiven = true;
-    return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
+    // jobOpen has found the board on Windows; elsewhere Loader mode is open for all.
+    const board = WOA_BOARDS.find((b) => b.id === (job as { board?: unknown } | undefined)?.board);
+    const loaderMode = shownPlatform() !== 'win32' || (board ? !maskromOff('win32', 'loader-mode', board.id, ROCKUSB_TEST, gate.open) : ROCKUSB_TEST === 'dev');
+    return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}`, loaderMode };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
   }
