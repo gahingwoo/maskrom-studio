@@ -1,12 +1,16 @@
 name: AI control, acceptance
 
 # test/ai-control: the harness against its mock with every fault, then the
-# simulated board in the real app, then, where the app has AI control
-# (test/ai-control/binding.json), all checks against it.
+# simulated board in the real app, then all checks against the app.
+# It tests the commit it runs on: at night main, else the push to main or pull request that touched one of these.
 on:
+  schedule:
+    - cron: '23 15 * * *'
   push:
     branches: [main]
-    paths: ['src/ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'ai/**', 'test/ai-control/**', '.github/workflows/ai-control*.yml']
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'test/ai-control/**', '.github/workflows/ai-control-tests.yml']
+  pull_request:
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'test/ai-control/**', '.github/workflows/ai-control-tests.yml']
   workflow_dispatch:
 
 permissions:

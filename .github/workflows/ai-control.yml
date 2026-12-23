@@ -6,7 +6,9 @@ name: AI control
 on:
   push:
     branches: [main]
-    paths: ['src/ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'ai/**', 'test/ai-control/**', '.github/workflows/ai-control*.yml']
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
+  pull_request:
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
   workflow_dispatch:
 
 permissions:

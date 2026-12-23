@@ -54,7 +54,7 @@ function write(j) {
     j.progress = Math.min(100, k * 2);
     j.log.push(...Array.from({ length: 40 }, () => `write at sector ${lba} \u2014 \u677f\u5b50 ${'x'.repeat(60)}`));
     if (k === 50) { journal({ op: 'reset' }); finish(j, 'done'); return; }
-    j.timer = setTimeout(step, 30);
+    j.timer = setTimeout(step, o.board.slowWrites ? 90 : 30);
   };
   step();
 }
@@ -117,7 +117,7 @@ function serve(socket) {
   const send = (m) => { if (!socket.destroyed) socket.write(`${JSON.stringify(m)}\n`); };
   socket.setEncoding('utf8');
   socket.on('error', () => {});
-  socket.on('close', () => { if (active === socket && !F.has('place-stays')) active = null; for (const x of open.values()) x.cancelled = true; });
+  socket.on('close', () => { if (active === socket && !F.has('place-stays')) active = null; if (F.has('write-dies-with-client')) for (const j of jobs.values()) if (j.state === 'writing') finish(j, 'stopped', 'stopped', 'The client is gone.'); for (const x of open.values()) x.cancelled = true; });
   socket.on('data', (d) => {
     rest += d;
     for (let i; (i = rest.indexOf('\n')) >= 0;) {
