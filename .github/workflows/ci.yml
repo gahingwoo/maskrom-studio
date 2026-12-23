@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
+  # Pull requests get the short check (contributor.yml); all of this runs there
+  # when a maintainer sets the label "full-test" (full-test.yml).
+  workflow_call:
   workflow_dispatch:
     inputs:
       macos:
