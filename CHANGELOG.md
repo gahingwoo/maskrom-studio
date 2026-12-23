@@ -30,7 +30,6 @@
   Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
   board's settings, and a second build on the same PC stopped because the
   first one left its drive letters reserved.
-
 - Windows and Armbian on one eMMC: an eMMC that is too small, such as one of
   32 GB, is refused with the reason. Before, a small share for Armbian was
   taken and Windows got less than the 32 GB it needs.
