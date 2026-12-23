@@ -6,7 +6,7 @@ import { FakeRockusb, type FakeRockusbOptions } from './fake-rockusb';
 import { syntheticLoader } from './synthetic-loader';
 import { synthSparse } from './update-fixture';
 import { createRockusbRunner } from '../src/rockusb/runner';
-import { commandBlock, crcCcitt, loaderEntries, vendorPieces } from '../src/rockusb/protocol';
+import { commandBlock, crcCcitt, flashInfo, loaderEntries, sendLoader, vendorPieces } from '../src/rockusb/protocol';
 import { HelperGone, HelperTransport, portExchange, type PortAnswer } from '../src/rockusb/transport';
 import { FrameReader, frame, isRequest, MAX_FRAME } from '../src/rockusb/frames';
 import { parseFlashSize, parseList } from '../src/maskrom/sequence';
@@ -207,13 +207,50 @@ describe('the app\'s write flow over it', () => {
     expect(await writeRegions(runner, job(), hooks(log))).toMatchObject({ ok: true });
     expect(board.received).toEqual([]);
   });
-  it('a serial number alone proves nothing: the loader is sent, and without an answer to rfi nothing is written', async () => {
+  // As a TaishanPi 3M did on a tester's PC on 2026-12-23: rfi in MaskROM fails with error 31, and then the loader
+  // request times out with error 121.
+  it('a board in MaskROM gets the loader and no other command', async () => {
+    const { board, runner, log } = setup();
+    expect(await writeRegions(runner, job(), hooks(log))).toMatchObject({ ok: true });
+    expect(board.requests.slice(0, board.requests.indexOf('vendor')).filter((x) => x === 'bulk')).toEqual([]);
+    const text = log.join('\n');
+    expect(text).toMatch(/rfi failed: the board is in MaskROM mode, which takes only the loader; nothing was sent/);
+    expect(text).toMatch(/USB \+\d+\.\d{3} s: device \\\\\?\\usb#vid_2207&pid_350e#5&1a60d403&0&1.*driver Fuzhou Rockchip 5\.14\.0\.0/);
+    expect(text).toMatch(/USB \+\d+\.\d{3} s: loader request 0x471, \d+ bytes: \d+ sent in \d+ ms/);
+    expect(text).toMatch(/USB \+\d+\.\d{3} s: db: exit code 0 after \d+ ms/);
+    expect(text).toMatch(/USB \+\d+\.\d{3} s: rfi answered in \d+ ms/);
+  });
+  it('the simulated board blocks after a bulk command in MaskROM, as the real one, until it is unplugged', async () => {
+    const { board } = setup();
+    const t = new HelperTransport(board.exchange);
+    const [d] = await t.list();
+    await t.open(d.path);
+    await expect(flashInfo(t)).rejects.toThrow(/resetting the pipes failed with Windows error 1460: Windows error 31/);
+    // Closing and opening again, as the app did, does not help.
+    await t.close();
+    await t.open(d.path);
+    await expect(sendLoader(t, loader, async () => {})).rejects.toThrow(/loader request 0x471: Windows error 121 \(timeout\), 0 bytes/);
+    board.replug();
+    await t.open(d.path);
+    await sendLoader(t, loader, async () => {});
+    expect(board.received.length).toBe(3);
+  });
+  it('a serial number without an answer: the loader is not sent after it, and the user is told to unplug', async () => {
     const { board, runner, log } = setup({ dead: true });
     const r = await writeRegions(runner, job(), hooks(log));
     expect(r.ok).toBe(false);
-    expect(board.received.length).toBe(3);
+    expect(board.received).toEqual([]);
+    expect(board.requests).not.toContain('vendor');
     expect(board.writes).toBe(0);
-    expect(log.join('\n')).toMatch(/has not answered rfi, so nothing is read or written/);
+    expect(outcome(r, 'eMMC', runner)).toMatchObject({ ok: false, reason: expect.stringMatching(/^The board does not answer over USB any more\. Unplug it.*Nothing was written\.$/) });
+  });
+  it('a loader request that fails: the user is told to unplug, and nothing follows', async () => {
+    const { board, runner, log } = setup();
+    board.blocked = true; // left so by another program
+    const r = await writeRegions(runner, job(), hooks(log));
+    expect(outcome(r, 'eMMC', runner)).toMatchObject({ ok: false, reason: expect.stringMatching(/^The board does not answer over USB any more\..*0x471: Windows error 121/) });
+    expect(board.requests.filter((x) => x === 'vendor').length).toBe(1);
+    expect(board.requests).not.toContain('bulk');
   });
   it('waits until rfi answers, not only until the board is listed', async () => {
     const { board, runner, log } = setup({ slowLoader: 30 });
@@ -280,7 +317,7 @@ describe('only the chosen board, and only the one that was read', () => {
   it('writes to the same board when nothing changed', async () => {
     const { r, board } = await swapped(() => {});
     expect(r.ok).toBe(true);
-    expect(board.requests.filter((x) => x === 'open').length).toBe(3); // the try before the loader, the loader, and once for the whole job
+    expect(board.requests.filter((x) => x === 'open').length).toBe(2); // the loader, and once for the whole job
   });
 
   it('after a failure asks the board again, and goes on only with the same one', async () => {

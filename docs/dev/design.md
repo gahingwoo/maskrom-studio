@@ -570,8 +570,10 @@ the RKBOOT loader inside (its chip too), the RKAF archive and parameter.txt,
 refuses another chip, a part larger than its partition or past the file
 end, and checks the appended MD5. This rkdeveloptool has no `uf`, so the
 write does RKDevTool's "Upgrade Firmware" by hand: `gpt parameter.txt`,
-`ul` with the package's loader, then `wl` of each partition at its sector
-(wl expands sparse images).
+then `wl` of each partition at its sector (wl expands sparse images), then
+the boot loader at sector 64. Its block is made and checked in
+`src/woa/loader-block.ts`: rkdeveloptool's `ul` leaves out the FlashBoost part
+of an RK3576 loader, and the boot ROM refuses the result.
 
 **Checks.** The first 32 MiB of what was written is read back and compared
 (`checkHeadBytes` in maskrom-regions.ts); past that only samples, and a

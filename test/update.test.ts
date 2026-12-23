@@ -206,7 +206,7 @@ describe('the file for this install', () => {
   });
   it('is nothing for Homebrew, apt, an unknown install, another CPU or a release without it', () => {
     // The Windows test build beside them on the "ci" release is never offered as an update.
-    expect(pickAsset([{ ...a[0], name: 'maskrom-studio-TEST-rockusb-x64.exe' }], 'windows', 'x64')).toBeNull();
+    expect(pickAsset([{ ...a[0], name: 'maskrom-studio-TEST3-rockusb-x64.exe' }], 'windows', 'x64')).toBeNull();
     expect(pickAsset(a, 'brew', 'arm64')).toBeNull();
     expect(pickAsset(a, 'apt', 'arm64')).toBeNull();
     expect(pickAsset(a, 'none', 'x64')).toBeNull();

@@ -1,8 +1,9 @@
 // The page's only way to the main process: window.imager (see shared/ipc.ts).
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ImagerApi, JobProgress } from '../shared/ipc';
+import type { TestMode } from '../shared/maskrom-host';
 
-const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: readonly string[]; blockSectors: number } };
+const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number } };
 
 const on = <T>(channel: string, cb: (v: T) => void) => {
   const h = (_e: unknown, v: T) => cb(v);

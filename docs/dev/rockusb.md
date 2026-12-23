@@ -5,7 +5,8 @@ board was found and opened with WinUSB, but every control transfer failed.
 The cause is not known. So on x64 Windows the app reaches the board through
 Rockchip's own Rockusb driver. It is off for users until each function was
 run on a real board: `WINDOWS_OPEN` in `src/shared/maskrom-host.ts` lists
-what is open, by function and chip.
+what is open, by function and board. A pass on one board opens nothing on
+another one, even with the same chip.
 
 ## Parts
 
@@ -15,7 +16,7 @@ what is open, by function and chip.
 - `src/rockusb/`: the protocol in TypeScript, without Electron, Node.js or
   worker code: messages (`frames.ts`), loader upload and commands
   (`protocol.ts`), what a factory image needs (`factory.ts`: partition
-  table, boot loader, sparse images), and a Runner in place of
+  table, sparse images), and a Runner in place of
   rkdeveloptool (`runner.ts`).
 - `src/main/rockusb-helper.ts`: one helper process per job, between the
   worker's message port and the helper's pipes.
@@ -32,13 +33,23 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   opened again, it must be the same one (USB port, flash), and before the
   first write its flash and partition table must be what the plan was made
   from.
+- The log has the driver's version, the device path, the descriptor as the hub
+  read it, and the time of each step.
 - Only status 0 is success. After a failed transfer the helper resets the
   pipes and drops what still arrives.
 - Samples past the first 32 MiB that are wrong or cannot be read fail the
   job; 0xCC filler counts as not known.
-- Only an answer to `rfi` shows that the loader runs. The serial number does
-  not, so `ld` always says Maskrom here. Without that answer nothing is read
-  or written.
+- A board without a serial number is in MaskROM. Its boot ROM takes the two
+  loader requests and nothing else, so it gets no bulk command: the runner
+  goes straight to `db`, and the helper refuses anything else. On a
+  TaishanPi 3M (2026-12-23) `rfi` in MaskROM failed with error 31, the reset of
+  the pipes timed out, and the loader request after it timed out with error 121.
+  That the first caused the last is likely, not proven. `bcdUSB` cannot tell the
+  two modes apart: it is 0x0200 in both.
+- With a serial number `rfi` may be asked, and only its answer shows that the
+  loader runs; `ld` always says Maskrom here. When it fails, the loader is not
+  sent after it, and the user is told to unplug the board. Without an answer
+  nothing is read or written.
 - One block per command, 128 sectors (64 KiB) as in rkflash, one at a time.
   The size a write reports is what the board confirmed.
 - A transfer that times out is cancelled; the command fails and is not tried
@@ -47,9 +58,9 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   2024-05-20) holds x86 and x64 drivers only, and its `rockusb.inf` names
   `NTx86` and `NTamd64`.
 
-- The helper carries out the loader requests 0x471 and 0x472 and seven
+- The helper carries out the loader requests 0x471 and 0x472 and six
   commands: flash info, read and write sectors, select and read storage,
-  capability, reset. Nothing else.
+  reset. Nothing else.
 - A sparse image's "don't care" stretches are left as they are, as fastboot
   does; rkdeveloptool erases the range first.
 
@@ -59,11 +70,15 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 chip.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
 workflow `rockusb-app.yml` builds an ordinary installer for x64 whose app has
-the test mode on for the RK3576 only (a file
-named TEST-BUILD beside the helper), "TEST" in the window title, and a file name
+the test mode on (a file
+named TEST-BUILD beside the helper) for what `TEST_BUILD_OPEN` lists, "TEST" in the window title, and a file name
 the updater does not take. With it come the steps for the person with the
 board and a list with one entry per function (`packaging/rockusb-app-test`). An entry in
-`WINDOWS_OPEN` is opened after its own test on that chip.
+`WINDOWS_OPEN` is opened after its own test on that board.
+
+Every push of the branch builds the installer as a workflow artifact. Only a
+push whose last commit message has `[publish test build]` puts it on the `ci`
+pre-release and takes the one before away.
 
 ## Tests without a board
 

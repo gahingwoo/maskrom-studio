@@ -23,13 +23,16 @@ import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './el
 import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './images';
 import { ensureLoader } from './loader-cache';
 import { keepAwake } from './keep-awake';
+import { releaseStore } from './release-store';
+import { ListError, releaseSource, type ListFault } from '../woa/release-source';
+import type { ListState } from '../shared/ipc';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
 import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
-import { ALL_SOCS, MASKROM_OFF, maskromAllOff, TEST_BUILD_SOCS } from '../shared/maskrom-host';
+import { MASKROM_OFF, maskromAllOff, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
@@ -75,15 +78,15 @@ const loaderDir = () => join(app.getPath('userData'), 'loaders');
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 /** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
 // The variable, or a test build: rockusb-app.yml puts this file into its installer, release.yml never does.
-const ROCKUSB_TEST: readonly string[] = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? ALL_SOCS
-  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? TEST_BUILD_SOCS : [];
+const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
+  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
-  && (ROCKUSB_TEST.length > 0 || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.soc)));
+  && (ROCKUSB_TEST !== null || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.id)));
 /** A test build must not be taken for the released app. */
-const TITLE = ROCKUSB && ROCKUSB_TEST.length > 0 ? 'Maskrom Studio TEST' : 'Maskrom Studio';
+const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
-const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST.length > 0 && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
+const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST !== null && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
 const WRITER = process.platform === 'win32' ? 'maskrom-studio-writer.exe' : 'maskrom-studio-writer';
 const RAWDISK = 'maskrom-studio-rawdisk';
@@ -226,38 +229,72 @@ if (FAKE_RELEASES) {
   winpeTier = { asked: 'stable', used: 'stable', label: '0.1.1', commit: null };
 }
 
+const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lists.json'));
+const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
+/** Where each list came from at its last load. */
+let lists: Releases['lists'] = { firmware: NOT_ASKED, winpe: NOT_ASKED, uefi: {} };
+/** One load at a time: the page may ask again while one runs. */
+let loadingReleases: Promise<Releases> | null = null;
+
 ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => {
+  if (loadingReleases) {
+    const r = await loadingReleases;
+    // A forced one is for a new channel or a new try: it must not get the answer of the one before.
+    if (!force) return r;
+  }
+  loadingReleases = loadReleases(force).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
+  return loadingReleases;
+});
+
+async function loadReleases(force: boolean): Promise<Releases> {
   const problems: string[] = [];
   if (FAKE_RELEASES) force = false;
-  const fetchFn = (url: string, init?: { headers?: Record<string, string> }) => net.fetch(url, init);
+  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile);
+  const fetchFn = source.fetch;
+  const loaded = (repo: string, failed: ListFault | null = null): ListState => {
+    const s = source.state(repo);
+    return { failed: failed !== null, saved: failed ? null : s?.saved ?? null, fault: failed ?? s?.fault ?? null };
+  };
+  const faultOf = (e: unknown): ListFault => (e instanceof ListError ? e.fault : 'server');
   const channel = loadSettings().firmwareChannel;
-  if (!firmware || force || firmwareTier?.asked !== channel) {
+  if (!firmware || force || firmwareTier?.asked !== channel || firmware.features.failed) {
     try {
       const { rel, sums, tier } = await tiered(FIRMWARE_REPO, channel, fetchFn);
       firmware = await loadFirmwareFeatures(firmwareRelease(rel, sums), rel, sums, fetchFn);
       firmwareTier = tier;
-    } catch (e) { problems.push(`edk2-rk3576: ${(e as Error).message}`); firmware = null; firmwareTier = null; }
+      lists.firmware = loaded(FIRMWARE_REPO, firmware.features.failed ? source.state(FIRMWARE_REPO)?.fault ?? 'offline' : null);
+    } catch (e) {
+      problems.push(`edk2-rk3576: ${(e as Error).message}`);
+      firmware = null; firmwareTier = null;
+      lists.firmware = loaded(FIRMWARE_REPO, faultOf(e));
+    }
   }
   if (!winpe || force || winpeTier?.asked !== channel) {
     try {
       const { rel, sums, tier } = await tiered(WINPE_REPO, channel, fetchFn);
       winpe = winpeRelease(rel, sums);
       winpeTier = tier;
-    } catch (e) { problems.push(`woa-rockchip: ${(e as Error).message}`); winpe = null; winpeTier = null; }
+      lists.winpe = loaded(WINPE_REPO);
+    } catch (e) {
+      problems.push(`woa-rockchip: ${(e as Error).message}`);
+      winpe = null; winpeTier = null;
+      lists.winpe = loaded(WINPE_REPO, faultOf(e));
+    }
   }
   // The newest release with each such board's image, whatever the channel: these projects have no tiers.
-  if (!FAKE_RELEASES && (!otherUefi || force)) {
+  if (!FAKE_RELEASES && (!otherUefi || force || Object.values(lists.uefi).some((x) => x.failed))) {
     const got: Partial<Record<BoardId, OtherUefiRelease>> = {};
     otherUefiProblems = [];
+    lists.uefi = {};
     for (const b of WOA_BOARDS) {
       const o = b.otherUefi;
       if (!o) continue;
       try {
-        const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
-        if (!r.ok) throw new Error(`GitHub answered ${r.status} for the ${o.repo} releases`);
+        const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`);
         const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn));
         if (typeof found === 'string') otherUefiProblems.push(found); else got[b.id] = found;
-      } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); }
+        lists.uefi[b.id] = loaded(o.repo);
+      } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); lists.uefi[b.id] = loaded(o.repo, faultOf(e)); }
     }
     otherUefi = got;
   }
@@ -283,7 +320,7 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
       tag: firmware.tag, url: firmware.url,
       boards: Object.fromEntries(Object.entries(firmware.images).map(([k, v]) => [k, { file: v!.file, size: v!.size }])),
       sdcard: Object.fromEntries(Object.entries(firmware.sdcard).map(([k, v]) => [k, { file: v!.file, size: v!.size }])),
-      features: { from: firmware.features.from, boards: Object.fromEntries(Object.entries(firmware.features.boards)
+      features: { from: firmware.features.from, ...(firmware.features.failed ? { failed: true as const } : {}), boards: Object.fromEntries(Object.entries(firmware.features.boards)
         .map(([k, v]) => [k, { features: v!.features, firmwareVersion: v!.firmwareVersion }])) },
       tier: firmwareTier!,
     } : null,
@@ -295,8 +332,9 @@ ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => 
     driverReleases: driverRels?.map((x) => x.info) ?? [],
     boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
+    lists,
   };
-});
+}
 
 // Files served to the Maskrom worker, and the paths behind them (the page holds tokens only).
 const servedPaths = new Map<string, string>();
@@ -1217,8 +1255,8 @@ app.on('will-quit', () => rockusbRun?.stop());
 
 ipcMain.handle('maskrom:loader', async (_e, name: string) => {
   // No MaskROM job can start without the loader (shared/maskrom-host.ts).
-  const soc = WOA_BOARDS.find((b) => b.loader === name)?.soc ?? '';
-  if (shownPlatform() === 'win32' && (!ROCKUSB || maskromAllOff('win32', soc, ROCKUSB_TEST))) return { error: MASKROM_OFF };
+  // Boards of one chip share it: it is given out when one of them is open, and the page keeps the others back.
+  if (shownPlatform() === 'win32' && (!ROCKUSB || !WOA_BOARDS.some((b) => b.loader === name && !maskromAllOff('win32', b.id, ROCKUSB_TEST)))) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };

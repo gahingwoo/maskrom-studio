@@ -1,4 +1,6 @@
 // What the preload script exposes to the page as window.imager.
+import type { TestMode } from './maskrom-host';
+import type { ListFault } from '../woa/release-source';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
@@ -39,7 +41,14 @@ export interface Releases {
   /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
   boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
   problems: string[];
+  /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
+  lists: { firmware: ListState; winpe: ListState;
+    /** UEFI firmware from other projects, by board. */
+    uefi: Partial<Record<BoardId, ListState>> };
 }
+
+/** `saved`: when the copy in use was made; null: GitHub answered. `failed`: there is nothing to use. */
+export interface ListState { failed: boolean; saved: string | null; fault: ListFault | null }
 
 /** What goes onto the staging volume besides the image (prepareExtras). */
 /**
@@ -205,8 +214,8 @@ export interface ImagerApi {
   timeZone?: string;
   /** Unpackaged builds, screenshots only: the Maskrom worker script to use instead of woa-worker.js. */
   testWorker?: string;
-  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the chips the test mode opens. */
-  rockusb?: { test: readonly string[]; blockSectors: number };
+  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
+  rockusb?: { test: TestMode; blockSectors: number };
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;

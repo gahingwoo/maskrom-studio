@@ -140,7 +140,7 @@ export function MaskromOffNote() {
 /** Windows, test mode only: says that this way is a test. */
 export function RockusbTestNote() {
   const { t } = useI18n();
-  return api.rockusb?.test.length ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
+  return api.rockusb?.test ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
 }
 
 export function DriversNote() {

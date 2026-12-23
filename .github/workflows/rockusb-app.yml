@@ -3,9 +3,10 @@ name: Rockusb helper and test app (Windows x64)
 # Builds the USB helper for Rockchip's Rockusb driver, runs it as far as it
 # goes without a board, and packs the app with it for a test on a real board:
 # an ordinary installer whose app has the test mode on (docs/dev/rockusb.md).
-# The installer also goes onto the rolling "ci" pre-release, so the person with
-# the board needs no GitHub account. release.yml replaces that release on every
-# build of main: run this workflow again after it.
+# A push whose last commit message has [publish test build] also puts it onto
+# the rolling "ci" pre-release, so the person with the board needs no GitHub
+# account. release.yml replaces that release on every build of main: publish
+# again after it.
 on:
   workflow_dispatch:
   push:
@@ -82,7 +83,7 @@ jobs:
         run: |
           mkdir out
           # Not a name the app's updater takes for a release (src/shared/update.ts pickAsset).
-          mv dist/*-setup.exe out/maskrom-studio-TEST-rockusb-x64.exe
+          mv dist/*-setup.exe out/maskrom-studio-TEST3-rockusb-x64.exe
           cp packaging/rockusb-app-test/*.txt out/
           { echo "Maskrom Studio $(node -p "require('./package.json').version"), test build"
             echo "https://github.com/gahingwoo/maskrom-studio commit $GITHUB_SHA"; } > out/BUILD.txt
@@ -95,7 +96,8 @@ jobs:
   ci-release:
     name: Put the test installer on the "ci" pre-release
     needs: app
-    if: github.ref == 'refs/heads/win-rockusb'
+    # Only a commit that says so: a push must not replace what the people with the boards are using.
+    if: github.ref == 'refs/heads/win-rockusb' && contains(github.event.head_commit.message, '[publish test build]')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -108,18 +110,18 @@ jobs:
           name: maskrom-studio-rockusb-test-windows-x64
           path: t
       - run: |
-          f=maskrom-studio-TEST-rockusb-x64.exe
+          f=maskrom-studio-TEST3-rockusb-x64.exe
           mv "t/$f" .
           sha=$(sha256sum "$f" | cut -d' ' -f1)
           echo "$sha  $f"
           gh release upload ci "$f" --clobber
-          # Its name until 2026-12-23, which the updater would have taken.
-          gh release delete-asset ci maskrom-studio-rockusb-test-windows-x64-setup.exe --yes || true
+          # The build before this one: its factory restore writes a boot loader the board does not start.
+          gh release delete-asset ci maskrom-studio-TEST2-rockusb-x64.exe --yes || true
           # One block at the end of the notes, replaced each time.
           gh release view ci --json body -q .body | sed '/^## Windows test build/,$d' > notes.md
           { echo "## Windows test build: Rockchip's Rockusb driver (x64)"
             echo
-            echo "\`maskrom-studio-TEST-rockusb-x64.exe\`, from \`win-rockusb\` commit ${GITHUB_SHA::7}. Boards with the RK3576 only. Not run on a board yet. **Its tests erase the board's eMMC.** It needs Rockchip's DriverAssistant driver. [Steps in Chinese](https://github.com/$GITHUB_REPOSITORY/blob/win-rockusb/packaging/rockusb-app-test/%E6%B5%8B%E8%AF%95%E6%AD%A5%E9%AA%A4.txt)."
+            echo "\`maskrom-studio-TEST3-rockusb-x64.exe\`, from \`win-rockusb\` commit ${GITHUB_SHA::7}. TaishanPi 1M, 3M and 4M, CM5-IO, ROCK 4D. **Its tests erase the board's eMMC.** It needs Rockchip's DriverAssistant driver. [Steps in Chinese](https://github.com/$GITHUB_REPOSITORY/blob/win-rockusb/packaging/rockusb-app-test/%E6%B5%8B%E8%AF%95%E6%AD%A5%E9%AA%A4-TEST3.txt)."
             echo
             echo "SHA-256: \`$sha\`"; } >> notes.md
           gh release edit ci --notes-file notes.md

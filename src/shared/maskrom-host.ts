@@ -1,18 +1,19 @@
-// Where this app can write a board over MaskROM, by system, function and chip.
+// Where this app can write a board over MaskROM, by system, function and
+// board.
 //
 // On Linux and macOS everything works (WebUSB). On Windows WebUSB does not:
 // on the PCs tried, the board was found and opened, but every control
 // transfer to it failed, and why is not known. There the board is reached
 // through Rockchip's own Rockusb driver (src/rockusb). A function is opened
-// for a chip in WINDOWS_OPEN once it was run on that board from a Windows
-// PC; until then it is refused, in the page before anything is downloaded
-// and in the main process, which then gives out no loader and starts no
-// helper. A test build opens the RK3576 only; MASKROM_STUDIO_ROCKUSB_TEST=1,
-// for developers, opens all of it.
+// for a board in WINDOWS_OPEN once it was run on that board from a Windows
+// PC, not for others with the same chip; until then it is refused, in the
+// page before anything is downloaded and in the main process, which then
+// gives out no loader and starts no helper. A test build opens
+// TEST_BUILD_OPEN; MASKROM_STUDIO_ROCKUSB_TEST=1, for developers, all of it.
 // What does not use MaskROM (cards, drives, downloads, Windows built onto a
 // drive) is not touched.
 
-export type Soc = 'RK3576' | 'RK3566' | 'RK3588';
+import type { BoardId } from '../woa/boards';
 
 export const MASKROM_FUNCTIONS = [
   /** Windows staged, or built on this PC, onto the eMMC. */
@@ -28,27 +29,33 @@ export const MASKROM_FUNCTIONS = [
 ] as const;
 export type MaskromFunction = typeof MASKROM_FUNCTIONS[number];
 
-/** What was run on a real board from a Windows PC. Nothing yet. */
-export const WINDOWS_OPEN: Record<MaskromFunction, readonly Soc[]> = {
+type Open = Record<MaskromFunction, readonly BoardId[]>;
+
+/** What was run from a Windows PC on this very board. A board with the same chip is another board. Nothing yet. */
+export const WINDOWS_OPEN: Open = {
   'windows-emmc': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], 'armbian-keep': [], factory: [],
 };
 
-type Open = typeof WINDOWS_OPEN;
+const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
+/** What a test build opens. The factory image is not in it before its own run with a real update.img. */
+export const TEST_BUILD_OPEN: Open = {
+  'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
+  firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'],
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [],
+};
 
-/** Every chip, for the developers' test mode. */
-export const ALL_SOCS: readonly Soc[] = ['RK3576', 'RK3566', 'RK3588'];
-/** What a test build opens. */
-export const TEST_BUILD_SOCS: readonly Soc[] = ['RK3576'];
+/** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */
+export type TestMode = 'build' | 'dev' | null;
 
-/** Whether a function is refused on this computer; `test`: the chips the test mode opens. */
-export function maskromOff(platform: string, fn: MaskromFunction, soc: string, test: readonly string[] = [], open: Open = WINDOWS_OPEN): boolean {
-  if (platform !== 'win32') return false;
-  return !test.includes(soc) && !(open[fn] as readonly string[]).includes(soc);
+/** Whether a function is refused on this computer. */
+export function maskromOff(platform: string, fn: MaskromFunction, board: BoardId, test: TestMode = null, open: Open = WINDOWS_OPEN): boolean {
+  if (platform !== 'win32' || test === 'dev') return false;
+  return !open[fn].includes(board) && !(test === 'build' && TEST_BUILD_OPEN[fn].includes(board));
 }
 
-/** Whether nothing at all is open for a chip, for the main process, which does not know the function. */
-export const maskromAllOff = (platform: string, soc: string, test: readonly string[] = [], open: Open = WINDOWS_OPEN): boolean =>
-  MASKROM_FUNCTIONS.every((f) => maskromOff(platform, f, soc, test, open));
+/** Whether nothing at all is open for a board, for the main process, which does not know the function. */
+export const maskromAllOff = (platform: string, board: BoardId, test: TestMode = null, open: Open = WINDOWS_OPEN): boolean =>
+  MASKROM_FUNCTIONS.every((f) => maskromOff(platform, f, board, test, open));
 
 export interface HostJob {
   task: string;
