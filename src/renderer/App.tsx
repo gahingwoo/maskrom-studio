@@ -295,6 +295,15 @@ export function App() {
   const worker = useRef<Worker | null>(null);
   const servedTokens = useRef<string[]>([]);
   const etas = useRef(new EtaBoard());
+  /** Which loadUpgrade() counts, and the one that runs. */
+  const upgradeAsked = useRef(0);
+  const upgradeLoad = useRef<Promise<void> | null>(null);
+  /** How far its download is. */
+  const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
+  /** Another board: the image that was loaded, is loading or failed was not for it. */
+  const dropUpgrade = () => { upgradeAsked.current++; setUpgrade(null); setUpgradeError(null); };
+  /** Counted up to ask Armbian again after an error. */
+  const [armbianTry, setArmbianTry] = useState(0);
   const startedAt = useRef(0);
   /** Where the log was saved, or why it was not; said beside the buttons. */
   const [savedLog, setSavedLog] = useState<{ path: string } | { error: string } | null>(null);
@@ -346,7 +355,7 @@ export function App() {
       setArmbianId((id) => (id && r.offers.some((o) => o.id === id) ? id : simpleOffers(r.offers).recommended));
     });
     return () => { live = false; };
-  }, [task, boardId, withArmbian]);
+  }, [task, boardId, withArmbian, armbianTry]);
   useEffect(() => {
     if (task !== 'armbian' || !boardId || !armbianId || !Array.isArray(armbianOffers)) return;
     let live = true;
@@ -621,7 +630,7 @@ export function App() {
     setHybridFound('looking');
     api.findArmbian(boardId, hybridId).then((r) => { if (live) setHybridFound(r); });
     return () => { live = false; };
-  }, [hybridOn, boardId, hybridId]);
+  }, [hybridOn, boardId, hybridId, armbianTry]);
 
   const refreshDisks = () => refreshDrives(hybridOnSd(board?.hybrid ?? null) && withArmbian ? SD_MIN : diskMin(dest));
   const listedDrives = useRef<Target[]>([]);
@@ -888,6 +897,8 @@ export function App() {
   }); };
   const startJob = async () => {
     if (!board || !task) return;
+    // The firmware image of a choice that was given up may still be loading, and one job runs at a time.
+    if (upgradeLoad.current) { dropUpgrade(); api.cancel(); await upgradeLoad.current; }
     // Before any download: this computer cannot do the MaskROM part (shared/maskrom-host.ts).
     if (maskromOffHere) throw new Error(MASKROM_OFF);
     if (driveTask) {
@@ -1180,7 +1191,7 @@ export function App() {
                 if (task === 'uefi-sd' && !releases?.firmware?.sdcard?.[b.id]) setTask(null);
                 if ((task === 'armbian' && !armbianTargets(b).length) || (task === 'factory' && (!ARMBIAN_RESTORE[b.id] || !b.emmc || !b.factoryPage))) setTask(null);
                 setFactory(null);
-                setUpgrade(null);
+                dropUpgrade();
                 if (task === 'upgrade' && b.firmwareStorage !== 'emmc') setTask(null);
               }} />
           ))}
@@ -1367,10 +1378,19 @@ export function App() {
   );
   const loadUpgrade = async (from: 'release' | 'file') => {
     if (!board) return;
+    const mine = ++upgradeAsked.current;
     setUpgradeError(null);
     setUpgradeFrom(from);
     setUpgrade('loading');
-    const r = await api.prepareUpgrade(board.id, from);
+    // The image of the board chosen before may still be loading: one at a time, and only the last answer counts.
+    if (upgradeLoad.current) { api.cancel(); await upgradeLoad.current; }
+    if (mine !== upgradeAsked.current) return;
+    setUpgradeNote(null);
+    const off = api.onProgress((x) => { if (mine === upgradeAsked.current) setUpgradeNote(t(`progress.${x.stage}`, { done: formatBytes(x.bytes), total: formatBytes(x.total) })); });
+    const load = api.prepareUpgrade(board.id, from).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+    upgradeLoad.current = load.then(() => { off(); upgradeLoad.current = null; });
+    const r = await load;
+    if (mine !== upgradeAsked.current) { if (r && 'served' in r) api.releaseServed(r.served.token); return; }
     if (!r) { setUpgrade(null); return; }
     if ('error' in r) { setUpgrade(null); setUpgradeError(errorText(r.error)); return; }
     setUpgrade(r);
@@ -1391,7 +1411,7 @@ export function App() {
         <CardTitle>{t('upgrade.card')}</CardTitle>
         <CardBody>
           <Stack hasGutter>
-            {upgrade === 'loading' && <Content component="p">{t('upgrade.loading')}</Content>}
+            {upgrade === 'loading' && <Content component="p">{t('upgrade.loading')}{upgradeNote && <><br />{upgradeNote}</>}</Content>}
             {upgradeError && <Alert isInline variant="danger" title={upgradeError} />}
             {upgradeReady && (
               <DescriptionList isCompact isHorizontal aria-label={t('upgrade.card')}>
@@ -1419,6 +1439,7 @@ export function App() {
     </StepPage>
   );
 
+  const armbianAgain = <AlertActionLink className="armbian-again" onClick={() => setArmbianTry((n) => n + 1)}>{t('task.retry')}</AlertActionLink>;
   const armbianFound = armbian && typeof armbian === 'object' && 'file' in armbian && armbian.id === armbianId ? armbian : null;
   // The board's eMMC is smaller than the image and its room to grow (never so far: 32 and 64 GB).
   const armbianTooBig = !!armbianFound?.minBytes && restoreTo === 'emmc' && !!board?.emmc && board.emmc.bytes < armbianFound.minBytes;
@@ -1488,7 +1509,7 @@ export function App() {
       {task === 'armbian' && (
         <>
           {armbianOffers === 'looking' && <Content component="p">{t('restore.list.looking')}</Content>}
-          {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Alert isInline variant="danger" title={errorText(armbianOffers.error)} />}
+          {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Alert isInline variant="danger" title={errorText(armbianOffers.error)} actionLinks={armbianAgain} />}
           {offerList.length > 0 && (
             <Table aria-label={t('restore.list')} variant="compact" id="armbian-offers">
               <Thead><Tr>
@@ -1530,7 +1551,7 @@ export function App() {
             <Alert isInline variant="info" title={t(`sd.boot.${board.sdBoot}.title`, { board: board.name })}>{t(`sd.boot.${board.sdBoot}.armbian`, { board: board.name })}</Alert>
           )}
           {armbian === 'looking' && <Content component="p">{t('restore.looking')}</Content>}
-          {armbian && typeof armbian === 'object' && 'error' in armbian && <Alert isInline variant="danger" title={errorText(armbian.error)} />}
+          {armbian && typeof armbian === 'object' && 'error' in armbian && <Alert isInline variant="danger" title={errorText(armbian.error)} actionLinks={armbianAgain} />}
           {armbianFound && (
             <DescriptionList isCompact isHorizontal aria-label={t('restore.found')}>
               {([
@@ -1718,7 +1739,7 @@ export function App() {
         <>
           <FormGroup role="radiogroup" fieldId="hybrid-image" label={t('hybrid.image')} isRequired isStack>
             {armbianOffers === 'looking' && <Content component="p">{t('restore.list.looking')}</Content>}
-            {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Alert isInline variant="danger" title={errorText(armbianOffers.error)} />}
+            {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Alert isInline variant="danger" title={errorText(armbianOffers.error)} actionLinks={armbianAgain} />}
             {hybridOffers.map((o) => (
               <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={hybridId === o.id} onChange={() => setHybridId(o.id)}
                 label={`${offerWords(o)}, ${distroWords(o.distro)}`}
@@ -1727,7 +1748,7 @@ export function App() {
             <FormHelperText><HelperText><HelperTextItem variant={hybridId ? 'default' : 'warning'}>{hybridId ? t('hybrid.image.help') : t('why.hybrid.pick')}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
           {hybridFound === 'looking' && <Content component="p">{t('restore.looking')}</Content>}
-          {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <Alert isInline variant="danger" title={errorText(hybridFound.error)} />}
+          {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <Alert isInline variant="danger" title={errorText(hybridFound.error)} actionLinks={armbianAgain} />}
           {hybridChoice && <Content component="p" className="muted">{t('hybrid.found', { file: hybridChoice.file, image: hybridChoice.imageBytes === null ? '?' : formatBytes(hybridChoice.imageBytes) })}</Content>}
           {hybridSizeGroup}
           {hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: hybridChoice?.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</Content>}
@@ -2222,7 +2243,7 @@ export function App() {
     if (hybridId && offerList.length && !simpleArmbianIds.includes(hybridId)) setHybridId(simpleArmbian.recommended);
     setKeepSettings(true); setVia('maskrom'); setFreshOn(true); setFreshKeepUefi(true);
     const st = await api.getSettings();
-    if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); loadLists(true); }
+    if (st.firmwareChannel !== 'stable') { await api.setSettings({ firmwareChannel: 'stable' }); dropUpgrade(); loadLists(true); }
     await api.setSettings({ uiMode: 'simple' });
     setModeState('simple');
   };
@@ -2304,10 +2325,11 @@ export function App() {
       })}
     </Gallery>
   );
+  const armbianAgainLink = <Button variant="link" isInline className="armbian-again" onClick={() => setArmbianTry((n) => n + 1)}>{t('task.retry')}</Button>;
   const armbianLooking = (
     <>
       {armbianOffers === 'looking' && <Content component="p">{t('s.armbian.looking')}</Content>}
-      {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Content component="p">{errorText(armbianOffers.error)}</Content>}
+      {armbianOffers && typeof armbianOffers === 'object' && 'error' in armbianOffers && <Alert isInline variant="danger" title={errorText(armbianOffers.error)} actionLinks={armbianAgain} />}
     </>
   );
   const branchWords = (br: string) => (t(`restore.branch.${br}`) === `restore.branch.${br}` ? br : t(`restore.branch.${br}`));
@@ -2320,7 +2342,7 @@ export function App() {
             <Card key={id} id={`s-board-${id}`} isSelectable isSelected={boardId === id} isCompact>
               <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board',
                 variant: 'single', isChecked: boardId === id, onChange: () => {
-                  setBoardId(id); setVia('maskrom'); setFactory(null); setUpgrade(null);
+                  setBoardId(id); setVia('maskrom'); setFactory(null); dropUpgrade();
                   const to = simpleWindowsTarget(b, withArmbian && simpleHybrid(b)) ?? 'emmc';
                   if (dest !== to) { setDest(to); setDisk(null); }
                   setSdDrive(null);
@@ -2409,7 +2431,7 @@ export function App() {
             {offerList.length > 0 && armbianCards(hybridId, (id) => setHybridId(id))}
             <FormHelperText><HelperText>
               {hybridFound === 'looking' && <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem>}
-              {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <HelperTextItem variant="error">{errorText(hybridFound.error)}</HelperTextItem>}
+              {hybridFound && typeof hybridFound === 'object' && 'error' in hybridFound && <HelperTextItem variant="error">{errorText(hybridFound.error)} {armbianAgainLink}</HelperTextItem>}
               {hybridChoice && <HelperTextItem>{hybridEmmc
                 ? t('s.hybrid.emmc', { armbian: GBs(armbianBytes) })
                 : t('hybrid.sd.size', { need: hybridChoice.minBytes ? formatBytes(hybridChoice.minBytes) : '?' })}</HelperTextItem>}
@@ -2437,14 +2459,16 @@ export function App() {
             <FormHelperText><HelperText><HelperTextItem>
               {armbianFound ? t('s.armbian.info', { version: armbianFound.version, kernel: armbianFound.kernel, branch: branchWords(armbianFound.branch), distro: distroWords(armbianFound.distro),
                 need: armbianFound.minBytes ? formatBytes(armbianFound.minBytes) : '?' })
-                : armbian && typeof armbian === 'object' && 'error' in armbian ? errorText(armbian.error) : armbian === 'looking' ? t('s.armbian.checking') : ''}
+                : armbian && typeof armbian === 'object' && 'error' in armbian ? <>{errorText(armbian.error)} {armbianAgainLink}</> : armbian === 'looking' ? t('s.armbian.checking') : ''}
             </HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
         )}
         {task === 'armbian' && armbianBootGroup}
         {task === 'upgrade' && (
           <FormGroup fieldId="s-upgrade" label={t('s.what.upgrade')}>
-            <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : upgradeError ?? t(releases && fwUnknown ? 'list.wait' : 's.upgrade.loading')}</Content>
+            {upgradeError && !upgradeReady
+              ? <Alert isInline variant="danger" id="s-upgrade-failed" title={upgradeError} actionLinks={<AlertActionLink onClick={() => loadUpgrade('release')}>{t('task.retry')}</AlertActionLink>} />
+              : <Content component="p">{upgradeReady ? t('s.upgrade.info', { version: upgrade.version ?? upgrade.origin }) : t(releases && fwUnknown ? 'list.wait' : 's.upgrade.loading')}{upgrade === 'loading' && upgradeNote && <><br />{upgradeNote}</>}</Content>}
           </FormGroup>
         )}
         {/* Another project's firmware (TaishanPi 1M): the release, and the known limit Advanced mode shows. */}
@@ -2798,7 +2822,7 @@ export function App() {
       )}
       <SettingsModal open={settings} onClose={() => setSettings(false)} theme={theme} setTheme={setTheme}
         onOffer={(o) => setOffer(o)} onUpdate={() => { setSettings(false); setUpdating(true); }} writing={!!run && !run.result}
-        onAbout={() => { setSettings(false); setAbout(true); }} onFirmwareChannel={() => loadLists(true)}
+        onAbout={() => { setSettings(false); setAbout(true); }} onFirmwareChannel={() => { dropUpgrade(); loadLists(true); }}
         mode={mode} onMode={(m) => { setSettings(false); requestMode(m); }} />
       <Modal isOpen={!!modeAsk} onClose={() => setModeAsk(null)} variant="small" aria-labelledby="mode-title">
         <ModalHeader title={t('mode.reset.title')} labelId="mode-title" />

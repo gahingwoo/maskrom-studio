@@ -46,6 +46,10 @@
   stable firmware and WinPE. On a computer that is itself one of the boards
   it could write that computer's own storage, and the release tier for
   firmware could be changed in Settings.
+- A list or image that could not be loaded has "Try again" beside the reason,
+  also in Simple mode. After one failed download the firmware choice stayed
+  dead until the app was started again. The download shows how far it is, and
+  no longer blocks another job or shows up for another board.
 
 ## 0.4.1
 
