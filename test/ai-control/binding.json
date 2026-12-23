@@ -1,20 +1,71 @@
 {
-  "roles": { "boards": "get_status", "supported": "list_boards", "releases": "list_releases", "plan": "plan_task", "prepare": "request_start", "job": "get_progress", "log": "read_log", "stop": "withdraw_request" },
-  "states": { "waiting_for_person": "waiting", "preparing": "running", "downloading": "running", "succeeded": "done", "ended": "stopped" },
-  "jobs": {
-    "windows": { "task": "windows" },
-    "armbian": { "task": "armbian" },
-    "closed": { "task": "upgrade" }
+  "roles": {
+    "boards": "get_status",
+    "supported": "list_boards",
+    "releases": "list_releases",
+    "plan": "plan_task",
+    "prepare": "request_start",
+    "job": "get_progress",
+    "log": "read_log",
+    "stop": "withdraw_request"
   },
-  "launcher": { "command": "$repo/node_modules/electron/dist/electron", "args": ["$user/ai/launcher.js"], "env": { "ELECTRON_RUN_AS_NODE": "1", "NODE_OPTIONS": "" } },
+  "states": {
+    "waiting_for_person": "waiting",
+    "preparing": "running",
+    "downloading": "running",
+    "succeeded": "done",
+    "ended": "stopped"
+  },
+  "jobs": {
+    "windows": {
+      "task": "windows"
+    },
+    "armbian": {
+      "task": "armbian"
+    },
+    "closed": {
+      "task": "upgrade"
+    }
+  },
+  "launcher": {
+    "command": "$repo/node_modules/electron/dist/electron",
+    "args": [
+      "$user/ai/launcher.js"
+    ],
+    "env": {
+      "ELECTRON_RUN_AS_NODE": "1",
+      "NODE_OPTIONS": ""
+    }
+  },
   "endpoint": "session.json",
   "callLog": "ai-control.log",
   "ui": {
-    "enable": ["button:has-text(\"Settings\")", "#set-mode-simple", "button:has-text(\"Settings\")", "label[for=\"set-ai\"]", ".pf-v6-c-modal-box__footer button.pf-m-primary",
-      "#s-board-tspi3m", ".pf-v6-c-wizard__footer button.pf-m-primary", "label[for=\"s-task-windows\"]", "#s-win", "label[for=\"s-trim\"]"],
-    "disable": ["button:has-text(\"Settings\")", "label[for=\"set-ai\"]", ".pf-v6-c-modal-box__footer button.pf-m-primary"],
-    "allow": ["#ai-allow-yes"],
-    "beforeConfirm": ["label[for=\"ai-ask-understood\"]"],
+    "enable": [
+      "button:has-text(\"Settings\")",
+      "#set-mode-simple",
+      "button:has-text(\"Settings\")",
+      "label[for=\"set-ai\"]",
+      ".pf-v6-c-modal-box__footer button.pf-m-primary"
+    ],
+    "windows": [
+      "#s-board-tspi3m",
+      ".pf-v6-c-wizard__footer button.pf-m-primary",
+      "label[for=\"s-task-windows\"]",
+      "#s-win",
+      "label[for=\"s-trim\"]"
+    ],
+    "disable": [
+      "button:has-text(\"Settings\")",
+      "label[for=\"set-ai\"]",
+      ".pf-v6-c-modal-box__footer button.pf-m-primary"
+    ],
+    "switch": "#set-ai",
+    "switchLabel": "label[for=\"set-ai\"]",
+    "allow": "#ai-allow-yes",
+    "disallow": "#ai-allow-no",
+    "beforeConfirm": [
+      "label[for=\"ai-ask-understood\"]"
+    ],
     "confirm": "#ai-ask-start",
     "refuse": "#ai-ask-refuse"
   }

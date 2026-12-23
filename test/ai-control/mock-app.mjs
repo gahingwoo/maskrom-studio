@@ -26,9 +26,13 @@ const TASKS = ['windows-emmc', 'armbian-keep', 'armbian', 'firmware'];
 const NEXT = {
   board_missing: ['Hold the MSK pads together, press RST, and call list_boards again.'], wrong_board: ['Connect the board the plan is for, or make a plan for this one.'],
   function_closed: ['Use a Linux or macOS computer for this task.'], network: ['Check the network, then make the plan again.'], unplugged: ['Check the cable, put the board back into MaskROM mode, make a new plan.'],
+  still_writing: ['Ask the person to press Cancel in the app window if it must stop.'],
+  too_many_clients: ['Close the other assistant, then try again.'], waiting_for_allow: ['Ask the person to allow this assistant in the app window.'], not_allowed: ['The person said no to this assistant. Do not ask again.'],
   refused: ['Ask the person what to change before preparing it again.'], stopped: ['Make a new plan to start over.'], busy: ['Wait for the job, or stop it.'], unknown_plan: ['Call make_plan first.'], unknown_job: ['Call prepare_write first.'], bad_arguments: ['Read the input schema of the tool.'],
 };
 class Refused extends Error { constructor(code, text) { super(text); this.code = code; } }
+const allowed = new Map();
+let active = null;
 const plans = new Map(), jobs = new Map();
 let n = 0;
 const id = (p) => `${p}-${++n}-${randomBytes(4).toString('hex')}`;
@@ -95,23 +99,25 @@ const tools = [
       return view(j);
     } },
   { name: 'get_log', description: 'The full log of a job.', annotations: read, inputSchema: obj({ job: text('The job.') }), run: (a) => { const j = jobs.get(a.job); if (!j) throw new Refused('unknown_job', 'There is no such job.'); return { lines: j.log }; } },
-  { name: 'stop_job', description: 'Stops a job, or takes back a question that is open in the window.', annotations: { readOnlyHint: false, destructiveHint: false }, inputSchema: obj({ job: text('The job.') }),
-    run: (a) => { const j = jobs.get(a.job); if (!j) throw new Refused('unknown_job', 'There is no such job.'); finish(j, 'stopped', 'stopped', 'Stopped. The eMMC may be partly written.'); return view(j); } },
+  { name: 'stop_job', description: 'Takes back a question that is open in the window. Does not stop a write.', annotations: { readOnlyHint: false, destructiveHint: false }, inputSchema: obj({ job: text('The job.') }),
+    run: (a) => { const j = jobs.get(a.job); if (!j) throw new Refused('unknown_job', 'There is no such job.'); if (j.state === 'writing' && !F.has('tool-stops-write')) { if (F.has('stop-says-done')) return { job: j.id, state: 'stopped' }; throw new Refused('still_writing', 'The write goes on. Only the person can stop it, in the app window.'); } finish(j, 'stopped', 'stopped', 'Taken back. Nothing was written.'); return view(j); } },
 ];
 process.on('message', (m) => {
+  if (m.type === 'allow') allowed.set(m.name, m.yes);
   const j = jobs.get(m.job);
   if (m.type === 'confirm' && j?.state === 'waiting_for_person') write(j);
   if (m.type === 'refuse' && j?.state === 'waiting_for_person') { j.shown = false; finish(j, 'refused', 'refused', 'The person said no.'); }
+  if (m.type === 'cancel') { const w = [...jobs.values()].find((x) => x.state === 'writing'); if (w) finish(w, 'stopped', 'stopped', 'The person stopped it. The eMMC is only partly written.'); }
   if (m.type === 'enable') enable(m.on);
 });
 
 function serve(socket) {
-  let legacy = null, authed = F.has('token-ignored'), rest = '';
+  let clientName = null, legacy = null, authed = F.has('token-ignored'), rest = '';
   const open = new Map();
   const send = (m) => { if (!socket.destroyed) socket.write(`${JSON.stringify(m)}\n`); };
   socket.setEncoding('utf8');
   socket.on('error', () => {});
-  socket.on('close', () => { for (const x of open.values()) x.cancelled = true; });
+  socket.on('close', () => { if (active === socket && !F.has('place-stays')) active = null; for (const x of open.values()) x.cancelled = true; });
   socket.on('data', (d) => {
     rest += d;
     for (let i; (i = rest.indexOf('\n')) >= 0;) {
@@ -135,6 +141,7 @@ function serve(socket) {
     const p = m.params ?? {}, meta = p._meta ?? {};
     const ok = (r, cache) => send({ jsonrpc: '2.0', id: F.has('id-as-text') ? String(m.id) : m.id, result: legacy ? r : { resultType: 'complete', ...r, ...(cache ? { ttlMs: 0, cacheScope: 'private' } : {}), _meta: { [`${META}serverInfo`]: info } } });
     if (m.method === 'initialize' && !F.has('no-initialize')) {
+      clientName = p.clientInfo?.name ?? null;
       legacy = OLD.includes(p.protocolVersion) ? p.protocolVersion : OLD[0];
       ok({ protocolVersion: F.has('version-any') ? p.protocolVersion : legacy, capabilities: { tools: {} }, serverInfo: info });
       return;
@@ -156,6 +163,7 @@ function serve(socket) {
   async function call(m, p, meta, ok, no) {
     const t = tools.find((x) => x.name === p.name);
     const args = p.arguments ?? {};
+    const who = meta[`${META}clientInfo`]?.name ?? clientName ?? 'unnamed';
     const log = (outcome) => { if (!F.has('no-log') && !(F.has('log-only-good') && outcome !== 'ok')) callLog({ client: meta[`${META}clientInfo`]?.name ?? null, tool: p.name, arguments: JSON.stringify(args).slice(0, 400), outcome, ...(F.has('token-in-log') ? { token } : {}) }); };
     if (!t) { log('unknown tool'); if (F.has('unknown-tool-ok')) ok({ content: [] }); else no(-32602, `Unknown tool: ${String(p.name).slice(0, 100)}`); return; }
     const token_ = meta.progressToken;
@@ -165,6 +173,13 @@ function serve(socket) {
     try {
       const wrong = F.has('bad-args-ok') ? [] : misfits(t.inputSchema, args);
       if (wrong.length) throw new Refused('bad_arguments', wrong.join('; ').slice(0, 500));
+      if (active === null) active = socket;
+      if (active !== socket && !F.has('many-clients')) throw new Refused('too_many_clients', 'Another assistant is connected.');
+      if (!allowed.has(who) && !F.has('no-allow')) { allowed.set(who, null); process.send({ type: 'ask-allow', name: who }); }
+      // The command line has nobody who calls again: it waits.
+      if (who === 'cli') while (allowed.get(who) === null && !x.cancelled) await new Promise((r) => setTimeout(r, 30));
+      if (!F.has('no-allow') && allowed.get(who) === false && !F.has('allow-no-ignored')) throw new Refused('not_allowed', 'The person said no.');
+      if (!F.has('no-allow') && allowed.get(who) === null) throw new Refused('waiting_for_allow', 'A person has to allow this assistant first.');
       const s = await t.run(args, x);
       r = { content: [{ type: 'text', text: JSON.stringify(s) }], structuredContent: s };
       log('ok');

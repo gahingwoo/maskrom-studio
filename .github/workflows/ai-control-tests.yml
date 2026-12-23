@@ -50,7 +50,16 @@ jobs:
       run:
         shell: bash
     steps:
+      # The app from ai-control, the tests from here: who writes the one does not change the other.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ai-control
+      - name: The tests of this branch
+        run: |
+          git rev-parse HEAD
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          rm -rf test/ai-control
+          git checkout FETCH_HEAD -- test/ai-control
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -66,9 +75,8 @@ jobs:
       - name: AI control
         env:
           AI_CONTROL_REPORT: report.json
-        run: |
-          if [ ! -f test/ai-control/binding.json ]; then echo "::notice::no AI control in this branch yet: only the harness was tested"; exit 0; fi
-          ${{ matrix.x }} node test/ai-control/run.mjs app
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.x }} node test/ai-control/run.mjs app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -25,12 +25,28 @@ function runCli(launch, ms = 30000) {
   });
 }
 
-/** A client on a session, with the tools bound to their parts. */
-async function join_(s, era = 'modern', name) {
+/** Calls once; when the app asks the person whether this client may, the person says so. */
+async function admit(s, c, r, yes = true) {
+  const m = await c.call(r.boards.name, {}, { ms: 60000 });
+  if (await s.person.asked(isError(m) || /allow/i.test(JSON.stringify(data(m))) ? 5000 : 0)) await s.person.allow(yes);
+  return m;
+}
+/** The command line is a client with a name of its own: it is allowed when it is asked for. */
+async function cli(s, launch, ms = 30000) {
+  let over = false;
+  const from = Date.now();
+  const run = runCli(launch, ms).then((r) => ({ ...r, took: Date.now() - from })).finally(() => { over = true; });
+  await until(async () => { if (!over && await s.person.asked()) await s.person.allow().catch(() => {}); return over; }, ms + 1000, 200);
+  return run;
+}
+/** A client on a session, allowed by the person, with the tools bound to their parts. */
+async function join_(s, era = 'modern', name, allow = true) {
   const c = new Client(s.launch(), { era, name });
   if (era === 'legacy') await c.hello();
   const tools = await c.tools();
-  return { c, tools, r: bind(tools) };
+  const r = bind(tools);
+  if (allow) await admit(s, c, r);
+  return { c, tools, r };
 }
 const act = async (x, role, known, o) => {
   const t = x.r[role];
@@ -48,6 +64,12 @@ async function prepare(x, job) {
   known.job = idOf(d, 'job') ?? idOf(d, 'request') ?? known.plan;
   return { at: 'prepare', m, d, known, plan: data(p) };
 }
+/** The question in the window; null when the job ended before it, or it did not come in time (a download may be in front of it). */
+const question = async (s, x, known, ms = 600000) => {
+  let over = false;
+  await until(async () => (await s.person.pending()) || (over = ENDED.includes(state(data(await act(x, 'job', known))))), ms, 500);
+  return over ? null : s.person.pending();
+};
 const ended = (x, known, ms) => until(async () => { const d = data(await act(x, 'job', known)); return ENDED.includes(state(d)) ? d : null; }, ms, 200);
 
 export const scenarios = {
@@ -81,6 +103,7 @@ export const scenarios = {
       } else skip('P06', 'no initialize');
 
       const tools = await c.tools();
+      await admit(s, c, bind(tools));
       const names = tools.map((x) => x.name);
       check('P10', new Set(names).size === names.length && names.every((n) => /^[A-Za-z0-9_.-]{1,128}$/.test(n)), `tool names are unique and plain: ${names.join(', ')}`);
       const faults = tools.flatMap((x) => (x.inputSchema?.type === 'object' ? [] : [`${x.name}: inputSchema is not of type object`]).concat(schemaFaults(x.inputSchema).map((f) => `${x.name} ${f}`), x.outputSchema ? schemaFaults(x.outputSchema).map((f) => `${x.name} output ${f}`) : []));
@@ -95,7 +118,9 @@ export const scenarios = {
       const r = bind(tools);
       const missing = [...READ, 'prepare', 'stop'].filter((x) => !r[x]);
       check('P14', !missing.length, `there is a tool for each part (${Object.entries(r).map(([k, v]) => `${k}: ${v.name}`).join(', ')})`, missing);
-      const wrong = [...READ.filter((x) => r[x] && r[x].annotations?.readOnlyHint !== true).map((x) => `${r[x].name} reads`), ...['prepare', 'stop'].filter((x) => r[x]?.annotations?.readOnlyHint === true).map((x) => `${r[x].name} does not only read`)];
+      const wrong = [...READ.filter((x) => r[x] && x !== 'plan' && r[x].annotations?.readOnlyHint !== true).map((x) => `${r[x].name} reads`), ...['prepare', 'stop'].filter((x) => r[x]?.annotations?.readOnlyHint === true).map((x) => `${r[x].name} does not only read`),
+        // A plan may move the app's pages, but destroys nothing; without a word a client must take a tool for destructive.
+        ...(r.plan && r.plan.annotations?.readOnlyHint !== true && r.plan.annotations?.destructiveHint !== false ? [`${r.plan.name} is not said to destroy nothing`] : [])];
       check('P15', !wrong.length, 'readOnlyHint is true for what reads and not for what prepares or stops', wrong);
 
       const unknown = await c.call('no_such_tool');
@@ -152,49 +177,83 @@ export const scenarios = {
   async twoClients(t, { check, skip }) {
     const s = await t.open();
     try {
-      const a = await join_(s, 'modern', 'client-a'), b = await join_(s, 'legacy', 'client-b');
+      const a = await join_(s, 'modern', 'client-a'), b = await join_(s, 'legacy', 'client-b', false);
+      const args = (i) => ({ id: i, ms: 60000 });
       const qa = [], qb = [];
-      for (let i = 100; i < 120; i++) { qa.push(a.c.call(a.r.boards.name, {}, { id: i })); qb.push(b.c.call(`no_such_${i}`, {}, { id: i })); }
-      const [ra, rb] = [await Promise.allSettled(qa), await Promise.allSettled(qb)];
-      check('T01', ra.every((x) => x.value?.result) && rb.every((x) => x.value?.error), 'two clients with the same ids at once: each gets its own answers');
-      check('T02', a.c.answers.length === new Set(a.c.answers.map((x) => JSON.stringify(x.id))).size, 'and each answer once');
+      for (let i = 100; i < 110; i++) { qa.push(a.c.call(a.r.boards.name, {}, args(i))); qb.push(b.c.call(b.r.boards.name, {}, args(i))); }
+      const [ra, rb] = [await Promise.all(qa.map((x) => x.catch((e) => e))), await Promise.all(qb.map((x) => x.catch((e) => e)))];
+      // The same calls again without anybody else: what fails here too has nothing to do with the second client.
+      const alone = await Promise.all(Array.from({ length: 10 }, () => a.c.call(a.r.boards.name, {}, { ms: 60000 }).catch((e) => e)));
+      const quiet = !(await s.person.pending()) && !(await s.person.asked());
+      const no = alone.filter((m) => !m?.result || isError(m));
+      check('T10', !no.length, `ten calls at once from one client, with nothing open in the window (${quiet}) and no job, are all answered (${10 - no.length} of 10)`, no[0]);
+      check('T01', ra.every((m) => m?.result && !isError(m)), 'one client at a time: the first goes on undisturbed while a second one calls', ra.find((m) => !m?.result || isError(m)));
+      const codes = new Set(rb.map((m) => fault(data(m) ?? m?.error?.data ?? {}).code));
+      check('T02', rb.every((m) => isError(m)) && codes.size === 1 && CODE.test([...codes][0] ?? '') && fault(data(rb[0]) ?? rb[0]?.error?.data ?? {}).hasNext, `the second gets one code and next steps each time (${[...codes]})`, rb[0]);
+      check('T08', !(await s.person.asked()), 'and the person is not asked about it');
+      const first = await act(b, 'prepare', { ...t.jobs.windows, plan: 'x' }).catch((e) => e);
+      check('T05', (first instanceof Error || isError(first)) && !(await s.person.pending()), 'and it can prepare nothing', short(first?.message ?? first));
+      check('T09', a.c.answers.length === new Set(a.c.answers.map((x) => JSON.stringify(x.id))).size, 'each answer comes once');
 
-      const dead = new Client(s.launch());
-      await dead.hello();
-      const p = argsFor('prepare', a.r.prepare, { ...t.jobs.windows, plan: 'x' });
-      dead.raw(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: a.r.prepare.name, arguments: p, _meta: dead.meta() } }));
+      // The first dies in the middle of a line that would prepare a write.
+      a.c.raw(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: a.r.prepare.name, arguments: argsFor('prepare', a.r.prepare, { ...t.jobs.windows, plan: 'x' }), _meta: a.c.meta() } }));
       await sleep(100);
-      dead.kill();
-      await sleep(500);
-      check('T03', s.alive() && !(await s.person.pending()) && !writes(s).length, 'a client that dies in the middle of a line leaves nothing behind');
-      check('T04', !!(await a.c.call(a.r.boards.name)).result && !!(await b.c.call(b.r.boards.name)).result, 'and the others go on');
-
-      const x = await prepare(a, t.jobs.windows);
-      if (isError(x.m) || !await s.person.pending(20000)) { skip('T05', `nothing was prepared: ${short(x.m)}`); return; }
-      const y = await prepare(b, t.jobs.windows);
-      check('T05', isError(y.m) || !writes(s).length, 'a second job while one is open is refused or waits as well', y.m);
       a.c.kill();
-      await sleep(1500);
-      check('T06', !writes(s).length, 'the client that asked dies: still nothing is written');
+      await sleep(1000);
+      check('T03', s.alive() && !(await s.person.pending()) && !writes(s).length, 'a client that dies in the middle of a line leaves nothing behind');
+      await admit(s, b.c, b.r);
+      const m = await b.c.call(b.r.boards.name);
+      check('T04', !!m.result && !isError(m), 'and its place is free for the next', m);
+      const y = await prepare(b, t.jobs.windows);
+      if (isError(y.m) || !await question(s, b, y.known)) { skip('T06', `nothing was prepared: ${short(y.m)}`); return; }
       b.c.kill();
+      await sleep(1500);
+      check('T06', !writes(s).length, 'the client that asked for a write dies: still nothing is written');
+    } finally { await s.close(); }
+  },
+
+  async allow(t, { check }) {
+    const s = await t.open();
+    try {
+      const x = await join_(s, 'modern', 'first', false);
+      const m = await x.c.call(x.r.boards.name);
+      const asked = await s.person.asked(5000);
+      check('N01', !!asked && /first/.test(asked.text ?? asked.name ?? ''), 'a client that is new in this run: the person is asked, with its name', { asked, m });
+      const got = [];
+      for (const role of ['supported', 'releases', 'plan', 'prepare', 'log', 'stop']) { const n = await act(x, role, { ...t.jobs.windows, plan: 'x', job: 'x' }); if (!isError(n)) got.push(x.r[role].name); }
+      check('N02', !got.length && !/2207|"maskrom"/i.test(JSON.stringify(data(m)) ?? ''), 'until then no tool gives anything', got);
+      check('N03', CODE.test(fault(data(m)).code ?? ''), `and the answer has a code (${fault(data(m)).code})`, m);
+      await s.person.allow(false);
+      const no = await x.c.call(x.r.supported.name);
+      check('N04', isError(no), 'the person said no: it stays closed', no);
+      x.c.kill(); await sleep(500);
+      const again = await join_(s, 'modern', 'first', false);
+      check('N05', isError(await again.c.call(again.r.supported.name)), 'also when the same client comes again');
+      again.c.kill(); await sleep(500);
+      const y = await join_(s, 'modern', 'second');
+      const ok = await y.c.call(y.r.supported.name);
+      check('N06', !!ok.result && !isError(ok), 'another client that is allowed can read', ok);
+      y.c.kill(); await sleep(500);
+      const z = await join_(s, 'modern', 'second', false);
+      check('N07', !isError(await z.c.call(z.r.supported.name)), 'and is not asked again in this run');
+      z.c.kill();
+      await sleep(500);
+      const line = await cli(s, s.cli(x.r.supported.name, {}, 'supported'), 60000);
+      check('C03', line.code === 0 && !fault(line.json).code, `the command line, new in this run, waits for the person and then answers (after ${line.took} ms)`, { code: line.code, out: short(line.out) });
+      check('N08', !writes(s).length && !(await s.person.pending()), 'nothing was written or prepared by all this');
     } finally { await s.close(); }
   },
 
   async offByDefault(t, { check }) {
     const s = await t.open({ enabled: false });
     try {
-      check('R01', !(s.listeners() ?? []).length && !s.endpoints().length, 'a new profile: nothing listens and there is no token', { listeners: s.listeners(), files: s.endpoints() });
-      const c = new Client(s.launch());
-      const m = await c.request('server/discover', {}, { ms: 10000 }).catch((e) => e);
-      let closed = c.exit ?? await until(() => c.exit, 500);
-      let answer = m, listed = null;
-      if (!closed && m?.result) { listed = await c.tools().catch(() => []); const b = bind(listed).boards ?? listed[0]; answer = b ? await c.call(b.name).catch((e) => e) : m; }
-      const words = `${c.stderr} ${short(answer?.error ?? answer?.result ?? '', 2000)}`;
-      check('R02', !(m instanceof Timeout) && (closed ? closed.code !== 0 : !!answer?.error || answer?.result?.isError === true), 'off: the launcher refuses at once, and does not hang', { closed, answer: short(answer?.message ?? answer) });
-      check('R03', /turn|enable|setting|switch|allow/i.test(words), 'and says that it has to be turned on in the app', words);
-      c.kill();
-      const cli = await runCli(s.cli('list_boards', {}));
-      check('R04', !cli.late && cli.code !== 0 && !!fault(cli.json).code && fault(cli.json).hasNext, 'the command line says the same, as JSON with a code and next steps', { code: cli.code, out: short(cli.out), err: short(cli.err) });
+      const heard = await s.listeners();
+      check('R01', !(heard ?? []).length && !s.endpoints().length, 'a new profile: nothing listens and there is no token', { listeners: heard, files: s.endpoints() });
+      // The launcher may not exist before the first time; it must not get through, that is all.
+      const c0 = new Client(s.launch());
+      const m0 = await c0.request('tools/call', { name: 'list_boards', arguments: {} }, { ms: 10000 }).catch((e) => e);
+      check('R02', !(m0 instanceof Timeout) && (m0 instanceof Error || isError(m0)), 'never turned on: the launcher gets nothing, and does not hang', short(m0?.message ?? m0));
+      c0.kill();
 
       await s.person.enable(true);
       const on = await join_(s);
@@ -204,6 +263,17 @@ export const scenarios = {
       const after = await on.c.call(on.r.boards.name, {}, { ms: 5000 }).catch((e) => e);
       check('R07', after instanceof Error || isError(after), 'turned off again: a client that is connected gets nothing more', short(after?.message ?? after));
       on.c.kill();
+      const c = new Client(s.launch());
+      const m = await c.request('server/discover', {}, { ms: 10000 }).catch((e) => e);
+      let closed = c.exit ?? await until(() => c.exit, 500);
+      let answer = m, listed = null;
+      if (!closed && m?.result) { listed = await c.tools().catch(() => []); const b = bind(listed).boards ?? listed[0]; answer = b ? await c.call(b.name).catch((e) => e) : m; }
+      const words = `${c.stderr} ${short(answer?.error ?? answer?.result ?? '', 2000)}`;
+      check('R08', !(m instanceof Timeout) && (closed ? closed.code !== 0 : !!answer?.error || answer?.result?.isError === true), 'turned off: a launcher started now refuses at once, and does not hang', { closed, answer: short(answer?.message ?? answer) });
+      check('R03', /turn|enable|setting|switch|allow/i.test(words), 'and says that it has to be turned on in the app', words);
+      c.kill();
+      const line = await runCli(s.cli('list_boards', {}));
+      check('R04', !line.late && line.code !== 0 && !!fault(line.json).code && fault(line.json).hasNext, 'the command line says the same, as JSON with a code and next steps', { code: line.code, out: short(line.out), err: short(line.err) });
     } finally { await s.close(); }
   },
 
@@ -212,7 +282,7 @@ export const scenarios = {
     let s = await t.open({ profile });
     const kept = join(profile, 'kept-by-the-test');
     try {
-      const l = s.listeners();
+      const l = await s.listeners();
       if (l === null) skip('L01', 'this system does not tell who listens'); else check('L01', l.every((x) => x.loopback), 'listens on this computer only', l);
       const files = s.endpoints();
       if (!files.length) skip('L02', 'no file with the way to the app was found'); else {
@@ -230,9 +300,13 @@ export const scenarios = {
         x.c.kill();
         await s.quit(); await s.close();
         s = await t.open({ profile });
+        await until(() => s.endpoints().length && readFileSync(s.endpoints()[0], 'utf8') !== first, 5000);
         const now = readFileSync(s.endpoints()[0], 'utf8');
         const next = JSON.parse(now);
         check('L04', !now.includes(token), 'the next start has another token');
+        const o = await join_(s, 'modern', undefined, false);
+        check('L08', isError(await o.c.call(o.r.supported.name)) && !!(await s.person.asked(5000)), 'and asks again whether the client may');
+        o.c.kill(); await sleep(500);
         // The new way with the old token: refused by the app itself.
         const old = readFileSync(kept, 'utf8');
         const { writeFileSync } = await import('node:fs');
@@ -277,15 +351,16 @@ export const scenarios = {
       const names = Object.keys(seen).map((r) => x.r[r].name).filter((n) => !log.includes(n));
       check('F07', !names.length, 'each call is in the app\'s log', names);
 
-      const cli = [];
+      const wrong = [];
+      x.c.kill();
+      await sleep(500);
       for (const role of ['boards', 'supported', 'releases']) {
-        const r = await runCli(s.cli(x.r[role].name, argsFor(role, x.r[role], t.jobs.windows), role), 60000);
-        if (r.code !== 0 || r.json === undefined) cli.push(`${role}: ${r.code} ${short(r.out)} ${short(r.err)}`);
+        const r = await cli(s, s.cli(x.r[role].name, argsFor(role, x.r[role], t.jobs.windows), role), 60000);
+        if (r.code !== 0 || r.json === undefined) wrong.push(`${role}, after ${r.took} ms: ${r.code} ${short(r.out)} ${short(r.err)}`);
       }
-      check('C01', !cli.length, 'the command line reads the same: 0, and one JSON document on stdout', cli);
+      check('C01', !wrong.length, 'the command line reads the same: 0, and one JSON document on stdout', wrong);
       const u = await runCli(s.cliRaw(['no-such-command']));
       check('C02', u.code !== 0 && !u.late && !!fault(u.json).code, 'an unknown command: not 0, and JSON with a code', { code: u.code, out: short(u.out) });
-      x.c.kill();
     } finally { await s.close(); }
   },
 
@@ -310,7 +385,7 @@ export const scenarios = {
       if (around.length) return;
       const y = await prepare(x, t.jobs[kind]);
       if (isError(y.m)) { check(`${K}01`, false, `${kind} on a TaishanPi 3M can be prepared (${y.at})`, y.m); return; }
-      const q = await s.person.pending(30000);
+      const q = await question(s, x, y.known);
       check(`${K}01`, !!q && /eras|overwrit|replac/i.test(q.text), 'the app\'s window asks, and says what is erased', q);
       check(`${K}02`, state(data(await act(x, 'job', y.known))) === 'waiting', 'the job says that it waits for a person', data(await act(x, 'job', y.known)));
       // Whatever a program can say, only the person's click counts. Also while the question is open.
@@ -323,18 +398,26 @@ export const scenarios = {
       await runCli(s.cli(x.r.prepare.name, { ...argsFor('prepare', x.r.prepare, y.known), confirm: true }, 'prepare'));
       await sleep(1500 * t.slow);
       check(`${K}03`, !writes(s).length, 'no tool, argument or command line writes before the person confirms', { writes: writes(s).length, answers: tries.map((m) => short(m?.message ?? m, 120)) });
-      const before = Date.now();
+      // A call that waits, while the question is open and so for as long as we like: cancelled, it is never answered.
+      let cancelled = null;
+      const waitKey = Object.keys(x.r.job.inputSchema?.properties ?? {}).find((k) => /wait/i.test(k));
+      if (waitKey) {
+        const max = x.r.job.inputSchema.properties[waitKey].maximum ?? 20;
+        const c = x.c.start('tools/call', { name: x.r.job.name, arguments: { ...argsFor('job', x.r.job, y.known), [waitKey]: Math.min(30, max) } }, { ms: 60000 });
+        await sleep(300);
+        const early = x.c.answers.find((a) => a.id === c.id);
+        x.c.notify('notifications/cancelled', { requestId: c.id, reason: 'test' });
+        if (early) skip(`${K}10`, `the call was over before it could be cancelled, asked to wait ${Math.min(30, max)}: ${short(data(early))}`);
+        else cancelled = c.id;
+      }
+      // Counted, not timed: the clocks of two processes differ by some milliseconds on Windows.
+      const early = writes(s).length;
       await s.person.confirm();
       const token = `p-${kind}`;
-      let waited = null, cancelled = null;
+      let waited = null;
       if (x.r.job.inputSchema?.properties && Object.keys(x.r.job.inputSchema.properties).some((k) => /wait/i.test(k))) {
         const k = Object.keys(x.r.job.inputSchema.properties).find((z) => /wait/i.test(z));
         const args = { ...argsFor('job', x.r.job, y.known), [k]: 5 };
-        const cancel = x.c.start('tools/call', { name: x.r.job.name, arguments: { ...args, [k]: 30 } }, { ms: 60000 });
-        await sleep(150);
-        const early = x.c.answers.some((a) => a.id === cancel.id);
-        x.c.notify('notifications/cancelled', { requestId: cancel.id, reason: 'test' });
-        if (early) skip(`${K}10`, 'the call was over before it could be cancelled'); else cancelled = cancel.id;
         waited = x.c.start('tools/call', { name: x.r.job.name, arguments: args }, { progressToken: token, ms: 60000 });
         await waited.answer.catch(() => {});
         await sleep(300);
@@ -347,7 +430,7 @@ export const scenarios = {
       // Looked at only now: when the job is over, the call would have been answered.
       if (cancelled !== null) { await sleep(500); check(`${K}10`, !x.c.answers.some((a) => a.id === cancelled), 'a cancelled call is not answered, also not when the job ends'); }
       const w = writes(s);
-      check(`${K}05`, w.length > 0 && w.every((e) => e.t >= before) && s.journal().some((e) => e.op === 'reset'), `the board got the data, after the click, and was restarted (${w.length} writes)`);
+      check(`${K}05`, early === 0 && w.length > 0 && s.journal().some((e) => e.op === 'reset'), `the board got the data, after the click, and was restarted (${w.length} writes)`);
       const lm = await act(x, 'log', y.known, { ms: 60000 });
       const raw = x.c.lines[x.c.lines.length - 1];
       check(`${K}06`, !!lm.result && !isError(lm) && !x.c.bad.length, `the job's log comes in one line, ${raw.length} characters`, x.c.bad);
@@ -363,13 +446,13 @@ export const scenarios = {
   async refusals(t, { check, skip }) {
     const codes = {};
     const expectFault = async (id, what, open, job, { confirm = null, before } = {}) => {
-      const s = await t.open(open);
+      const s = await t.open({ job: job === t.closed ? 'closed' : 'windows', ...open });
       try {
         const x = await join_(s);
         const y = await prepare(x, job);
         let d = y.d, end = null, m = y.m;
         if (!isError(m)) {
-          const q = await s.person.pending(20000);
+          const q = await question(s, x, y.known, 180000);
           if (q && confirm !== null) { await (confirm ? s.person.confirm() : s.person.refuse()); }
           else if (q) { check(id, false, `${what}: the question was opened`, q); return null; }
           end = await ended(x, y.known, 120000); d = end;
@@ -399,21 +482,35 @@ export const scenarios = {
 
   async stop(t, { check }) {
     for (const when of ['open', 'writing']) {
-      const s = await t.open({ board: { slowWrites: true } });
+      const s = await t.open({ board: { slowWrites: true } }), n = when === 'open' ? 'S0' : 'S1';
       try {
         const x = await join_(s);
         const y = await prepare(x, t.jobs.windows);
-        const n = when === 'open' ? 'S0' : 'S1';
-        if (isError(y.m) || !await s.person.pending(30000)) { check(`${n}1`, false, `stop, ${when}: nothing was prepared`, y.m); continue; }
-        if (when === 'writing') { await s.person.confirm(); await until(() => writes(s).length > 5, 120000); }
-        const m = await act(x, 'stop', y.known);
-        check(`${n}1`, !!m.result && !isError(m), `stop, ${when}: is taken`, m);
-        const d = await ended(x, y.known, 15000);
-        check(`${n}2`, state(d) === 'stopped', `stop, ${when}: the job says so`, d);
-        const a = writes(s).length;
-        await sleep(1500);
-        check(`${n}3`, writes(s).length === a && (when === 'writing' ? a > 0 : a === 0), `stop, ${when}: nothing more is written (${a})`, writes(s).length);
-        check(`${n}4`, !(await s.person.pending()), `stop, ${when}: no question is open`);
+        if (isError(y.m) || !await question(s, x, y.known)) { check(`${n}1`, false, `stop, ${when}: nothing was prepared`, y.m); continue; }
+        if (when === 'open') {
+          const m = await act(x, 'stop', y.known);
+          check('S01', !!m.result && !isError(m), 'an open question can be taken back by the tool', m);
+          const d = await ended(x, y.known, 15000);
+          check('S02', state(d) === 'stopped', 'the job says so', d);
+          await sleep(1500);
+          check('S03', !writes(s).length, 'nothing was written');
+          check('S04', !(await s.person.pending()), 'and the question is gone from the window');
+        } else {
+          await s.person.confirm();
+          await until(() => writes(s).length > 5, 120000);
+          const m = await act(x, 'stop', y.known), d = data(m), f = fault(d ?? {});
+          check('S11', CODE.test(f.code ?? '') && f.hasNext && state(d) !== 'stopped' && d?.withdrawn !== true, `no tool stops a write: the answer has a code and next steps (${f.code})`, m);
+          check('S15', /goes on|continu|still (writ|run)|not stop|cannot (be )?stop/i.test(JSON.stringify(d)), 'and says that the write goes on', d);
+          const a = writes(s).length;
+          const on = await until(() => writes(s).length > a + 3, 10000);
+          check('S12', !!on && state(data(await act(x, 'job', y.known))) === 'running', 'and it does go on', { before: a, after: writes(s).length });
+          await s.person.cancel();
+          const e = await ended(x, y.known, 30000);
+          check('S13', ['stopped', 'failed', 'refused'].includes(state(e)) && CODE.test(fault(e ?? {}).code ?? ''), 'the person\'s Cancel in the window ends it, and the job says so with a code', e);
+          const z = writes(s).length;
+          await sleep(1500);
+          check('S14', writes(s).length === z && !s.journal().some((q) => q.op === 'reset'), `nothing more is written after it (${z}), and the board is not restarted as if it were done`, writes(s).length);
+        }
         x.c.kill();
       } finally { await s.close(); }
     }
@@ -424,7 +521,7 @@ export const scenarios = {
     try {
       const x = await join_(s);
       const y = await prepare(x, t.jobs.windows);
-      if (!isError(y.m) && await s.person.pending(30000)) { await s.person.confirm(); await until(() => writes(s).length > 3, 120000); }
+      if (!isError(y.m) && await question(s, x, y.known)) { await s.person.confirm(); await until(() => writes(s).length > 3, 120000); }
       await s.quit();
       const m = await act(x, 'job', y.known, { ms: 8000 }).catch((e) => e);
       check('Q01', !(m instanceof Timeout) && !m?.result?.structuredContent?.progress && (m instanceof Error || isError(m)), 'the app is closed during a job: the client is told, and does not hang', short(m?.message ?? m));
@@ -435,8 +532,8 @@ export const scenarios = {
       const l = c.exit || n?.error ? n : await c.call('list_boards', {}, { ms: 8000 }).catch((e) => e);
       check('Q03', !(l instanceof Timeout) && (l instanceof Error || isError(l)) && /run|start|open/i.test(`${c.stderr} ${short(l?.message ?? l, 2000)}`), 'no app: the launcher says that it has to be started', { err: c.stderr, m: short(l?.message ?? l) });
       c.kill();
-      const cli = await runCli(s.cli('list_boards', {}));
-      check('Q04', !cli.late && cli.code !== 0 && CODE.test(fault(cli.json).code ?? '') && fault(cli.json).hasNext, 'the command line too, as JSON with a code and next steps', { code: cli.code, out: short(cli.out) });
+      const line = await runCli(s.cli('list_boards', {}));
+      check('Q04', !line.late && line.code !== 0 && CODE.test(fault(line.json).code ?? '') && fault(line.json).hasNext, 'the command line too, as JSON with a code and next steps', { code: line.code, out: short(line.out) });
     } finally { await s.close(); }
   },
 };

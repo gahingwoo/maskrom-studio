@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 const file = new URL('./binding.json', import.meta.url);
-export const given = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+export const given = process.env.AI_CONTROL_TARGET === 'app' && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 
 export const ROLES = {
   stop: /stop|cancel|abort/i, prepare: /prepare|request|start|submit|propose|stage/i, plan: /plan|preview|dry/i, log: /log/i, releases: /release|version|image/i,
