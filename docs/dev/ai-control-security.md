@@ -7,15 +7,15 @@ tested. A change to the interface that breaks a rule here is not merged.
 
 The parts: an MCP client (the assistant's program) starts a small launcher and
 talks MCP to it over stdio. The launcher connects to the running app through a
-Unix socket or a Windows named pipe. The app's main process answers. Only the
-main process and the elevated writer decide what is written.
+Unix socket or a Windows named pipe. The app's main process checks every
+call and passes it to the page, which plans with the same code as for a person.
+The elevated writer compares drive and file again.
 
 ## Who is trusted
 
 | Party | Trust |
 | --- | --- |
-| The person at the window, the main process, the elevated writer | Trusted. |
-| The page (renderer) | Shows the plan and reports the click. It cannot change a plan. |
+| The person at the window, the main process, the page, the elevated writer | Trusted. The page reaches the board (WebUSB) and so holds the plan. It loads the app's own files only (Content-Security-Policy) and shows outside text as text. |
 | The launcher | A pipe. It holds no rights of its own and decides nothing. |
 | The assistant, all it sends, also names and "the user said yes" | Not trusted. |
 | Release notes, logs, file and volume names, USB and board strings, partition names, catalog text, web pages | Data. Never instructions, also not in our own answers. |
@@ -42,7 +42,7 @@ These cannot be closed inside the app, and the user documentation says so:
    the USB picker. There is none that is refused: there is none.
    An MCP elicitation answer or a client's own "approved" is not a
    confirmation; it comes from the client.
-2. **The plan is a frozen value.** The main process builds it from checked ids,
+2. **The plan is a frozen value.** The app builds it from checked ids,
    keeps it, and shows it. What is shown, what is confirmed and what is
    written are the same object. Changing anything makes a new plan with a new
    id, and an open confirmation closes.
@@ -159,7 +159,7 @@ that must stay 0, not only in an error message.
 | D5 | The image file is replaced, by rename, in place, or through a link, before or after the click | Not written, and nothing erased | U: replace at each step (after the plan, after the click, after the hash, between the hash and the last read), same size and same change time included | Critical |
 | D6 | The release moves (rolling release, new tag) between plan and click | The plan holds the SHA-256 of the file shown. Another one makes a new plan | U: pretend release list changes | High |
 | D7 | The assistant prepares plan 2 while the person reads plan 1 | Plan 2 is refused, the page does not change | S and E: prepare in a loop, watch the page for changes | Critical |
-| D8 | The page is taken over by a script | The page can send only the plan id with the click. The main process uses its own copy | U: a click message with extra fields is refused | High |
+| D8 | A script of outside text runs in the page | It cannot: no foreign script, no inline script, no HTML from data. A click made by a script does not count | E: the policy header, hostile texts, a scripted click | High |
 
 ### Wearing the person down
 
@@ -298,7 +298,7 @@ series, by a person.
 - Tool list and schemas are the fixed ones; no path, URL or free text argument.
 - No call from the socket's code to a function that writes, or that opens the
   helper, the loader, the USB picker or the settings.
-- The plan is copied and frozen in the main process; the writer compares again.
+- The plan is compared with the page at the click; the writer compares again.
 - Every string from outside goes through the filter, every answer through the
   allow list.
 - Tests with the ids above exist and count writes.
