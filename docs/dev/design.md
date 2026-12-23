@@ -349,6 +349,7 @@ from the recommended set. Logged in `woa-stage.log`.
 | Diagnostic data | on | `Policies\Microsoft\Windows\DataCollection` AllowTelemetry=1 (Required; 0 only works on Enterprise and Education) | delete the value |
 | Search indexer | on | WSearch DelayedAutostart=1 | `sc config wsearch start= auto` |
 | SysMain | on | SysMain Start=4 | `sc config sysmain start= auto` |
+| Services share processes | on | `Control` SvcHostSplitThresholdInKB=4718592 (4.5 GB; Windows' default is 3.5 GB), so a 4 GB board groups services into fewer svchost.exe, as Windows does below 3.5 GB | delete the value, restart |
 | Classic right-click menu | on | empty default value at `CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32` in the user's classes: in the default profile's UsrClass.dat when present, and by a RunOnce value at each new user's first sign-in (HKCU\Software\Classes is UsrClass.dat, not NTUSER.DAT) | delete `HKCU\Software\Classes\CLSID\{86ca1aa0-...}`, sign in again |
 | No drivers from Windows Update | on | `Policies\Microsoft\Windows\WindowsUpdate` ExcludeWUDriversInQualityUpdate=1, so updates cannot replace the test-signed RK3576 drivers | delete the value |
 | Remove Edge | off | Edge package stub removed; `Program Files (x86)\Microsoft\Edge`, its uninstall entries and shortcuts deleted; `Policies\Microsoft\EdgeUpdate` Install/Update{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}=0 and `Microsoft\EdgeUpdate` DoNotUpdateToEdgeWithChromium=1 | delete the policy values, install Edge from microsoft.com/edge |
@@ -476,7 +477,8 @@ starts the eMMC first whenever it holds a bootloader, so the card starts
 only once that is erased, or through the firmware's "Armbian (U-Boot)"
 entry (on edk2-rk3576 main for the TaishanPi 3M only). The TaishanPi 3M's
 BootROM never boots SD (eMMC, then USB), so a card needs a bootloader on
-the eMMC that loads it.
+the eMMC that loads it. A factory `update.img` as a card, which boards start
+cards, and the design of an upgrade card: [SD cards](sd-cards.md).
 
 ## Upgrading the firmware, keeping Windows and the settings
 

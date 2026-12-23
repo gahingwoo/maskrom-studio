@@ -51,7 +51,7 @@ export function boardDevices(board: BoardId, build: number): BoardDevice[] {
 
 /** What a driver folder drives, as a message key. */
 const WHAT: Record<string, string> = {
-  dwcsdhc: 'emmc', dwcmshc: 'sd', 'wp-dwcmshc': 'sd', rk3xnvme: 'nvme', rk3xgpio: 'gpio', rk3xi2c: 'i2c', pl330dma: 'dma',
+  dwcsdhc: 'emmc', dwcmshc: 'sd', 'wp-dwcmshc': 'sd', rk3xnvme: 'nvme', rk3xnvme11: 'nvme', rk3xgpio: 'gpio', rk3xi2c: 'i2c', pl330dma: 'dma',
   dwc_eqos: 'ethernet', rk3xspi: 'spi', vdpu383: 'video', rk3xsaradc: 'adc', rk3xuart: 'uart', rk806pwrkey: 'pwrkey', rkled: 'led',
   rkeeprom: 'eeprom', gt9271: 'touch', ft5x06: 'touch', gp7101: 'backlight', bcm4345bt: 'bluetooth', rtkbtusb: 'bluetooth',
   bcmwlwdi: 'wifi', bcmwlwifi: 'wifi', rtw8852bewifi: 'wifi', rk3xi2sbus: 'audio', csaudiork3x: 'audio', es8323: 'audio',

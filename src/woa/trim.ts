@@ -40,6 +40,8 @@ export interface TrimOptions {
   searchDelayed: boolean;
   /** SysMain (Superfetch) off. */
   sysmain: boolean;
+  /** Windows' services share processes, as Windows itself has it below 3.5 GB of memory (SvcHostSplitThresholdInKB). */
+  serviceGroups: boolean;
   /** The classic (Windows 10 style) right-click menu for every new user. */
   classicMenu: boolean;
   /** Remove the Store and its purchase app (most inbox apps then cannot update). */
@@ -59,7 +61,7 @@ export interface TrimOptions {
 /** Nothing trimmed. */
 export const NO_TRIM: TrimOptions = {
   apps: false, onedrive: false, copilot: false, widgets: false, edgeBackground: false, suggestions: false,
-  telemetry: false, searchDelayed: false, sysmain: false, classicMenu: false, removeStore: false, removeEdge: false, chrome: false,
+  telemetry: false, searchDelayed: false, sysmain: false, serviceGroups: false, classicMenu: false, removeStore: false, removeEdge: false, chrome: false,
   wuDrivers: false,
 };
 
@@ -72,7 +74,7 @@ export const NO_TRIM: TrimOptions = {
  */
 export const RECOMMENDED_TRIM: TrimOptions = {
   ...NO_TRIM, apps: true, onedrive: true, copilot: true, widgets: true, edgeBackground: true, suggestions: true,
-  telemetry: true, searchDelayed: true, sysmain: true, classicMenu: true, chrome: true, wuDrivers: true,
+  telemetry: true, searchDelayed: true, sysmain: true, serviceGroups: true, classicMenu: true, chrome: true, wuDrivers: true,
 };
 
 export const TRIM_KEYS = Object.keys(NO_TRIM) as Array<keyof TrimOptions>;
@@ -187,6 +189,13 @@ export function chromeAssociations(): string {
     ...['.htm', '.html', '.pdf', '.shtml', '.svg', '.webp', '.xht', '.xhtml', 'ftp', 'http', 'https'].map(a), '</DefaultAssociations>', ''].join('\r\n');
 }
 
+/**
+ * Windows runs most services in a process of their own when the machine has
+ * more memory than this (default 3.5 GB, 3670016 KB). 4.5 GB: a board with
+ * 4 GB groups them, one with 8 GB is as before.
+ */
+export const SVCHOST_SPLIT_KB = 4718592;
+
 const reg = (key: string, name: string, type: 'REG_DWORD' | 'REG_SZ' | 'REG_EXPAND_SZ', data: string | number) =>
   `reg add "${key}" /v ${name} /t ${type} /d "${data}" /f >> "%LOG%" 2>&1`;
 
@@ -269,6 +278,10 @@ export function trimCmd(o: TrimOptions): string {
   if (o.sysmain) {
     l.push('rem SysMain (Superfetch) off: on a 4 GB board with an eMMC it mostly adds reads at boot.',
       reg(`${SY}\\Services\\SysMain`, 'Start', 'REG_DWORD', 4));
+  }
+  if (o.serviceGroups) {
+    l.push('rem Services share processes up to 4.5 GB of memory (Windows: up to 3.5 GB), fewer svchost.exe on a 4 GB board.',
+      reg(`${SY}\\Control`, 'SvcHostSplitThresholdInKB', 'REG_DWORD', SVCHOST_SPLIT_KB));
   }
   if (o.classicMenu) {
     const clsid = `Software\\Classes\\CLSID\\${CLASSIC_MENU_CLSID}\\InprocServer32`;

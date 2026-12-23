@@ -28,7 +28,7 @@ const nameOf = (r: Uint8Array): string => {
   if (r[0] === OP.vendor && r.length > 7) return `loader request 0x${v.getUint16(5, true).toString(16)} with ${r.length - 7} bytes`;
   if (r[0] === OP.bulk && r.length >= 40) {
     const c = r[9 + 15];
-    const what = ({ 0x14: 'read', 0x15: 'write', 0x1a: 'flash info', 0x2a: 'select storage', 0x2b: 'read storage', 0xff: 'reset' } as Record<number, string>)[c] ?? `command 0x${c.toString(16)}`;
+    const what = ({ 0x14: 'read', 0x15: 'write', 0x1a: 'flash info', 0x1b: 'chip info', 0x2a: 'select storage', 0x2b: 'read storage', 0xaa: 'capability', 0xff: 'reset' } as Record<number, string>)[c] ?? `command 0x${c.toString(16)}`;
     return c === 0x14 || c === 0x15 ? `${what} at sector ${v.getUint32(9 + 17, false)}, ${v.getUint16(9 + 22, false) * 512} bytes` : what;
   }
   return ({ [OP.hello]: 'hello', [OP.list]: 'list the devices', [OP.open]: 'open the board', [OP.close]: 'close the board' } as Record<number, string>)[r[0]] ?? 'request';

@@ -45,8 +45,8 @@ import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
 import { SELFTEST_FILE, selfTestScript } from './selftest';
 import { desktopScripts } from './desktop-tools';
 import { BROWSER_GPU_FILE, browserGpuScript } from './browser-gpu';
-import { layoutIni, planLayout, WHOLE_DISK, type Layout, type LayoutChoice } from './windows-layout';
-import { ATTR_LEGACY_BOOTABLE, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts } from './armbian-hybrid';
+import { ESP_MIB, GiB, layoutIni, MiB, MIN_WINDOWS_CHOSEN, MSR_MIB, planLayout, WHOLE_DISK, type Layout, type LayoutChoice } from './windows-layout';
+import { ATTR_LEGACY_BOOTABLE, minArmbianBytes, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts } from './armbian-hybrid';
 import type { FreshFirmware } from './fresh-firmware';
 
 const ALIGN = 2048; // 1 MiB
@@ -267,9 +267,10 @@ export function planStage(o: StageInput): StagePlan {
   // the script's numbers do not change its cluster count, so two passes settle it.
   // The drivers' test certificates: WinPE's driver catalogs, the driver package's and those of the extra drivers.
   const setup0: SetupOptions = o.setup ?? { skipSetup: null, ssh: false, sshKey: '' };
-  // From an SD card: os-setup-pending on the new ESP until SetupComplete.cmd, so that the firmware follows the
-  // boot order through Windows setup's restarts even when Armbian was the default system (OsPicker.c).
-  const setup: SetupOptions = viaSd ? { ...setup0, osSetupPending: true } : setup0;
+  // On every install: the board's default system may be Armbian, from an install before this one or set by hand,
+  // and the app cannot see that for a drive. Without os-setup-pending on the new ESP (stage-scripts.ts 4e)
+  // Armbian would take the restarts of Windows setup.
+  const setup: SetupOptions = { ...setup0, osSetupPending: true };
   const extras = (o.extras ?? []).filter((e) => e.data.length > 0);
   for (const e of extras) {
     if (!/^(openssh|extra-drivers|rk3576-drivers|third-party|chrome|rk3576-tools|charsiu)\/[^\\:*?"<>|]+$/.test(e.path) || e.path.split('/').some((p) => p === '..' || p === '')) {
@@ -319,6 +320,15 @@ export function planStage(o: StageInput): StagePlan {
     if (o.armbian.partitionBytes < root) {
       throw new StageError(`The Armbian partition (${(o.armbian.partitionBytes / 1e9).toFixed(1)} GB) is smaller than Armbian's root file system (${(root / 1e9).toFixed(1)} GB). Nothing was written.`);
     }
+    // The page asks before the board is there and takes it for a 64 GB one; here its real size counts, as the page counts it.
+    const most = Math.floor(((lastUsable + 1 - windowsFirst) * SECTOR - (ESP_MIB + MSR_MIB + 2) * MiB - MIN_WINDOWS_CHOSEN) / GiB);
+    const has = `The eMMC on this board has ${(o.diskBytes / 1e9).toFixed(1)} GB (${o.diskBytes} bytes)`;
+    if (most * GiB < minArmbianBytes(root, false)) {
+      throw new StageError(`${has}, which is too small for Windows and Armbian together: Windows alone needs ${MIN_WINDOWS_CHOSEN / GiB} GB. Use a board with 64 GB or more, or install only one of the two. Nothing was written.`);
+    }
+    if (o.armbian.partitionBytes > most * GiB) {
+      throw new StageError(`${has}, which leaves at most ${most} GB for Armbian, because Windows needs ${MIN_WINDOWS_CHOSEN / GiB} GB. Choose a smaller share for Armbian. Nothing was written.`);
+    }
     linuxSectors = alignUp(Math.ceil(o.armbian.partitionBytes / SECTOR));
     linuxFirst = alignDown(lastUsable + 1 - linuxSectors);
     if (!resizeLeavesTableAlone(linuxFirst + linuxSectors - 1, diskSectors)) throw new StageError('The Armbian partition would not end at the end of the eMMC.');
@@ -363,7 +373,7 @@ export function planStage(o: StageInput): StagePlan {
     certificates: certs.map((c) => c.thumbprint).join(' ') || 'none',
     linux_offset: o.armbian ? linuxFirst * SECTOR : 'none',
     ...(setup.armbianOnSd ? { armbian_sd: 1 } : {}),
-    ...(setup.osSetupPending ? { os_setup_pending: 1 } : {}),
+    os_setup_pending: 'auto',
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
   });
   const when = o.now ?? new Date();

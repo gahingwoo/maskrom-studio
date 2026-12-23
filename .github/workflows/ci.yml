@@ -3,13 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
+  # Pull requests get the short check (contributor.yml); all of this runs there
+  # when a maintainer sets the label "full-test" (full-test.yml).
+  workflow_call:
   workflow_dispatch:
     inputs:
       macos:
-        description: The macOS job too
-        type: boolean
-        default: true
+        description: The macOS job (its runners are scarce); auto runs it when files it tests changed
+        type: choice
+        options: [auto, "true", "false"]
+        default: auto
 
 permissions:
   contents: read
@@ -58,7 +61,9 @@ jobs:
           done
           exit 1
       - name: Shell scripts
-        run: shellcheck -S warning install.sh packaging/*.sh scripts/*.sh
+        run: shellcheck -S warning install.sh packaging/*.sh scripts/*.sh test/release-scripts/run.sh
+      - name: Release in two steps, retries, install.sh before the DMGs are there (a pretend GitHub)
+        run: bash test/release-scripts/run.sh
       - run: npm run typecheck
       - name: Unit tests (staged layout, file systems, Maskrom through the WASM against a pretend board)
         run: npm test
@@ -84,6 +89,10 @@ jobs:
         run: xvfb-run -a node scripts/electron-maskrom-e2e.mjs
       - name: Staged Windows install inside Electron against a pretend TaishanPi 3M
         run: xvfb-run -a node scripts/electron-woa-e2e.mjs
+      - name: The same with the board in Loader mode, through WebUSB and through the Windows way
+        run: |
+          LOADER_MODE=1 xvfb-run -a node scripts/electron-woa-e2e.mjs
+          LOADER_MODE=1 VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-woa-e2e.mjs
       - name: ROCK 4D firmware to the SPI NOR, keeping the UEFI settings, inside Electron against a pretend ROCK 4D
         run: xvfb-run -a node scripts/electron-rock4d-e2e.mjs
       - name: ROCK 4D Armbian next to Windows (NVMe and SD card), the firmware checked first, inside Electron
@@ -108,8 +117,12 @@ jobs:
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
       - name: The Windows way to a board (Rockusb helper simulated), page to helper, inside Electron
         run: xvfb-run -a node scripts/electron-rockusb-e2e.mjs
+      - name: Writing over the firmware's USB disk mode and back to MaskROM (pretend board), inside Electron
+        run: xvfb-run -a node scripts/electron-usb-disk-e2e.mjs
       - name: Windows onto the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
         run: xvfb-run -a node scripts/electron-windows-emmc-e2e.mjs
+      - name: Windows and Armbian on the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
+        run: ROOT_MIB=512 xvfb-run -a node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
         run: |
           for e in woa rock4d rock4d-hybrid rock4d-armbian cm5io-hybrid tspi1m-armbian tspi1m-windows; do
@@ -117,6 +130,10 @@ jobs:
             VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-$e-e2e.mjs || exit 1
             echo "::endgroup::"
           done
+      - name: The Partitions page (back up, write, erase, tables), through WebUSB and through the Windows way, inside Electron
+        run: |
+          xvfb-run -a node scripts/electron-partitions-e2e.mjs
+          VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-partitions-e2e.mjs
       - name: MaskROM writes off on Windows, unchanged on Linux and macOS (platform name only)
         run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron
@@ -223,6 +240,18 @@ jobs:
         run: |
           node C:\w\hb.cjs ${{ matrix.board }} 22631 C:\p ci C:\w\winpe.img C:\w\wim\boot.wim C:\hb C:\w\emmc.vhd
           if ($LASTEXITCODE) { throw 'staging' }
+          $d11 = 'C:\hb\rk3576-drivers\rk3xnvme11'
+          if ('${{ matrix.board }}' -eq 'tspi4m' -and -not (Test-Path $d11)) {
+            # No released package has rk3xnvme11 yet: rk3xnvme from the package, its INF opened to Windows 11.
+            $zip = (Get-ChildItem C:\p\ci -Recurse -Filter *.zip | Select-Object -First 1).FullName
+            Expand-Archive $zip -DestinationPath C:\w\pkg -Force
+            Copy-Item (Get-ChildItem C:\w\pkg -Recurse -Directory -Filter rk3xnvme | Select-Object -First 1).FullName $d11 -Recurse
+            $inf = Get-Content $d11\rk3xnvme.inf -Raw
+            $new = $inf -replace '(?m)^\[RKNVME\.NTARM64\.10\.0\.\.\.22000\]', "[RKNVME.NTARM64.10.0...22000]`r`n%RKNVME.DeviceDesc% = RKNVME_Inst,PCI\CC_010802"
+            if ($new -eq $inf) { throw 'the INF has no Windows 11 section to open' }
+            Set-Content -Encoding ascii $d11\rk3xnvme11.inf $new
+            Remove-Item $d11\rk3xnvme.inf
+          }
           cmd /c C:\hb\host-build.cmd
           $rc = $LASTEXITCODE
           Get-Content C:\hb\host-build.log
@@ -262,7 +291,22 @@ jobs:
             if (-not (Test-Path $t) -or (Get-FileHash $t).Hash -ne (Get-FileHash $f.FullName).Hash) { $bad += "firmware: $t" }
           }
           foreach ($f in 'woa-firstboot.ps1', 'SetupComplete.cmd', 'woa-selftest.ps1') { if (-not (Test-Path "$w\Windows\Setup\Scripts\$f")) { $bad += $f } }
+          if ('${{ matrix.board }}' -eq 'tspi4m') {
+            # stornvme.inf in neither driver database, and our driver in one.
+            $all = @()
+            foreach ($h in 'DRIVERS', 'SYSTEM') {
+              reg load HKLM\CHD "$w\Windows\System32\config\$h" | Out-Null
+              if ($LASTEXITCODE) { throw "reg load $h" }
+              $v = @(reg query 'HKLM\CHD\DriverDatabase\DeviceIds\PCI\CC_010802' 2>$null | Select-String '^\s+(\S+\.inf)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              reg unload HKLM\CHD | Out-Null
+              Write-Host "$h hive, NVMe: $($v -join ', ')"
+              if ($v -contains 'stornvme.inf') { $bad += "stornvme.inf in the $h hive" }
+              $all += $v
+            }
+            if (-not ($all -like 'oem*.inf')) { $bad += 'no NVMe driver of ours in either hive' }
+          }
           reg load HKLM\CHK "$w\Windows\System32\config\SYSTEM" | Out-Null
+          if ('${{ matrix.board }}' -eq 'tspi4m' -and (Get-ItemProperty 'HKLM:\CHK\ControlSet001\Services\stornvme').Start -ne 4) { $bad += 'stornvme is on' }
           if ((Get-ItemProperty 'HKLM:\CHK\ControlSet001\Services\sdstor' -ErrorAction SilentlyContinue).Start -ne 0) { $bad += 'sdstor Start' }
           foreach ($s in 'dwcsdhc') { if (-not (Test-Path "HKLM:\CHK\ControlSet001\Services\$s")) { Write-Host "::notice::no service $s in the offline image" } }
           [gc]::Collect(); reg unload HKLM\CHK | Out-Null
@@ -314,7 +358,7 @@ jobs:
     name: Windows onto the eMMC from a Windows PC, simulated board
     needs: wasm
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
@@ -330,14 +374,47 @@ jobs:
       - run: npm run build
       - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
         run: node scripts/electron-windows-emmc-e2e.mjs
+      # Armbian's image is 4.5 GiB unpacked here, about what a real one is.
+      - name: Windows and Armbian on one eMMC, from the download to the restart, 32 GB refused, on Windows itself
+        run: node scripts/electron-windows-dual-boot-e2e.mjs
       - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts test/setup-restarts.test.ts test/loader-mode.test.ts
+
+  mac-needed:
+    name: Did files of the macOS job change
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      # Always on main; on a branch when what it tests differs from main.
+      - id: look
+        env:
+          ASKED: ${{ inputs.macos }}
+        run: |
+          case "$GITHUB_EVENT_NAME/$ASKED" in
+            push/*|*/true) run=true ;;
+            */false) run=false ;;
+            *) git diff --name-only origin/main...HEAD > "$RUNNER_TEMP/changed"
+               run=$(sh scripts/mac-files.sh < "$RUNNER_TEMP/changed") ;;
+          esac
+          echo "macOS job: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
+    needs: mac-needed
+    if: needs.mac-needed.outputs.run == 'true'
     runs-on: macos-15
     timeout-minutes: 20
+    # One macOS job at a time; a version tag's takes the runner (release.yml).
+    concurrency:
+      group: macos-arm64
+      queue: max
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
@@ -353,6 +430,8 @@ jobs:
       - run: command -v xz || brew install xz
       - name: Write, read back, refuse the system disk, cancel
         run: node test/e2e/sd-ramdisk-mac.mjs
+      - name: The board as a USB disk (rawdisk --session, authopen, a RAM disk)
+        run: node test/e2e/disk-session-mac.mjs
       - name: In-app update, swap the app for the one in a DMG (real hdiutil, ditto, xattr)
         run: node test/e2e/update-dmg-mac.mjs
       # The three casks of gahingwoo/homebrew-tap as scripts/bump-cask.mjs
@@ -401,6 +480,35 @@ jobs:
         run: node test/e2e/sd-loop.mjs
       - name: The packed writer's board and drive jobs load what they need
         run: node test/e2e/packed-jobs.mjs
+      - name: The writer as the helper for the board as a USB disk
+        run: node test/e2e/disk-session-linux.mjs
+
+  rawdisk-win:
+    name: Disk helper on Windows ${{ matrix.arch }}, against a virtual disk
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, arch: x64 }
+          - { runner: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Dependencies (no native addons needed here)
+        shell: bash
+        run: npm ci --ignore-scripts && node node_modules/esbuild/install.js
+      - name: Build the helper
+        shell: bash
+        run: |
+          mkdir -p build-res/writer
+          node --input-type=module -e "import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
+      - name: Refusals, volume locks, protected regions, read back
+        run: node scripts/rawdisk-win-check.mjs
 
   browser-gpu:
     name: Browser switch cleanup script (Windows PowerShell 5.1)

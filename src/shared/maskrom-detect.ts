@@ -15,11 +15,14 @@ export interface SeenDevice {
   productId: number;
   /** Windows: could the device be opened (false: no WinUSB driver)? null when not tried. */
   opens: boolean | null;
+  /** Rockchip's Loader mode (an odd USB version) instead of MaskROM. */
+  loader?: boolean;
 }
 
 export type MaskromStatus =
   | { kind: 'none' }
-  | { kind: 'ready' }
+  /** `loader`: in Loader mode, which the app takes as well (maskrom/loader-mode.ts). */
+  | { kind: 'ready'; loader?: true }
   | { kind: 'no-driver' }
   | { kind: 'wrong-driver'; service: string }
   | { kind: 'other-soc'; pid: string }
@@ -36,7 +39,11 @@ export interface PnpDevice {
   productId: number;
   /** The bound driver's service name ("WinUSB", "rockusb", ...); "" when no driver is installed. */
   service: string;
+  /** It has the serial number of a running system's U-Boot, not of the loader this app sends: Loader mode. */
+  loader?: boolean;
 }
+
+const ready = (loader?: boolean): MaskromStatus => (loader ? { kind: 'ready', loader: true } : { kind: 'ready' });
 
 /**
  * Windows: the state of the chosen board's driver. The app reaches the board through Rockchip's Rockusb
@@ -48,7 +55,7 @@ export function rockusbStatus(pnp: PnpDevice[], pid: number): MaskromStatus {
   const d = pnp[0];
   if (d.productId !== pid) return { kind: 'other-soc', pid: `${hex(ROCKCHIP_VID)}:${hex(d.productId)}` };
   if (!d.service) return { kind: 'no-driver' };
-  return d.service.toLowerCase() === 'rockusb' ? { kind: 'ready' } : { kind: 'wrong-driver', service: d.service };
+  return d.service.toLowerCase() === 'rockusb' ? ready(d.loader) : { kind: 'wrong-driver', service: d.service };
 }
 
 const isWinusb = (service: string) => service.toLowerCase() === 'winusb';
@@ -68,5 +75,5 @@ export function maskromStatus(devices: SeenDevice[], pid = RK3576_MASKROM_PID, p
   const d = rk[0];
   if (d.productId !== pid) return { kind: 'other-soc', pid: `${hex(ROCKCHIP_VID)}:${hex(d.productId)}` };
   if (d.opens === false) return { kind: 'no-driver' };
-  return { kind: 'ready' };
+  return ready(d.loader);
 }

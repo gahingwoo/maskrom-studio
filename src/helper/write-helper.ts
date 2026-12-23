@@ -166,6 +166,7 @@ export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void):
 export async function main(argv: string[]): Promise<number> {
   // Maskrom Studio: writing the board this runs on (helper/board-write.ts).
   if (argv.includes('--job')) return boardMain(argv);
+  if (argv.includes('--disk-session')) return sessionMain(argv);
   let args: HelperArgs;
   try {
     args = parseArgs(argv);
@@ -190,6 +191,42 @@ export async function main(argv: string[]): Promise<number> {
     code = 1;
   }
   await new Promise<void>((r) => sock.end(r));
+  return code;
+}
+
+/**
+ * The board's storage while it is a USB disk: after the token line the socket carries the frames of
+ * usbdisk/frames.ts. On Linux they are served here (disk-session.ts), on Windows by maskrom-studio-rawdisk.exe,
+ * the program next to this one, which inherits the administrator rights.
+ */
+async function sessionMain(argv: string[]): Promise<number> {
+  const get = (k: string) => argv[argv.indexOf(`--${k}`) + 1];
+  const sock: Socket = await new Promise((resolve, reject) => {
+    const s = connect(get('socket'), () => resolve(s));
+    s.on('error', reject);
+  });
+  sock.write(`${JSON.stringify({ type: 'hello', token: get('token') } satisfies HelperMessage)}\n`);
+  const gone = new Promise<number>((resolve) => { sock.on('close', () => resolve(0)); sock.on('error', () => resolve(1)); });
+  if (process.platform === 'win32') {
+    const { spawn } = await import('node:child_process');
+    const { dirname, join } = await import('node:path');
+    const child = spawn(join(dirname(process.execPath), 'maskrom-studio-rawdisk.exe'), ['--session'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    child.on('error', () => sock.destroy());
+    child.on('close', () => sock.destroy());
+    child.stdin.on('error', () => { /* it ended; 'close' says so */ });
+    sock.pipe(child.stdin);
+    child.stdout.pipe(sock);
+    return gone;
+  }
+  const { DiskSession, linuxDeps } = await import('./disk-session');
+  const { FrameReader, frame } = await import('../rockusb/frames');
+  const session = new DiskSession(await linuxDeps());
+  let last: Promise<void> = Promise.resolve();
+  const reader = new FrameReader((r) => { last = last.then(async () => { sock.write(frame(await session.handle(r))); }); });
+  sock.on('data', (d) => { try { reader.push(d); } catch { sock.destroy(); } });
+  const code = await gone;
+  await last;
+  session.close();
   return code;
 }
 

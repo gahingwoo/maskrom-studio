@@ -11,6 +11,8 @@ import { crcCcitt } from '../src/rockusb/protocol';
 
 const SECTOR = 512;
 const PAGE = 1 << 16;
+const ZEROS = new Uint8Array(PAGE);
+const isZero = (d: Uint8Array) => Buffer.compare(d, ZEROS) === 0;
 
 export class FakeStore {
   pages = new Map<number, Uint8Array>();
@@ -20,6 +22,8 @@ export class FakeStore {
       const page = Math.floor((at + done) / PAGE);
       const off = (at + done) % PAGE;
       const n = Math.min(PAGE - off, d.length - done);
+      // A whole page of zeros reads the same without one: gigabytes of them cost no memory.
+      if (n === PAGE && isZero(d.subarray(done, done + n))) { this.pages.delete(page); done += n; continue; }
       let p = this.pages.get(page);
       if (!p) { p = new Uint8Array(PAGE); this.pages.set(page, p); }
       p.set(d.subarray(done, done + n), off);
@@ -46,6 +50,18 @@ export interface FakeRockusbOptions {
   service?: string;
   /** The loader runs already (an earlier try). */
   loader?: boolean;
+  /** Rockchip's Loader mode: the maker's U-Boot runs, with a serial number of its own and bcdUSB 0x0201. */
+  loaderMode?: boolean;
+  /** Loader mode without a serial number: Windows makes the same name as in MaskROM mode. */
+  noSerial?: boolean;
+  /** The helper could not read the device descriptor. */
+  noDescriptor?: boolean;
+  /** The chip as the loader names it ('' for zeros), the first two capability bytes, the commands the loader lacks. */
+  chip?: string;
+  capability?: [number, number];
+  lacks?: number[];
+  /** What reset with subcode 3 brings: MaskROM mode unless given; the same Loader again; or no Rockchip device. */
+  resetTo?: 'maskrom' | 'loader' | 'away';
   /** The serial number says loader, but nothing answers rfi, and a new loader does not help. */
   dead?: boolean;
   /** rfi fails this many times after the loader. */
@@ -80,6 +96,10 @@ export class FakeRockusb {
   loader: boolean;
   present = true;
   resets = 0;
+  /** Resets with subcode 3, not counted in `resets`. */
+  toMaskromResets = 0;
+  /** In Loader mode now. */
+  loaderMode: boolean;
   writes = 0;
   /** Loader requests that arrived whole, with a right CRC: [0x471 or 0x472, bytes]. */
   received: Array<[number, number]> = [];
@@ -98,7 +118,8 @@ export class FakeRockusb {
   constructor(public opts: FakeRockusbOptions = {}) {
     for (const [c, size] of Object.entries(opts.storages ?? { 1: 62008590336 })) this.stores.set(Number(c), new FakeStore(size));
     this.current = opts.current ?? Number(Object.keys(opts.storages ?? { 1: 0 })[0]);
-    this.loader = !!opts.loader;
+    this.loaderMode = !!opts.loaderMode;
+    this.loader = !!opts.loader || this.loaderMode;
   }
 
   /** Unplugged and plugged in again, or another board in its place: open handles are dead either way. */
@@ -118,8 +139,9 @@ export class FakeRockusb {
         if (this.away > 0) { this.away--; return ok(); }
         if (!this.present) return ok();
         const pid = (this.opts.pid ?? 0x350e).toString(16);
-        const inst = this.loader || this.opts.dead ? 'ROCKCHIP' : '5&1A60D403&0&1';
-        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\tdriver Fuzhou Rockchip 5.14.0.0\n`));
+        const inst = this.loaderMode && !this.opts.noSerial ? 'C3D9B8674F4B94F6' : (this.loader && !this.loaderMode) || this.opts.dead ? 'ROCKCHIP' : '5&1A60D403&0&1';
+        const descriptor = this.opts.noDescriptor ? '' : `, descriptor bcdUSB ${this.loaderMode ? '0201' : '0200'} bcdDevice 0100`;
+        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\tdriver Fuzhou Rockchip 5.14.0.0${descriptor}\n`));
       }
       case OP.open: this.requests.push('open'); if (!this.present) return fail('open the device', 2); this.open = true; this.stale = false; return ok();
       case OP.close: this.requests.push('close'); this.open = false; return ok();
@@ -171,7 +193,15 @@ export class FakeRockusb {
       a.set(data, 13);
       return ok(a);
     };
+    // As the helper passes on a status that comes in place of the data.
+    if (this.opts.lacks?.includes(cbw[15])) return done(undefined, 1);
     switch (cbw[15]) {
+      case 0x1b: {
+        const b = new Uint8Array(16);
+        const name = this.opts.chip ?? ({ 0x350a: '3568', 0x350b: '3588' } as Record<number, string>)[this.opts.pid ?? 0] ?? '3576';
+        b.set([...name].reverse().map((c) => c.charCodeAt(0)));
+        return done(b);
+      }
       case 0x1a: {
         if (this.slow > 0) { this.slow--; return fail('receive the data', 1460); }
         const f = new Uint8Array(11);
@@ -204,8 +234,17 @@ export class FakeRockusb {
       }
       case 0x2a: if (this.stores.has(cbw[16])) this.current = cbw[16]; return done();
       case 0x2b: { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, (1 << this.current) >>> 0, true); return done(b); }
-      case 0xaa: return done(Uint8Array.of(0, 1, 0, 0, 0, 0, 0, 0));
-      case 0xff: this.resets++; this.loader = false; return done();
+      case 0xaa: return done(Uint8Array.of(...(this.opts.capability ?? (this.loaderMode ? [0x15, 0x07] : [0, 1])), 0, 0, 0, 0, 0, 0));
+      case 0xff:
+        if (cbw[16] === 3) {
+          this.toMaskromResets++;
+          this.stale = true;
+          this.away = 2;
+          if (this.opts.resetTo === 'away') this.present = false;
+          if ((this.opts.resetTo ?? 'maskrom') === 'maskrom') { this.loaderMode = false; this.loader = false; }
+          return done();
+        }
+        this.resets++; this.loader = false; return done();
       default: return fail('command: not allowed', 87);
     }
   }

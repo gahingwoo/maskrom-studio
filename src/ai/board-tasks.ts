@@ -19,13 +19,13 @@ export function taskFacts(b: WoaBoard, task: SimpleTask): TaskFacts | null {
   if (!simpleTasks(b).includes(task)) return null;
   const target = simpleWindowsTarget(b);
   const to = armbianTargets(b)[0] ?? 'emmc';
-  const toDrive = task === 'armbian' && to === 'drive';
+  const toDrive = (task === 'armbian' && to === 'drive') || task === 'factory-card';
   const windowsToDrive = task === 'windows' && target !== 'emmc';
   const keep = task === 'armbian' && armbianKeepOffered(b, to);
   return {
     fn: maskromFunction({ task, onBoard: false, toDrive, windowsToDrive, boardFirst: toDrive && keep, keep }),
     storage: toDrive || windowsToDrive ? 'drive' : b.firmwareStorage === 'spinor' ? 'spinor' : 'emmc',
-    needs: [...(task === 'windows' ? ['windows_file' as const] : []), ...(task === 'factory' ? ['factory_file' as const] : []), ...(toDrive || windowsToDrive ? ['drive' as const] : [])],
+    needs: [...(task === 'windows' ? ['windows_file' as const] : []), ...(task === 'factory' || task === 'factory-card' ? ['factory_file' as const] : []), ...(toDrive || windowsToDrive ? ['drive' as const] : [])],
   };
 }
 

@@ -130,6 +130,8 @@ export function optionalDrivers(m: DriverManifest, board: BoardId, build?: numbe
 
 /** The driver Windows 10 starts from on an NVMe drive (woa-rk3576 rk3xnvme): required for that target. */
 export const WIN10_NVME_DRIVER = 'rk3xnvme';
+/** The same driver for Windows 11 on the RK3588, where Microsoft's freezes: required for an NVMe target on the TaishanPi 4M. */
+export const RK3588_NVME_DRIVER = 'rk3xnvme11';
 
 /**
  * woa-rk3576's firmware fetcher, install-firmware.ps1 at the package root
@@ -238,6 +240,9 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   }
   if ((opts.target === 'nvme' || opts.target === 'board-nvme') && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
     throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rockchip 0.6.0 or later. Nothing was written.`);
+  }
+  if (board === 'tspi4m' && (opts.target === 'nvme' || opts.target === 'board-nvme') && !picked.some((d) => d.dir === RK3588_NVME_DRIVER)) {
+    throw new Error(`The driver package ${m.version} has no ${RK3588_NVME_DRIVER} for this board: Windows cannot start from an NVMe drive without it. Nothing was written.`);
   }
   const offered = optionalDrivers(m, board, build);
   const optional: string[] = [];

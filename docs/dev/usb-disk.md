@@ -1,0 +1,70 @@
+# Writing over the firmware's USB disk mode
+
+The contract with the firmware is the document "USB disk mode for an installer"
+in [gahingwoo/edk2-extras](https://github.com/gahingwoo/edk2-extras). This page
+says where the app's side is and what it guarantees.
+
+## A job
+
+1. The job is planned over MaskROM as always (`src/woa/woa-worker.ts`), and
+   confirmed once.
+2. `src/woa/usb-job.ts` reads the card of the firmware that will run.
+   Without a valid one the whole plan goes over MaskROM in the same session.
+3. The part of the plan in the protected regions goes over MaskROM and is
+   compared. The request is written last. The board restarts.
+4. `src/main/usb-disk.ts` looks for the disk and starts the privileged helper,
+   which proves the disk and opens it.
+5. `src/usbdisk/write.ts` first puts an interim partition table in place, with
+   nothing but the firmware's partitions, so that no half-written system can
+   start. It writes the data, reads it back, and writes the real tables after
+   that. For an image with its own boot loader the start of the loader is zeroed
+   before everything else and written at the very end: a board that loses its
+   power in between comes up in MaskROM by itself.
+
+## The helpers
+
+| System | Program | Rights |
+|---|---|---|
+| Windows | `src/helper/windows/rawdisk.cpp`, started by the elevated writer | UAC |
+| macOS | `src/helper/macos/rawdisk.c`, `--session` | authopen, for one disk |
+| Linux | `src/helper/disk-session.ts` in the elevated writer | polkit |
+
+Each reads the info block itself on the handle it then writes to, and compares
+token, board, size, block size and flags. It takes the protected regions from
+that block and refuses a write into one or past the end. The reads do not come
+from a cache. On Windows and Linux a disk that the computer runs from is refused
+whatever it answers; on macOS the app never offers one. On Windows
+every volume of the disk is locked and dismounted before the first write, until
+the board has left.
+
+## When it does not work
+
+`src/usbdisk/fallback.ts` is the one table: how often USB is tried, and what the
+user is told. A disk that still answers is sent to MaskROM with the end command;
+otherwise the request's flag takes the board there after the timeout, or the
+user does it. The page waits until the board is in MaskROM and starts the whole
+job again. It asks again unless the board has the same size and one of the
+partition tables this job knows: the old one, the interim one or the new one. A
+session started from the board's menu is always asked about again, since the way
+back also writes the firmware. A request that no firmware has taken is cleared
+by the next write over MaskROM. A lost
+cable gets a second try over USB, also for such an image: the firmware runs
+from memory and still shows the disk. There is none after the rest of the boot
+region was touched.
+
+## Switching a board on
+
+`USB_DISK_BOARDS` in `src/usbdisk/contract.ts`, per board: `on` for Windows and
+for Armbian with the firmware kept, `wholeDisk` for images that replace the
+firmware. The choice is hidden without it. `MASKROM_STUDIO_USB_DISK_TEST=1`
+shows it for every board.
+
+## Tests
+
+- `test/usb-disk.test.ts`: the contract's test vectors, every way back, the
+  Linux session on a file with `O_DIRECT`.
+- `test/usb-job.test.ts`: what goes over MaskROM and what over USB.
+- `scripts/electron-usb-disk-e2e.mjs`: the app from the page to the helper's pipe.
+- `scripts/rawdisk-win-check.mjs`, `test/e2e/disk-session-mac.mjs`,
+  `test/e2e/disk-session-linux.mjs`: the real helpers, with a virtual disk, a
+  RAM disk and none.

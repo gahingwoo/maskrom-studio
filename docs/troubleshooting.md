@@ -36,7 +36,7 @@ written on Windows too. For the other jobs use a Linux or macOS computer.
 |---|---|---|
 | TaishanPi 3M, CM5-IO, ROCK 4D | RK3576 | Windows 10 2004 to 22H2, Windows 11 21H2 to **23H2** |
 | TaishanPi 1M | RK3566 | the same, and Windows 11 24H2 and 25H2 |
-| TaishanPi 4M | RK3588 | Windows 11 23H2, 24H2 and 25H2 |
+| TaishanPi 4M | RK3588 | Windows 11 23H2, 24H2, 25H2 and 26H2 |
 
 Windows 11 23H2 (build 22631) fits every board. Where to get it:
 [Windows images](use.md#windows-images).
@@ -45,7 +45,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 |---|---|---|
 | "need the ARMv8.1 atomic instructions" | The RK3576 cannot run 24H2 and later | Use 23H2 |
 | "it is an x64 Windows ISO" | The ISO is for PCs | Get an ARM64 ISO |
-| "is a preview (Insider) or server build" with Microsoft's current ISO | The app does not take builds after 26200, so not 26H2 (26300) | Use 23H2 |
+| "is a preview (Insider) or server build" with Microsoft's current ISO | 26H2 (26300) installs only on the TaishanPi 4M | On the other boards use 23H2 |
 
 ## Not enough space
 

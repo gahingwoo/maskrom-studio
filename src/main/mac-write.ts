@@ -282,7 +282,7 @@ export function regionHeader(offset: number, length: number): Buffer {
 }
 
 /** The arguments of rawdisk --regions: the raw disk, where the last region ends, the prompt. */
-export function regionArgs(device: string, regions: MacRegion[], description: string): string[] {
+export function regionArgs(device: string, regions: MacRegion[], description: string, what = 'Windows staging files'): string[] {
   if (regions.length === 0) throw new Error('nothing to write');
   let end = 0;
   for (const r of regions) {
@@ -291,7 +291,7 @@ export function regionArgs(device: string, regions: MacRegion[], description: st
     }
     end = Math.max(end, r.lba * SECTOR + r.source.size);
   }
-  return ['--regions', rawDevice(device), String(end), promptText(device, description).replace('write the image to it', 'write Windows staging files to it')];
+  return ['--regions', rawDevice(device), String(end), promptText(device, description).replace('write the image to it', `write ${what} to it`)];
 }
 
 export interface MacRegionsOptions {
@@ -304,6 +304,8 @@ export interface MacRegionsOptions {
   helperPath: string;
   onProgress: (p: { stage: 'write' | 'verify'; bytes: number; total: number; speed: number }) => void;
   signal?: AbortSignal;
+  /** What the password dialog says is written (default: Windows staging files). */
+  what?: string;
   /** Only for the CI test: a disk image from hdiutil, which the target rules hide. */
   testDisk?: boolean;
   drives?: () => Promise<DriveInfo[]>;
@@ -340,7 +342,7 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
   if (early) return fail(early);
   let args: string[];
   try {
-    args = regionArgs(o.device, o.regions, drive?.description ?? '');
+    args = regionArgs(o.device, o.regions, drive?.description ?? '', o.what);
   } catch (e) {
     return fail(`${(e as Error).message}. ${NOTHING}`);
   }

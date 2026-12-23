@@ -34,7 +34,7 @@ Windows（x64）只能通过 MaskROM 完成一部分任务，ARM 版 Windows 都
 |---|---|---|
 | TaishanPi 3M、CM5-IO、ROCK 4D | RK3576 | Windows 10 2004 到 22H2，Windows 11 21H2 到 **23H2** |
 | TaishanPi 1M | RK3566 | 同上，另加 Windows 11 24H2 和 25H2 |
-| TaishanPi 4M | RK3588 | Windows 11 23H2、24H2 和 25H2 |
+| TaishanPi 4M | RK3588 | Windows 11 23H2、24H2、25H2 和 26H2 |
 
 Windows 11 23H2（22631）每块板都能用。下载来源见 [Windows 映像](use.md#windows-映像)。
 
@@ -42,7 +42,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见 [Windows 映像](
 |---|---|---|
 | “需要 ARMv8.1 原子指令” | RK3576 跑不了 24H2 及以后 | 用 23H2 |
 | “是 x64 的 Windows ISO” | ISO 是给普通电脑用的 | 换 ARM64 的 ISO |
-| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 应用不接受 26200 之后的版本，所以 26H2（26300）不行 | 用 23H2 |
+| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在泰山派 4M 上 | 其他开发板用 23H2 |
 
 ## 空间不够
 

@@ -17,6 +17,8 @@ interface Extra {
   image?: string;
   /** Where the first 512 MiB of the storage go when the helper ends, holes and all. */
   saveTo?: string;
+  /** Also at every restart of the board. */
+  saveAtReset?: boolean;
   /** The same for all of it: every 64 KiB page that was written, each with its number (8 bytes) in front. */
   savePages?: string;
 }
@@ -24,19 +26,24 @@ const o = JSON.parse(process.env.FAKE_ROCKUSB ?? '{}') as FakeRockusbOptions & E
 if (process.env.PID_FILE) appendFileSync(process.env.PID_FILE, `${process.pid}\n`);
 const board = new FakeRockusb(o);
 if (o.image) board.store.write(0, new Uint8Array(readFileSync(o.image)));
+const save = () => {
+  if (!o.saveTo) return;
+  const f = openSync(o.saveTo, 'w');
+  for (const [page, d] of board.store.pages) if (page < 8192) writeSync(f, d, 0, d.length, page * 65536);
+  closeSync(f);
+};
 const reader = new FrameReader((r) => {
   const isWrite = r[0] === OP.bulk && r[9 + 15] === 0x15;
   if (isWrite && board.writes + 1 === o.crashAtWrite) process.exit(5);
   if (isWrite && board.writes + 1 === o.stuckAtWrite) return;
-  process.stdout.write(frame(board.answer(r)));
+  const resets = board.resets;
+  const a = board.answer(r);
+  if (o.saveAtReset && board.resets > resets) save();
+  process.stdout.write(frame(a));
 });
 process.stdin.on('data', (d: Buffer) => reader.push(d));
 process.stdin.on('end', () => {
-  if (o.saveTo) {
-    const f = openSync(o.saveTo, 'w');
-    for (const [page, d] of board.store.pages) if (page < 8192) writeSync(f, d, 0, d.length, page * 65536);
-    closeSync(f);
-  }
+  save();
   if (o.savePages) {
     const f = openSync(o.savePages, 'w');
     for (const [page, d] of board.store.pages) { const n = Buffer.alloc(8); n.writeDoubleLE(page); writeSync(f, n); writeSync(f, d); }

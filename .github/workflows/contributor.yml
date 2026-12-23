@@ -1,0 +1,32 @@
+name: contributor
+
+# The check for every branch and pull request: under 10 minutes, one job, and
+# what to do is written in the run's summary.  The steps are shared with the
+# other repositories: docs/contributor-ci.md in gahingwoo/edk2-extras.
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contributor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contributor:
+    # The commit on main once contributor-ci is merged there
+    uses: gahingwoo/edk2-extras/.github/workflows/contributor-check.yml@e3a00aaa04a4eaca219ea4219747c61b67f92706 # contributor-ci
+    with:
+      node: '22'
+      hints: |
+        python3 scripts/check-docs
+        python3 scripts/gen-docs --check
+      code: |
+        npm run check
+      run-it-yourself: |
+        npm ci
+        npm run check

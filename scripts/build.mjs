@@ -38,6 +38,7 @@ await build({
   },
 });
 await build({ ...web, entryPoints: { 'maskrom-worker': 'src/maskrom/worker.ts' }, outdir: 'build/renderer' });
+await build({ ...web, entryPoints: { 'partition-worker': 'src/partitions/partition-worker.ts' }, outdir: 'build/renderer' });
 await build({ ...web, entryPoints: { 'woa-worker': 'src/woa/woa-worker.ts' }, outdir: 'build/renderer' });
 cpSync('src/renderer/index.html', 'build/renderer/index.html');
 cpSync('src/renderer/theme.js', 'build/renderer/theme.js');

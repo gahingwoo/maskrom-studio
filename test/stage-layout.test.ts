@@ -69,6 +69,7 @@ describe('staged install layout', () => {
     });
     expect(plan.certificates).toContain('FE74B735711614F79FDC6A0F58348419522857F3');
     expect(plan.ini).toMatch(/skip_setup=1\r\nssh=1\r\n/);
+    expect(plan.ini).toMatch(/\r\nos_setup_pending=auto\r\n/);
     expect(plan.ini).not.toContain('secret');
     expect(plan.regions[plan.regions.length - 1].lba).toBe(0);
     expect(plan.windowsBytes).toBeGreaterThan(55e9);

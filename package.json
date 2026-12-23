@@ -14,6 +14,7 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "check": "npm run typecheck && vitest run --exclude test/checked-runner.test.ts --exclude test/file-source.test.ts --exclude test/maskrom-regions.test.ts --exclude test/maskrom.test.ts --exclude test/rockusb-factory.test.ts --exclude test/upgrade.test.ts",
     "icons": "node scripts/icons.mjs",
     "e2e:maskrom": "node scripts/electron-maskrom-e2e.mjs",
     "shots": "node scripts/shots.mjs dev/shots",

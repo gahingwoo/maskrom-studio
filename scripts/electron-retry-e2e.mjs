@@ -6,9 +6,12 @@
 //   2. offers Try again, Back to the steps, Report a problem, Save full log;
 //   3. Try again runs the same job again (the same task, nothing chosen anew)
 //      and ends on the same page, never stuck.
+//   4. a second start of the app ends at once and leaves the first alone.
 //   npm run build && node scripts/electron-retry-e2e.mjs
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
+import { spawn } from 'node:child_process';
+import electronPath from 'electron';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +39,12 @@ try {
   await page.reload();
   await page.waitForSelector('h2');
   const next = () => page.click('.pf-v6-c-wizard__footer button.pf-m-primary');
+  const second = await new Promise((resolve) => {
+    const c = spawn(electronPath, ['--no-sandbox', '.'], { env, stdio: 'ignore' });
+    const t = setTimeout(() => { c.kill('SIGKILL'); resolve('still running'); }, 30000);
+    c.on('exit', (code) => { clearTimeout(t); resolve(code); });
+  });
+  check(second === 0 && await page.locator('label[for="board-tspi3m"]').count() === 1, `a second start ends by itself, the first goes on (${second})`);
   await page.click('label[for="board-tspi3m"]');
   await next();
   await page.click('label[for="task-upgrade"]');

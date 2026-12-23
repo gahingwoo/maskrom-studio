@@ -16,8 +16,9 @@ on the setup step, recorded as `optional=` in
 
 ## Refused in every mode
 
-Images that are not ARM64, unreadable images, 24H2 and later on the RK3576
-boards, a disk that is too small, the wrong board, a driver package without the drivers Windows starts from.
+Images that are not ARM64, Windows versions the board cannot run (24H2 and
+later on RK3576 boards, [Windows images](#windows-images)), unreadable images, a disk that is too small, the wrong
+board, a driver package without the drivers Windows starts from.
 
 ## Before you start
 
@@ -49,8 +50,17 @@ MaskROM mode, per board (the Get ready step shows the same):
   OTG to the PC, hold MSK and press RST, then let go of MSK after about two
   seconds.
 
+Rockchip's **Loader mode** works too, on Linux and macOS. A board with the
+maker's factory system goes there when REC is held while it starts, or with
+`reboot loader` in its terminal. The app asks such a board for its chip, its
+storage and the storage's size before anything is written, and stops when they
+are not the chosen board's. When a job needs MaskROM mode, or the board's own
+loader cannot do what is needed, the app switches the board there by itself;
+if the board does not follow, use the steps above. The UEFI firmware and
+Armbian have no Loader mode.
+
 The Get ready page shows a live line that turns green when the board's chip
-is seen in MaskROM mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
+is seen in MaskROM or Loader mode: an RK3576 (2207:350e), the TaishanPi 1M's RK3566
 (2207:350a) or the TaishanPi 4M's RK3588 (2207:350b). All boards with one chip share the ID, so check it is the board
 you chose.
 
@@ -143,11 +153,11 @@ does), then deletes itself and its copy.
 Installed: Windows 10 2004 to 22H2 (builds 19041 to 19045) and Windows 11
 21H2, 22H2 and 23H2 (22000, 22621, 22631), ARM64. Windows 11 23H2 is
 recommended. The app shows the version it read, for example "Windows 10
-22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the RK3576
-boards (24H2 and later need ARMv8.1 atomics, which its cores lack; the
-TaishanPi 1M and 4M take 24H2 and 25H2, not 26H2 or later; the 4M takes
-nothing older than 23H2), previews,
-older builds, and PC ISOs (bootx64.efi without bootaa64.efi). An ISO is read
+22H2 (19045)". Refused: images that are not ARM64, builds above 22631 on the
+RK3576 boards (24H2 and later need ARMv8.1 atomics, which its cores lack),
+previews, older builds, and PC ISOs (bootx64.efi without bootaa64.efi). The
+TaishanPi 4M takes Windows 11 23H2 to 26H2 (22631, 26100, 26200, 26300), the
+TaishanPi 1M also 24H2 and 25H2. An ISO is read
 in place, never copied.
 
 Windows 10 and NVMe: Windows 10 uses the RK3576 NVMe driver (rk3xnvme);
@@ -155,8 +165,13 @@ the install takes Microsoft's stornvme off NVMe drives, which faults on
 RK3576 under Windows 10. Wi-Fi works on the TaishanPi 3M and CM5-IO with
 woa-rockchip 0.6.0 or later.
 
-Microsoft's ARM64 ISO page offers only the current release, which is too
-new. The Windows step lists sources for 23H2 ARM64 (and, further down,
+TaishanPi 4M and NVMe: take an NVMe drive out of the board before you
+install Windows; WinPE has Microsoft's NVMe driver, which freezes this board.
+Windows on the 4M goes onto the eMMC only.
+
+Microsoft's ARM64 ISO page offers only the current release (26H2), which
+only the TaishanPi 4M takes. On the TaishanPi 1M the image must hold one
+edition only: its 16 GB eMMC has no room for more than about 4.7 GB of it. The Windows step lists sources for 23H2 ARM64 (and, further down,
 Windows 10 22H2 ARM64 from the same two sites):
 [NTriver](https://ntriver.org/download-windows-11) (recommended: direct
 downloads that also work from mainland China; volume licence Pro and IoT
@@ -324,7 +339,8 @@ rights. To bring the folder back, run as administrator:
 The recommended set (on by default; one switch in Simple mode, a list in
 Advanced mode) removes background apps, OneDrive setup, Copilot and
 Widgets, turns off suggested apps, Edge's background mode and SysMain,
-delays the search indexer, sets diagnostic data to Required, brings back
+delays the search indexer, lets services share processes on a 4 GB board,
+sets diagnostic data to Required, brings back
 the classic right-click menu, stops Windows Update from installing drivers
 and installs Chrome arm64 as the default browser. Edge stays: it is the
 browser with hardware video decode. Removing Edge and removing the Store are
@@ -456,6 +472,35 @@ uses the new values from its next start.
 Firmware writes and upgrades can set values in the same job: open **Set
 UEFI settings with this firmware** on the upgrade step or the review page.
 
+## Partitions
+
+Advanced mode, "Rockchip tools", **Partitions**. The board must be in MaskROM
+mode. The app reads the partition table and shows each partition with its first
+sector, its size and what it holds. Choose a partition, or **A range of
+sectors** (first sector and number, such as `8192` or `0x2000`), then:
+
+- **Back up:** into a file you name, with its SHA-256 in `NAME.sha256`.
+- **Write a file:** an unpacked image. Android sparse images are unpacked while
+  writing. A file with a `.sha256` file beside it is checked first. A file that
+  is larger than its place is refused.
+- **Erase:** fills with zeros, all of it or the first 16 MiB.
+
+Before each write the app compares the board with what is on the page, shows
+what is replaced and offers to save that first. The boot loader, the UEFI
+firmware and its settings are named and ticked one by one. What was written is
+read back and compared.
+
+Most boards are read over USB only up to 32 MiB from the start; the page says
+how far. Partitions behind that can be written, but not backed up or compared.
+
+**Partition table:** save it as GPT or as `parameter.txt`, and import either on a
+board of the same or another size. Importing changes the table only: no data is
+moved. A `parameter.txt` needs the line `TYPE: GPT`. The table of the ROCK 4D's
+SPI NOR flash belongs to its firmware and cannot be replaced.
+
+The board keeps running the loader between two jobs. **Restart the board** ends
+that.
+
 ## Back to Linux, or the factory system
 
 ### Armbian alone, the UEFI firmware kept
@@ -514,12 +559,14 @@ Both replace everything on the eMMC, Windows and the firmware included.
   one by itself.
 - **Factory image** (both modes): an `update.img` from the board
   maker. The app refuses one for another chip and writes it as RKDevTool's
-  "Upgrade Firmware" does.
+  "Upgrade Firmware" does. TaishanPi 3M and CM5-IO; on the other boards, and
+  to keep the eMMC, an [SD card](#the-factory-system-on-an-sd-card).
 - **TaishanPi 1M** (RK3566, both modes): Armbian's image for
   `lckfb-taishanpi` goes over the whole eMMC with its own U-Boot, replacing
   the factory system or the UEFI firmware; the old backup GPT at the end of
   the eMMC is cleared.
-  The eMMC only: the board starts its eMMC before an SD card.
+  Advanced mode can write it to an SD card too: the board starts a card
+  only without a boot loader on its eMMC, or without an eMMC.
 - **TaishanPi 4M** (RK3588, both modes): the
   same, with Armbian's `lckfb-taishanpi-4m` image (vendor kernel). Its
   images are in Armbian's
@@ -534,9 +581,27 @@ Both replace everything on the eMMC, Windows and the firmware included.
 - **Windows on the TaishanPi 4M** (both modes):
   needs an edk2-rk3588 release with the 4M firmware. Write "UEFI
   firmware, whole image" first; Windows is staged behind its `uboot`
-  partition. Windows 11 23H2, 24H2 or 25H2; Windows 10 and
+  partition. Windows 11 23H2 or later (24H2, 25H2 and 26H2 too); Windows 10 and
   older Windows 11 are refused. Needs a woa-rockchip release whose driver
   package names the 4M (0.8.0 or later).
+
+### The factory system on an SD card
+
+TaishanPi 1M, TaishanPi 4M and CM5-IO, both modes, on Linux, macOS and
+Windows: a card that starts the maker's system. The eMMC is not touched, and
+no MaskROM mode is needed.
+
+1. Download the board's complete `update.img` from its maker and put the
+   card into a card reader. On the TaishanPi 1M take a Linux image: its
+   Android does not start from a card.
+2. Choose "Factory system on an SD card", then the `update.img`. The page
+   shows the chip, the partitions and the smallest card.
+3. Choose the card. It is erased, written and read back.
+4. Put it into the board and power on.
+
+The boards try the eMMC first. The card starts only on a board without an
+eMMC, or when the eMMC holds no boot loader. The TaishanPi 3M does not start
+such a card by itself.
 
 ## Running on the board itself
 
@@ -595,7 +660,8 @@ again** (same job and choices; the board is looked for again, finished or
 partial downloads come from the cache), **Back to the steps**, **Report a
 problem** (a GitHub issue with version, system, failed step and the last
 log lines, with home folder, user name, addresses and serial numbers
-removed) and **Save full log**. If the board left the USB bus, the page
+removed) and **Save full log**. After a good
+run **Save full log** is there too. If the board left the USB bus, the page
 says "The board was disconnected" and shows its MaskROM steps again.
 
 No board found, no picture, no Wi-Fi and other known faults:

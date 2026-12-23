@@ -148,7 +148,9 @@ export interface ArmbianChoice {
 /** Writing to an SD card or USB drive of this computer instead of the board's eMMC. `drive`, here and below: which one the page showed (Target.id). */
 export type DriveWriteRequest =
   | { kind: 'armbian'; board: BoardId; id: string; device: string; drive: DriveId | null }
-  | { kind: 'uefi-sd'; board: BoardId; device: string; drive: DriveId | null };
+  | { kind: 'uefi-sd'; board: BoardId; device: string; drive: DriveId | null }
+  /** A chosen update.img (pickFactory's token) as a card that starts the maker's system. */
+  | { kind: 'factory-card'; board: BoardId; token: string; device: string; drive: DriveId | null };
 
 /** A factory update.img the user chose, as read on this computer. */
 export interface FactoryChoice {
@@ -163,8 +165,10 @@ export interface FactoryChoice {
   released: string;
   hasMd5: boolean;
   partitions: Array<{ name: string; lba: number | null; bytes: number; sparse: boolean }>;
-  /** Why it cannot be written to this board, or null. */
+  /** Why it cannot be written to this board (or to a card for it), or null. */
   refuse: string | null;
+  /** The smallest SD card it fits on. */
+  cardBytes: number;
 }
 
 /** A firmware image ready for an upgrade: served to the worker, with what it says it is. */
@@ -176,6 +180,17 @@ export interface UpgradeImage {
   dt: string;
   nvdataLba: number;
   nvdataSectors: number;
+}
+
+/** A file chosen to be written to a partition (main/partition-files.ts). */
+export interface PartitionFile {
+  token: string;
+  name: string;
+  size: number;
+  /** Its first 68 KiB, for what the page says about it. */
+  head: Uint8Array;
+  /** It matches the .sha256 file beside it; false: there is none. */
+  checked: boolean;
 }
 
 export interface DriverFolder { token: string; name: string; files: number; bytes: number; infs: number }
@@ -265,6 +280,8 @@ export interface ImagerApi {
   testWorker?: string;
   /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
   rockusb?: { test: TestMode; blockSectors: number };
+  /** Developers' test (MASKROM_STUDIO_USB_DISK_TEST=1): USB disk mode is offered on every board. */
+  usbDiskTest?: boolean;
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
@@ -284,8 +301,8 @@ export interface ImagerApi {
   prepareArmbian(board: BoardId, id: string): Promise<Served | { error: string }>;
   /** Write Armbian or the SD card firmware to a drive of this computer (download, check, write, read back). */
   writeDrive(req: DriveWriteRequest): Promise<JobResult>;
-  /** Choose a factory update.img (dialog) and read it. */
-  pickFactory(): Promise<FactoryChoice | { error: string } | null>;
+  /** Choose a factory update.img (dialog) and read it, checked for the board's eMMC or for a card. */
+  pickFactory(board: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null>;
   /** Check its MD5 and serve it. */
   prepareFactory(token: string): Promise<Served | { error: string }>;
   /** The firmware for an upgrade: the latest release's eMMC image (downloaded, checked) or a file chosen here; read and checked for this board. */
@@ -296,12 +313,22 @@ export interface ImagerApi {
   /** Open a new GitHub issue for what went wrong (scrubbed in the main process). */
   reportProblem(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; log?: string[] }): Promise<void>;
   /** Save the whole log, scrubbed, to a file the user picks. */
-  saveLog(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; log?: string[] }): Promise<{ path: string } | { error: string } | null>;
+  saveLog(f: { board?: string | null; mode?: string; task?: string | null; step?: string | null; error?: string | null; detail?: string | null; result?: string | null; steps?: string[]; took?: string | null; log?: string[] }): Promise<{ path: string } | { error: string } | null>;
   saveBeforeWrite(board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]): Promise<{ path: string } | { error: string }>;
   /** The release's settings section for a board (FEATURES.json, uefi-settings.ts reads it), with the firmware version it was made for. */
   settingsSchema(board: BoardId): Promise<SettingsSchema>;
   /** Choose a copy of a board's UEFI settings saved before (nvdata-*.bin, or a whole SPI NOR copy) to write back. */
   pickSettingsBackup(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
+  /** The Partitions page: choose a file to write (with a .sha256 beside it, it is checked). */
+  pickPartitionFile(): Promise<PartitionFile | { error: string } | null>;
+  servePartitionFile(token: string): Promise<Served | { error: string }>;
+  /** Choose a partition table: a saved GPT or a parameter.txt, of at most 1 MiB. */
+  pickTable(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
+  /** Ask where a backup of `size` bytes goes and open it; then its pieces in order, then the end. `sum`: with a .sha256 file. */
+  backupBegin(name: string, size: number): Promise<{ token: string } | { error: string } | null>;
+  backupWrite(token: string, data: Uint8Array): Promise<string | null>;
+  backupEnd(token: string, sum: boolean): Promise<{ path: string; sha256: string } | { error: string }>;
+  backupAbort(token: string): Promise<void>;
   /** Serve the chosen Windows file to the Maskrom worker. */
   serveWindows(token: string): Promise<Served | { error: string }>;
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */
@@ -324,14 +351,14 @@ export interface ImagerApi {
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
   /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
-  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string } | { error: string }>;
+  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string; /** A board in Loader mode may be used too. */ loaderMode: boolean } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;
-  getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; uiMode: 'simple' | 'advanced' }>;
-  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; uiMode?: 'simple' | 'advanced' }): Promise<void>;
+  getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; writeWay: 'auto' | 'maskrom'; uiMode: 'simple' | 'advanced' }>;
+  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; writeWay?: 'auto' | 'maskrom'; uiMode?: 'simple' | 'advanced' }): Promise<void>;
   checkUpdate(force: boolean): Promise<UpdateCheck | null>;
   installUpdate?(): Promise<UpdateResult>;
   cancelUpdate?(): Promise<void>;

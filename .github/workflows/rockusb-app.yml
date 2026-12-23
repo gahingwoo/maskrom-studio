@@ -52,7 +52,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Protocol and helper process tests on Windows
-        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/maskrom-host.test.ts test/pnp-rockchip.test.ts
+        run: npx vitest run test/rockusb.test.ts test/loader-mode.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/maskrom-host.test.ts test/pnp-rockchip.test.ts
       - run: npm run writer
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

@@ -116,7 +116,7 @@ describe('the workflows', () => {
   });
   it('may write nothing unless a job that publishes says so', () => {
     for (const { f, text } of files) {
-      const top = /^permissions:\n((?:  .*\n)+)/m.exec(text)?.[1].trim();
+      const top = /^permissions:\n((?:  .*\n)+)/m.exec(text)?.[1].split('\n').map((l) => l.trim()).filter((l) => l && !(f === 'retry.yml' && l.endsWith(': read'))).join('\n');
       expect(`${f}: ${top}`).toBe(`${f}: ${f === 'retry.yml' ? 'actions: write' : f === 'catalog.yml' ? 'contents: write' : 'contents: read'}`);
       expect(text, f).not.toMatch(/pull_request_target|permissions:\s*write-all/);
     }

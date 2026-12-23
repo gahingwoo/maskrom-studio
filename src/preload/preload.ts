@@ -4,7 +4,7 @@ import type { AiInfo, ImagerApi, JobProgress } from '../shared/ipc';
 import type { AiState, PageRequest } from '../main/ai-server';
 import type { TestMode } from '../shared/maskrom-host';
 
-const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number } };
+const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number }; usbDiskTest?: boolean };
 
 const on = <T>(channel: string, cb: (v: T) => void) => {
   const h = (_e: unknown, v: T) => cb(v);
@@ -24,7 +24,7 @@ const api: ImagerApi = {
   listArmbian: (board) => ipcRenderer.invoke('restore:list-armbian', board),
   findArmbian: (board, id) => ipcRenderer.invoke('restore:find-armbian', board, id),
   prepareArmbian: (board, id) => ipcRenderer.invoke('restore:prepare-armbian', board, id),
-  pickFactory: () => ipcRenderer.invoke('restore:pick-factory'),
+  pickFactory: (board, to) => ipcRenderer.invoke('restore:pick-factory', board, to),
   writeDrive: (req) => ipcRenderer.invoke('restore:write-drive', req),
   prepareFactory: (token) => ipcRenderer.invoke('restore:prepare-factory', token),
   prepareUpgrade: (board, from) => ipcRenderer.invoke('upgrade:prepare', board, from),
@@ -34,6 +34,13 @@ const api: ImagerApi = {
   saveBeforeWrite: (board, files, notes) => ipcRenderer.invoke('backup:save-before-write', board, files, notes),
   settingsSchema: (board) => ipcRenderer.invoke('settings:schema', board),
   pickSettingsBackup: () => ipcRenderer.invoke('settings:pick-backup'),
+  pickPartitionFile: () => ipcRenderer.invoke('parts:pick-file'),
+  servePartitionFile: (token) => ipcRenderer.invoke('parts:serve-file', token),
+  pickTable: () => ipcRenderer.invoke('parts:pick-table'),
+  backupBegin: (name, size) => ipcRenderer.invoke('parts:backup-begin', name, size),
+  backupWrite: (token, data) => ipcRenderer.invoke('parts:backup-write', token, data),
+  backupEnd: (token, sum) => ipcRenderer.invoke('parts:backup-end', token, sum),
+  backupAbort: (token) => ipcRenderer.invoke('parts:backup-abort', token),
   serveWindows: (token) => ipcRenderer.invoke('woa:serve-windows', token),
   boardHere: () => ipcRenderer.invoke('woa:board-here'),
   pickDrivers: () => ipcRenderer.invoke('woa:pick-drivers'),
@@ -79,11 +86,12 @@ const api: ImagerApi = {
   },
 };
 
-// The page hands over one end of the MaskROM worker's channel; a port cannot go through window.imager.
+// The page hands over one end of each of the MaskROM worker's channels; a port cannot go through window.imager.
 window.addEventListener('message', (e) => {
-  if (e.source === window && (e.data as { type?: string } | null)?.type === 'maskrom-rockusb' && e.ports.length === 1) {
-    ipcRenderer.postMessage('maskrom:rockusb', null, [...e.ports]);
-  }
+  if (e.source !== window || e.ports.length !== 1) return;
+  const type = (e.data as { type?: string } | null)?.type;
+  if (type === 'maskrom-rockusb') ipcRenderer.postMessage('maskrom:rockusb', null, [...e.ports]);
+  if (type === 'maskrom-usbdisk') ipcRenderer.postMessage('maskrom:usbdisk', null, [...e.ports]);
 });
 
 contextBridge.exposeInMainWorld('imager', api);

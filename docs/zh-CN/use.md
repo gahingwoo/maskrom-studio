@@ -6,7 +6,7 @@
 
 ## 任何模式都会拒绝
 
-不是 ARM64 的映像、读不了的映像、RK3576 开发板上的 24H2 及以后、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
+不是 ARM64 的映像、开发板跑不了的 Windows 版本（RK3576 开发板上是 24H2 及以后）、读不了的映像、空间不够的磁盘、接错的开发板、缺少 Windows 启动所需驱动的驱动包。
 
 ## 开始之前
 
@@ -23,7 +23,9 @@
 - **JLCLab (LCKFB) TaishanPi 1M：** 没有按键。拔掉线，短接 micro HDMI 口下方的 `GND` 和 `MSK` 两个焊盘，再用 USB-C 口连电脑。板上还是出厂系统时，按住 REC 键再连电脑也可以；Armbian 的 U-Boot 没有这个模式。板上是 UEFI 固件时，可以不短接焊盘，在启动管理器中选“Reset to MaskROM”。
 - **JLCLab (LCKFB) TaishanPi 4M：** 给板子通电，用标有 OTG 的 USB-C 口连电脑，按住 MSK 再按一下 RST，大约两秒后松开 MSK。
 
-"准备"页有一行实时状态，检测到 MaskROM 模式的对应芯片时变绿：RK3576（2207:350e），TaishanPi 1M 的 RK3566（2207:350a），或 TaishanPi 4M 的 RK3588（2207:350b）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。
+在 Linux 和 macOS 上，也可以用瑞芯微的 **Loader 模式**。板上是厂家的出厂系统时，开机时按住 REC，或在板子的终端里运行 `reboot loader`，就会进入这个模式。写入之前，应用会先向开发板查询芯片、存储和容量，和所选开发板不符就停止。任务需要 MaskROM 模式，或者板上的引导程序缺少需要的功能时，应用会自动让开发板切换过去；如果没有切换成功，请按上面的方法手动进入 MaskROM。UEFI 固件和 Armbian 没有 Loader 模式。
+
+"准备"页有一行实时状态，检测到 MaskROM 或 Loader 模式的对应芯片时变绿：RK3576（2207:350e），TaishanPi 1M 的 RK3566（2207:350a），或 TaishanPi 4M 的 RK3588（2207:350b）。同一种芯片的开发板 USB ID 都相同，请自己核对是不是选中的那块板。
 
 ## 把 Windows 装到 eMMC
 
@@ -59,11 +61,13 @@
 
 ## Windows 映像
 
-可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、RK3576 开发板上版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，它的核心没有；TaishanPi 1M 和 4M 可以用 24H2 和 25H2，不能用 26H2 及以后；4M 不接受早于 23H2 的版本）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。ISO 原地读取，不会复制。
+可以安装：ARM64 版 Windows 10 2004 到 22H2（版本号 19041 到 19045）和 Windows 11 21H2、22H2、23H2（22000、22621、22631）。推荐 Windows 11 23H2。应用会显示读到的版本，例如“Windows 10 22H2 (19045)”。会被拒绝：不是 ARM64 的映像、版本号大于 22631 的（24H2 及以后需要 ARMv8.1 原子指令，RK3576 的核心没有）、预览版、更旧的版本、PC 用的 ISO（有 bootx64.efi 没有 bootaa64.efi）。TaishanPi 4M 接受 Windows 11 23H2 到 26H2（22631、26100、26200、26300），TaishanPi 1M 还接受 24H2 和 25H2。ISO 原地读取，不会复制。
 
 Windows 10 和 NVMe：Windows 10 使用 RK3576 的 NVMe 驱动（rk3xnvme）；安装时会让 NVMe 硬盘不再使用 Microsoft 的 stornvme（它在 Windows 10 下用于 RK3576 会出错）。woa-rockchip 0.6.0 起，TaishanPi 3M 和 CM5-IO 上的 Wi-Fi 可以用。
 
-Microsoft 官网的 ARM64 ISO 只有当前版本，太新。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
+TaishanPi 4M 和 NVMe：安装 Windows 之前先把 NVMe 硬盘从板子上拔下来；WinPE 用的是 Microsoft 的 NVMe 驱动，会让这块板卡死。4M 上的 Windows 只能装到 eMMC。
+
+Microsoft 官网的 ARM64 ISO 只有当前版本（26H2），只有 TaishanPi 4M 能用。TaishanPi 1M 上，映像只能含一个版本：16 GB 的 eMMC 最多放得下约 4.7 GB。应用的 Windows 一步列出了 23H2 ARM64 的来源（下面还有这两个网站的 Windows 10 22H2 ARM64）：[NTriver](https://ntriver.org/download-windows-11)（推荐：可直接下载，在中国大陆也能用；批量许可专业版和 IoT 企业版介质）和 [UUP dump](https://uupdump.net/known.php?q=22631+arm64)，后者在你自己的电脑上从 Microsoft 更新服务器生成 ISO（[详细步骤](windows-image.md)）。你需要有效的许可证。
 
 ## 磁盘布局
 
@@ -130,7 +134,7 @@ Windows 旁边再装 Armbian 时（上面三种都是），Windows 设置一步�
 
 ## 精简 Windows
 
-推荐组合（默认开启；简单模式一个开关，高级模式逐项列出）：删除后台应用、OneDrive 自动设置、Copilot 和小组件，关闭推荐应用、Edge 后台运行和 SysMain，延迟启动搜索索引，诊断数据设为"必需"，恢复经典右键菜单，不让 Windows 更新安装驱动，安装 Chrome arm64 作为默认浏览器。Edge 保留：它是有硬件视频解码的浏览器。删除 Edge 和删除应用商店是可选项，默认不选。不会动 Windows 更新本身、激活、驱动和 WebView2。每一项做了什么、怎么撤销：见[设计文档的"Trimming Windows"](../dev/design.md#trimming-windows)（英文）。
+推荐组合（默认开启；简单模式一个开关，高级模式逐项列出）：删除后台应用、OneDrive 自动设置、Copilot 和小组件，关闭推荐应用、Edge 后台运行和 SysMain，延迟启动搜索索引，4 GB 内存的开发板上服务共用进程，诊断数据设为"必需"，恢复经典右键菜单，不让 Windows 更新安装驱动，安装 Chrome arm64 作为默认浏览器。Edge 保留：它是有硬件视频解码的浏览器。删除 Edge 和删除应用商店是可选项，默认不选。不会动 Windows 更新本身、激活、驱动和 WebView2。每一项做了什么、怎么撤销：见[设计文档的"Trimming Windows"](../dev/design.md#trimming-windows)（英文）。
 
 ## 让 Edge、Chrome 和 WebView2 用上 GPU
 
@@ -198,6 +202,22 @@ TaishanPi 1M 和 4M 在两种模式里都把“完整映像”和“保留”列
 
 写固件和升级固件时也可以一起设定：在升级步骤或检查页面展开**随固件一起设定 UEFI 设置**。
 
+## 分区
+
+高级模式的“Rockchip 工具”里的**分区**。开发板要处于 MaskROM 模式。应用读取分区表，列出每个分区的起始扇区、大小和内容。选择一个分区，或选**一段扇区**（填起始扇区和数量，例如 `8192` 或 `0x2000`），然后：
+
+- **备份：** 保存到你指定的文件，SHA-256 写在旁边的 `文件名.sha256`。
+- **写入文件：** 未压缩的映像。Android sparse 映像会在写入时展开。旁边有 `.sha256` 文件时先核对。文件比目标位置大会被拒绝。
+- **清除：** 用零填满，可以全部清除，也可以只清除开头 16 MiB。
+
+每次写入前，应用会再次核对开发板与页面显示的是否一致，列出会被替换的内容，并可以先保存一份。引导程序、UEFI 固件和 UEFI 设置会逐项列出，要逐项勾选。写入后读回并比较。
+
+多数开发板通过 USB 只能读取开头 32 MiB，页面会显示能读到哪里。后面的分区可以写入，但不能备份，也不能读回比较。
+
+**分区表：** 可以保存为 GPT 或 `parameter.txt`，也可以把这两种文件导入同样大小或不同大小的开发板。导入只修改分区表，不移动数据。`parameter.txt` 必须有 `TYPE: GPT` 一行。ROCK 4D 的 SPI NOR 闪存分区表属于固件，不能替换。
+
+两次操作之间开发板一直运行引导组件，点**重启开发板**结束。
+
 ## 回到 Linux 或出厂系统
 
 ### 保留 UEFI 固件，只装 Armbian
@@ -224,11 +244,22 @@ ROCK 4D 没有 eMMC，Armbian 写到插在这台电脑上的 SD 卡（两种模�
 两者都会替换 eMMC 上的全部内容，包括 Windows 和固件。
 
 - **Armbian**（启动方式选 **用 Armbian 自带的 U-Boot 替换固件**）：Armbian 为 TaishanPi 3M 或 CM5-IO 发布的任意映像（Debian 或 Ubuntu，厂商或 edge 内核，带或不带桌面），用 SHA-256 和 Armbian 的 OpenPGP 签名校验。也可以写到 SD 卡或 U 盘。CM5-IO 只有在 eMMC 上没有引导程序时才从这样的卡启动；TaishanPi 3M 自己从不从 SD 卡启动。
-- **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。
+- **出厂映像**（两种模式）：开发板厂商的 `update.img`。应用拒绝其他芯片的包，按 RKDevTool"升级固件"的方式写入。支持 TaishanPi 3M 和 CM5-IO；其他板子，或者不想动 eMMC 时，用 [SD 卡](#把出厂系统写到-sd-卡)。
 - **TaishanPi 1M 上的 Windows**（两种模式）：先写"UEFI 固件，整个映像"，Windows 装在它后面，固件和设置都保留。这颗芯片能用 24H2 和 25H2。24H2 之前的版本，USB 2.0 接口需要 worproject 的 usbehci_nointerlocked（修改过的微软驱动）：勾选时安装过程中从 worproject 下载。
-- **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2、24H2 或 25H2；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
-- **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。只能写到 eMMC：这块板先从 eMMC 启动，再轮到 SD 卡。
+- **TaishanPi 4M 上的 Windows**（两种模式）：需要带 4M 固件的 edk2-rk3588 发布。先写"UEFI 固件，整个映像"，Windows 装在它的 `uboot` 分区后面。需要 Windows 11 23H2 或更新版本（24H2、25H2、26H2 也可以）；Windows 10 和更早的 Windows 11 会被拒绝。需要驱动包里列出 4M 的 woa-rockchip 版本（0.8.0 或更新）。
+- **TaishanPi 1M**（RK3566，两种模式）：Armbian 为 `lckfb-taishanpi` 发布的映像连同它自带的 U-Boot 写满整个 eMMC，替换出厂系统或 UEFI 固件；eMMC 末尾旧的备份 GPT 会被清除。高级模式也可以写到 SD 卡：只有 eMMC 上没有引导程序或者没有 eMMC 时，这块板才从卡启动。
 - **TaishanPi 4M**（RK3588，两种模式）：同上，用 Armbian 的 `lckfb-taishanpi-4m` 映像（vendor 内核）。它的映像在 Armbian 的[社区预发布版](https://github.com/armbian/community/releases)里，但应用读取的映像列表还没有收录，收录之前页面会说明。
+
+### 把出厂系统写到 SD 卡
+
+TaishanPi 1M、TaishanPi 4M 和 CM5-IO，两种模式，Linux、macOS、Windows 都可以：制作一张启动厂商系统的卡。不动 eMMC，也不需要进入 MaskROM 模式。
+
+1. 从厂商处下载这块板的完整 `update.img`，把 SD 卡插进读卡器。TaishanPi 1M 请选 Linux 映像：它的 Android 不能从卡启动。
+2. 选择“把出厂系统写到 SD 卡”，再选 `update.img`。页面会显示芯片、分区和最小的卡容量。
+3. 选择 SD 卡。卡会被清空、写入并读回校验。
+4. 把卡插到板子上，通电。
+
+这些板子都先试 eMMC：只有没有 eMMC，或者 eMMC 上没有引导程序时才从卡启动。TaishanPi 3M 自己不会从这种卡启动。
 
 ## 在开发板上直接运行
 
@@ -262,6 +293,6 @@ Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any
 
 ## 出错时
 
-任何失败都不会让你从头再来。结果页提供**重试**（同样的任务和选择；重新寻找开发板，下载好的或下到一半的文件从缓存取）、**返回步骤**、**报告问题**（GitHub issue，带版本、系统、失败的步骤和日志的最后几行；主目录、用户名、地址和序列号会被去掉）和**保存完整日志**。开发板从 USB 上掉了时，页面显示"开发板已断开"，并再次给出 MaskROM 步骤。
+任何失败都不会让你从头再来。结果页提供**重试**（同样的任务和选择；重新寻找开发板，下载好的或下到一半的文件从缓存取）、**返回步骤**、**报告问题**（GitHub issue，带版本、系统、失败的步骤和日志的最后几行；主目录、用户名、地址和序列号会被去掉）和**保存完整日志**。成功之后也可以**保存完整日志**。开发板从 USB 上掉了时，页面显示"开发板已断开"，并再次给出 MaskROM 步骤。
 
 找不到开发板、没有画面、没有 Wi-Fi 等已知问题，见[故障排除](troubleshooting.md)。

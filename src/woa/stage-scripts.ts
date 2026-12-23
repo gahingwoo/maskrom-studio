@@ -137,27 +137,44 @@ rem (WinPE lacks the tool that script uses). stornvme.inf matches PCI\CC_010802 
 rem driver outranks a test-signed one, so Plug and Play would give any NVMe drive
 rem stornvme, which faults on RK3576 under Windows 10 (bugcheck 0x7E), whatever
 rem disk Windows is on. Its value under DriverDatabase\DeviceIds\PCI\CC_010802
-rem of the DRIVERS hive goes; the stornvme service stays. Windows 11 keeps
+rem of the DRIVERS and SYSTEM hives goes; the stornvme service stays. Windows 11 on RK3576 keeps
 rem stornvme (the package has no rk3xnvme for it) and is not touched.
+rem TaishanPi 4M (RK3588): stornvme freezes Windows 11 at boot with an NVMe drive in the slot, so its
+rem package has rk3xnvme11 and the same is done; the stornvme service is turned off below too.
 set NVME10=
 if /i "%W_windows_family%"=="win10" if exist "%STAGE%\rk3576-drivers\rk3xnvme" set NVME10=1
 if /i "%W_windows_family%"=="win10" if /i "%W_target%"=="nvme" set NVME10=1
+if exist "%STAGE%\rk3576-drivers\rk3xnvme11" set NVME10=1
 if defined NVME10 (
-  echo Giving NVMe drives the RK3576 NVMe driver ^(rk3xnvme^) instead of stornvme.
-  reg load HKLM\WOANVDB W:\Windows\System32\config\DRIVERS >> "%LOG%" 2>&1 || goto :faillog
-  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 >> "%LOG%" 2>&1
-  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 2>nul | find /i "oem" >nul || (
+  echo Giving NVMe drives the board's NVMe driver ^(rk3xnvme^) instead of stornvme.
+  rem Two driver databases: the DRIVERS hive, and the SYSTEM hive with the drivers needed at boot. NVMe is
+  rem listed in either, by Windows build: out of both.
+  set NVOEM=
+  for %%H in (DRIVERS SYSTEM) do (
+    echo %%H hive: >> "%LOG%"
+    reg load HKLM\WOANVDB W:\Windows\System32\config\%%H >> "%LOG%" 2>&1 || goto :faillog
+    reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 >> "%LOG%" 2>&1
+    reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 2>nul | find /i "oem" >nul && set NVOEM=1
+    reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f >> "%LOG%" 2>&1
+    rem Only SYSTEM may write there. WinPE runs as SYSTEM; built on a PC ^(an administrator^), a task does it.
+    reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && if exist "%SystemRoot%\System32\schtasks.exe" (
+      schtasks /create /tn MaskromStudioNvme /ru SYSTEM /sc once /st 00:00 /f /tr "reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f" >> "%LOG%" 2>&1
+      echo Task MaskromStudioNvme: on a laptop it needs the charger connected. >> "%LOG%"
+      schtasks /run /tn MaskromStudioNvme >> "%LOG%" 2>&1
+      ping -n 8 127.0.0.1 >nul
+      schtasks /delete /tn MaskromStudioNvme /f >> "%LOG%" 2>&1
+    )
+    reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && (
+      echo Could not remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802. >> "%LOG%"
+      reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
+      goto :faillog
+    )
+    reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
+  )
+  if not defined NVOEM (
     echo No added driver is registered for PCI\CC_010802: rk3xnvme is not in the image. >> "%LOG%"
-    reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
     goto :faillog
   )
-  reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f >> "%LOG%" 2>&1
-  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && (
-    echo Could not remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802. >> "%LOG%"
-    reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
-    goto :faillog
-  )
-  reg unload HKLM\WOANVDB >> "%LOG%" 2>&1
   echo stornvme.inf is off PCI\CC_010802: NVMe drives take rk3xnvme >> "%LOG%"
 )
 
@@ -167,13 +184,6 @@ bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%
 if not exist S:\EFI\Boot\bootaa64.efi (
   mkdir S:\EFI\Boot 2>nul
   copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootaa64.efi >> "%LOG%" 2>&1
-)
-rem Armbian is the default system: until SetupComplete.cmd removes this file,
-rem edk2-rk3576 boots the boot order unasked, so Windows setup's restarts reach Windows.
-if "%W_os_setup_pending%"=="1" (
-  mkdir S:\EFI\Rockchip 2>nul
-  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
-  echo os-setup-pending written to the ESP >> "%LOG%"
 )
 
 rem The same settings for every target; only what is said differs.
@@ -197,6 +207,20 @@ if /i "%W_target%"=="nvme" if /i "%W_windows_family%"=="win10" (
     goto :faillog
   )
   reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
+)
+rem The TaishanPi 4M's NVMe driver (see above): stornvme off, and rk3xnvme11 a boot driver where Windows starts from it.
+if exist "%STAGE%\rk3576-drivers\rk3xnvme11" (
+  echo Turning Microsoft's NVMe driver off: it freezes Windows on this board.
+  reg delete HKLM\WOASYS\ControlSet00!CS!\Services\stornvme\StartOverride /f >nul 2>&1
+  reg add HKLM\WOASYS\ControlSet00!CS!\Services\stornvme /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: stornvme is not off; an NVMe drive in the board can freeze Windows.
+  if /i "%W_target%"=="nvme" (
+    reg query HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme11 >> "%LOG%" 2>&1 || (
+      echo The rk3xnvme11 service is not in the image: Windows could not start from the NVMe drive. >> "%LOG%"
+      reg unload HKLM\WOASYS >> "%LOG%" 2>&1
+      goto :faillog
+    )
+    reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme11 /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
+  )
 )
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: hibernation is not off.
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
@@ -307,6 +331,28 @@ if exist "%LEFT%" (
   type "%LEFT%" >> "%LOG%"
   mkdir "W:\ProgramData\Maskrom Studio" 2>nul
   copy /y "%LEFT%" "W:\ProgramData\Maskrom Studio\install-left-out.txt" >> "%LOG%" 2>&1
+)
+
+rem --- 4e. the restarts of Windows setup must come back to it --------------------
+rem Until SetupComplete.cmd (or woa-firstboot.ps1) deletes this file, the firmware follows the boot order
+rem unasked and does not start Armbian, even when that is the default system. Last, after everything that can
+rem fail: left behind by an install that stopped it would hide the firmware's list of systems for good.
+rem auto: not when the board has another Windows, which the boot order starts first and only the list gets past.
+set MARK=%W_os_setup_pending%
+if /i "%MARK%"=="auto" (
+  set MARK=1
+  for %%L in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%L:\Windows\System32\config\SYSTEM set MARK=
+)
+if "%MARK%"=="1" (
+  mkdir S:\EFI\Rockchip 2>nul
+  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
+  echo os-setup-pending written to the ESP >> "%LOG%"
+)
+if /i "%W_os_setup_pending%"=="auto" if not "%MARK%"=="1" (
+  echo.
+  echo This board has another Windows too. At every restart, choose the new one in the
+  echo firmware's list of systems until Windows is set up.
+  echo another Windows is on this board: no os-setup-pending >> "%LOG%"
 )
 
 `;
@@ -596,8 +642,8 @@ goto :end
 :sddone
 rem --- 5 (stage_disk=sd). the SD card off the boot path -------------------------
 rem The card would start WinPE and this install again, and while it holds
-rem \sources\boot.wim edk2-rk3576 treats every start as an OS installation
-rem (no system list, Armbian not started: OsPicker.c PlatformOsSetupPending).
+rem \sources\boot.wim edk2-rk3576 does not start Armbian as the default, and older
+rem releases show no list of systems (newer ones do when something else starts first).
 rem WinPE runs from its RAM disk by now, so its files on the card can be renamed.
 mkdir W:\Windows\Logs 2>nul
 set SDOFF=1

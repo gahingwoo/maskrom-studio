@@ -5,7 +5,10 @@ import { FakeBoard } from '../fake-rockchip';
 import { viaRockusb } from './via-rockusb';
 import { parsePrimaryGpt } from '../../src/woa/gpt';
 
-const board = new FakeBoard({ storages: { 1: 62008590336 }, defaultStorage: 1 });
+declare const LOADER_MODE: boolean; // set when the script builds the worker
+
+// Loader mode starts on the SPI NOR, so the job has to select the eMMC.
+const board = new FakeBoard({ storages: LOADER_MODE ? { 1: 62008590336, 9: 16 << 20 } : { 1: 62008590336 }, defaultStorage: LOADER_MODE ? 9 : 1, loaderMode: LOADER_MODE });
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
 viaRockusb(board);
 
@@ -18,7 +21,7 @@ self.addEventListener('message', (e: MessageEvent) => {
     const boot = t.partitions.find((p) => p.name === 'WOA-STAGE-BOOT')!;
     const data = t.partitions.find((p) => p.name === 'WOA-STAGE-DATA')!;
     (self as unknown as Worker).postMessage({
-      type: 'dump', parts, resets: board.resets,
+      type: 'dump', parts, resets: board.resets, loaderBytes: board.loaderBytes, toMaskromResets: board.toMaskromResets,
       bootSector: Array.from(st.read(boot.firstLba * 512, 512)),
       dataSector: Array.from(st.read(data.firstLba * 512, 512)),
       backupSig: new TextDecoder().decode(st.read((62008590336 / 512 - 1) * 512, 8)),

@@ -68,6 +68,12 @@ export interface ReportFacts {
   step: string | null;
   error: string | null;
   detail?: string | null;
+  /** A run that ended well: what the page said about it, with what was read back. */
+  result?: string | null;
+  /** The run's steps as the page shows them at the end, "label: note" (only in the saved log). */
+  steps?: string[];
+  /** When the run started and how long it took, for the speed. */
+  took?: string | null;
   log: string[];
 }
 
@@ -110,7 +116,14 @@ export function issueUrl(f: ReportFacts, who: Who): string {
   }
 }
 
-/** The whole log for the file to attach, with the same facts on top. */
+/** The whole log for the file to attach, with the same facts on top, the steps and, after a good run, its result. */
 export function fullLog(f: ReportFacts, who: Who): string {
-  return body(f, f.log, who).replace('Please attach the full log, saved with "Save full log", to this issue.\n\n', '');
+  const more = [
+    ...(f.result ? [`- Result: ${f.result}`] : []),
+    ...(f.took ? [`- Time: ${f.took}`] : []),
+    ...(f.steps?.length ? ['', '## Steps', '', ...f.steps.map((x) => `- ${x}`)] : []),
+  ].map((x) => scrub(x, who));
+  return body(f, f.log, who).replace('Please attach the full log, saved with "Save full log", to this issue.\n\n', '')
+    .replace('## What happened\n\n<!-- What you did and what you expected. -->\n\n', '')
+    .replace(/\n\n## Log \(/, () => `${more.length ? `\n${more.join('\n')}` : ''}\n\n## Log (`);
 }

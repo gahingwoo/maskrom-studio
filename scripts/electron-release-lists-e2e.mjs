@@ -50,6 +50,7 @@ const github = (app, how) => app.evaluate(({ session }, [state, files]) => {
     // Kept: a promise nobody holds is collected, and the request then fails at once instead of waiting.
     if (globalThis.fakeGithub === 'slow') return new Promise((r) => { (globalThis.fakeWaiting ??= []).push(r); });
     if (globalThis.fakeGithub === 'limit') return new Response('{}', { status: req.url.startsWith('https://api.github.com/') ? 403 : 502 });
+    if (globalThis.fakeMore?.[req.url]) return new Response(globalThis.fakeMore[req.url]);
     return files[req.url] === undefined ? new Response('', { status: 404 }) : new Response(files[req.url]);
   });
 }, [how, pages]);
@@ -92,6 +93,16 @@ try {
   check(Date.now() - from < 6000, `and one during a try starts a new one instead of waiting (${Date.now() - from} ms)`);
   await page.waitForFunction(() => !/Not known yet/.test(document.querySelector('#armbian-boot-keep')?.closest('.pf-v6-c-radio')?.textContent ?? 'Not known yet'), null, { timeout: 20000 });
   check(kept(await keep(page)), 'GitHub is back: the list loads and the choice is still there');
+  // Armbian's own list failed meanwhile: asked again without leaving the page.
+  await page.waitForSelector('.armbian-again', { timeout: 60000 });
+  await app.evaluate((_e, index) => { globalThis.fakeMore = { 'https://github.armbian.com/armbian-images.json': index }; }, readFileSync('test/fixtures/armbian-images.json', 'utf8'));
+  await page.click('.armbian-again');
+  await page.waitForSelector('[id^="s-armbian-input-"]', { timeout: 20000 });
+  check(true, 'Armbian\'s list is asked for again with "Try again"');
+  // A firmware image that cannot be used: said with "Try again", and another board starts anew.
+  await page.click('label[for="s-task-upgrade"]');
+  await page.waitForSelector('#s-upgrade-failed', { timeout: 60000 });
+  check(/Try again/.test(await text(page, '#s-upgrade-failed')), 'a firmware image that failed can be asked for again');
   await app.close();
 
   ({ app, page } = await start('advanced'));

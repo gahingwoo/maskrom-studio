@@ -85,7 +85,7 @@ describe('which editions may be installed', () => {
     expect(releaseName(22635)).toBeNull();
   });
   it('has the page text for every check in both languages, without dashes', () => {
-    for (const code of ['arch', 'nobuild', 'new', 'tooold', 'preview']) {
+    for (const code of ['arch', 'nobuild', 'new', 'tooold', 'notlisted', 'preview']) {
       const m = MESSAGES[`win.check.${code}`];
       expect(m?.en, code).toBeTruthy();
       expect(m?.['zh-CN'], code).toBeTruthy();
@@ -227,11 +227,13 @@ describe('where to get Windows', () => {
     expect(WINDOWS_SOURCES.filter((s) => s.recommended).map((s) => s.id)).toEqual(['ntriver']);
     expect(WINDOWS_SOURCES[0].recommended).toEqual({ en: 'recommended', 'zh-CN': '推荐' });
   });
-  it('offers Microsoft\'s 24H2 page on the RK3566 (TaishanPi 1M), not on RK3576', () => {
+  it('offers each page only where its Windows can be installed: Microsoft\'s (26H2) on the RK3588, Windows 10 not there', () => {
     const ms = WINDOWS_SOURCES.find((s) => s.id === 'microsoft-arm64')!;
     expect(sourceFits(ms)).toBe(false);
     expect(sourceFits(ms, 'RK3576')).toBe(false);
-    expect(sourceFits(ms, 'RK3566')).toBe(true);
+    expect(sourceFits(ms, 'RK3566')).toBe(false);
+    expect(sourceFits(ms, 'RK3588')).toBe(true);
+    expect(WINDOWS_SOURCES.filter((s) => sourceFits(s, 'RK3588')).map((s) => s.id)).toEqual(['ntriver', 'uupdump', 'visualstudio', 'microsoft-arm64']);
     expect(WINDOWS_SOURCES.filter((s) => s.id !== 'microsoft-arm64').every((s) => sourceFits(s) && sourceFits(s, 'RK3566'))).toBe(true);
   });
 });

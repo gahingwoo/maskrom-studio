@@ -28,7 +28,7 @@ import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type Wind
  * The tasks Simple mode has: Windows, Armbian alone, the factory restore and the firmware writes (eMMC
  * "upgrade", SPI "uefi-keep", or another project's firmware whole "uefi" or as its partitions "uefi-keep").
  */
-export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'upgrade' | 'uefi' | 'uefi-keep';
+export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep';
 export type SimpleFirmwareTask = 'upgrade' | 'uefi' | 'uefi-keep';
 
 /**
@@ -77,6 +77,7 @@ export function simpleTasks(b: WoaBoard): SimpleTask[] {
   if (simpleArmbianAlone(b)) out.push('armbian');
   out.push(...simpleFirmwareTasks(b));
   if (simpleFactory(b)) out.push('factory');
+  if (b.factoryCard) out.push('factory-card');
   return out;
 }
 

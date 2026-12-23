@@ -20,6 +20,8 @@ import { firmwareTargets, woaBoard } from '../woa/boards';
 import { firmwareRegions } from '../woa/firmware-plan';
 import { minDiskBytes, planStage, StageError, type Region } from '../woa/stage-layout';
 import type { DriveTarget } from '../woa/boards';
+import { factoryCardMinBytes, planFactoryCard } from '../woa/factory-card';
+import { readUpdateImage } from '../woa/rkfw';
 import { isOfferedTarget, type DriveInfo } from '../shared/targets';
 import { withDiskFacts } from '../main/linux-disks';
 import type { DriveId } from '../shared/drive-id';
@@ -42,11 +44,16 @@ export type BoardJob =
   | { kind: 'stage-disk'; target: DriveTarget; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number };
-      setup: SetupOptions; extras: Array<{ path: string; base64: string }> };
+      setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
+  /** A factory update.img as a card that starts the maker's system (factory-card.ts), attached to this computer. */
+  | { kind: 'factory-card'; device: string; expect: DriveId | null; boardId: string; image: string };
+
+/** The jobs for a card or drive of this computer; the others write the board this runs on. */
+export type DriveJob = Extract<BoardJob, { kind: 'stage-disk' | 'factory-card' }>;
 
 const CHUNK = 4 << 20;
 
-async function runDiskJob(job: Extract<BoardJob, { kind: 'stage-disk' }>, send: (m: HelperMessage) => void,
+async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
   fail: (reason: string, detail?: string) => void): Promise<void> {
   const board = woaBoard(job.boardId);
   if (!board) return fail('Unknown board.');
@@ -54,11 +61,11 @@ async function runDiskJob(job: Extract<BoardJob, { kind: 'stage-disk' }>, send: 
   // built-in disk or a read-only one, looked up again here.
   const drivelist = await import('drivelist');
   const drives = await withDiskFacts(await drivelist.list() as unknown as DriveInfo[]);
-  if (!isOfferedTarget(job.device, drives, { minSize: minDiskBytes(job.target), platform: process.platform, internal: false })) {
+  if (!isOfferedTarget(job.device, drives, { minSize: driveJobMinBytes(job), platform: process.platform, internal: false })) {
     return fail(`${job.device} is not a drive the imager writes to (system disk, read-only, too small, or gone). Nothing was written.`);
   }
   const d = drives.find((x) => x.device === job.device)!;
-  const planned = planDiskStage(job, d.size ?? 0);
+  const planned = planDriveJob(job, d.size ?? 0);
   if ('stop' in planned) return fail(planned.stop);
   try {
     const regions = planned.regions;
@@ -68,6 +75,29 @@ async function runDiskJob(job: Extract<BoardJob, { kind: 'stage-disk' }>, send: 
   } finally {
     planned.close();
   }
+}
+
+/** The smallest drive a job for a card or drive is written to. */
+export function driveJobMinBytes(job: DriveJob): number {
+  if (job.kind === 'stage-disk') return minDiskBytes(job.target);
+  const file = fileSource(job.image);
+  try { return factoryCardMinBytes(readUpdateImage(file)); } finally { file.close(); }
+}
+
+export function planDriveJob(job: DriveJob, diskBytes: number): { regions: Region[]; close(): void } | { stop: string } {
+  if (job.kind === 'stage-disk') return planDiskStage(job, diskBytes);
+  const board = woaBoard(job.boardId);
+  if (!board) return { stop: 'Unknown board.' };
+  const file = fileSource(job.image);
+  let planned: ReturnType<typeof planFactoryCard>;
+  try {
+    planned = planFactoryCard({ board, file, img: readUpdateImage(file), cardBytes: diskBytes, rand: (n) => new Uint8Array(randomBytes(n)) });
+  } catch (e) {
+    file.close();
+    throw e;
+  }
+  if ('stop' in planned) { file.close(); return planned; }
+  return { regions: planned.regions, close: () => file.close() };
 }
 
 /**
@@ -246,7 +276,7 @@ async function writeDriveRegions(device: string, expect: DriveId | null, regions
 
 export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => void): Promise<void> {
   const fail = (reason: string, detail?: string) => send({ type: 'done', ok: false, reason, ...(detail ? { detail } : {}) });
-  if (job.kind === 'stage-disk') return runDiskJob(job, send, fail);
+  if (job.kind === 'stage-disk' || job.kind === 'factory-card') return runDiskJob(job, send, fail);
   const here = await boardHere();
   const board = woaBoard(job.boardId);
   if (!here.rk3576 || !board) return fail('This is not an RK3576 board the imager knows. Nothing was written.');

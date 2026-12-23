@@ -5,7 +5,7 @@
 import type { DriveId } from '../src/shared/drive-id';
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { macWriteRegions, regionArgs, regionHeader, type MacRegion, type MacRegionsOptions } from '../src/main/mac-write';
@@ -149,8 +149,10 @@ describe('writing the staged layout on macOS', () => {
   });
   it('cancels during the write', async () => {
     const ac = new AbortController();
-    setTimeout(() => ac.abort(), 300);
-    const r = await write('stall', { signal: ac.signal });
+    const writing = write('stall', { signal: ac.signal });
+    // From when the helper runs: on a busy computer that can take longer than any fixed time.
+    const wait = setInterval(() => { if (existsSync(`${disk}.args`)) { clearInterval(wait); setTimeout(() => ac.abort(), 500); } }, 20);
+    const r = await writing;
     expect(r.out).toEqual({ type: 'done', ok: false, reason: 'Cancelled. The drive is only partly written.' });
   });
 });

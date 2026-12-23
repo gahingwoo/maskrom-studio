@@ -45,7 +45,7 @@ const CODES = {
   REQUESTS_OFF: { zh: ['连续两个窗口被拒绝或撤回，应用不再显示新的窗口。', ['先在聊天里弄清使用者想要什么，然后请使用者在应用里点“重新允许请求”。']] },
   NO_DRIVER: { zh: ['电脑看到了开发板，但缺少瑞芯微的驱动，也就是让电脑认识开发板的小程序。', ['看 get_status 里的 help：运行瑞芯微 DriverAssistant 里的 DriverInstall.exe，然后拔掉开发板重新接上。']] },
   NO_BOARD: { zh: ['电脑没有看到开发板。没有东西坏掉，也没有写入任何内容。', ['一次只查一件事，按这个顺序：线能不能传数据（充电宝附带的线常常不行）；是不是插在开发板正确的口上，直接接电脑，没有经过集线器；开发板的屏幕有没有画面，有画面就不是刷机模式，拔掉重新做一遍。']],
-    match: /^No board in MaskROM mode was found/ },
+    match: /^(No board in MaskROM mode was found|The board did not switch from Loader mode|The board is in Loader mode, which)/ },
   SEVERAL_BOARDS: { zh: ['连接了两块或更多这类开发板。', ['请使用者只留下要写入的那块，然后调用 get_status。']],
     match: /^More than one Rockchip device/ },
   WRONG_BOARD: { zh: ['连接的开发板和使用者说的不是同一种。', ['客气地说明，问板子上印着什么，然后按那块板做计划。']],

@@ -7,6 +7,9 @@
   this app starts a write. Off until you turn it on in Settings:
   [AI assistant](docs/ai-assistant.md). The same functions are there as a
   command line with JSON answers.
+- macOS: a new version is offered once its DMG is there. Linux and Windows
+  files can now come out earlier, and `install.sh` takes the release before
+  it until then.
 - Downloads: a file is taken only from the release that lists it and only
   over https, and a kept decompressed image is checked again before each use.
   The WinPE and Armbian images kept by 0.4.1 are decompressed once more.
@@ -15,6 +18,42 @@
   taken out and put back, nothing is written.
 - Report a problem also removes network names, passwords of several words,
   product keys, access tokens and other users' folder names.
+- A new Windows on a board whose default system is Armbian: every install now
+  tells the firmware that Windows setup is not done, so its restarts no
+  longer go to Armbian. Before, only installs that also wrote Armbian did,
+  and Windows onto the NVMe drive from an SD card.
+- Linux and macOS: a board in Rockchip's Loader mode is written too, not only
+  one in MaskROM mode. The app asks it for its chip, storage and size first
+  and stops when they are not the chosen board's; when MaskROM mode is needed
+  it switches the board there by itself. On Windows Loader mode is not
+  available yet: the app says so and sends nothing to the board.
+- TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
+  Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
+  this board, is turned off. Windows itself still goes onto the eMMC only.
+- Installs with an RK3576 or RK3588 NVMe driver take stornvme off NVMe
+  drives in both of Windows' driver databases; which one lists them depends
+  on the Windows build.
+- Windows built on a PC with an RK3576 or RK3588 NVMe driver: taking
+  stornvme off NVMe drives now runs as SYSTEM, because an administrator may
+  not change that registry key.
+- Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
+  the firmware over MaskROM, the board restarts and shows its storage as a
+  USB disk, and the rest is written there, read back whole and compared.
+  When that does not work the app goes back to MaskROM by itself and writes
+  everything again. "How to write" has the choice, in both modes. It appears
+  for a board once its firmware has the USB disk mode.
+- A factory `update.img` can be made into an SD card that starts the maker's
+  system, for the TaishanPi 1M (Linux images), TaishanPi 4M and CM5-IO, in
+  both modes and on all three systems. The eMMC is not touched; the board
+  starts the card when its eMMC holds no boot loader.
+- Armbian can be written to an SD card for the TaishanPi 1M and 4M too
+  (Advanced mode).
+- Advanced mode, "Rockchip tools", Partitions: shows the partition table of a
+  board and what each partition holds, backs up, writes and erases one
+  partition or a range of sectors, and saves and imports the table (GPT or
+  `parameter.txt`). Linux and macOS; on Windows it is not available yet.
+- Trimming, in the recommended set: on a 4 GB board Windows' services share
+  processes, as Windows does by itself with less memory.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
@@ -43,6 +82,53 @@
   Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
   board's settings, and a second build on the same PC stopped because the
   first one left its drive letters reserved.
+- Windows and Armbian on one eMMC: an eMMC that is too small, such as one of
+  32 GB, is refused with the reason. Before, a small share for Armbian was
+  taken and Windows got less than the 32 GB it needs.
+- Windows and Armbian on one eMMC with the firmware kept: stops when that
+  firmware is too old to start Armbian. Before, Armbian was written and could
+  not be started.
+- Armbian downloads: the free space on the computer is checked first, a full
+  disk is named as the reason, and the bar for unpacking shows how far it is.
+- On Windows a downloaded or unpacked image no longer fails when a virus
+  scanner has the new file open for a moment.
+
+- After every run, a good one too, "Save full log" keeps the log with the
+  result, the time it took, each step and what was read back. The page says
+  where the file is.
+- Starting the app a second time shows the window that is already open. Two
+  copies used the same download folder and could delete each other's files.
+- SD cards and drives of this computer: right before the write the app checks
+  that the drive is still the one you chose. A drive changed during a long
+  download could get the old one's name and be erased.
+- The list of drives also shows the volumes that are open on each one, and
+  warns about large and fixed drives. The confirmation names the drive with
+  its size and device.
+- Simple mode always writes the board on the USB cable and always uses the
+  stable firmware and WinPE. On a computer that is itself one of the boards
+  it could write that computer's own storage, and the release tier for
+  firmware could be changed in Settings.
+- A list or image that could not be loaded has "Try again" beside the reason,
+  also in Simple mode. After one failed download the firmware choice stayed
+  dead until the app was started again. The download shows how far it is, and
+  no longer blocks another job or shows up for another board.
+- Stop works at any time: also between two downloads, and while the password
+  is asked for, where the write began anyway once it was given. The page
+  then says whether anything was written.
+- Windows with Armbian on an SD card: Armbian is downloaded and checked before
+  anything is erased. A failed download used to end the run after Windows
+  was written.
+- TaishanPi 1M: a Windows image that cannot fit its 16 GB eMMC is refused
+  when it is chosen, with the largest size and what to use instead, not after
+  every download with the board connected.
+- TaishanPi 4M: Windows 11 26H2 (26300), the version Microsoft's ARM64 page
+  offers, can be installed. The list of sources shows only pages whose Windows
+  the chosen board takes, and a refused version names those that work there.
+- Armbian images with an encrypted disk (one for the ROCK 4D) are not listed.
+- When Google Chrome cannot be downloaded, the page says that it is Chrome and
+  how to install without it. A full disk ends that download with the reason.
+- ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
+  the card there.
 
 ## 0.4.1
 

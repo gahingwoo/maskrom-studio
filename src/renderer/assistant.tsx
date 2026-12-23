@@ -49,6 +49,12 @@ export interface Host {
   erases: string;
   /** The task writes a card or drive of this computer; `min`: the smallest one it takes. */
   drive: { min: number; chosen: string | null } | null;
+  /** The Partitions page is open; it has jobs of its own. */
+  toolsOpen: boolean;
+  /** The smallest card a chosen factory image takes. */
+  minDrive: number | null;
+  /** What the page says beside a job that writes through USB disk mode; `waits`: the person has to do something with the board. */
+  aside: { waits: boolean; text: string } | null;
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
@@ -172,7 +178,7 @@ export function useAssistant(host: Host) {
   };
 
   const ended = (o: Outcome) => { last.current = o; };
-  const isBusy = () => !!asked.current || starting.current || planning.current || !!loading.current || (!!now.current.run && !now.current.run.result);
+  const isBusy = () => !!asked.current || starting.current || now.current.toolsOpen || planning.current || !!loading.current || (!!now.current.run && !now.current.run.result);
 
   /** Chooses on the page what a person would click, and waits until the page has settled. */
   const choose = async (c: Choice): Promise<{ drive: Target | null; moved: boolean } | PageAnswer> => {
@@ -211,7 +217,8 @@ export function useAssistant(host: Host) {
       const all = (await api.listDrives(h().drive?.min ?? 0)).targets;
       drive = namedDrives(all).find((x) => driveId(x) === c.drive) ?? null;
       if (!drive) return no(all.some((x) => driveId(x) === c.drive) ? 'STORAGE_TOO_SMALL' : 'DRIVE_GONE');
-      if (h().image?.minBytes && drive.size < h().image!.minBytes!) return no('STORAGE_TOO_SMALL');
+      const least = c.task === 'armbian' ? h().image?.minBytes : h().minDrive;
+      if (least && drive.size < least) return no('STORAGE_TOO_SMALL');
       h().pickDrive(all.filter((x) => !x.disabled), drive.device);
       picked.current = c.drive;
       await pause(100);
@@ -227,7 +234,7 @@ export function useAssistant(host: Host) {
     // The Windows tools are unpacked beside the download (about 560 MB); OpenSSH, Chrome and firmware files are about 200 MB.
     if (c.task === 'windows') return fw + (r.winpe?.size ?? 0) + 560e6 + 200e6 + (r.winpe?.drivers?.size ?? 0) + (r.winpe?.tools?.size ?? 0) + (r.charsiu?.size ?? 0);
     if (c.task === 'armbian') return image?.imageBytes ? fw + image.size + image.imageBytes : null;
-    return c.task === 'factory' ? 0 : fw;
+    return c.task === 'factory' || c.task === 'factory-card' ? 0 : fw;
   };
   type Plan = { digest: string | null; drive: Target | null; moved: boolean; view: Record<string, unknown> };
   const makePlan = async (c: Choice): Promise<Plan | PageAnswer> => {
@@ -294,7 +301,7 @@ export function useAssistant(host: Host) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
       if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
       if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
-      return { state: 'running', job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), to_stop: HINTS.stop, change_key: `run${at}` };
+      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, keep: tt('run.keep'), to_stop: HINTS.stop, change_key: `run${at}${h.aside?.text ?? ''}` };
     }
     if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...(h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
     const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
