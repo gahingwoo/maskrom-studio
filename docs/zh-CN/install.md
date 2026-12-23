@@ -57,7 +57,7 @@ brew install --cask gahingwoo/tap/maskrom-studio
   sudo udevadm control --reload-rules && sudo udevadm trigger
   ```
 
-下面的脚本会为 Linux 或 macOS 选好安装包并安装：
+也可以用这个脚本，它会选好安装包并安装：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/install.sh | sh

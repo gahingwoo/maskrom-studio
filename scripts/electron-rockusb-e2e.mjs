@@ -116,7 +116,8 @@ try {
     const t = await body(page);
     check(/board in MaskROM mode is connected/.test(t) && /Test: MaskROM through Rockchip's Rockusb driver/.test(t), 'the review: the board is ready on Rockusb, and this is a test');
     await next(page);
-    await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
+    await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+    await page.click('#confirm-go');
     await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
     const l = await log(page);
     check(/0\.4\.1/.test(l) && /all equal/.test(l), 'the upgrade is written and read back');
@@ -158,7 +159,8 @@ try {
   await app({ ...board, stuckAtWrite: 20 }, ROCKUSB, async (page) => {
     await upgrade(page);
     await next(page);
-    await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
+    await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+    await page.click('#confirm-go');
     await page.waitForTimeout(2500);
     check(helpers().some(alive), 'a write that hangs keeps its helper');
     await page.click('button:has-text("Cancel")');
@@ -170,7 +172,8 @@ try {
   await app({ ...board, crashAtWrite: 20 }, ROCKUSB, async (page) => {
     await upgrade(page);
     await next(page);
-    await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
+    await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+    await page.click('#confirm-go');
     await page.waitForSelector('button:has-text("Try again")', { timeout: 60000 });
     const t = await body(page);
     check(/only partly written/.test(t), 'and that the eMMC is only partly written');
@@ -183,7 +186,8 @@ try {
     await upgrade(page);
     check(/RK3576 board in Loader mode is connected/.test(await page.evaluate(() => document.querySelector('#maskrom-live').textContent)), 'the line names Loader mode');
     await next(page);
-    await page.click('.pf-v6-c-card__body button.pf-m-primary', { timeout: 90000 });
+    await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+    await page.click('#confirm-go');
     await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
     const l = await log(page);
     check(/Loader mode: chip RK3576/.test(l) && /all equal/.test(l) && !/loader request 0x47/.test(l), 'Loader mode: asked, upgraded and read back, no loader sent');

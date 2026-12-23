@@ -48,6 +48,12 @@ export interface Opened {
   click: (sel: string | Element) => Promise<void>;
   key: (key: string, on?: Element) => Promise<void>;
   until: (ok: () => unknown, what: string) => Promise<void>;
+  /** A click as from a person's hand, where the page insists on one. */
+  hand: (sel: string) => Promise<void>;
+  /** An assistant is connected (or not); `say` puts a call to the page as the main process does. */
+  assistant: { connect: (name?: string) => Promise<void>; leave: () => Promise<void>; say: (req: Record<string, unknown>) => Promise<{ ok: boolean; code?: string; result: Record<string, unknown>; details?: { untrusted_text: string } }> };
+  /** The board on USB (its product ID), or none. */
+  plug: (pid: number | null) => void;
   /** The page's next step. */
   next: () => Promise<void>;
   close: () => void;
@@ -64,15 +70,19 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   const { clientCommands } = await import('../src/main/ai-clients');
   let ai = { on: false, clients: [], calls: [], asks: null, launcher: { ...l, commands: clientCommands(l, platform) } } as unknown as Awaited<ReturnType<NonNullable<ImagerApi['ai']>['state']>>;
   const off = () => () => {};
+  const page_ = { state: (_s: unknown) => {}, request: (_n: number, _r: unknown) => {} };
+  const waiting = new Map<number, (a: never) => void>();
+  let usb: Array<{ vendorId: number; productId: number }> = [];
   const base = {
     platform, version: '0.5.0', dataDir: '~/data', systemLocale: 'en-NZ', timeZone: 'Pacific/Auckland',
     ...(platform === 'win32' ? { rockusb: { test: null, blockSectors: 128 } } : {}),
     releases: async () => releases(), pickWindows: async (soc) => windowsFile(soc), getSettings: async () => settings as never, setSettings: async (s) => { Object.assign(settings, s); },
     listDrives: async () => ({ targets: [], hidden: [] }), checkUpdate: async () => null, boardHere: async () => ({ rk3576: false, boardId: null, boardName: null, compatible: [], smbiosProduct: null, emmc: null, emmcRefusal: null, mtd: [], noMtdHelp: '' }), maskromPnp: async () => [], servedProblem: async () => null,
+    settingsSchema: async () => ({ tag: null, section: null, firmwareVersion: null }) as never,
     listArmbian: async () => ({ offers: [] }), cacheInfo: async () => ({ images: { dir: '~/data/images', bytes: 5e8, files: 2, names: ['a'] }, loaders: { dir: '', bytes: 0, files: 0, names: [] }, nvdata: { dir: '~/data/nvdata-backups', bytes: 0, files: 0, names: [] } }),
     onProgress: off, onUsbChoice: off,
     ai: { computer: async () => ({ words: 'Linux arm64', windowsOnArm: false, freeBytes: 5e10, online: true }), state: async () => ai,
-      set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: off, onRequest: off, reply: () => {}, attention: () => {}, setLang: () => {},
+      set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
       clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true } as never,
     ...o.api,
   } as Partial<ImagerApi>;
@@ -89,7 +99,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   win.scrollTo = (() => {}) as never;
   win.Element.prototype.scrollIntoView = () => {};
   win.structuredClone = structuredClone as never;
-  Object.defineProperty(win.navigator, 'usb', { value: Object.assign(new win.EventTarget(), { getDevices: async () => [] }), configurable: true });
+  Object.defineProperty(win.navigator, 'usb', { value: Object.assign(new win.EventTarget(), { getDevices: async () => usb }), configurable: true });
   if (o.width) Object.defineProperty(win, 'innerWidth', { value: o.width, configurable: true });
   win.localStorage.setItem('lang', o.lang ?? 'en');
   const errors: string[] = [];
@@ -116,7 +126,24 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   };
   await until(() => $('.pf-v6-c-wizard'), 'the wizard');
   await pause(30);
-  return { dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
+  // jsdom keeps isTrusted on the object behind the event.
+  const hand = async (sel: string) => {
+    await until(() => $(sel) && !($(sel) as HTMLButtonElement).disabled, `${sel}, on`);
+    const e = new win.MouseEvent('click', { bubbles: true, cancelable: true });
+    const impl = (e as unknown as Record<symbol, { isTrusted: boolean }>)[Object.getOwnPropertySymbols(e).find((x) => String(x) === 'Symbol(impl)')!];
+    impl.isTrusted = true;
+    // dispatchEvent() takes it back: it is put on again as the event reaches the document.
+    win.addEventListener('click', () => { impl.isTrusted = true; }, { capture: true, once: true });
+    $(sel)!.dispatchEvent(e);
+    await pause(30);
+  };
+  let calls_ = 0;
+  const assistant: Opened['assistant'] = {
+    connect: async (name = 'Claude') => { ai = { ...ai, on: true, clients: [{ id: 1, name, role: 'mcp' }] } as never; page_.state(ai); await pause(30); },
+    leave: async () => { ai = { ...ai, clients: [] } as never; page_.state(ai); await pause(30); },
+    say: (req) => new Promise((resolve) => { const n = ++calls_; waiting.set(n, resolve as never); page_.request(n, { client: { id: 1, name: 'Claude', role: 'mcp' }, ...req }); }),
+  };
+  return { hand, assistant, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
     next: () => click('.pf-v6-c-wizard__footer button.pf-m-primary') };
 }
 export const css = () => readFileSync(join(root, 'src/renderer/app.css'), 'utf8');

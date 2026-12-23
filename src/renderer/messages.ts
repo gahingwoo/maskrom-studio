@@ -3,6 +3,7 @@
 // SPI NOR, MaskROM, WinPE, OOBE, SSH, UEFI, GPT. Chinese follows the terms
 // edk2-rk3576's own menus use where they meet: 固件, 启动管理器, 平台配置.
 import type { Dict, Lang } from '../shared/i18n';
+import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
@@ -11,6 +12,7 @@ const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh }
 export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
   ...HELP_MESSAGES,
+  ...FLOW_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),
@@ -82,8 +84,9 @@ export const MESSAGES: Dict = {
   's.ready.cable': d('You need a USB-C data cable (a charging-only cable will not work).', '需要一根 USB-C 数据线（只能充电的线不行）。'),
   's.ready.tspi3m.1': d('Unplug the board\'s power.', '拔掉开发板的电源。'),
   's.ready.tspi3m.2': d('Connect the middle USB-C port, marked OTG+DP, to this computer.', '用数据线把中间那个标有 OTG+DP 的 USB-C 口接到这台电脑。'),
-  's.ready.tspi3m.3': d('Touch the two pads marked MSK together, with tweezers, as in the picture, and plug the power back in. Then let go.', '用镊子把图中标有 MSK 的两个焊盘短接，同时插上电源，然后松开。'),
-  's.ready.tspi3m.4': d('If the board already starts our boot firmware, you can instead press F4 while it counts down.', '如果开发板已经在运行我们的启动固件，也可以在启动倒计时时按 F4。'),
+  's.ready.tspi3m.3': d('Hold the RECOVERY key and plug the power back in. Count to three, then let go.', '按住 RECOVERY 键，插上电源，数到三再松开。'),
+  's.ready.tspi3m.4': d('That works when our boot firmware 0.6.3 or later is on the board. With an older one, press F4 while it counts down.', '这个办法需要板子上有我们的启动固件 0.6.3 或更新版本。固件较旧时，在启动倒计时按 F4。'),
+  's.ready.tspi3m.5': d('With another system on the board, or none: touch the two pads marked MSK together with tweezers, as in the picture, while you plug the power in. Count to three, then let go.', '板子上是别的系统，或者是空的：用镊子把图中标有 MSK 的两个焊盘短接，同时插上电源，数到三再松开。'),
   's.ready.tspi1m.1': d('Unplug the board\'s USB-C cable (it carries both power and data).', '拔掉开发板的 USB-C 线（供电和数据都走这个口）。'),
   's.ready.tspi1m.2': d('Touch the two pads marked GND and MSK, below the micro HDMI port, together with tweezers, as in the picture.', '用镊子把图中 micro HDMI 口下方标有 GND 和 MSK 的两个焊盘短接。'),
   's.ready.tspi1m.3': d('While they touch, connect the board\'s USB-C port to this computer. Then let go.', '保持短接，同时用数据线把开发板的 USB-C 口接到这台电脑，然后松开。'),
@@ -161,11 +164,11 @@ export const MESSAGES: Dict = {
   's.erase.upgrade.spi': d('If the board has this firmware: only the firmware on the SPI flash is replaced. If not: the whole SPI flash, after you confirm it again. Your disks stay.',
     '板子上已有这个固件：只替换 SPI 闪存上的固件。没有：整个 SPI 闪存，清除前会再请你确认。硬盘都保留。'),
   's.erase.drive': d('Everything on {drive}: it gets Windows.', '{drive} 上的全部内容：它会装上 Windows。'),
-  's.erase.drive.nvme': d('the NVMe drive you choose on the last page', '最后一页选择的 NVMe 硬盘'),
-  's.erase.drive.sd': d('the SD card you choose on the last page', '最后一页选择的 SD 卡'),
+  's.erase.drive.nvme': d('the NVMe drive you choose', '你选择的 NVMe 硬盘'),
+  's.erase.drive.sd': d('the SD card you choose', '你选择的 SD 卡'),
   's.erase.card': d('Everything on {card}: it gets Armbian.', '{card} 上的全部内容：它会装上 Armbian。'),
   's.erase.card.factory': d('Everything on {card}: it gets the factory system. The board is not touched.', '{card} 上的全部内容：它会装上出厂系统。不动开发板。'),
-  's.erase.card.later': d('the SD card you choose on the last page', '最后一页选择的 SD 卡'),
+  's.erase.card.later': d('the SD card you choose', '你选择的 SD 卡'),
   's.ready.lead.drive': d('Connect the drive to this computer. The board is not connected for this.', '把硬盘连接到这台电脑。这一步不需要连接开发板。'),
   's.ready.lead.both': d('Connect the drives to this computer, then put the board in flashing mode and connect it too.', '把硬盘连接到这台电脑，再让开发板进入刷机模式，也连接到这台电脑。'),
   's.ready.drives.title': d('Drives', '硬盘'),
@@ -173,7 +176,7 @@ export const MESSAGES: Dict = {
   's.ready.drive.sd': d('Put the SD card in a card reader of this computer.', '把 SD 卡插到这台电脑的读卡器里。'),
   's.ready.drive.card.factory': d('Put the SD card for the factory system in a card reader of this computer.', '把用来装出厂系统的 SD 卡插到这台电脑的读卡器里。'),
   's.ready.drive.card': d('Put the SD card for Armbian in a card reader of this computer.', '把用来装 Armbian 的 SD 卡插到这台电脑的读卡器里。'),
-  's.ready.drive.pick': d('You choose each one by its name on the last page; nothing else is touched.', '最后一页按名称逐个选择，不会动其他盘。'),
+  's.ready.drive.pick': d('Choose each one by its name here; nothing else is touched.', '在这里按名称逐个选择，不会动其他盘。'),
   's.ready.rock4d.1': d('Unplug the board from power.', '断开开发板电源。'),
   's.ready.rock4d.2': d('Connect a USB-A to USB-A cable from the board\'s upper USB 3.0 USB-A port to this computer. The USB-C port only supplies power.',
     '用一根两头都是 USB-A 的线，把开发板上方的 USB 3.0 USB-A 口接到这台电脑。USB-C 口只供电。'),
@@ -254,7 +257,9 @@ export const MESSAGES: Dict = {
   'about.design': d('Design system', '设计系统'),
   'about.network': d('Network', '网络'),
   'about.kept': d('Kept on your device', '保存在你的设备上'),
-  'about.network.value': d('GitHub, dl.armbian.com (Armbian only), rkbin (once). No analytics or telemetry.', 'GitHub、dl.armbian.com（仅 Armbian）、rkbin（一次）。没有统计和遥测。'),
+  'about.network.value': d('Maskrom Studio collects no statistics and has no telemetry. To download files it connects to GitHub, Armbian and similar sites, and to Google if you choose Chrome. With the AI assistant on, what it reads goes to the company that provides that assistant.',
+    'Maskrom Studio 不收集统计数据，也没有遥测。下载文件时会连接 GitHub、Armbian 等网站，选了 Chrome 时还会连接 Google。打开 AI 助手后，它读到的内容会发给提供该助手的公司。'),
+  'about.network.list': d('Full list', '完整列表'),
   'about.kept.value': d('Settings and downloads, in {path}; Settings has Clear cache', '设置和下载文件，在 {path}；可在“设置”中清除缓存'),
   'about.details': d('Details', '详情'),
   'about.images': d('Images', '映像'),
@@ -320,7 +325,7 @@ export const MESSAGES: Dict = {
   'board.fw.emmc': d('eMMC', 'eMMC'),
   'board.fw.spinor': d('SPI NOR flash', 'SPI NOR 闪存'),
   'board.maskrom.button': d('MaskROM button.', '有 MaskROM 按键。'),
-  'board.maskrom.pads': d('No MaskROM button: MSK pads, or F4 in the firmware.', '没有 MaskROM 按键：短接 MSK 焊盘，或在固件启动倒计时按 F4。'),
+  'board.maskrom.pads': d('MaskROM: hold RECOVERY while powering on (firmware 0.6.3 or later), else short the MSK pads.', 'MaskROM：按住 RECOVERY 键上电（固件 0.6.3 或更新版本），否则短接 MSK 焊盘。'),
   'board.desc.otherUefi': d('{soc}: the UEFI firmware ({project}) or Armbian onto the eMMC, and Windows onto the eMMC behind the firmware. {maskrom}', '{soc}：可以把 UEFI 固件（{project}）或 Armbian 写到 eMMC，也可以在固件后面把 Windows 装到 eMMC。{maskrom}'),
   'board.desc.linux': d('{soc}: Armbian onto the eMMC only; no UEFI firmware or Windows for this chip. {maskrom}', '{soc}：只能把 Armbian 写到 eMMC；这颗芯片没有 UEFI 固件和 Windows。{maskrom}'),
   'board.maskrom.tspi1m': d('No MaskROM button: GND and MSK pads, REC with the factory system, or "Reset to MaskROM" in the UEFI firmware.', '没有 MaskROM 按键：短接 GND 和 MSK 焊盘，在出厂系统下按 REC 键，或在 UEFI 固件中选择“Reset to MaskROM”。'),
@@ -427,9 +432,9 @@ export const MESSAGES: Dict = {
   'maskrom.rock4d.4': d('', '松开按键。'),
 
 
-  'maskrom.tspi3m.1': d('', '这块板没有 MaskROM 按键。断电后，把标有 OTG+DP 的 USB-C 口接到这台电脑。'),
-  'maskrom.tspi3m.2': d('', '短接 RK3576 丝印下方标有 MSK 的两个焊盘，然后上电。'),
-  'maskrom.tspi3m.note': d('', '已经在运行这个固件的开发板不用短接焊盘：在启动倒计时按 F4 即可。'),
+  'maskrom.tspi3m.1': d('', '断电，把标有 OTG+DP 的 USB-C 口接到这台电脑。'),
+  'maskrom.tspi3m.2': d('', '按住 RECOVERY 键上电，数到三再松开。'),
+  'maskrom.tspi3m.note': d('', 'RECOVERY 键需要板子上有 edk2-rk3576 0.6.3 或更新版本。固件较旧时，在启动倒计时按 F4。没有这个固件时，短接 RK3576 丝印下方标有 MSK 的两个焊盘再上电，数到三再松开。'),
 
   // drivers note
   'maskrom.tspi1m.1': d('', '这块板没有 MaskROM 按键。先拔掉它的电源和数据线。'),
@@ -1065,7 +1070,7 @@ export const MESSAGES: Dict = {
   's.what.windows.desc.board-nvme': d('Puts Windows on the NVMe drive in the {board}: this computer writes an SD card, and the board installs Windows from it. No USB enclosure needed. You need a Windows file for ARM (an ISO).',
     '把 Windows 装到 {board} 上的 NVMe 硬盘：这台电脑先写一张 SD 卡，开发板再从卡上安装 Windows。不需要 USB 硬盘盒。需要 ARM 版 Windows 文件（ISO）。'),
   's.erase.installer': d('Everything on {drive}: it becomes the installer card.', '{drive} 上的全部内容：它会变成安装卡。'),
-  's.erase.drive.board-nvme': d('the SD card you choose on the last page', '最后一页选择的 SD 卡'),
+  's.erase.drive.board-nvme': d('the SD card you choose', '你选择的 SD 卡'),
   's.erase.boardNvme': d('On the {board}, everything on the NVMe drive is erased too. The board shows the drive and asks you to type ERASE first.',
     '在 {board} 上，NVMe 硬盘上的全部内容也会被清除。开发板会先显示这块硬盘，并要求输入 ERASE。'),
   's.ready.drive.board-nvme': d('Put an SD card of at least 16 GB in a card reader of this computer. The NVMe drive stays in the board.', '把一张至少 16 GB 的 SD 卡插到这台电脑的读卡器里。NVMe 硬盘留在开发板上。'),
@@ -1457,7 +1462,7 @@ export const MESSAGES: Dict = {
   'hybrid.sd.flow': d('How it starts: the {board} starts Windows from the NVMe drive as usual. When you choose "Armbian (U-Boot)", the firmware writes a one-time request to the SD card and restarts; the SPL finds the request, erases it and loads Armbian\'s U-Boot from the card, which starts Armbian. Any start after that (a reboot, a power cut) is Windows again.',
     '启动方式：{board} 平时从 NVMe 硬盘启动 Windows。选 “Armbian (U-Boot)” 时，固件在 SD 卡上写一个一次性的请求并重启；SPL 看到请求后把它擦掉，从卡上加载 Armbian 的 U-Boot，由它启动 Armbian。之后的任何一次启动（重启、断电）又回到 Windows。'),
   'hybrid.image.nightly': d('Armbian nightly build, not a release.', 'Armbian 每日构建，不是正式版。'),
-  'hybrid.sd.size': d('Armbian takes the whole SD card (at least {need}); you choose the card on the last page.', 'Armbian 占用整张 SD 卡（至少 {need}），最后一页再选卡。'),
+  'hybrid.sd.size': d('Armbian takes the whole SD card (at least {need}); you choose the card later.', 'Armbian 占用整张 SD 卡（至少 {need}），稍后再选卡。'),
   'hybrid.default.windows.sd': d('Armbian: leave the card in and choose it in the list of systems the firmware shows at boot, or "Armbian (U-Boot)" in its boot manager. The boot after that is Windows again.', 'Armbian：卡保持插着，在固件开机时显示的系统列表里选它，或在启动管理器里选 “Armbian (U-Boot)”。下一次启动又回到 Windows。'),
   'review.drive.armbianSd': d('SD card for Armbian', '写 Armbian 的 SD 卡'),
   'drive.forWindows': d('{device}: chosen for Windows above', '{device}：上面已选给 Windows'),
@@ -1757,7 +1762,7 @@ export const MESSAGES: Dict = {
   'ai.downloaded': d('The files are downloaded and checked.', '文件已下载并校验。'),
   'ai.drives.note': d('Only cards and USB drives the app can write. The person says which one it is.', '只列出应用可以写入的卡和 USB 硬盘。由使用者说明是哪一个。'),
   'ai.steps.dark': d('The board\'s own screen stays dark in this mode; that is normal.', '在这个模式下，开发板自己的屏幕不亮，这是正常的。'),
-  'ai.steps.picture': d('The app shows a picture of the pads on the page "Get ready", which plan_task opens.', '应用的“准备”页面上有焊盘位置的照片，plan_task 会打开这一页。'),
+  'ai.steps.picture': d('The app shows a picture of the pads on the page "Get ready"; show_step with connect opens it.', '应用的“准备”页面上有焊盘位置的照片，用 show_step 的 connect 可以打开这一页。'),
   'ai.steps.driver@win32': d('Windows needs Rockchip\'s driver once: DriverInstall.exe from DriverAssistant. RKDevTool must be closed.', 'Windows 需要安装一次瑞芯微的驱动：DriverAssistant 里的 DriverInstall.exe。RKDevTool 要关闭。'),
   'ai.steps.driver@darwin': d('A Mac needs no driver and no command.', 'Mac 不需要驱动，也不需要运行命令。'),
   'ai.steps.driver@linux': d('Nothing to install. Only with the AppImage a command is needed once; the page "Get ready" shows it to copy.', '不需要安装任何东西。只有 AppImage 需要运行一次命令，“准备”页面上可以复制。'),

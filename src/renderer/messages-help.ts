@@ -125,6 +125,8 @@ export const HELP_MESSAGES: Dict = {
   'aip.not.1': d('Start, confirm or stop a write. Only your click does that', '开始、确认或停止写入，只有你点击才行'),
   'aip.not.2': d('Choose a file for you, or see your folders', '替你选择文件，或看到你的文件夹'),
   'aip.not.3': d('Change a setting of the app', '修改应用的设置'),
+  'aip.commands': d('If your assistant can run commands (Claude Code, for example), do not approve rkdeveloptool, dd or other commands that write to a drive. Start a write only by clicking Start in Maskrom Studio.',
+    '如果助手能运行命令（如 Claude Code），不要批准它运行 rkdeveloptool、dd 等写盘命令。写入只在 Maskrom Studio 里点“开始”。'),
   'aip.privacy': d('What it reads goes to the company that provides it: board, versions, names of files and drives, log lines. The app takes out the user names, folders and serial numbers it knows.',
     '它读到的内容会发给提供它的公司：开发板、版本、文件和硬盘的名称、日志。应用会先去掉它认得出的用户名、文件夹和序列号。'),
   'aip.docs': d('More about the AI assistant', '进一步了解 AI 助手'),

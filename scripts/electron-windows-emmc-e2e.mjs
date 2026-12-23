@@ -68,7 +68,7 @@ try {
     check(/board in MaskROM mode is connected/.test(review) && !/Test: MaskROM/.test(review), 'the review: the board is ready, and nothing says test');
     await page.click(PRIMARY);
     // The run asks before it writes; or it failed before that.
-    const erase = page.locator('.pf-v6-c-card__body button.pf-m-danger');
+    const erase = page.locator('#confirm-go');
     await erase.or(page.locator('button:has-text("Try again")')).first().waitFor({ timeout: 120000 });
     return erase;
   };
@@ -76,6 +76,7 @@ try {
   const first = await toQuestion();
   if (await first.count() === 1) {
     utimesSync(iso, new Date(), new Date(Date.now() + 5000));
+    await page.click('label[for="confirm-tick"]');
     await first.click();
   }
   await page.waitForSelector('button:has-text("Try again")', { timeout: 60000 });
@@ -85,7 +86,8 @@ try {
   // Chosen again, it goes through.
   const erase = await toQuestion();
   if (await erase.count() === 1) {
-    check(/edk2-rk3576 0\.5\.0 written first/.test(await body(page)), 'the board answered, and the page asks before it erases, the firmware included');
+    check(/edk2-rk3576 0\.5\.0 written first/.test(await page.evaluate(() => document.getElementById('confirm-window').textContent)), 'the board answered, and the page asks before it erases, the firmware included');
+    await page.click('label[for="confirm-tick"]');
     await erase.click();
   }
   await page.waitForSelector('button:has-text("Done"), button:has-text("Try again")', { timeout: 180000 });

@@ -129,11 +129,12 @@ try {
     await page.click('button:has-text("选择 update.img")');
     await page.waitForFunction(() => /至少 /.test(document.body.textContent));
     await next(page);
-    if (ui === 'simple') { await page.waitForSelector('#s-ready-drives'); await next(page); }
+    if (ui === 'simple') await page.waitForSelector('#s-ready-drives');
     await page.waitForSelector('[id="stick-/dev/pretend-card"]');
     expect(!(await on(page, '[id="stick-/dev/pretend-small"]')), `${ui}: a card that is too small cannot be chosen`);
     expect(!(await on(page, primary)), `${ui}: nothing starts before a card is chosen and the box ticked`);
     await page.click('label[for="stick-/dev/pretend-card"]');
+    if (ui === 'simple') await next(page);
     await page.click(`label[for="${ui === 'simple' ? 's-understand' : 'review-understood'}"]`);
     expect(await on(page, primary), `${ui}: the write can start`);
     await app.close();

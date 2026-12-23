@@ -221,7 +221,7 @@ export function emmcSizesText(b: WoaBoard): string {
 
 // Board facts: edk2-rk3576 docs/HARDWARE.md and docs/FLASHING.md.
 //   TaishanPi 3M: 32, 64 (58 GiB, the one tried) or 128 GB eMMC, microSD, a mini-PCIe slot (no M.2, so no NVMe). BootROM: eMMC, then USB, never SD.
-//     No MaskROM button: the MSK pads, or F4 in the firmware.
+//     No MaskROM button: the RECOVERY key with edk2-rk3576 0.6.3 or later, F4 with an older one, else the MSK pads.
 //   CM5-IO: eMMC on the CM5 module (32, 64 or 128 GB), microSD, NVMe on M.2. The BootROM tries the eMMC before the SD card.
 //     MaskROM button.
 //   ROCK 4D: no eMMC (a UFS module connector; Radxa: "eMMC modules are not supported"), microSD, NVMe on
@@ -240,6 +240,14 @@ export const WOA_BOARDS: WoaBoard[] = [
     hybrid: 'one-emmc',
     armbianSlot: true,
     maskromEntry: 'pads',
+    // Its own steps, not edk2-webflash's: the RECOVERY key came with edk2-rk3576 0.6.3 (its SPL reads the key).
+    maskrom: {
+      steps: [
+        'With the power off, connect the USB-C port marked OTG+DP to this computer.',
+        'Hold the RECOVERY key, power the board on, count to three, then let go.',
+      ],
+      note: 'The RECOVERY key needs edk2-rk3576 0.6.3 or later on the board. With an older version, press F4 during the boot countdown. Without this firmware, short the two pads marked MSK, under the RK3576 label, while you power on, count to three, then let go.',
+    },
     factoryPage: {
       en: 'https://wiki.lckfb.com/en/tspi-3-rk3576/img-download/finished-image.html',
       zh: 'https://wiki.lckfb.com/zh-hans/tspi-3-rk3576/img-download/finished-image.html',
@@ -387,8 +395,9 @@ export const WOA_BOARDS: WoaBoard[] = [
 
 /** The MaskROM steps of a board: edk2-webflash's, or the board's own. */
 export function maskromSteps(b: WoaBoard): { steps: string[]; note?: string } {
+  if (b.maskrom) return b.maskrom;
   if (b.webflash) return { steps: b.webflash.maskrom, ...(b.webflash.maskromNote ? { note: b.webflash.maskromNote } : {}) };
-  return b.maskrom ?? { steps: [] };
+  return { steps: [] };
 }
 
 /** Windows can be installed on this board (boards.ts windowsTargets). */

@@ -145,3 +145,15 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 
 /* What an assistant or the command line called (assistant.tsx). */
 .ai-calls { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); }
+
+/* The question before a write (confirm.tsx): the box to tick on its own line above the two buttons, both always in sight. */
+.confirm-title:focus, .confirm-title:focus-visible { outline: none; }
+.confirm-footer { flex-wrap: wrap; row-gap: var(--pf-t--global--spacer--md); }
+.confirm-footer > .pf-v6-c-check { flex: 0 0 100%; }
+.confirm-buttons { display: flex; gap: var(--pf-t--global--spacer--md); }
+.confirm-body { --pf-v6-l-stack--m-gutter--Gap: var(--pf-t--global--spacer--md); }
+.confirm-facts .pf-v6-c-description-list { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; }
+.confirm-body .pf-v6-c-description-list__description, .confirm-body .pf-v6-c-alert__description { overflow-wrap: anywhere; }
+
+/* The one control an assistant's work waits for (assistant-guide.tsx). */
+[data-assistant-mark] { outline: 2px solid var(--pf-t--global--focus-ring--color--default); outline-offset: var(--pf-t--global--spacer--sm); border-radius: var(--pf-t--global--border--radius--small); }

@@ -11,9 +11,9 @@ const check = (ok, what, more) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what
 const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const writes = (s) => s.journal().filter((e) => e.op === 'write').length;
 // The question of the app's own pages, not the one for assistants.
-const DANGER = '.pf-v6-c-card__body button.pf-m-danger';
+const DANGER = '#confirm-go';
 const question = (s) => s.page.waitForSelector(DANGER, { timeout: 120000 }).catch(() => null);
-const erase = (s) => s.page.click(DANGER);
+const erase = async (s) => { await s.page.click('label[for="confirm-tick"]'); await s.page.click(DANGER); };
 async function toQuestion(s) {
   const p = s.page;
   await p.click('label[for="board-tspi3m"]'); await p.click(NEXT);

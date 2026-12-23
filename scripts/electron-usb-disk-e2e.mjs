@@ -69,7 +69,8 @@ const go = async (page) => {
   await page.click('label[for="review-understood"]');
   await next(page);
   // The page may ask before the job, and does once the board was read.
-  await page.click('.pf-v6-c-card__body button.pf-m-danger', { timeout: 90000 });
+  await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+  await page.click('#confirm-go');
   await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
 };
 const ON = { MASKROM_STUDIO_USB_DISK_TEST: '1' };

@@ -43,9 +43,10 @@
     "enable": [
       "button:has-text(\"Settings\")",
       "#set-mode-simple",
-      "button:has-text(\"Settings\")",
+      "#help-toggle",
+      "#help-assistant",
       "label[for=\"set-ai\"]",
-      ".pf-v6-c-modal-box__footer button.pf-m-primary"
+      "#assistant-back"
     ],
     "windows": [
       "#s-board-tspi3m",
@@ -55,18 +56,19 @@
       "label[for=\"s-trim\"]"
     ],
     "disable": [
-      "button:has-text(\"Settings\")",
+      "#help-toggle",
+      "#help-assistant",
       "label[for=\"set-ai\"]",
-      ".pf-v6-c-modal-box__footer button.pf-m-primary"
+      "#assistant-back"
     ],
     "switch": "#set-ai",
     "switchLabel": "label[for=\"set-ai\"]",
     "allow": "#ai-allow-yes",
     "disallow": "#ai-allow-no",
     "beforeConfirm": [
-      "label[for=\"ai-ask-understood\"]"
+      "label[for=\"confirm-tick\"]"
     ],
-    "confirm": "#ai-ask-start",
-    "refuse": "#ai-ask-refuse"
+    "confirm": "#confirm-go",
+    "refuse": "#confirm-stop"
   }
 }
