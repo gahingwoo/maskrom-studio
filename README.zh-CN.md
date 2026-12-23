@@ -8,7 +8,7 @@
 
 **第一次用？** 先[安装应用](docs/zh-CN/install.md)，再看[使用 Maskrom Studio](docs/zh-CN/use.md)。
 
-![简单模式全过程：选 TaishanPi 3M，安装或更新启动固件，准备，确认，然后对模拟开发板写入](https://github.com/gahingwoo/maskrom-studio/raw/readme-media/demo-zh-CN.gif)
+![简单模式全过程：选泰山派 3M (TaishanPi 3M)，安装或更新启动固件，准备，确认，然后对模拟开发板写入](https://github.com/gahingwoo/maskrom-studio/raw/readme-media/demo-zh-CN.gif)
 
 ## 开发板
 
@@ -16,11 +16,11 @@
 
 | 开发板 | 固件位置 | Windows 装到 | MaskROM | Windows 和 Armbian 同时装 |
 |---|---|---|---|---|
-| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 按住 RECOVERY 键上电（固件 0.6.3 或更新版本），否则短接 MSK 焊盘 | 都装在 eMMC 上 |
+| JLCLab (LCKFB) 泰山派 3M (TaishanPi 3M) | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘；固件 0.6.3 或更新版本可以按住 RECOVERY 键上电 | 都装在 eMMC 上 |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡 |
 | Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡 |
-| JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
-| JLCLab (LCKFB) TaishanPi 4M | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 不支持 |
+| JLCLab (LCKFB) 泰山派 1M (TaishanPi 1M) | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
+| JLCLab (LCKFB) 泰山派 4M (TaishanPi 4M) | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 不支持 |
 
 <!-- /generated -->
 

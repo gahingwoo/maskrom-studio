@@ -10,7 +10,7 @@ export const FLOW_MESSAGES: Dict = {
   'cf.erase': d('Erased: {where}', '会清除：{where}'),
   'cf.keep': d('Your files stay: {where}', '你的文件会保留：{where}'),
   'cf.lost': d('The systems and files on it now.', '上面现有的系统和文件。'),
-  'cf.lost.all': d('Everything on it, the start-up firmware too.', '上面的全部内容，包括启动固件。'),
+  'cf.lost.all': d('Everything on it, the boot firmware too.', '上面的全部内容，包括启动固件。'),
   'cf.lost.board': d('Everything on both. The board asks once more before it erases the NVMe drive.', '两者上的全部内容。清除 NVMe 硬盘之前，开发板会再问一次。'),
   'cf.board.nvme': d('the NVMe drive in the board', '板上的 NVMe 硬盘'),
   'cf.card': d('the SD card', 'SD 卡'),

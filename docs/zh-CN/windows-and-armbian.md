@@ -4,7 +4,7 @@
 
 | 开发板 | Windows | Armbian |
 |---|---|---|
-| TaishanPi 3M，eMMC 64 GB 或更大 | eMMC | eMMC |
+| 泰山派 3M (TaishanPi 3M)，eMMC 64 GB 或更大 | eMMC | eMMC |
 | CM5-IO | eMMC（高级模式也可以是 NVMe） | SD 卡 |
 | ROCK 4D | USB 硬盘盒里的 NVMe 硬盘 | SD 卡 |
 
@@ -25,7 +25,7 @@
 9. 开发板安装 Windows，需要 20 到 40 分钟。
 10. CM5-IO 和 ROCK 4D：Windows 装好后，再插上 Armbian 卡。如果 Windows 提示格式化，选“否”。
 
-在 TaishanPi 3M 上，Armbian 占 24 GB。开始之前可以改 **Armbian 占用的 eMMC 空间**，之后不能改。
+在泰山派 3M 上，Armbian 占 24 GB。开始之前可以改 **Armbian 占用的 eMMC 空间**，之后不能改。
 
 如果固件不能启动 Armbian，应用会停止，不写入任何内容。请先[更新固件](firmware.md#安装或更新)。
 

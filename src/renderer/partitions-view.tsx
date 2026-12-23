@@ -7,10 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Checkbox, CodeBlock, CodeBlockCode, Content,
   DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection, Form, FormGroup, FormHelperText,
-  HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, OrderType, Progress, ProgressMeasureLocation, Radio, Stack, StackItem,
+  HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, Progress, ProgressMeasureLocation, Radio, Stack, StackItem,
   TextInput, Title,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
+import { boardNames } from '../shared/board-name';
 import { formatBytes } from '../shared/format';
 import type { PartitionFile } from '../shared/ipc';
 import { hitZones, rangeProblem, sectorNumber, type Area, type Zone } from '../partitions/areas';
@@ -23,6 +24,7 @@ import { api } from './common';
 import { withHelp } from './help';
 import { useI18n } from './i18n';
 import { MaskromLive } from './maskrom-live';
+import { ReadySteps } from './ready-steps';
 import { runParts, type PartsRun } from './partitions-client';
 
 type Action = 'backup' | 'write' | 'erase';
@@ -41,17 +43,17 @@ function Rows({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 }
 
 function useWords(board: WoaBoard) {
-  const { t, msg } = useI18n();
+  const { t, msg, lang } = useI18n();
   const storage = t(board.spi ? 'storage.spinor' : 'storage.emmc');
   const found = (c: Found) => (c.label ? t('parts.found.label', { what: t(`parts.found.${c.kind}`), label: c.label }) : t(`parts.found.${c.kind}`));
   const place = (a: { firstLba: number; sectors: number }) => t('parts.sectors', { a: a.firstLba, b: a.firstLba + a.sectors - 1 });
   const zone = (z: Zone) => t(`parts.zone.${z.id}`, { a: z.firstLba, b: z.lastLba, name: z.name ?? '' });
-  return { t, msg, storage, found, place, zone };
+  return { t, msg, storage, found, place, zone, name: boardNames(board.name, lang) };
 }
 
 /** What the board answered and what will happen: the last question before a write. */
 function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: PartsPlan; kept: string | null; onAnswer: (ok: boolean, zones: boolean, backup: boolean) => void }) {
-  const { t, storage, found, place, zone } = useWords(board);
+  const { t, storage, found, place, zone, name } = useWords(board);
   const [ticked, setTicked] = useState<string[]>([]);
   const [backup, setBackup] = useState(plan.backup !== null);
   const keyOf = (z: Zone) => `${z.id}-${z.firstLba}`;
@@ -64,7 +66,7 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
       <CardBody>
         <Stack hasGutter>
           <Rows rows={[
-            [t('parts.row.board'), `${board.name}, ${storage}, ${formatBytes(plan.capacity)}`],
+            [t('parts.row.board'), `${name}, ${storage}, ${formatBytes(plan.capacity)}`],
             ...(plan.area ? [[t('parts.row.where'), t('parts.where', { target, place: place({ firstLba: plan.area.firstLba, sectors: plan.area.sectors }) })] as [string, string]] : []),
             ...(plan.now ? [[t('parts.row.now'), found(plan.now)] as [string, string]] : []),
             ...(plan.touched.length ? [[t('parts.row.touched'), plan.touched.join(', ')] as [string, string]] : []),
@@ -111,11 +113,11 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
   );
 }
 
-export function PartitionsView({ board, steps, mode, onBusy, onClose }: {
-  board: WoaBoard; /** How the board gets into MaskROM mode. */ steps: string[]; mode: string; onBusy: (busy: boolean) => void; onClose: () => void;
+export function PartitionsView({ board, mode, onBusy, onClose }: {
+  board: WoaBoard; mode: string; onBusy: (busy: boolean) => void; onClose: () => void;
 }) {
   const w = useWords(board);
-  const { t, msg, storage, found, place, zone } = w;
+  const { t, msg, storage, found, place, zone, name } = w;
   const [read, setRead] = useState<BoardRead | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -320,7 +322,7 @@ export function PartitionsView({ board, steps, mode, onBusy, onClose }: {
             <CardTitle>{t('maskrom.title')}</CardTitle>
             <CardBody>
               <Stack hasGutter>
-                <List component="ol" type={OrderType.number}>{steps.map((x) => <ListItem key={x}>{x}</ListItem>)}</List>
+                <ReadySteps board={board} />
                 <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} />
               </Stack>
             </CardBody>
@@ -336,7 +338,7 @@ export function PartitionsView({ board, steps, mode, onBusy, onClose }: {
       {!busy && read && (
         <>
           <Rows rows={[
-            [t('parts.row.board'), `${board.name} (${board.soc})`],
+            [t('parts.row.board'), `${name} (${board.soc})`],
             [t('parts.row.storage'), `${storage}, ${formatBytes(read.shown.capacity)}${read.maker ? `, ${read.maker}` : ''}`],
             [t('parts.row.table'), t(`parts.kind.${read.table.kind}`)],
             [t('parts.row.readable'), read.readable >= read.shown.capacity ? t('parts.readable.all') : t('parts.readable.head', { size: formatBytes(read.readable) })],

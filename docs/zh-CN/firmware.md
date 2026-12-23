@@ -6,7 +6,7 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
 
 ## 安装或更新
 
-适用于 TaishanPi 3M、CM5-IO 和 ROCK 4D：
+适用于泰山派 3M (TaishanPi 3M)、CM5-IO 和 ROCK 4D：
 
 1. 选择开发板，再选**安装或更新启动固件**。
 2. 让开发板进入 [MaskROM 模式](use.md#maskrom-模式)。
@@ -26,7 +26,7 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
 
 ## 修改 UEFI 设置
 
-高级模式。适用于 TaishanPi 3M、CM5-IO 和 ROCK 4D。
+高级模式。适用于泰山派 3M、CM5-IO 和 ROCK 4D。
 
 1. 选**查看和修改 UEFI 设置**。
 2. 让开发板进入 MaskROM 模式并连接。页面会列出设置。

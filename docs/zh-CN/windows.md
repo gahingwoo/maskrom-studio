@@ -4,26 +4,26 @@
 
 | 开发板 | Windows 装到 |
 |---|---|
-| TaishanPi 3M、TaishanPi 1M、TaishanPi 4M | eMMC |
+| 泰山派 3M (TaishanPi 3M)、泰山派 1M (TaishanPi 1M)、泰山派 4M (TaishanPi 4M) | eMMC |
 | CM5-IO | eMMC，或 NVMe 硬盘 |
 | ROCK 4D | NVMe 硬盘 |
 
-TaishanPi 3M、CM5-IO 和 ROCK 4D 也可以从 SD 卡启动 Windows。
+泰山派 3M、CM5-IO 和 ROCK 4D 也可以从 SD 卡启动 Windows。
 
 ## 获取 Windows 映像
 
 需要一个 ARM64 的 ISO 和有效的 Windows 许可证。**Windows 11 23H2** 每块板都能用。应用在**从哪里获取 ARM64 版 Windows** 下列出了来源。最快的是 [NTriver](https://ntriver.org/download-windows-11)，也可以[自己生成 ISO](windows-image.md)。
 
-- TaishanPi 1M：映像里只能有一个版本，最大约 4.7 GB。
+- 泰山派 1M：映像里只能有一个版本，最大约 4.7 GB。
 - [每块板能用哪些版本](troubleshooting.md#用哪个-windows-映像)。
 
 ## 装到 eMMC
 
 会清除 eMMC。
 
-1. 只限 TaishanPi 1M 和 4M：先写入 **UEFI 固件，完整映像**（[步骤](firmware.md#taishanpi-1m-和-4m)）。TaishanPi 4M：先拔掉板上的 NVMe 硬盘。
+1. 只限泰山派 1M 和 4M：先写入 **UEFI 固件，完整映像**（[步骤](firmware.md#taishanpi-1m-和-4m)）。泰山派 4M：先拔掉板上的 NVMe 硬盘。
 2. 选择开发板，再选**安装 Windows**。
-3. 点**选择 Windows 文件**，选择 ISO。页面显示“可以安装”。TaishanPi 1M：如果有**从 worproject 下载并安装**，保持勾选，USB 2.0 接口需要这个驱动。
+3. 点**选择 Windows 文件**，选择 ISO。页面显示“可以安装”。泰山派 1M：如果有**从 worproject 下载并安装**，保持勾选，USB 2.0 接口需要这个驱动。
 4. 让开发板进入 [MaskROM 模式](use.md#maskrom-模式)，那一行提示会变绿。
 5. 勾选方框，点**开始**，再点**清除并写入**。
 6. 写完后开发板重启，自动安装 Windows，需要 20 到 40 分钟。不要断电。
@@ -48,7 +48,7 @@ TaishanPi 3M、CM5-IO 和 ROCK 4D 也可以从 SD 卡启动 Windows。
 
 ## 写到电脑上的卡或硬盘
 
-高级模式。可以写 SD 卡（TaishanPi 3M、CM5-IO、ROCK 4D），或 USB 硬盘盒里的 NVMe 硬盘（CM5-IO、ROCK 4D）。板上要有 UEFI 固件。
+高级模式。可以写 SD 卡（泰山派 3M、CM5-IO、ROCK 4D），或 USB 硬盘盒里的 NVMe 硬盘（CM5-IO、ROCK 4D）。板上要有 UEFI 固件。
 
 1. 选择开发板，再选 **Windows**。在 **Windows 装到哪里**下选择卡或硬盘。
 2. 按页面操作，按名称选择卡或硬盘，然后开始。
@@ -83,4 +83,4 @@ Windows 装在 eMMC 上，NVMe 硬盘可以放文件。
 
 - 桌面显示“测试模式”是正常的，不要关闭测试签名。
 - Windows 会自检一次，有问题时才会提示。
-- 桌面上的 **RK3576 工具**文件夹（TaishanPi 1M 上是 **RK3566 工具**）里有**自检**、**收集诊断信息**、**修复 SSH** 和驱动说明。
+- 桌面上的 **RK3576 工具**文件夹（泰山派 1M 上是 **RK3566 工具**）里有**自检**、**收集诊断信息**、**修复 SSH** 和驱动说明。

@@ -7,12 +7,12 @@
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
 | 显示“还没有检测到刷机模式的开发板”，开发板屏幕有画面 | 开发板正常启动了系统 | 断电，按[你那块板的 MaskROM 步骤](use.md#maskrom-模式)重做一次 |
-| 同上，屏幕没有画面 | 接错了口、线只能充电，或者接在集线器上 | 用能传数据的线，直接接电脑。板上的口：TaishanPi 3M 是 `OTG+DP`（不是 `PWR`），TaishanPi 4M 是 `OTG`，TaishanPi 1M 和 CM5-IO 是 USB-C 口，ROCK 4D 是上方的 USB 3.0 口，用 USB-A 对 USB-A 线（它的 USB-C 口不传数据） |
+| 同上，屏幕没有画面 | 接错了口、线只能充电，或者接在集线器上 | 用能传数据的线，直接接电脑。板上的口：泰山派 3M (TaishanPi 3M) 是 `OTG+DP`（不是 `PWR`），泰山派 4M (TaishanPi 4M) 是 `OTG`，泰山派 1M (TaishanPi 1M) 和 CM5-IO 是 USB-C 口，ROCK 4D 是上方的 USB 3.0 口，用 USB-A 对 USB-A 线（它的 USB-C 口不传数据） |
 | 同上，Linux 上用 AppImage | 没有访问 USB 设备的权限 | 添加 udev 规则（见[安装](install.md#linux)） |
 | 应用在虚拟机里运行 | 开发板连到了另一个系统 | 在 Parallels 或 VMware 的 USB 菜单里把开发板连接到虚拟机，开发板每次重启后都要再连一次。也可以直接在电脑本机上运行应用 |
 | “Windows 没有它的驱动” | 没有装瑞芯微的驱动 | 安装 [DriverAssistant](install.md#windows)（`DriverInstall.exe`），然后拔掉开发板重新连接 |
 | “它用的是 WinUSB 驱动，不是瑞芯微的 Rockusb 驱动” | 驱动被 Zadig 换过 | [删除 WinUSB，装瑞芯微的驱动](install.md#删除-winusb-驱动) |
-| “连接的设备不是处于刷机模式的……开发板” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（TaishanPi 1M）是 `2207:350a`，RK3588（TaishanPi 4M）是 `2207:350b` |
+| “连接的设备不是处于刷机模式的……开发板” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（泰山派 1M）是 `2207:350a`，RK3588（泰山派 4M）是 `2207:350b` |
 | “连接了……个 Rockchip 设备” | USB 上接了多块开发板 | 只留要写入的那一块 |
 | Loader 模式的开发板没有切换到 MaskROM 模式 | 它的引导程序不执行这个命令 | 按 [MaskROM 步骤](use.md#maskrom-模式)手动操作 |
 
@@ -35,9 +35,9 @@ Windows 电脑只能通过 USB 完成一部分任务（[具体有哪些](install
 
 | 开发板 | 芯片 | 应用接受的 Windows（只能是 ARM64） |
 |---|---|---|
-| TaishanPi 3M、CM5-IO、ROCK 4D | RK3576 | Windows 10 2004 到 22H2，Windows 11 21H2 到 **23H2** |
-| TaishanPi 1M | RK3566 | 同上，另加 Windows 11 24H2 和 25H2 |
-| TaishanPi 4M | RK3588 | Windows 11 23H2、24H2、25H2 和 26H2 |
+| 泰山派 3M、CM5-IO、ROCK 4D | RK3576 | Windows 10 2004 到 22H2，Windows 11 21H2 到 **23H2** |
+| 泰山派 1M | RK3566 | 同上，另加 Windows 11 24H2 和 25H2 |
+| 泰山派 4M | RK3588 | Windows 11 23H2、24H2、25H2 和 26H2 |
 
 Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows 映像](windows.md#获取-windows-映像)。
 
@@ -45,14 +45,14 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 |---|---|---|
 | “需要 ARMv8.1 原子指令” | RK3576 跑不了 24H2 及以后 | 用 23H2 |
 | “这是普通电脑用的 x64 版 Windows ISO” | ISO 是给普通电脑用的 | 换 ARM64 的 ISO |
-| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在TaishanPi 4M 上 | 其他开发板用 23H2 |
+| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在泰山派 4M 上 | 其他开发板用 23H2 |
 
 ## 空间不够
 
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
 | “只剩……GB 可用于安装，空间不够” | 安装时 Windows 和映像同时放在 eMMC 上，而 ISO 里有很多个版本 | 用只含一个版本的映像（可以用 [UUP dump](windows-image.md) 生成） |
-| “不是……的 eMMC 容量” | 选错了开发板，或 eMMC 小于 28 GB（TaishanPi 3M、4M 和 CM5-IO） | 核对开发板 |
+| “不是……的 eMMC 容量” | 选错了开发板，或 eMMC 小于 28 GB（泰山派 3M、4M 和 CM5-IO） | 核对开发板 |
 | Windows 和 Armbian 放不下 | 两个一起需要 64 GB 或更大的 eMMC | 32 GB 的 eMMC 只装其中一个 |
 | 列表里没有你的卡或硬盘 | 容量太小 | ROCK 4D 的[安装卡](windows.md#rock-4d装到板上的-nvme-硬盘)要 16 GB，直接装 Windows 要 30 GB |
 | 电脑自己的硬盘满了 | 下载的文件会保留 | “设置”里的**清除缓存** |
@@ -62,7 +62,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
 | MaskROM 模式下没有画面 | 正常 | 看应用里的进度 |
-| TaishanPi 3M 接了 DSI 屏，固件里 HDMI 没有画面 | 接了 DSI 屏时，固件显示在 DSI 屏上 | 看 DSI 屏，或者断电后拔掉它的排线 |
+| 泰山派 3M 接了 DSI 屏，固件里 HDMI 没有画面 | 接了 DSI 屏时，固件显示在 DSI 屏上 | 看 DSI 屏，或者断电后拔掉它的排线 |
 | DSI 屏有背光，没有画面 | 屏幕排线松了 | 断电，把排线两端重新插好 |
 | 改了显示设置之后没有画面 | 显示器不支持这个设置 | RK3576 开发板在倒计时里按 F9，会重置全部 UEFI 设置 |
 
@@ -83,19 +83,19 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 |---|---|---|
 | Windows 设置向导要求联网 | Windows 第一次启动时会问 | 不需要网络：不联网继续，用本地账户；或者在应用里选**跳过设置向导，直接创建账户** |
 | 第一次启动没有 Wi-Fi 或蓝牙 | Windows 还要下载它们的固件文件 | 插上网线，登录，等几分钟，再重启 |
-| TaishanPi 1M 仍然没有 Wi-Fi，是用 0.4.1 或更早的应用装的 | 装的是另一颗芯片的文件 | 插着网线，以管理员身份运行 `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`，再重启 |
-| TaishanPi 3M、CM5-IO 完全没有 Wi-Fi 设备 | 固件选项没有打开 | 固件设置，RK3576 平台配置，ACPI / 设备树，**SDIO Wi-Fi** 设为启用 |
-| TaishanPi 3M、CM5-IO 连不上某个 5 GHz 网络 | 有些 5 GHz 信道（例如 36）不能用 | 用 2.4 GHz，或换一个信道 |
+| 泰山派 1M 仍然没有 Wi-Fi，是用 0.4.1 或更早的应用装的 | 装的是另一颗芯片的文件 | 插着网线，以管理员身份运行 `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`，再重启 |
+| 泰山派 3M、CM5-IO 完全没有 Wi-Fi 设备 | 固件选项没有打开 | 固件设置，RK3576 平台配置，ACPI / 设备树，**SDIO Wi-Fi** 设为启用 |
+| 泰山派 3M、CM5-IO 连不上某个 5 GHz 网络 | 有些 5 GHz 信道（例如 36）不能用 | 用 2.4 GHz，或换一个信道 |
 | ROCK 4D 没有 Wi-Fi 和蓝牙 | 它的模块没有 Windows 驱动 | 用网线 |
 | ROCK 4D 网线已连接，但拿不到地址 | 固件早于 0.5.0 | 更新固件 |
-| TaishanPi 4M 没有蓝牙 | 驱动包 0.8.1 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |
+| 泰山派 4M 没有蓝牙 | 驱动包 0.8.1 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |
 
 ## NVMe
 
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
-| TaishanPi 1M 启动不了 Windows 安装程序 | 固件设成了只用设备树；应用能改时会自动加上 ACPI | 屏幕上有标志时按 Esc，打开 **RK356x 平台配置**，把**系统配置表模式**改成 **ACPI + 设备树**，按 F10，再按 Y，然后重启 |
-| TaishanPi 4M 插着 NVMe 硬盘时，Windows 或它的安装程序启动卡死 | 微软的 NVMe 驱动在这块板上不能用 | 拔掉硬盘。[什么时候可以装上](windows.md#taishanpi-4m-上的-nvme-硬盘) |
+| 泰山派 1M 启动不了 Windows 安装程序 | 固件设成了只用设备树；应用能改时会自动加上 ACPI | 屏幕上有标志时按 Esc，打开 **RK356x 平台配置**，把**系统配置表模式**改成 **ACPI + 设备树**，按 F10，再按 Y，然后重启 |
+| 泰山派 4M 插着 NVMe 硬盘时，Windows 或它的安装程序启动卡死 | 微软的 NVMe 驱动在这块板上不能用 | 拔掉硬盘。[什么时候可以装上](windows.md#taishanpi-4m-上的-nvme-硬盘) |
 | ROCK 4D 的安装程序找不到 NVMe 硬盘，或找到多个 | 只有正好一个时才会安装 | 断电，重新插好硬盘，拔掉其他的 |
 | ROCK 4D、CM5-IO 上 Windows 10 蓝屏 | 驱动不支持 Windows 10 | 选 0.6.0 或更新的驱动包 |
 
@@ -120,8 +120,8 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 来自 | 方法 |
 |---|---|
 | 应用 | 最后一页点**保存完整日志**。应用认得出的用户名、地址、密码和序列号会被去掉。发出去之前先看一遍 |
-| 开发板上的 Windows | 桌面的 **RK3576 工具**（TaishanPi 1M 上是 RK3566 工具）文件夹，**收集诊断信息**。文件里有开发板的网络地址，发出去之前先看一遍 |
+| 开发板上的 Windows | 桌面的 **RK3576 工具**（泰山派 1M 上是 RK3566 工具）文件夹，**收集诊断信息**。文件里有开发板的网络地址，发出去之前先看一遍 |
 | 开发板上的 Windows 安装程序 | `C:\Windows\Logs\woa-stage.log`，或者拍下停住的画面 |
-| UEFI 固件（RK3576 开发板、TaishanPi 4M） | 板上插一个 FAT 格式的 U 盘，按 Ctrl+Alt+F11，会写入 `uefi-debug` 文件夹 |
+| UEFI 固件（RK3576 开发板、泰山派 4M） | 板上插一个 FAT 格式的 U 盘，按 Ctrl+Alt+F11，会写入 `uefi-debug` 文件夹 |
 
 请写明开发板、电脑系统、应用版本，以及出错之前做了什么。

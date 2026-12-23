@@ -15,6 +15,8 @@ import { simpleOffers } from '../woa/armbian-restore';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
 import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode';
+import { boardNames } from '../shared/board-name';
+import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
 import type { ArmbianChoice, Releases, Served } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
@@ -127,7 +129,7 @@ async function rockchipDevices(): Promise<Array<{ pid: number; service: string |
 }
 
 /** What is on USB: the chip only, never the board. */
-async function connected(chosen: WoaBoard | null): Promise<Record<string, unknown>> {
+async function connected(chosen: WoaBoard | null, lang: Lang): Promise<Record<string, unknown>> {
   const all = await rockchipDevices();
   if (all.length === 0) return { state: 'none', help: HINTS.connected.none };
   if (all.length > 1) return { state: 'several', count: all.length, help: HINTS.connected.several };
@@ -136,7 +138,7 @@ async function connected(chosen: WoaBoard | null): Promise<Record<string, unknow
   const service = all[0].service;
   const state = service === '' ? 'no_driver' : service !== null && service.toLowerCase() !== 'rockusb' ? 'wrong_driver' : chosen && chosen.maskromPid !== all[0].pid ? 'other_chip' : 'ready';
   const help = state === 'ready' ? undefined : HINTS.connected[state];
-  return { state, chip: found.chip, could_be: found.boards.map((b) => b.name), ...(help ? { help } : {}) };
+  return { state, chip: found.chip, could_be: found.boards.map((b) => boardNames(b.name, lang)), ...(help ? { help } : {}) };
 }
 
 /** Where the person gets a Windows file for this chip: the app's own list, the same as on its page. */
@@ -363,7 +365,7 @@ export function useAssistant(host: Host) {
     const blocked = h.file?.refuse ?? (!missing.length && (!h.ready || h.why) ? h.why ?? tt('ai.notReady') : null);
     const room = spaceNeeded(c);
     const free = (await api.ai?.computer().catch(() => null))?.freeBytes ?? null;
-    const onUsb: Record<string, unknown> = h.usesBoard ? await connected(b) : { state: 'not_needed' };
+    const onUsb: Record<string, unknown> = h.usesBoard ? await connected(b, words.current.lang) : { state: 'not_needed' };
     if (h.usesBoard) { usbNow.current = onUsb.state as string; setUsb(usbNow.current); }
     const need = needNow();
     const wipes = !chosen.drive && WIPES.includes(c.task);
@@ -371,7 +373,7 @@ export function useAssistant(host: Host) {
     return {
       digest, drive: chosen.drive, moved: chosen.moved,
       view: {
-        board: b.name, task: h.taskWords(b, c.task).name,
+        board: boardNames(b.name, words.current.lang), task: h.taskWords(b, c.task).name,
         erases: asData('app and chosen names', h.erases),
         details: h.rows.map(([k, v]) => ({ what: k, value: asData('app and chosen names', v) })),
         storage: storageOf(b, facts.storage, chosen.drive),
@@ -486,8 +488,8 @@ export function useAssistant(host: Host) {
         const p = progress(req.client);
         const pc = await api.ai?.computer().catch(() => null);
         return yes({ app: `Maskrom Studio ${api.version}`, computer: pc?.words ?? api.platform,
-          ...(pc ? { ...(pc.freeBytes === null ? {} : { free_space_gb: Math.floor(pc.freeBytes / 1e9) }), internet: pc.online, ...(pc.windowsOnArm ? { help: HINTS.windows_on_arm } : {}), ...(pc.freeBytes !== null && pc.freeBytes < LOW_SPACE ? { help_space: HINTS.low_space } : {}) } : {}), language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board),
-          ...(h.board ? { board_on_the_page: h.board.name } : {}), activity: p.state });
+          ...(pc ? { ...(pc.freeBytes === null ? {} : { free_space_gb: Math.floor(pc.freeBytes / 1e9) }), internet: pc.online, ...(pc.windowsOnArm ? { help: HINTS.windows_on_arm } : {}), ...(pc.freeBytes !== null && pc.freeBytes < LOW_SPACE ? { help_space: HINTS.low_space } : {}) } : {}), language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board, words.current.lang),
+          ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state });
       }
       case 'boards': {
         const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;
@@ -495,7 +497,7 @@ export function useAssistant(host: Host) {
         const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          return { id, name: b.name, chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
+          return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
             const f = taskFacts(b, x, keeps.get(id))!;
             return { id: x, ...h.taskWords(b, x, keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs };
           }) };
@@ -504,7 +506,7 @@ export function useAssistant(host: Host) {
       case 'steps': {
         const b = woaBoard(req.board as BoardId);
         if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
-        return yes({ board: b.name, ...h.steps(b.id), ...(b.maskromEntry === 'pads' ? { picture: tt('ai.steps.picture') } : {}),
+        return yes({ board: boardNames(b.name, words.current.lang), ...h.steps(b.id), ...(b.maskromEntry === 'pads' ? { picture: tt('ai.steps.picture') } : {}),
           driver: tt('ai.steps.driver'),
           when_it_worked: `${tt('live.ready', { board: b.name, soc: b.soc })}${words.current.lang === 'en' ? '. ' : '。'}${tt('ai.steps.dark')}`,
           ...(b.id in HINTS.connection ? { help: HINTS.connection[b.id as keyof typeof HINTS.connection] } : {}) });
@@ -575,7 +577,7 @@ export function useAssistant(host: Host) {
           if (req.method === 'request' && atConfirm()) return yes({ state: 'waiting_for_choice', page: tt('s.step.confirm'), person_must: tt('af.confirm.text'), note: 'The same job is on the page Confirm. The person ticks the box and clicks Start there, or goes back; get_progress tells.' });
           if (req.method === 'download') { download(req.client, req.choice); return yes({ state: 'downloading' }); }
           const b = woaBoard(req.choice.board)!;
-          if (now.current.usesBoard) { const bad = boardFault((await connected(b)).state as string); if (bad) return no(bad); }
+          if (now.current.usesBoard) { const bad = boardFault((await connected(b, words.current.lang)).state as string); if (bad) return no(bad); }
           last.current = null;
           endedBy.current = null;
           const first = !!p.drive;
@@ -703,7 +705,7 @@ export function useAssistant(host: Host) {
     let live = true;
     const id = setInterval(() => {
       again((n) => n + 1);
-      if (now.current.usesBoard && now.current.board) connected(now.current.board).then((x) => { if (live) setUsb(x.state as string); }, () => {});
+      if (now.current.usesBoard && now.current.board) connected(now.current.board, words.current.lang).then((x) => { if (live) setUsb(x.state as string); }, () => {});
     }, 1000);
     return () => { live = false; clearInterval(id); };
   }, [watch]);

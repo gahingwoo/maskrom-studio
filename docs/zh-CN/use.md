@@ -40,7 +40,7 @@
 
 在 MaskROM 模式下，电脑可以写入开发板。应用里也叫“刷机模式”。这时开发板的屏幕不亮。
 
-**TaishanPi 3M**
+**泰山派 3M (TaishanPi 3M)**
 
 1. 拔掉电源。
 2. 把标有 `OTG+DP` 的 USB-C 口接到电脑。
@@ -48,7 +48,7 @@
 
 板子上有 UEFI 固件 0.6.3 或更新版本时不用镊子，改为按住 `RECOVERY` 键。固件较旧时，在启动倒计时按 F4。
 
-**TaishanPi 1M**
+**泰山派 1M (TaishanPi 1M)**
 
 1. 拔掉 USB-C 线。
 2. 用镊子短接 `GND` 和 `MSK` 两个焊盘，它们在 micro HDMI 口下方。
@@ -56,7 +56,7 @@
 
 板上是出厂系统时，也可以按住 REC 再接线。板上是 UEFI 固件时，可以在启动管理器里选 **Reset to MaskROM**。
 
-**TaishanPi 4M**
+**泰山派 4M (TaishanPi 4M)**
 
 1. 给开发板通电，把标有 `OTG` 的 USB-C 口接到电脑。
 2. 按住 MSK，再按一下 RST。
@@ -84,7 +84,7 @@
 
 ## 没有第二台电脑
 
-TaishanPi 3M 和 CM5-IO 可以写入自己。ROCK 4D 可以写入自己的 UEFI 固件。
+泰山派 3M 和 CM5-IO 可以写入自己。ROCK 4D 可以写入自己的 UEFI 固件。
 
 1. 在开发板上从 SD 卡或 U 盘启动 Linux。
 2. 在上面安装应用（arm64）并打开。它会显示**本机就是开发板**。
