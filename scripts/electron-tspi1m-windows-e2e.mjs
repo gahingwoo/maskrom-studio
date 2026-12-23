@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-await build({ entryPoints: ['test/electron/fake-tspi1m-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
+await build({ entryPoints: ['test/electron/fake-tspi1m-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-tspi1m-worker.js', logLevel: 'warning' });
 const dir = mkdtempSync(join(tmpdir(), 'tspi1m-win-'));
 // A small stand-in for a woa-rk3576 WinPE whose eMMC driver binds the RK3566 controller (RKCP6D40).

@@ -69,8 +69,9 @@ function watched(p: Probe, where: string): { probe: Probe; read: NonNullable<Pro
   };
 }
 
-function describe(head: Uint8Array, spl: Uint8Array): Found {
-  const found: Found = { table: 'none', partitions: [], loader: isSplHeader(spl), data: !blank(head) || !blank(spl), other: null, badSettings: false };
+/** The partitions a storage's first 34 sectors name. */
+export function tableOn(head: Uint8Array): Pick<Found, 'table' | 'partitions'> {
+  const found: Pick<Found, 'table' | 'partitions'> = { table: 'none', partitions: [] };
   const list = (ps: GptPartition[]) => ps.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * SECTOR }));
   try {
     return { ...found, table: 'gpt', partitions: list(parsePrimaryGpt(head).partitions) };
@@ -83,6 +84,9 @@ function describe(head: Uint8Array, spl: Uint8Array): Found {
   }
   return found;
 }
+
+const describe = (head: Uint8Array, spl: Uint8Array): Found =>
+  ({ ...tableOn(head), loader: isSplHeader(spl), data: !blank(head) || !blank(spl), other: null, badSettings: false });
 
 /** Is this board's edk2-rk3576 firmware there, where an update expects it? For the boards edk2-rk3576 builds for. */
 export async function checkInstalled(board: WoaBoard, p: Probe): Promise<Installed> {

@@ -146,7 +146,8 @@ booted Windows.
   targets with "Finished here": the console of host-build.cmd shows in the
   app; the log stays in the app's data folder (host-build\host-build.log)
   on failure. The card or drive should start straight into Windows.
-- **Windows PC, built here, eMMC.** About 15 GB free in the app's data
+- **Windows PC, built here, eMMC.** Off for now: MaskROM writes are
+  refused on Windows. When they are back: about 15 GB free in the app's data
   folder. After the DISM build the app connects over MaskROM; the confirm
   card shows the eMMC and what is removed; the write sends only the
   virtual disk's blocks with data (note the size and time). The board

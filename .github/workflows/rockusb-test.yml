@@ -1,0 +1,78 @@
+name: Rockusb test tool (Windows x64)
+
+# Builds the command line rkdeveloptool.exe of rkflash, which talks to the
+# board through Rockchip's own Rockusb driver, and packs it with a read-only
+# test. It only answers whether that driver works with these boards; nothing
+# here goes into the app.
+#
+# Source: https://github.com/BuildSoftwareBetter/rkflash (GPL-2.0-or-later),
+# at the commit below, unchanged. The artifact holds its licence and source.
+on:
+  workflow_dispatch:
+  push:
+    branches: [win-rockusb]
+    paths:
+      - .github/workflows/rockusb-test.yml
+      - packaging/rockusb-test/**
+
+permissions:
+  contents: read
+
+env:
+  RKFLASH_REV: eabd01370bf4c93f34d4510d0bedf115a9b7cbcf
+  LOADER_URL: https://raw.githubusercontent.com/gahingwoo/edk2-webflash/86fe4ae/rk3576_spl_loader.bin
+  LOADER_SHA256: 9aee33d44ecc4b30e76241a6aa6993e433edb42c4d92909aa55b81c21c142a9e
+
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch rkflash
+        run: |
+          git init -q rkflash
+          git -C rkflash fetch -q --depth=1 https://github.com/BuildSoftwareBetter/rkflash.git "$RKFLASH_REV"
+          git -C rkflash checkout -q FETCH_HEAD
+          test "$(git -C rkflash rev-parse HEAD)" = "$RKFLASH_REV"
+      # The flags of rkflash's build.ps1, plus -static so the exe needs no compiler DLLs.
+      - name: Build rkdeveloptool.exe
+        run: |
+          g++ --version | head -1
+          cd rkflash
+          mkdir build_rk
+          sed 's/@RKDevelopTool_Mac_PACKAGE_VERSION@/1.32/' rkdeveloptool/config.h.in > build_rk/config.h
+          g++ -O2 -w -std=c++14 -pthread -static -Ibuild_rk -Irkdeveloptool \
+            rkdeveloptool/{main,RKComm,RKDevice,RKImage,RKLog,RKScan,RKBoot,crc}.cpp \
+            -o build_rk/rkdeveloptool.exe -lsetupapi
+          objdump -p build_rk/rkdeveloptool.exe | grep 'DLL Name'
+          ! objdump -p build_rk/rkdeveloptool.exe | grep -iE 'DLL Name: (libstdc|libgcc|libwinpthread)'
+      - name: Pack the test
+        run: |
+          mkdir out
+          cp rkflash/build_rk/rkdeveloptool.exe rkflash/LICENSE out/
+          cp packaging/rockusb-test/* out/
+          git -C rkflash archive --format=zip -o ../out/rkflash-source.zip HEAD
+          curl -fsSL -o out/rk3576_spl_loader.bin "$LOADER_URL"
+          echo "$LOADER_SHA256  out/rk3576_spl_loader.bin" | sha256sum -c
+          { echo "rkdeveloptool.exe: https://github.com/BuildSoftwareBetter/rkflash"
+            echo "commit $RKFLASH_REV, unchanged, GPL-2.0-or-later (LICENSE, rkflash-source.zip)"
+            echo "compiler: $(g++ --version | head -1)"; } > out/SOURCE.txt
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      # No board here: the tool must start, and say that it finds none.
+      - name: Run without a board
+        run: |
+          cp -r out try && cd try
+          ./rkdeveloptool.exe -v
+          ./rkdeveloptool.exe ld | tee ld.txt || true
+          grep -q 'not found any devices' ld.txt
+          cmd //c "test.cmd nopause" || true
+          cat result.txt
+          grep -q 'STOPPED: no board' result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rockusb-test-windows-x64
+          path: out/
+          if-no-files-found: error

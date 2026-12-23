@@ -3,6 +3,7 @@
 // primary table at sector 1 and the backup in the last 33 sectors. For
 // scripts/electron-tspi1m-armbian-e2e.mjs and electron-tspi1m-windows-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
+import { viaRockusb } from './via-rockusb';
 import { rk356xImage, rk356xStore } from '../rk356x-fixture';
 import { parsePrimaryGpt } from '../../src/woa/gpt';
 
@@ -15,6 +16,7 @@ emmc.write(64 * 512, new TextEncoder().encode('RKNS'));
 emmc.write((SECTORS - 33) * 512, new Uint8Array(33 * 512).fill(0x5a));
 emmc.write((SECTORS - 1) * 512, sig);
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
+viaRockusb(board);
 
 // For the firmware runs: an eMMC that already holds an older UEFI firmware (another pattern), saved
 // settings at sector 26368 and a system after the firmware, then what each of them reads as afterwards.

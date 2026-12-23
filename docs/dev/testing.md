@@ -130,10 +130,17 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Tested
 
-- **Windows, a board on Rockchip's Rockusb driver** (2026-12-18, a
-  user's x64 PC with RKDevTool installed): Zadig showed "Rockusb Device",
-  2207 350E, Rockusb 5.14.0.0; after Replace Driver with WinUSB the live
-  line turned green.
+- **Windows x64 through Rockchip's Rockusb driver, TaishanPi 3M**
+  (2026-12-23, by a tester; Windows 11 build 26200, test build d3b2bed):
+  Armbian with the UEFI firmware kept onto the eMMC (firmware 0.6.2, Armbian
+  resolute with GNOME, vendor kernel 6.1.172, trunk.137). 5124.4 MB written
+  in 328.0 s, 15.6 MB/s in 64 KiB blocks (4.20 ms on average, 105.1 ms at
+  most). The first 32 MiB read back equal; of 13 samples 5 equal and 8, all
+  past 32 MiB, 0xCC, the loader's known limit there. The partition table and
+  UEFI settings were saved first. On the serial console the firmware starts
+  "Armbian (U-Boot)" by default, its U-Boot from the eMMC slot passes its
+  hash checks, and Linux reaches the login; Armbian's first-run screen on
+  HDMI.
 - **Regression runs** (TaishanPi 3M and CM5-IO, from 2026-11-29): Windows
   onto the eMMC over MaskROM, Windows + Armbian on one eMMC, firmware
   upgrade keeping Windows and the settings, UEFI firmware whole image and

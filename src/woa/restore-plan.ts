@@ -3,6 +3,7 @@
 // update.img's partitions where its parameter.txt puts them. Pure: the
 // worker runs these against the board, the tests against numbers.
 
+import { LOADER_LBA, loaderBlock } from './loader-block';
 import { bytesSource, sliceSource, type ByteSource } from './pieces';
 import { planFactory, SECTOR, type UpdateImage } from './rkfw';
 import type { Region } from './stage-layout';
@@ -47,13 +48,19 @@ export interface FactorySummary {
 }
 
 export function planFactoryRegions(file: ByteSource, img: UpdateImage, capacity: number | null):
-  { regions: Region[]; loader: Uint8Array; parameter: Uint8Array; summary: FactorySummary } | { stop: string } {
+  { regions: Region[]; parameter: Uint8Array; summary: FactorySummary } | { stop: string } {
   const p = planFactory(img, capacity);
   if ('stop' in p) return p;
+  // The whole block with its checksums, before anything is written; never rkdeveloptool's "ul" (loader-block.ts).
+  let block: Uint8Array;
+  try { block = loaderBlock(file.read(img.loader!.offset, img.loader!.size)); } catch (e) { return { stop: `${(e as Error).message} Nothing was written.` }; }
+  const first = Math.min(...img.partitions.map((x) => x.lba));
+  if (LOADER_LBA * SECTOR + block.length > first * SECTOR) return { stop: 'The boot loader in this package reaches into its first partition. Nothing was written.' };
   const regions = p.writes.map((w) => ({ lba: w.lba, source: sliceSource(file, w.offset, w.size), label: `the ${w.name} partition` }));
-  const loader = file.read(img.loader!.offset, img.loader!.size);
+  // Last, after everything it starts.
+  regions.push({ lba: LOADER_LBA, source: bytesSource(block), label: 'the boot loader' });
   return {
-    regions, loader, parameter: new TextEncoder().encode(img.parameter),
+    regions, parameter: new TextEncoder().encode(img.parameter),
     summary: {
       kind: 'factory', capacity, chip: img.chip, model: img.model, version: img.version,
       partitions: p.writes.map((w) => ({ name: w.name, lba: w.lba, bytes: w.size })), skipped: p.skipped,

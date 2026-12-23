@@ -1,8 +1,9 @@
 // The page's only way to the main process: window.imager (see shared/ipc.ts).
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ImagerApi, JobProgress } from '../shared/ipc';
+import type { TestMode } from '../shared/maskrom-host';
 
-const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string };
+const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number } };
 
 const on = <T>(channel: string, cb: (v: T) => void) => {
   const h = (_e: unknown, v: T) => cb(v);
@@ -44,7 +45,7 @@ const api: ImagerApi = {
   cacheInfo: () => ipcRenderer.invoke('cache:info'),
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
   onProgress: (cb) => on<JobProgress>('job:progress', cb),
-  getLoader: (name) => ipcRenderer.invoke('maskrom:loader', name),
+  getLoader: (name, job) => ipcRenderer.invoke('maskrom:loader', name, job),
   maskromPnp: () => ipcRenderer.invoke('maskrom:pnp'),
   releaseServed: (token) => ipcRenderer.invoke('woa:release', token),
   onUsbChoice: (cb) => on('usb:choose', cb),
@@ -63,5 +64,12 @@ const api: ImagerApi = {
   setTheme: (t) => ipcRenderer.send('theme', t),
   setBusy: (ask) => ipcRenderer.send('app:busy', ask),
 };
+
+// The page hands over one end of the MaskROM worker's channel; a port cannot go through window.imager.
+window.addEventListener('message', (e) => {
+  if (e.source === window && (e.data as { type?: string } | null)?.type === 'maskrom-rockusb' && e.ports.length === 1) {
+    ipcRenderer.postMessage('maskrom:rockusb', null, [...e.ports]);
+  }
+});
 
 contextBridge.exposeInMainWorld('imager', api);

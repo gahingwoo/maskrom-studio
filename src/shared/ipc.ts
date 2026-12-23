@@ -1,5 +1,7 @@
 // What the preload script exposes to the page as window.imager.
 import type { InstallAudit } from '../woa/install-audit';
+import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
+import type { ListFault } from '../woa/release-source';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
@@ -43,7 +45,16 @@ export interface Releases {
   /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
   driversNeeded?: boolean;
   problems: string[];
+  /** What is open over MaskROM on Windows: the built-in list with what the catalog says. */
+  windowsGate: WindowsGate;
+  /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
+  lists: { firmware: ListState; winpe: ListState;
+    /** UEFI firmware from other projects, by board. */
+    uefi: Partial<Record<BoardId, ListState>> };
 }
+
+/** `saved`: when the copy in use was made; null: GitHub answered. `failed`: there is nothing to use. */
+export interface ListState { failed: boolean; saved: string | null; fault: ListFault | null }
 
 /** What goes onto the staging volume besides the image (prepareExtras). */
 /**
@@ -214,6 +225,8 @@ export interface ImagerApi {
   timeZone?: string;
   /** Unpackaged builds, screenshots only: the Maskrom worker script to use instead of woa-worker.js. */
   testWorker?: string;
+  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
+  rockusb?: { test: TestMode; blockSectors: number };
   releases(force?: boolean): Promise<Releases>;
   /** Download the board's firmware from the release, checked, and serve it to the Maskrom worker. */
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
@@ -272,7 +285,8 @@ export interface ImagerApi {
   clearCache(o: { nvdata: boolean }): Promise<ClearResult>;
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
-  getLoader(name: string): Promise<{ url: string } | { error: string }>;
+  /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
+  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;

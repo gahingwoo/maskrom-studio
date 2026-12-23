@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-await build({ entryPoints: ['test/electron/fake-woa-worker.ts'], bundle: true, format: 'esm', platform: 'browser',
+await build({ entryPoints: ['test/electron/fake-woa-worker.ts'], define: { VIA_ROCKUSB: String(process.env.VIA_ROCKUSB === '1') }, bundle: true, format: 'esm', platform: 'browser',
   target: 'chrome130', outfile: 'build/renderer/fake-woa-worker.js', logLevel: 'warning' });
 const dir = mkdtempSync(join(tmpdir(), 'woa-e2e-'));
 // A small stand-in for woa-rk3576's winpe.img (the layout test builds the same).

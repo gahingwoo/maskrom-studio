@@ -33,23 +33,26 @@ the first time.
 2. SmartScreen says "Windows protected your PC": click **More info**, then
    **Run anyway**.
 
-MaskROM writing needs the WinUSB driver, once per computer:
+Writing SD cards, USB drives and NVMe drives in the PC works on Windows.
 
-1. Put the board in MaskROM mode and connect it (the Get ready step in
-   Simple mode, or Review in Advanced mode, shows how and lists these
-   steps).
-2. Download Zadig from https://zadig.akeo.ie/ and run it.
-3. Choose the device whose USB ID starts with 2207 (Options, List All
-   Devices, if it is not shown), select **WinUSB** and click
-   **Install Driver**. If Rockchip's tools (RKDevTool, the driver
-   assistant) are installed, the device already has their Rockusb driver:
-   close those tools, pick "Rockusb Device" in Zadig, select WinUSB
-   and click **Replace Driver**. The app says
-   when a board is connected with another driver.
+Over MaskROM, Windows (x64) can write two things to the eMMC of the
+TaishanPi 3M: Windows, which the board then installs by itself, and Armbian
+with the UEFI firmware kept. Every other job over MaskROM needs Linux or
+macOS for now; the app says so before anything is downloaded. Windows on Arm
+cannot write over MaskROM: Rockchip has no driver for it.
 
-The app does not install this driver itself. Zadig also works on Windows
-on Arm. If Windows still does not recognise the board after Zadig, use a
-Linux computer instead (see [Linux](#linux)).
+The app reaches the board through Rockchip's own driver. Install it with
+Rockchip's DriverAssistant (`DriverInstall.exe`), then connect the board in
+MaskROM mode. Close RKDevTool while the app writes.
+
+If you replaced the board's driver with Zadig for an earlier version of
+this app, go back to Rockchip's driver:
+
+1. Connect the board in MaskROM mode.
+2. In Device Manager, right-click the board's device, choose **Uninstall
+   device** and tick the box that also deletes the driver.
+3. Run Rockchip's DriverAssistant and install the driver, then reconnect
+   the board.
 
 ## macOS
 

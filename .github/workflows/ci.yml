@@ -67,6 +67,10 @@ jobs:
           sh scripts/varstore/check-all.sh /tmp/edk2 /tmp/varstores
       - name: Maskrom loader built from rkbin matches its pin
         run: node scripts/check-loader.mjs
+      - name: The release catalog, made and compared with GitHub's API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/catalog.mjs /tmp/catalog.json && node scripts/catalog.mjs --check /tmp/catalog.json
       - name: Tests of the modules copied from edk2-webflash (xz, image source)
         run: node --test test/webflash/*.test.js
       - run: npm run build
@@ -92,8 +96,23 @@ jobs:
         run: xvfb-run -a node scripts/electron-tspi1m-windows-e2e.mjs
       - name: TaishanPi 4M (RK3588) tasks before an edk2-rk3588 release (Windows off with the reason, firmware writes, Armbian), both modes, inside Electron
         run: xvfb-run -a node scripts/electron-tspi4m-e2e.mjs
+      - name: The release lists missing, refused, late, back and saved (a pretend GitHub), inside Electron
+        run: xvfb-run -a node scripts/electron-release-lists-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
+      - name: The Windows way to a board (Rockusb helper simulated), page to helper, inside Electron
+        run: xvfb-run -a node scripts/electron-rockusb-e2e.mjs
+      - name: Windows onto the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
+        run: xvfb-run -a node scripts/electron-windows-emmc-e2e.mjs
+      - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
+        run: |
+          for e in woa rock4d rock4d-hybrid rock4d-armbian cm5io-hybrid tspi1m-armbian tspi1m-windows; do
+            echo "::group::$e"
+            VIA_ROCKUSB=1 xvfb-run -a node scripts/electron-$e-e2e.mjs || exit 1
+            echo "::endgroup::"
+          done
+      - name: MaskROM writes off on Windows, unchanged on Linux and macOS (platform name only)
+        run: xvfb-run -a node scripts/electron-maskrom-off-e2e.mjs
       - name: The RK3576 driver package in the Windows setup step inside Electron
         run: xvfb-run -a node scripts/electron-drivers-e2e.mjs
       - name: Scrolling and text selection inside Electron at small window sizes
@@ -281,6 +300,28 @@ jobs:
           name: woa-selftest
           path: C:\hb\woa-selftest.ps1
 
+  windows-emmc:
+    name: Windows onto the eMMC from a Windows PC, simulated board
+    needs: wasm
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+      - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
+        run: node scripts/electron-windows-emmc-e2e.mjs
+      - name: Unit tests of the image reader, the layout and the Rockusb way, on Windows itself
+        run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts
+
   sd-e2e-mac:
     name: SD write through authopen to a RAM disk on macOS
     runs-on: macos-15
@@ -344,6 +385,8 @@ jobs:
       - run: npm run build
       - name: Write, read back, refuse the system disk
         run: node test/e2e/sd-loop.mjs
+      - name: The packed writer's board and drive jobs load what they need
+        run: node test/e2e/packed-jobs.mjs
 
   browser-gpu:
     name: Browser switch cleanup script (Windows PowerShell 5.1)
