@@ -15,6 +15,7 @@ import { isSparse, sparseSources } from '../rockusb/factory';
 import { createRockusbRunner } from '../rockusb/runner';
 import { HelperTransport, portExchange } from '../rockusb/transport';
 import { xhrSource } from '../maskrom/worker';
+import { isChangedText } from '../shared/file-changed';
 import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
@@ -117,7 +118,8 @@ export type WoaWorkerRequest =
       usb?: { port: MessagePort; shown: boolean };
       /** The user has confirmed this very job for this board; it is written again after USB disk mode failed. */
       confirmed?: { capacity: number; heads: string[] } }
-  | { type: 'woa-confirm'; ok: boolean }
+  /** `why`: not confirmed because of this (a chosen file changed while the question was open). */
+  | { type: 'woa-confirm'; ok: boolean; why?: string }
   /** Does the board's screen show the number of usb-code? */
   | { type: 'usb-code-answer'; same: boolean }
   /** The page saved the settings backup (or could not). */
@@ -145,6 +147,7 @@ export type WoaWorkerEvent =
 const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
 let answer: ((ok: boolean) => void) | null = null;
+let refused: string | null = null;
 let codeAnswer: ((same: boolean) => void) | null = null;
 let saved: ((r: { path: string | null; error?: string }) => void) | null = null;
 let settingsAnswer: ((r: SettingsRequest | { kind: 'close' }) => void) | null = null;
@@ -220,7 +223,7 @@ const firmwareSummary = (s: { fresh: { summary: FreshSummary } | null; kept: str
 
 self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
-  if (m.type === 'woa-confirm') { answer?.(m.ok); answer = null; return; }
+  if (m.type === 'woa-confirm') { refused = m.ok ? null : m.why ?? null; answer?.(m.ok); answer = null; return; }
   if (m.type === 'usb-code-answer') { codeAnswer?.(m.same); codeAnswer = null; return; }
   if (m.type === 'woa-backup-saved') { saved?.({ path: m.path, ...(m.error ? { error: m.error } : {}) }); saved = null; return; }
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
@@ -366,7 +369,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
                 diskGuid: plan.diskGuid, certificates: plan.certificates, layout: plan.layout, chosen: !!job.setup?.layout,
                 armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label } : null,
-                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi, clock: acpi.clock } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -399,7 +402,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
               summary: {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
-                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi } : {}), firmware: firmwareSummary(fw),
+                ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi, clock: acpi.clock } : {}), firmware: firmwareSummary(fw),
               },
             };
           } catch (e) {
@@ -601,9 +604,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         confirm,
       }, hooks);
     }
-    const out = outcome(result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb);
+    const out = outcome(!result.ok && refused ? { ...result, reason: refused } : result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb);
     post({ type: 'result', result: result.usb ? { ...out, usb: result.usb, ...(!out.ok && 'partly' in result.usb && result.usb.partly ? { partly: 'eMMC' } : {}) } : out });
   } catch (e) {
-    post({ type: 'result', result: { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: String((e as Error)?.message ?? e) } });
+    const text = String((e as Error)?.message ?? e);
+    post({ type: 'result', result: isChangedText(text) ? { ok: false, written: 0, reason: text } : { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: text } });
   }
 });

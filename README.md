@@ -53,7 +53,8 @@ licence.
 - [What the app contacts and keeps](docs/network.md)
 - [AI assistant](docs/ai-assistant.md) that guides you
 - [Screenshots](docs/screenshots.md)
-- Developers: [building](docs/dev/building.md), [design](docs/dev/design.md),
+- Want to change something? [CONTRIBUTING](CONTRIBUTING.md), one evening is enough
+- Developers: [overview](docs/dev/overview.md), [building](docs/dev/building.md), [design](docs/dev/design.md),
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
   [releasing](docs/dev/release.md),
@@ -67,5 +68,6 @@ copied unchanged.
 ## License
 
 GPL-2.0, by Ga Hing Woo. rkdeveloptool is GPL-2.0-or-later, libusb
-LGPL-2.1, etcher-sdk Apache-2.0. Rockchip's loader is not in this
+LGPL-2.1, etcher-sdk Apache-2.0; [THIRD_PARTY.md](THIRD_PARTY.md) lists
+everything in the packages. Rockchip's loader is not in this
 repository or the packages; it is downloaded from rkbin when first needed.

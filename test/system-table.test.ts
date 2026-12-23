@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { woaBoard } from '../src/woa/boards';
 import { RK356X_VARS_LBA } from '../src/woa/rk356x-uefi';
-import { acpiForWindows, SYSTEM_TABLE, withAcpi } from '../src/woa/system-table';
+import { acpiForWindows, SYSTEM_TABLE, withAcpi, withClock } from '../src/woa/system-table';
 import { findVariable, parseVarStore, setVariables } from '../src/woa/uefi-vars';
 import { MESSAGES } from '../src/renderer/messages';
 import { rk356xEmptyStore, rk356xStore } from './rk356x-fixture';
@@ -79,15 +79,45 @@ describe('the settings of the released TaishanPi 1M image', () => {
   });
 });
 
+describe('the CPU clock', () => {
+  const values = (b: Uint8Array) => Object.fromEntries(parseVarStore(b).live.map((v) => [v.name, v.data[0] | (v.data[1] << 8)]));
+  it('at the default becomes Custom at 1416 MHz, before and after the first start', () => {
+    for (const [name, b] of [['shipped', shipped], ['started', started]] as const) {
+      const r = withClock(b);
+      expect(r.clock).toBe('custom');
+      expect(values(r.bytes!)).toMatchObject({ CpuClock: 3, CustomCpuClock: 1416 });
+      expect(values(r.bytes!)).not.toHaveProperty('CpuClockLimit');
+      expect(withClock(r.bytes!)).toEqual({ bytes: null, clock: 'kept' });
+      keep(`tspi1m-${name}-clock`, r.bytes!);
+    }
+  });
+  it('gets the limit for Max where the firmware has one', () => {
+    const r = withClock(set(started, 'CpuClockLimit', 0));
+    expect(r.clock).toBe('limit');
+    expect(values(r.bytes!)).toEqual({ SystemTableMode: 2, CpuClock: 2, CustomCpuClock: 816, CpuClockLimit: 1416 });
+    keep('tspi1m-limit-clock', r.bytes!);
+  });
+  it('stays when somebody chose one', () => {
+    for (const b of [set(started, 'CpuClock', 0), set(started, 'CpuClock', 1), set(set(started, 'CustomCpuClock', 1800), 'CpuClock', 3), set(started, 'CpuClockLimit', 1608)]) {
+      expect(withClock(b)).toEqual({ bytes: null, clock: 'kept' });
+    }
+  });
+});
+
 describe('a Windows install on the TaishanPi 1M', () => {
   it('writes the settings area only, at its sector', async () => {
     const log: string[] = [];
     const r = (await acpiForWindows(board, reader(started), (l) => log.push(l)))!;
-    expect(r.acpi).toEqual({ state: 'set' });
+    expect([r.acpi, r.clock]).toEqual([{ state: 'set' }, 'custom']);
     expect([r.region!.lba, r.region!.source.size]).toEqual([26368, 0x20000]);
     expect(mode(r.region!.source.read(0, 0x20000))!.data).toEqual([1, 0, 0, 0]);
     expect(log.join()).toMatch(/set to ACPI \+ Devicetree/);
-    expect(await acpiForWindows(board, reader(set(started, 'SystemTableMode', 1)), () => {})).toEqual({ region: null, acpi: { state: 'there' } });
+    const both = set(started, 'SystemTableMode', 1);
+    expect(await acpiForWindows(board, reader(set(both, 'CpuClock', 1)), () => {})).toEqual({ region: null, acpi: { state: 'there' }, clock: 'kept' });
+    expect((await acpiForWindows(board, reader(both), () => {}))!.region).not.toBeNull();
+    // A clock variable the app does not write does not keep ACPI from being set.
+    const odd = (await acpiForWindows(board, reader(set(shipped, 'CpuClock', 2, 3)), () => {}))!;
+    expect([odd.acpi, odd.clock, mode(odd.region!.source.read(0, 0x20000))!.data[0]]).toEqual([{ state: 'set' }, null, 1]);
   });
   it('writes nothing there that it does not understand, and says to do it by hand', async () => {
     const cases: Array<[Uint8Array | null, RegExp]> = [

@@ -101,8 +101,8 @@ try {
     && parts[0].first === 64 && parts[0].last === 20479 && parts[1].first === 20480 && parts[1].last === 30719, 'the table keeps "loader" and "uboot" as entries 1 and 2, then the staging partitions');
   expect(parts.slice(2).every((p) => p.first >= 32768), 'the staging partitions lie behind 16 MiB');
   expect(ok.dump?.firmwareKept === true, 'the firmware sectors are not written');
-  expect(ok.dump?.settings?.join() === 'CpuClock=2,CustomCpuClock=816,SystemTableMode=1' && ok.planned?.acpi?.state === 'set',
-    `System Table Selection is ACPI + Devicetree, the other settings stay (${ok.dump?.settings})`);
+  expect(ok.dump?.settings?.join() === 'CpuClock=3,CustomCpuClock=1416,SystemTableMode=1' && ok.planned?.acpi?.state === 'set' && ok.planned?.clock === 'custom',
+    `System Table Selection is ACPI + Devicetree, the CPU clock 1416 MHz (${ok.dump?.settings})`);
   expect(ok.dump?.backupSig === 'EFI PART', 'the backup table is at the end of the eMMC');
   expect(ok.backup?.notes?.includes('board: tspi1m') && ok.backup.files.length >= 1, 'the table and settings are saved on the computer first');
   expect(ok.log.some((l) => /Firmware kept on the eMMC: quartz64_uefi, sectors 64 to 30719, UEFI settings present/.test(l)), 'the log says the firmware was found and kept');

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { diskFull } from './files';
 import { httpsOnly } from './https-fetch';
+import { ChosenFile, type FileMark } from '../helper/file-mark';
 import { downloadReleaseFile, type FetchFn, type Progress, type ReleaseFile } from './release-download';
 
 export type { Progress, ReleaseFile } from './release-download';
@@ -63,13 +64,21 @@ export async function decompress(path: string, outDir: string, progress: Progres
  * Files the renderer's Maskrom worker may read, by token. The worker reads
  * them through app://local/file/<token> with Range requests.
  */
-const served = new Map<string, { path: string; size: number }>();
+const served = new Map<string, { path: string; size: number; chosen?: ChosenFile }>();
 
 export function serveFile(path: string): { token: string; size: number } {
   const token = randomBytes(16).toString('hex');
   const size = statSync(path).size;
   served.set(token, { path, size });
   return { token, size };
+}
+
+/** A file the user chose: the one that was checked, kept open until the token is given back. */
+export async function serveChosen(path: string, mark: FileMark): Promise<{ token: string; size: number }> {
+  const chosen = await ChosenFile.open(path, mark);
+  const token = randomBytes(16).toString('hex');
+  served.set(token, { path, size: mark.size, chosen });
+  return { token, size: mark.size };
 }
 
 /** Serve a file under a fixed token (tests only). */
@@ -84,5 +93,6 @@ export function servedFile(token: string) {
 export function forgetFile(token: string, remove: boolean): void {
   const f = served.get(token);
   served.delete(token);
+  f?.chosen?.close().catch(() => {});
   if (f && remove) rmSync(f.path, { force: true });
 }

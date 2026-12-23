@@ -16,6 +16,10 @@
 - A write to an SD card, USB drive or NVMe drive goes to the very drive that
   was confirmed. If another one got its place in the meantime, or it was
   taken out and put back, nothing is written.
+- A Windows image, factory image, firmware or partition file you chose is
+  compared again before the write: when it was replaced or changed after the
+  check, nothing is erased and the page says so. While it is written it stays
+  open, so another file under the same name is never read.
 - Report a problem also removes network names, passwords of several words,
   product keys, access tokens and other users' folder names.
 - A new Windows on a board whose default system is Armbian: every install now
@@ -33,7 +37,9 @@
 - TaishanPi 1M: installing Windows turns on ACPI in the board's UEFI settings
   ("System Table Selection"). The board comes with Devicetree only, and
   Windows does not start then. When the settings cannot be written, the page
-  says how to do it in the firmware's menu.
+  says how to do it in the firmware's menu. The CPU clock is set to 1416 MHz
+  when it is still at the firmware's default, which gets too hot without a
+  fan; a clock you chose stays.
 - TaishanPi 4M: with a driver package without rk3xnvme11 (0.8.1 and older),
   the page says before the write that Windows freezes at its start while an
   NVMe drive is in the board.
@@ -133,6 +139,8 @@
   how to install without it. A full disk ends that download with the reason.
 - ROCK 4D on a Windows PC: the page names "Only the Armbian card", which writes
   the card there.
+- Every package holds the licence texts and a list of the third-party code in
+  it (`THIRD_PARTY.md`).
 
 ## 0.4.1
 

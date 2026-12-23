@@ -69,10 +69,13 @@ export function handleProtocol(rendererDir: string, resourcesDir: string, loader
     if (path.startsWith('/file/')) {
       const f = servedFile(path.slice(6));
       if (!f) return new Response('not found', { status: 404, headers: SECURITY });
+      // Changed while the job reads it: no byte of another file goes to the board.
+      const changed = f.chosen?.problem(false);
+      if (changed) return new Response(changed, { status: 409, headers: SECURITY });
       const range = parseRange(req.headers.get('range'), f.size);
       const start = range?.start ?? 0;
       const end = range?.end ?? f.size - 1;
-      const body = Readable.toWeb(createReadStream(f.path, { start, end })) as ReadableStream;
+      const body = Readable.toWeb(f.chosen?.stream(start, end) ?? createReadStream(f.path, { start, end })) as ReadableStream;
       return new Response(body, {
         status: range ? 206 : 200,
         headers: {

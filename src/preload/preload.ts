@@ -55,6 +55,7 @@ const api: ImagerApi = {
   onProgress: (cb) => on<JobProgress>('job:progress', cb),
   getLoader: (name, job) => ipcRenderer.invoke('maskrom:loader', name, job),
   maskromPnp: () => ipcRenderer.invoke('maskrom:pnp'),
+  servedProblem: (tokens) => ipcRenderer.invoke('woa:served-problem', tokens),
   releaseServed: (token) => ipcRenderer.invoke('woa:release', token),
   onUsbChoice: (cb) => on('usb:choose', cb),
   answerUsbChoice: (id) => ipcRenderer.send('usb:answer', id),

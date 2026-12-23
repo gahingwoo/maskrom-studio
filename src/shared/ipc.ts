@@ -355,6 +355,8 @@ export interface ImagerApi {
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;
+  /** Just before the write: a sentence when a chosen file behind one of the tokens is not the one that was checked, or null. */
+  servedProblem(tokens: string[]): Promise<string | null>;
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;
   getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; writeWay: 'auto' | 'maskrom'; uiMode: 'simple' | 'advanced' }>;

@@ -47,10 +47,11 @@
 - [应用访问哪些网站、保存什么](docs/network.md)（英文）
 - [AI 助手](docs/zh-CN/ai-assistant.md)：由助手一步一步带你操作
 - [截图](docs/screenshots.md)
-- 开发文档（英文）：[编译](docs/dev/building.md)、[设计](docs/dev/design.md)、[Windows + Armbian 设计](docs/dev/hybrid-and-presets.md)、[测试](docs/dev/testing.md)、[上板测试步骤](docs/dev/hardware-test.md)、[发布](docs/dev/release.md)
+- 想改点什么？看[参与进来](CONTRIBUTING.zh-CN.md)，一个晚上就够
+- 开发文档（英文）：[总览](docs/dev/overview.md)、[编译](docs/dev/building.md)、[设计](docs/dev/design.md)、[Windows + Armbian 设计](docs/dev/hybrid-and-presets.md)、[测试](docs/dev/testing.md)、[上板测试步骤](docs/dev/hardware-test.md)、[发布](docs/dev/release.md)
 
 本项目派生自 [Roxora Imager](https://github.com/roxora-os/imager)，保留了它的提交历史；`upstream` 远端指向它。开发板列表和固件扇区取自 [edk2-webflash](https://github.com/gahingwoo/edk2-webflash)，原样复制。
 
 ## 许可证
 
-GPL-2.0，作者 Ga Hing Woo。rkdeveloptool 是 GPL-2.0-or-later，libusb 是 LGPL-2.1，etcher-sdk 是 Apache-2.0。本仓库和安装包都不包含 Rockchip 的 loader，首次需要时从 rkbin 下载。
+GPL-2.0，作者 Ga Hing Woo。rkdeveloptool 是 GPL-2.0-or-later，libusb 是 LGPL-2.1，etcher-sdk 是 Apache-2.0；安装包里的全部第三方代码见 [THIRD_PARTY.md](THIRD_PARTY.md)。本仓库和安装包都不包含 Rockchip 的 loader，首次需要时从 rkbin 下载。

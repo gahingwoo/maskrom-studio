@@ -32,6 +32,26 @@ built=$(ls -d "$out"/*.app | head -1)
 [ "$built" = "$app" ] || mv "$built" "$app"
 echo "::endgroup::"
 
+echo "::group::Electron's and Chromium's licences for $arch"
+# electron-builder puts these two beside the program on Linux and Windows and
+# leaves them out of a macOS app. Before signing: the seal covers Resources.
+res="$app/Contents/Resources"
+electron=$(node -p "require('electron/package.json').version")
+name="electron-v$electron-darwin-$eb.zip"
+zip=$(find "$HOME/Library/Caches" -name "$name" -type f 2>/dev/null | head -1)
+if [ -z "$zip" ]; then
+  zip="${RUNNER_TEMP:-/tmp}/$name"
+  curl -fsSL --retry 3 -o "$zip" "https://github.com/electron/electron/releases/download/v$electron/$name"
+fi
+want=$(node -p "require('electron/checksums.json')['$name']")
+[ "$(shasum -a 256 "$zip" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL: $zip is not Electron's $name"; exit 1; }
+unzip -p "$zip" LICENSE > "$res/LICENSE.electron.txt"
+unzip -p "$zip" LICENSES.chromium.html > "$res/LICENSES.chromium.html"
+for f in LICENSE LICENSE.electron.txt LICENSES.chromium.html THIRD_PARTY.md licenses/LGPL-2.1.txt; do
+  test -s "$res/$f" || { echo "FAIL: $f is not in the app"; exit 1; }
+done
+echo "::endgroup::"
+
 echo "::group::Sign and check $arch"
 # Developer ID and hardened runtime when the signing secrets are set, ad hoc otherwise.
 bash packaging/macos-sign.sh app "$app"

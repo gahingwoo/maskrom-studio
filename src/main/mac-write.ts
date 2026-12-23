@@ -304,6 +304,8 @@ export interface MacRegionsOptions {
   helperPath: string;
   onProgress: (p: { stage: 'write' | 'verify'; bytes: number; total: number; speed: number }) => void;
   signal?: AbortSignal;
+  /** Asked with the disk open, before the first byte: a sentence when what is to be written changed. */
+  changed?: () => string | null;
   /** What the password dialog says is written (default: Windows staging files). */
   what?: string;
   /** Only for the CI test: a disk image from hdiutil, which the target rules hide. */
@@ -420,7 +422,7 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
     // The password dialog may have been open for long. The disk is open now, so if its path still
     // is the drive confirmed, that is the one open.
     if (opened) {
-      const late = await other();
+      const late = await other() ?? o.changed?.();
       if (late) return fail(late);
     }
     if (opened && !o.signal?.aborted) {
