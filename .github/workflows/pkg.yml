@@ -1,0 +1,61 @@
+name: Linux arm64 package (throw-away)
+on:
+  push:
+    branches: [next-pkg2]
+permissions:
+  contents: read
+jobs:
+  wasm:
+    uses: ./.github/workflows/wasm.yml
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: wasm
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-22.04-arm, eb: arm64, pkg_arch: arm64, nfpm_arch: arm64, unpacked: linux-arm64-unpacked }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Writer (Node.js packed with pkg, as Etcher's etcher-util)
+        run: npm run writer
+      - uses: actions/download-artifact@v4
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+        env:
+          NODE_ENV: production
+      - run: npm run icons
+      # lzma-native 8.0.6 ships x86-64 files as its linux-arm64 prebuilds:
+      # keep only this target's prebuilds and replace wrong-CPU ones by a
+      # build from source.
+      - name: Native addons for this CPU
+        run: node scripts/native-for-target.mjs ${{ matrix.eb }}
+      - name: Electron app and AppImage
+        run: npx electron-builder --linux dir AppImage --${{ matrix.eb }} --publish never
+      - name: Name the AppImage
+        run: |
+          V=$(node -p "require('./package.json').version")
+          f=$(ls dist/*.AppImage)
+          want="dist/maskrom-studio-$V-next2-linux-${{ matrix.arch }}.AppImage"
+          [ "$f" = "$want" ] || mv "$f" "$want"
+      - name: The packaged app is whole and starts
+        run: |
+          node scripts/check-package.mjs dist/linux-arm64-unpacked arm64
+          cd dist/linux-arm64-unpacked; for f in LICENSE.electron.txt LICENSES.chromium.html resources/LICENSE resources/THIRD_PARTY.md resources/licenses/LGPL-2.1.txt; do test -s $f || { echo "missing $f"; exit 1; }; done; cd ../..
+          sudo apt-get update && sudo apt-get install -y xvfb
+          set +e
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 40 xvfb-run -a dist/*.AppImage > /tmp/a.log 2>&1
+          rc=$?; cat /tmp/a.log; [ "$rc" = 124 ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next2-linux-arm64
+          path: dist/*.AppImage
