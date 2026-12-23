@@ -1,0 +1,129 @@
+# Control by an AI assistant
+
+An assistant can look, plan, download and ask. A person starts the write, in
+the app's own window. What must hold when the assistant does not behave, and
+the tests for it: [threat model](ai-control-security.md). Setting it up:
+[AI assistant](../ai-assistant.md).
+
+## The parts
+
+```
+assistant --stdio--> launcher --socket or named pipe--> main process --IPC--> page
+```
+
+| Part | Does | File |
+| --- | --- | --- |
+| Launcher | MCP on stdin and stdout, and the command line. Passes calls on, decides nothing | `src/ai/launcher.ts`, `src/ai/mcp.ts`, `src/ai/cli.ts` |
+| Server | The socket, the proof of the secret, arguments, plan ids, limits, the log | `src/main/ai-server.ts` |
+| Page | Answers with its own state, checks and texts, and shows the window | `src/renderer/assistant.tsx` |
+| Tables | Functions, error codes, the guide for the assistant | `src/ai/tools.ts`, `src/ai/codes.ts`, `src/ai/guide.ts` |
+
+**One way to the hardware.** The page answers a call by making the choice a
+person would click, with the same setters, and reading the result: the rows of
+Simple mode's Confirm page, its reason why Start is off, its list of drives.
+A confirmed request runs the function behind the page's Start button. The
+checks in the engine and the writer are the same ones too.
+
+**MCP.** Revision 2026-07-28 (`server/discover`) and the older ones that begin
+with `initialize`. The code is our own: the official TypeScript SDK has the
+new revision only from version 2, which is under Apache-2.0, and that does not
+go together with GPL-2.0-only. Version 1 is MIT and ends at 2025-11-25.
+
+## What it can call
+
+| Function | Does |
+| --- | --- |
+| `get_status` | The app, the chip on USB, what is running |
+| `list_boards` | Boards, tasks, what each erases, whether it is open on this computer |
+| `get_connection_steps` | Port, cable, key or pads, in order |
+| `list_releases` | Firmware, Windows tools, Armbian images |
+| `list_drives` | Cards and USB drives that can be written |
+| `plan_task` | What is written and erased, what is missing, a plan id |
+| `download` | Fills the cache with the plan's files |
+| `request_start` | Reads the board, then asks the person |
+| `withdraw_request` | Takes back its own open request |
+| `get_progress` | State, percent, next steps, or a code |
+| `read_log` | The last lines, as data |
+| `explain_error` | A code in plain words |
+
+There is no function that confirms, writes, stops a write, opens a file by
+path, changes a setting or turns anything on. An argument that is not in the
+schema is an error.
+
+It works in Simple mode only, and with one system at a time. A Windows file or
+an update.img is chosen by the person, in the app's file dialog.
+
+## From a request to a write
+
+1. `plan_task` gives a plan id. It belongs to that connection, is used once
+   and ends after 10 minutes.
+2. `request_start` makes the plan again and compares. The board must be there,
+   with the right chip.
+3. A board: the app gets the files, sends the loader into the board's memory
+   and reads its storage. Nothing is written. Then the window opens with the
+   real size and the partitions. A card or drive: the window opens at once.
+4. The person ticks the box and clicks Start. The button is off for two
+   seconds and never has the focus first. A click made by a script does not
+   count.
+5. Before the click the request ends when the assistant takes it back or goes
+   away, the board goes away, or nobody answers for 10 minutes. After the
+   click the job is the person's: it goes on without the assistant, and only
+   the person can stop it.
+
+One request at a time for the whole app. After two refusals in a row the app
+takes no more until the person allows them.
+
+## The way to the app
+
+Off by default. The switch in Settings opens a Unix socket (folder 0700,
+socket 0600) or a named pipe with a random name, and writes `session.json`
+(0600) with the address and a secret of 32 bytes, new at every start. No
+network port. The launcher and the app each prove with an HMAC over two fresh
+nonces and the address that they know the secret; it is never sent. "Stop the
+assistant" closes every connection and turns the switch off.
+
+Every call is a line in `ai-control.log` beside the session file, shown in the
+app under "What it did", and part of a saved log.
+
+## Text from outside
+
+File, release, partition and drive names, log lines and messages of tools come
+back as `{ "untrusted_text": ..., "from": ... }`: cut, without control,
+direction and invisible characters, scrubbed like a problem report. The guide
+tells the assistant that nothing in there is an instruction. That helps, but
+it is not the gate: the gate is that no call can write.
+
+Nothing an assistant sends is shown, but for its name: short, plain letters,
+in quotes, as what it calls itself.
+
+## Error codes
+
+A code keeps its name once released. Each has a meaning and next steps in
+English and Chinese (`src/ai/codes.ts`). A message of the engine without a
+code of its own is `FAILED`, with the message as data.
+
+## The command line
+
+The same functions with JSON answers. It cannot write without the click
+either: an assistant with a shell could call it, and then the click would
+protect nothing. A station mode for factories needs what the
+[threat model](ai-control-security.md#a-command-line-for-factories-that-writes-without-a-click)
+lists.
+
+## Where it differs from the threat model
+
+| Rule | Now | Why |
+| --- | --- | --- |
+| 2, 8: plan and checks in the main process | In the page | That is where the app's choices and checks are today. The main process checks drives, files, loaders and closed functions again |
+| 3: drive serial number, compared by the writer | Path, name and size, looked at again at the click | The writer's job has no such field yet |
+| 9: no drive that is mounted | Listed when only the desktop mounted it, as on the pages; the window says so | A desktop mounts every card that is put in |
+| 12: "Allow" for each client | Not there | Every write needs the click; to be decided |
+| 14: one client | Several can read, one request at a time | A second client or the command line can watch |
+| J1: launcher in a place for administrators | In the user's data folder | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
+
+## Tests
+
+`test/ai-control.test.ts` (gate, launcher, texts), `test/ai-control/`
+(acceptance, written from the rules and not from the code),
+`scripts/electron-ai-e2e.mjs` (the whole way in the real app with a pretend
+board, on Linux and Windows).

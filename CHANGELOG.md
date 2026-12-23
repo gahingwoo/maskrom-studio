@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- An AI assistant can guide you: it sees which board is connected, plans,
+  downloads and asks through the Model Context Protocol. Only your click in
+  this app starts a write. Off until you turn it on in Settings:
+  [AI assistant](docs/ai-assistant.md). The same functions are there as a
+  command line with JSON answers.
+- "Report a problem" and the saved log also leave out signed links, access
+  tokens of more kinds, Windows product keys and other accounts' folders.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board

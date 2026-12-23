@@ -64,6 +64,7 @@ Windows、macOS 和 Linux 的安装包在 [Releases](https://github.com/gahingwo
 - [使用说明](docs/zh-CN/use.md)
 - [获取 Windows 11 23H2 ARM64 映像](docs/zh-CN/windows-image.md)
 - [应用访问哪些网站、保存什么](docs/network.md)（英文）
+- [AI 助手](docs/zh-CN/ai-assistant.md)：由助手一步一步带你操作
 - [截图](docs/screenshots.md)
 - 开发文档（英文）：[编译](docs/dev/building.md)、[设计](docs/dev/design.md)、[Windows + Armbian 设计](docs/dev/hybrid-and-presets.md)、[测试](docs/dev/testing.md)、[上板测试步骤](docs/dev/hardware-test.md)、[发布](docs/dev/release.md)
 

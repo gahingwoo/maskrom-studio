@@ -49,6 +49,9 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
 - `images/`: downloaded firmware, WinPE and Armbian images (partial
   downloads as `.part`, resumed later).
 - `loaders/`: the MaskROM loader built from rkbin.
+- `ai/`, once "Let an AI assistant help" was turned on: the launcher for
+  assistants, its log, and while the app runs the address and secret of the
+  local connection. No network port is opened for it.
 
 Settings, Clear cache, deletes `images/` and `loaders/` after showing what
 they hold, and `nvdata-backups/` only when its own box is ticked. It is
