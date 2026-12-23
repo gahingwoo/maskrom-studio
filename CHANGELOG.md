@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Restoring the factory system on an RK3576 board wrote a boot loader the
+  board does not start: a part of it was missing. The restore reported
+  success and the board came back in MaskROM mode. The loader is now written
+  whole, checked against its own checksums before anything is written, and
+  read back. A board this happened to is not damaged: put it in MaskROM mode
+  and restore the factory system again with this version, or write any other
+  image.
+- Factory packages (update.img) over 4 GiB were misread: the wrong data could
+  be written to a partition. They are read right now, and one that does not
+  say clearly where its parts are is refused.
 - Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
   the firmware over MaskROM, the board restarts and shows its storage as a
   USB disk, and the rest is written there, read back whole and compared.

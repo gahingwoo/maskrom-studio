@@ -1,6 +1,7 @@
 // What a factory update.img needs besides partition images: the partition
-// table from its parameter.txt (rkdeveloptool "gpt"), its boot loader as the
-// block at sector 64 ("ul"), and Android sparse images unpacked ("wl").
+// table from its parameter.txt (rkdeveloptool "gpt") and Android sparse images
+// unpacked ("wl"). Its boot loader is a region like the others
+// (woa/loader-block.ts).
 //
 // Follows rkdeveloptool as in rkflash,
 // https://github.com/BuildSoftwareBetter/rkflash at commit
@@ -11,7 +12,6 @@
 // Ported to TypeScript for Maskrom Studio, 2026.
 
 import type { ByteSource } from '../maskrom/rkcore';
-import { rc4Sectors, rkcrc32 } from '../maskrom/loader-merge';
 import { crc32 } from '../woa/gpt';
 
 const SECTOR = 512;
@@ -107,46 +107,6 @@ export function factoryGpt(text: string, diskSectors: number, random: (n: number
   backup.set(entries);
   backup.set(header(diskSectors - 1, 1, diskSectors - 33), 32 * SECTOR);
   return { primary, backup };
-}
-
-/** The bytes `ul` writes at sector 64: FlashHead, FlashData and FlashBoot of a loader file, each from a 2 KiB border. */
-export function loaderBlock(file: Uint8Array): Uint8Array {
-  const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  if (file.length < 106 || (v.getUint32(0, true) !== 0x2052444c && v.getUint32(0, true) !== 0x544f4f42)) throw new Error('it is not a Rockchip loader');
-  if (rkcrc32(file.subarray(0, file.length - 4)) !== v.getUint32(file.length - 4, true)) throw new Error('the checksum of the loader is wrong');
-  // As in protocol.ts loaderEntries: the newer header has one byte more before the tables.
-  for (const start of [25, 24]) {
-    const at = start + 12;
-    const count = file[at];
-    const table = v.getUint32(at + 1, true);
-    const each = file[at + 5];
-    if (each < 57 || count === 0 || table < 0x40 || table + count * each > file.length) continue;
-    const parts = new Map<string, Uint8Array>();
-    for (let i = 0; i < count; i++) {
-      const e = table + i * each;
-      let name = '';
-      for (let c = 0; c < 20 && v.getUint16(e + 5 + 2 * c, true); c++) name += String.fromCharCode(v.getUint16(e + 5 + 2 * c, true));
-      const offset = v.getUint32(e + 45, true);
-      const size = v.getUint32(e + 49, true);
-      if (offset + size > file.length) throw new Error(`its entry ${name} lies outside the file`);
-      parts.set(name.toLowerCase(), file.subarray(offset, offset + size));
-    }
-    const plain = file[start + 19] !== 0; // the chip does not take the RC4 the entries are stored with
-    const wanted = ['flashhead', 'flashdata', 'flashboot'].map((n) => {
-      const d = parts.get(n);
-      if (!d) throw new Error(`the loader has no ${n} entry`);
-      const whole = Math.floor(d.length / SECTOR) * SECTOR;
-      const out = new Uint8Array(Math.ceil(d.length / 2048) * 2048);
-      out.set(d);
-      if (plain) out.set(rc4Sectors(d.subarray(0, whole)));
-      return out;
-    });
-    const block = new Uint8Array(wanted.reduce((n, d) => n + d.length, 0));
-    let to = 0;
-    for (const d of wanted) { block.set(d, to); to += d.length; }
-    return block;
-  }
-  throw new Error('its tables cannot be read');
 }
 
 /** One stretch of an unpacked sparse image, in sectors from its start; `read` gives its bytes. */

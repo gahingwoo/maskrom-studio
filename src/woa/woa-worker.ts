@@ -533,11 +533,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         plan: keepFirst(async (p) => {
           const r = planFactoryRegions(file, pkg, p.capacity);
           if ('stop' in r) return r;
-          // As RKDevTool's "Upgrade Firmware": the partition table from parameter.txt, then the loader, then the partitions.
-          before.push(
-            { what: 'Writing the partition table', files: [{ name: 'parameter.txt', data: r.parameter }], args: ([f]) => ['gpt', f] },
-            { what: 'Writing the boot loader', files: [{ name: 'MiniLoaderAll.bin', data: r.loader }], args: ([f]) => ['ul', f] },
-          );
+          // The partition table from parameter.txt, then the partitions, then the boot loader (restore-plan.ts), compared like them.
+          before.push({ what: 'Writing the partition table', files: [{ name: 'parameter.txt', data: r.parameter }], args: ([f]) => ['gpt', f] });
           // Over Rockusb a sparse partition is written unpacked, so that it can be compared like the others.
           const regions = !rockusb ? r.regions : r.regions.flatMap((g) => (isSparse(g.source)
             ? sparseSources(g.source).map((x) => ({ lba: g.lba + x.sector, source: x.source, label: g.label })) : [g]));

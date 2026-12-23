@@ -72,8 +72,7 @@ export interface RegionJob {
   afterLoaderMs?: number;
   /**
    * Commands run after the confirmation and before the first wl, with files
-   * they need: a factory update.img's partition table (gpt parameter.txt) and
-   * boot loader (ul).
+   * they need: a factory update.img's partition table (gpt parameter.txt).
    */
   before?: Array<{ what: string; files: Array<{ name: string; data: Uint8Array }>; args: (paths: string[]) => string[] }>;
   /**
