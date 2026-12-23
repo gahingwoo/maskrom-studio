@@ -40,8 +40,9 @@ cpSync('src/renderer/index.html', 'build/renderer/index.html');
 cpSync('src/renderer/theme.js', 'build/renderer/theme.js');
 
 if (!existsSync('vendor/rkdeveloptool-wasm/rkdeveloptool.wasm')) {
-  console.error('vendor/rkdeveloptool-wasm/ is missing: run scripts/build-wasm.sh (MaskROM will not work without it)');
-  process.exitCode = 1;
+  console.error('vendor/rkdeveloptool-wasm/ is missing: MaskROM will not work without it. Get it with: gh run download -R gahingwoo/maskrom-studio -n rkdeveloptool-wasm -D vendor/rkdeveloptool-wasm (or build it, scripts/build-wasm.sh)');
+  // The app opens and does everything else, so this ends only a CI build.
+  if (process.env.CI) process.exitCode = 1;
 } else {
   mkdirSync('build/renderer/wasm', { recursive: true });
   cpSync('vendor/rkdeveloptool-wasm/rkdeveloptool.js', 'build/renderer/wasm/rkdeveloptool.js');
