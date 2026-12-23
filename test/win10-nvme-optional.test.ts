@@ -99,6 +99,9 @@ describe('stornvme off PCI\\CC_010802 on Windows 10 (win10-nvme.cmd)', () => {
     expect(block).toContain('reg query HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf >nul 2>&1 && (');
     expect(block).toContain('find /i "oem"');
     expect(block.match(/reg unload HKLM\\WOANVDB/g)!.length).toBe(3);
+    // On a PC the build runs as an administrator, who may not write there: a SYSTEM task does, before the check.
+    expect(block.indexOf('schtasks /run /tn MaskromStudioNvme')).toBeGreaterThan(block.indexOf('/v stornvme.inf /f >>'));
+    expect(block.indexOf('schtasks /delete /tn MaskromStudioNvme')).toBeLessThan(block.indexOf('echo Could not remove stornvme.inf'));
     // WinPE has no findstr.exe; win10-nvme.cmd's findstr is find here.
     expect(block).not.toMatch(/findstr/i);
     // After the drivers went in.

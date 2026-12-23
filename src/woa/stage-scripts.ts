@@ -155,6 +155,14 @@ if defined NVME10 (
     goto :faillog
   )
   reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f >> "%LOG%" 2>&1
+  rem Only SYSTEM may write there. WinPE runs as SYSTEM; built on a PC (an administrator), a task does it.
+  reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && if exist "%SystemRoot%\System32\schtasks.exe" (
+    schtasks /create /tn MaskromStudioNvme /ru SYSTEM /sc once /st 00:00 /f /tr "reg delete HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf /f" >> "%LOG%" 2>&1
+    echo Task MaskromStudioNvme: on a laptop it needs the charger connected. >> "%LOG%"
+    schtasks /run /tn MaskromStudioNvme >> "%LOG%" 2>&1
+    ping -n 8 127.0.0.1 >nul
+    schtasks /delete /tn MaskromStudioNvme /f >> "%LOG%" 2>&1
+  )
   reg query HKLM\WOANVDB\DriverDatabase\DeviceIds\PCI\CC_010802 /v stornvme.inf >nul 2>&1 && (
     echo Could not remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802. >> "%LOG%"
     reg unload HKLM\WOANVDB >> "%LOG%" 2>&1

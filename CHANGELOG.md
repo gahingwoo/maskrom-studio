@@ -5,6 +5,9 @@
 - TaishanPi 4M: with a driver package that has rk3xnvme11, the installed
   Windows uses it for NVMe drives, and Microsoft's stornvme, which freezes
   this board, is turned off. Windows itself still goes onto the eMMC only.
+- Windows built on a PC with an RK3576 or RK3588 NVMe driver: taking
+  stornvme off NVMe drives now runs as SYSTEM, because an administrator may
+  not change that registry key.
 - TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
   first start downloaded the TaishanPi 3M's files and counted that as done,
   so Wi-Fi did not start and Bluetooth ran without its patch. A board
