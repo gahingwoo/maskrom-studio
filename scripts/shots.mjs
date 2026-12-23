@@ -352,6 +352,58 @@ for (const [w, h, tag] of [[1100, 780, 'uefi-d'], [720, 640, 'uefi-m']]) {
 await session('uefi-d', 1100, 780, 'light', settingsEnv, settingsFlow, 'zh-CN');
 rmSync('build/renderer/fake-settings-worker.js', { force: true });
 
+// The Partitions page against a pretend TaishanPi 3M with a factory system (test/electron/fake-partition-worker.ts),
+// whose loader reads the first 32 MiB only, as the RK3576's: the table, a write to U-Boot's partition, a backup, an import.
+await build({ entryPoints: ['test/electron/fake-partition-worker.ts'], define: { VIA_ROCKUSB: 'false', FILLER_FROM: String(32 << 20) }, bundle: true, format: 'esm', platform: 'browser', target: 'chrome130',
+  outfile: 'build/renderer/fake-partition-worker.js', logLevel: 'warning' });
+const partsFile = join(tmp, 'boot.img');
+writeFileSync(partsFile, Buffer.concat([Buffer.from('ANDROID!'), Buffer.alloc(3 << 20, 7)]));
+const partsTable = join(tmp, 'parameter.txt');
+writeFileSync(partsTable, 'FIRMWARE_VER: 1.0\nTYPE: GPT\nCMDLINE: mtdparts=:0x00002000@0x00004000(uboot),0x00000800@0x00006000(misc),0x00004000@0x00006800(boot),0x00020000@0x00010000(rootfs),-@0x00030000(userdata:grow)\n');
+const partsFlow = async (page, shot) => {
+  const top = (sel) => page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'start' }), sel);
+  await page.evaluate(() => { indexedDB.deleteDatabase('pretend-board'); });
+  await page.click('label[for="board-tspi3m"]');
+  await next(page);
+  await page.waitForSelector('#task-partitions');
+  await page.click('label[for="task-partitions"]');
+  await page.locator('#task-partitions').scrollIntoViewIfNeeded();
+  await shot('16-parts-task');
+  await next(page);
+  await page.waitForSelector('#review-erase');
+  await next(page);
+  await page.waitForSelector('#parts-table', { timeout: 120000 });
+  await page.click('#part-1 input[type="radio"]');
+  await shot('17-parts-table');
+  await page.click('label[for="parts-action-write"]');
+  await page.click('#parts-file');
+  await page.waitForSelector('#parts-file-is');
+  await top('#parts-table');
+  await shot('18-parts-write');
+  await page.click('#parts-start');
+  await page.waitForSelector('#parts-confirm', { timeout: 120000 });
+  await shot('19-parts-confirm');
+  await top('#parts-zones');
+  await shot('20-parts-confirm-areas');
+  await page.click('#parts-stop');
+  await page.waitForSelector('#parts-start');
+  await page.click('label[for="parts-action-backup"]');
+  await page.click('#parts-start');
+  await page.waitForSelector('#parts-result', { timeout: 120000 });
+  await top('h2');
+  await shot('21-parts-backup-done');
+  await page.click('#parts-import');
+  await page.waitForSelector('#parts-confirm', { timeout: 120000 });
+  await shot('22-parts-import');
+};
+for (const [w, h, tag] of [[1100, 780, 'parts-d'], [720, 640, 'parts-m']]) {
+  for (const theme of ['light', 'dark']) for (const lang of tag === 'parts-d' ? ['en', 'zh-CN'] : ['en']) {
+    const saveDir = mkdtempSync(join(tmp, 'saved-'));
+    await session(tag, w, h, theme, { ...base, WOA_IMAGER_TEST_WORKER: 'fake-partition-worker.js', WOA_IMAGER_TEST_PARTS: JSON.stringify({ file: partsFile, table: partsTable, saveDir }) }, partsFlow, lang);
+  }
+}
+rmSync('build/renderer/fake-partition-worker.js', { force: true });
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);

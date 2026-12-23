@@ -24,15 +24,15 @@ describe('MaskROM by system', () => {
     }
     expect(maskromOff('win32', 'firmware', 'tspi3m', null, open)).toBe(true);
   });
-  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, and the factory image nowhere', () => {
+  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, and the factory image and the partitions nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory'));
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory' && f !== 'partitions'));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });
   it('covers every job that uses the board over MaskROM', () => {
-    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory' };
+    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
     // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.

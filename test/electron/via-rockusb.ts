@@ -16,7 +16,7 @@ export function viaRockusb(board: FakeBoard): void {
   usb.stores = board.storages as unknown as typeof usb.stores;
   Object.defineProperty(usb, 'current', { get: () => board.current, set: (n: number) => { board.current = n; } });
   self.addEventListener('message', (e: MessageEvent) => {
-    if (e.data?.type !== 'woa-start') return;
+    if (e.data?.type !== 'woa-start' && e.data?.type !== 'parts-start') return;
     const port = {
       onmessage: null as ((e: MessageEvent) => void) | null,
       postMessage(request: Uint8Array) {
