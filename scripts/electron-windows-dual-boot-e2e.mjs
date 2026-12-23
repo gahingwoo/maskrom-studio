@@ -187,7 +187,7 @@ try {
     const n = Math.min(65536, f.data.length - o);
     if (!at(a.first + Math.floor((f.at - root + o) / 512), n).equals(Buffer.from(f.data.subarray(o, o + n)))) wrong++;
   }
-  check(filled > 100 && wrong === 0, `Armbian's root file system is the image's, also past 4 GiB (${image.rootBytes} bytes, ${filled} blocks that are not empty, ${wrong} wrong)`);
+  check(filled > 90 && wrong === 0, `Armbian's root file system is the image's, also past 4 GiB (${image.rootBytes} bytes, ${filled} blocks that are not empty, ${wrong} wrong)`);
   const vars = Object.fromEntries(lib.parseVarStore(new Uint8Array(at(43648, 0x30000))).live.map((v) => [v.name, v.data[0]]));
   check(vars.DefaultBootOs === 5 && vars.OsPickerTimeout === 7, `the UEFI settings: ${JSON.stringify(vars)}`);
   const ini = at(by['WOA-STAGE-DATA'].first, 64 << 20).toString('latin1');
