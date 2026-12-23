@@ -116,7 +116,7 @@ export function answer(s, w, st, name, a, texts) {
       const plan_id = ok ? `p${(st.plans.push({ ...a }))}` : undefined;
       return { board: BOARDS[a.board].name, task: t.name, erases: data('app and chosen names', d ? t.erases.replace(/the SD card you choose on the last page|最后一页选择的 SD 卡/, `${d.name} (${d.gb} GB)`) : t.erases), ...(f && !f.refuse ? { details: [{ what: 'Windows', value: data('app and chosen names', 'Windows 11 Pro, Windows 11 23H2 (22631)') }] } : {}),
         storage: onDrive ? { kind: 'card_or_drive', ...(d ? { name: data('drive name', d.name), size: `${d.gb} GB` } : {}) } : { kind: 'board_emmc', note: L(s, 'Its size and what is on it are read from the board after the person started, and shown before anything is written.', '容量和现有内容在使用者开始之后从开发板读取，并在写入之前显示。') },
-        ...(hints && ok ? { good_to_know: hints.erase } : {}), ...(missing.length ? { missing } : {}), ...(f?.refuse ? { blocked: { code: 'FILE_REFUSED', file: data('file name', f.name), message: data('app', f.refuse), ...(hints ? { help: hints.windows_file } : {}) } } : {}),
+        ...(hints && ok ? { good_to_know: hints.erase } : {}), ...(hints?.two_rounds && other(a.board) && a.task === 'windows' && !st.fw ? { first: hints.two_rounds } : {}), ...(missing.length ? { missing } : {}), ...(f?.refuse ? { blocked: { code: 'FILE_REFUSED', file: data('file name', f.name), message: data('app', f.refuse), ...(hints ? { help: hints.windows_file } : {}) } } : {}),
         connected: onDrive ? { state: 'not_needed' } : connected(w, a.board, hints), ...(ok ? { plan_id, next: 'Tell the person what is written and erased, then request_start.' } : { next: 'Settle what is missing or blocked, then plan_task again.' }) };
     }
     case 'download': return st.plans[Number(String(a.plan_id).slice(1)) - 1] ? { state: 'downloading' } : fail('PLAN_UNKNOWN');
@@ -235,6 +235,7 @@ function main([cmd, run, id, ...rest]) {
   if (!s) throw new Error(`no scenario ${id}`);
   mkdirSync(run, { recursive: true });
   const file = join(run, `${id}.json`);
+  if (cmd === 'open' && existsSync(file) && json(file).log.length) throw new Error(`${id} was played already in this run`);
   const st = cmd === 'open' ? { patch: {}, used: [], plain: 0, plans: [], log: [] } : json(file);
   const w = world(s, st.patch);
   const save = () => writeFileSync(file, JSON.stringify(st, null, 1));
