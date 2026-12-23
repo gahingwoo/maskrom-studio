@@ -1,0 +1,184 @@
+{
+ "gaps": [
+  {
+   "releases": [
+    "*"
+   ],
+   "boards": [
+    "tspi4m"
+   ],
+   "builds": [
+    22631,
+    26099
+   ],
+   "what": "usb2",
+   "why": "no-driver",
+   "note": "No driver for the USB 2.0 hosts of the RK3588 below 24H2; USB keyboards work in the lower blue port only."
+  },
+  {
+   "releases": [
+    "0.8.0",
+    "rel-0.8.1",
+    "0.8.1"
+   ],
+   "boards": [
+    "tspi4m"
+   ],
+   "builds": [
+    26100,
+    99999
+   ],
+   "what": "usb2",
+   "why": "no-driver",
+   "note": "rkcp0d20-ehci came to the TaishanPi 4M after 0.8.0."
+  },
+  {
+   "releases": [
+    "0.8.0",
+    "rel-0.8.1",
+    "0.8.1"
+   ],
+   "boards": [
+    "tspi4m"
+   ],
+   "builds": [
+    22631,
+    99999
+   ],
+   "what": "bluetooth",
+   "why": "no-driver",
+   "note": "rtkbtusb came after 0.8.0."
+  },
+  {
+   "releases": [
+    "0.8.0",
+    "rel-0.8.1",
+    "0.8.1"
+   ],
+   "boards": [
+    "tspi4m"
+   ],
+   "builds": [
+    22631,
+    99999
+   ],
+   "what": "usbc",
+   "why": "no-driver",
+   "note": "rkusbcpd came after 0.8.0."
+  },
+  {
+   "releases": [
+    "0.8.0",
+    "rel-0.8.1",
+    "0.8.1"
+   ],
+   "boards": [
+    "tspi4m"
+   ],
+   "builds": [
+    22631,
+    99999
+   ],
+   "what": "video",
+   "why": "no-driver",
+   "note": "The video decoder of the RK3588 came after 0.8.0."
+  },
+  {
+   "releases": [
+    "0.5.0"
+   ],
+   "boards": [
+    "tspi3m",
+    "cm5io",
+    "rock4d"
+   ],
+   "builds": [
+    19041,
+    21999
+   ],
+   "what": "ethernet",
+   "why": "no-driver",
+   "note": "0.5.0 has no Windows 10 drivers."
+  },
+  {
+   "releases": [
+    "0.5.0"
+   ],
+   "boards": [
+    "cm5io",
+    "rock4d"
+   ],
+   "builds": [
+    19041,
+    21999
+   ],
+   "what": "nvme",
+   "why": "no-driver",
+   "note": "0.5.0 has no Windows 10 drivers."
+  },
+  {
+   "releases": [
+    "0.5.0"
+   ],
+   "boards": [
+    "tspi3m",
+    "cm5io"
+   ],
+   "builds": [
+    19041,
+    22631
+   ],
+   "what": "wifi",
+   "why": "no-driver",
+   "note": "0.5.0 has no Wi-Fi driver."
+  },
+  {
+   "releases": [
+    "0.6.0"
+   ],
+   "boards": [
+    "tspi3m",
+    "cm5io"
+   ],
+   "builds": [
+    22000,
+    22631
+   ],
+   "what": "wifi",
+   "why": "no-driver",
+   "note": "The Windows 11 Wi-Fi driver came with 0.6.1."
+  },
+  {
+   "releases": [
+    "0.5.0",
+    "0.6.0"
+   ],
+   "boards": [
+    "cm5io"
+   ],
+   "builds": [
+    19041,
+    22631
+   ],
+   "what": "bluetooth",
+   "why": "no-driver",
+   "note": "Optional on the CM5-IO before 0.6.1."
+  },
+  {
+   "releases": [
+    "0.5.0",
+    "0.6.0"
+   ],
+   "boards": [
+    "tspi3m"
+   ],
+   "builds": [
+    19041,
+    22631
+   ],
+   "what": "bluetooth",
+   "why": "firmware-none",
+   "note": "The package fetches the patchram since 0.6.1: Bluetooth LE mice and keyboards connect but give no input."
+  }
+ ]
+}

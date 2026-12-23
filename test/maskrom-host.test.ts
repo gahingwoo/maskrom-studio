@@ -2,35 +2,42 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALL_SOCS, MASKROM_FUNCTIONS, MASKROM_OFF, maskromAllOff, maskromFunction, maskromOff, TEST_BUILD_SOCS, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
+import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromFunction, maskromOff, onWebflash, WINDOWS_OPEN, type HostJob } from '../src/shared/maskrom-host';
+import { WOA_BOARDS } from '../src/woa/boards';
 import { translateMessage } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
 
 const job = (task: string, more: Partial<HostJob> = {}): HostJob => ({ task, onBoard: false, toDrive: false, windowsToDrive: false, boardFirst: false, ...more });
 
 describe('MaskROM by system', () => {
-  it('is off on Windows only', () => {
-    for (const f of MASKROM_FUNCTIONS) for (const soc of ['RK3576', 'RK3566', 'RK3588']) {
-      expect(maskromOff('win32', f, soc), `${f} ${soc}`).toBe(true);
-      for (const p of ['linux', 'darwin']) expect(maskromOff(p, f, soc), p).toBe(false);
-    }
-    expect(maskromAllOff('win32', 'RK3576')).toBe(true);
-    expect(maskromAllOff('linux', 'RK3576')).toBe(false);
+  const boards = WOA_BOARDS.map((b) => b.id);
+  it('on Windows two jobs of the TaishanPi 3M are open and nothing else; elsewhere everything', () => {
+    const open = MASKROM_FUNCTIONS.flatMap((f) => boards.filter((b) => !maskromOff('win32', f, b)).map((b) => `${f} ${b}`));
+    expect(open).toEqual(['windows-emmc tspi3m', 'armbian-keep tspi3m']);
+    for (const f of MASKROM_FUNCTIONS) for (const b of boards) for (const p of ['linux', 'darwin']) expect(maskromOff(p, f, b), `${p} ${f} ${b}`).toBe(false);
   });
-  it('is opened one function and one chip at a time, or all in the test mode', () => {
-    const open = { ...WINDOWS_OPEN, armbian: ['RK3576'] as const };
-    expect(maskromOff('win32', 'armbian', 'RK3576', [], open)).toBe(false);
-    expect(maskromOff('win32', 'armbian', 'RK3566', [], open)).toBe(true);
-    expect(maskromOff('win32', 'firmware', 'RK3576', [], open)).toBe(true);
-    expect(maskromAllOff('win32', 'RK3576', [], open)).toBe(false);
-    expect(maskromOff('win32', 'armbian', 'RK3588', ALL_SOCS)).toBe(false);
-    expect(maskromOff('win32', 'armbian', 'RK3576', TEST_BUILD_SOCS)).toBe(false);
-    for (const soc of ['RK3566', 'RK3588']) expect(maskromAllOff('win32', soc, TEST_BUILD_SOCS), soc).toBe(true);
+  it('is opened one function on one board at a time: the same chip on another board stays off', () => {
+    const open = { ...WINDOWS_OPEN, 'windows-emmc': [], 'armbian-keep': [], armbian: ['tspi3m'] as const };
+    expect(maskromOff('win32', 'armbian', 'tspi3m', null, open)).toBe(false);
+    for (const b of boards.filter((x) => x !== 'tspi3m')) {
+      expect(maskromOff('win32', 'armbian', b, null, open), b).toBe(true);
+    }
+    expect(maskromOff('win32', 'firmware', 'tspi3m', null, open)).toBe(true);
+  });
+  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, and the factory image nowhere', () => {
+    for (const b of boards) {
+      expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'tspi1m' || b === 'tspi4m'
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory'));
+      for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
+    }
   });
   it('covers every job that uses the board over MaskROM', () => {
     const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
+    // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.
+    expect(maskromFunction(job('windows', { built: true }))).toBe('windows-built');
+    expect(maskromFunction(job('windows', { built: true, windowsToDrive: true }))).toBeNull();
     expect(maskromFunction(job('armbian', { keep: true }))).toBe('armbian-keep');
     // Armbian next to Windows on a card: the board is read first.
     expect(maskromFunction(job('armbian', { toDrive: true, boardFirst: true }))).toBe('armbian-keep');
@@ -44,9 +51,13 @@ describe('MaskROM by system', () => {
     expect(maskromFunction(job('uefi', { onBoard: true }))).toBeNull();
   });
   it('says so in both languages, in the page and in the log', () => {
-    expect(MESSAGES['maskrom.off'].en).toBe(MASKROM_OFF);
-    expect(MESSAGES['maskrom.off']['zh-CN']).toBe('Windows 上暂不支持通过 MaskROM 写入，请用 Linux 或 macOS');
-    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'zh-CN')).toBe(MESSAGES['maskrom.off']['zh-CN']);
+    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'en')).toBe(MASKROM_OFF);
+    expect(translateMessage(MASKROM_OFF, MESSAGE_PATTERNS, 'zh-CN')).toMatch(/这块开发板暂时不能.*Linux 或 macOS/);
+    expect(MESSAGES['maskrom.off'].en).toMatch(/\{board\}.*Linux or macOS/);
+    // The web version is named only for what it has, and never for Windows, where it cannot reach a board either.
+    expect(MASKROM_FUNCTIONS.filter((f) => onWebflash(f, true))).toEqual(['firmware', 'firmware-keep']);
+    expect(MASKROM_FUNCTIONS.some((f) => onWebflash(f, false))).toBe(false);
+    expect(MESSAGES['maskrom.off.web'].en).toMatch(/^On Linux or macOS/);
   });
   it('is checked wherever a MaskROM worker starts, before it starts', () => {
     const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8');

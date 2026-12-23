@@ -60,7 +60,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/rk3576-drivers-arm64.zip`;
 
-const base = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current', WOA_IMAGER_TEST_PICK: iso };
+const base = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_TEST_AUDIT: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current', WOA_IMAGER_TEST_PICK: iso };
 delete base.ELECTRON_RUN_AS_NODE;
 const failures = [];
 const expect = (ok, what) => { if (!ok) failures.push(what); else console.log(`ok: ${what}`); };
@@ -132,6 +132,10 @@ try {
   expect(staged.tspi3m && all.every((d) => staged.tspi3m.includes(d)) && staged.tspi3m.includes('gt9271') && staged.tspi3m.includes('bcm4345bt') && !staged.tspi3m.includes('rk806pwrkey'), 'TaishanPi 3M gets its list');
   expect(staged.cm5io && all.every((d) => staged.cm5io.includes(d)) && staged.cm5io.includes('rk806pwrkey') && !staged.cm5io.includes('gt9271') && !staged.cm5io.includes('bcm4345bt'), 'CM5-IO gets its list, without the optional Bluetooth');
   expect(staged.rock4d && staged.rock4d.includes('rkeeprom') && !staged.rock4d.includes('gt9271'), 'ROCK 4D gets the EEPROM and no touch screen');
+  // The stand-in INFs drive nothing, so the audit names every device (WOA_IMAGER_TEST_AUDIT: it is off for them otherwise).
+  const audit = await page.evaluate(() => window.imager.prepareExtras({ ssh: false, drivers: null, boardId: 'tspi3m', build: 22631, target: 'emmc' }).then((r) => r.audit ?? r));
+  expect(audit.drivers > 10 && audit.leftOut?.some((x) => x.what === 'audit.what.gpu' && x.why === 'no-driver') && audit.leftOut.some((x) => x.what === 'audit.what.wifi'),
+    `what the install leaves out is named (${JSON.stringify(audit).slice(0, 200)})`);
   expect(downloads <= 1, `the package is downloaded at most once and kept (${downloads} downloads)`);
   await app.close();
 
@@ -147,7 +151,7 @@ try {
   app = await electron.launch({ args: ['.'], env: base });
   page = await app.firstWindow();
   const w = await setupText(page, 'rock4d', 'en');
-  expect(/no driver package/.test(w.auto), `without a package the page says the WinPE drivers are installed (${w.auto})`);
+  expect(/no driver package/.test(w.auto), `without a package the page says so (${w.auto})`);
   await app.close();
 } finally {
   server.close();

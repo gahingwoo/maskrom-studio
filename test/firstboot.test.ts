@@ -48,12 +48,18 @@ describe('woa-firstboot.ps1', () => {
     const steps = ps1.slice(ps1.indexOf('$MachineSteps = [ordered]@{'), ps1.indexOf('# One pass over a set of steps'));
     expect(steps.match(/^ {4}'[a-z0-9-]+' = @\{\n {8}Timeout = \d+$/gm)!.length).toBe(MACHINE_STEPS.length + 2);
   });
+  it('goes on with the firmware downloads after 3 attempts, also when a network is connected', () => {
+    expect(ps1).toMatch(/^\$MaxNetworkAttempts = 30$/m);
+    expect(ps1.match(/^ {8}Max = \$MaxNetworkAttempts$/gm)).toHaveLength(2);
+    expect(ps1).toContain('Microsoft-Windows-NetworkProfile/Operational');
+    expect(ps1).toContain('EventID=10000');
+  });
   it('checks before it runs, and a finished step is never run again', () => {
     const pass = ps1.slice(ps1.indexOf('function Invoke-Steps'), ps1.indexOf('# The task, the Run value'));
     const at = (s: string) => { const i = pass.indexOf(s); expect(i).toBeGreaterThan(0); return i; };
     expect(at('(& $st.Check)')).toBeLessThan(at('if (Test-Final $s.State) { continue }'));
-    expect(at('if (Test-Final $s.State) { continue }')).toBeLessThan(at('$s.Attempts -ge $MaxAttempts'));
-    expect(at('$s.Attempts -ge $MaxAttempts')).toBeLessThan(at('$n = $s.Attempts + 1'));
+    expect(at('if (Test-Final $s.State) { continue }')).toBeLessThan(at('$s.Attempts -ge $max'));
+    expect(at('$s.Attempts -ge $max')).toBeLessThan(at('$n = $s.Attempts + 1'));
   });
   it('registers a SYSTEM task for every start and sign-in, and deletes it and the Run value at the end', () => {
     expect(ps1).toContain(`$TaskName = '${FIRSTBOOT_TASK}'`);
@@ -126,7 +132,8 @@ describe('Wi-Fi firmware and Bluetooth patchram', () => {
     expect(CONFIGURE).toContain(`if exist "%STAGE%\\rk3576-drivers\\install-firmware.ps1" copy /y "%STAGE%\\rk3576-drivers\\install-firmware.ps1" W:\\Windows\\Setup\\Scripts\\${WIFI_FIRMWARE_FILE}`);
     expect(CONFIGURE.indexOf(WIFI_FIRMWARE_FILE)).toBeGreaterThan(CONFIGURE.indexOf('mkdir W:\\Windows\\Setup\\Scripts'));
     expect(ps1).toContain(`$FwScript = Join-Path $Scripts '${WIFI_FIRMWARE_FILE}'`);
-    expect(ps1).toContain("if ($b -and $b.Matches[0].Groups[1].Value -eq 'cm5io') { return '43752' }");
+    expect(ps1).toContain("-Pattern '^wifi_chip=(\\d+)'");
+    expect(ps1).toContain("$BoardChips = @{ tspi3m = '43456'; cm5io = '43752'; tspi1m = '43430' }");
     expect(step).toContain('-File `"$FwScript`" -Chip $(Get-WifiChip)');
     // Never counted while there is no network.
     expect(step).toContain("'no network yet'");
@@ -140,7 +147,7 @@ describe('Wi-Fi firmware and Bluetooth patchram', () => {
     expect(step).toContain('Needs = { (Test-Path -LiteralPath $FwScript) -and (@(Get-FirmwareFiles).Count -gt 0) }');
     expect(ps1.match(/'wifi-firmware' = @\{/g)).toHaveLength(1);
     // The patchram for the board's chip, only when the script fetches it (woa-rk3576 63d1afc and later).
-    expect(ps1).toContain("$hcd = if ($c -eq '43752') { 'BCM4362A2.hcd' } else { 'BCM4345C5.hcd' }");
+    expect(ps1).toContain("'43430' = 'BCM43430A1.hcd' }[$c]");
     expect(ps1).toContain('Select-String -LiteralPath $FwScript -Pattern $hcd -SimpleMatch -Quiet');
   });
 

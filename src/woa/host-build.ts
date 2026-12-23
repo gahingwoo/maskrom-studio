@@ -48,7 +48,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
   const out: Array<{ path: string; data: Uint8Array }> = [...drivers, ...fat.listFiles('woa-audio')].map((p) => ({ path: p, data: fat.readFile(p) }));
   const catalogs = [
     ...out.filter((f) => /\.cat$/i.test(f.path)).map((f) => f.data),
-    ...o.extras.filter((e) => /^(extra-drivers|rk3576-drivers)\/.*\.cat$/i.test(e.path)).map((e) => e.data),
+    ...o.extras.filter((e) => /^(extra-drivers|rk3576-drivers|third-party)\/.*\.cat$/i.test(e.path)).map((e) => e.data),
   ];
   const certs = trustedCerts(catalogs);
   if (o.setup.charsiuDesktop && !o.extras.some((e) => e.path === CHARSIU_SETUP_PATH)) throw new StageError('Charsiu Desktop is chosen, but its installer is missing.');

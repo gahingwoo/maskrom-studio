@@ -7,6 +7,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## To check
 
+- **Firmware files without a network**: Windows on a TaishanPi 3M, 1M and 4M
+  with no cable until the desktop: Wi-Fi lists networks and a Bluetooth LE
+  mouse works (4M: the GPU too) at the first sign-in, no extra restart;
+  `woa-selftest.ps1 -Console` says PASS.
 - **Simple mode, "Install or update the boot firmware"**: on a TaishanPi 3M
   or CM5-IO with an empty eMMC, with the factory system and with Armbian,
   and on a ROCK 4D whose SPI flash holds no edk2-rk3576: what was found is
@@ -126,6 +130,17 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 
 ## Tested
 
+- **Windows x64 through Rockchip's Rockusb driver, TaishanPi 3M**
+  (2026-12-23, by a tester; Windows 11 build 26200, test build d3b2bed):
+  Armbian with the UEFI firmware kept onto the eMMC (firmware 0.6.2, Armbian
+  resolute with GNOME, vendor kernel 6.1.172, trunk.137). 5124.4 MB written
+  in 328.0 s, 15.6 MB/s in 64 KiB blocks (4.20 ms on average, 105.1 ms at
+  most). The first 32 MiB read back equal; of 13 samples 5 equal and 8, all
+  past 32 MiB, 0xCC, the loader's known limit there. The partition table and
+  UEFI settings were saved first. On the serial console the firmware starts
+  "Armbian (U-Boot)" by default, its U-Boot from the eMMC slot passes its
+  hash checks, and Linux reaches the login; Armbian's first-run screen on
+  HDMI.
 - **Regression runs** (TaishanPi 3M and CM5-IO, from 2026-11-29): Windows
   onto the eMMC over MaskROM, Windows + Armbian on one eMMC, firmware
   upgrade keeping Windows and the settings, UEFI firmware whole image and

@@ -34,6 +34,43 @@ for the `maskrom-studio@nightly` cask, whose URL never changes. The app's
 CI tier and that cask both use it. The app does not offer a ci build that
 lacks the file for its own platform.
 
+## The release catalog
+
+`.github/workflows/catalog.yml` makes `catalog.json` every hour and puts it on
+the release `catalog`: the lists of every repository the app offers something
+from, with SHA256SUMS.txt, FEATURES.json and the driver tables. The app reads
+it first (`src/woa/release-source.ts`). `scripts/catalog.mjs` makes it with the
+app's own readers, refuses to list a file that is not there, and with `--check`
+compares it with GitHub. After a release in one of those repositories, start
+the workflow by hand or wait for the hour. Without the workflow:
+`GH_TOKEN=$(gh auth token) sh scripts/catalog-publish.sh`.
+
+### Open or close a MaskROM job on Windows
+
+`catalog/windows-maskrom.json` goes into the catalog as it is, and the app
+(0.4.1 or later) follows it at its next start: a push to main that changes it
+starts the workflow. `WINDOWS_OPEN` in `src/shared/maskrom-host.ts`, where the
+names of the functions are too, stays the minimum.
+
+```json
+{
+  "open": { "firmware": ["tspi3m"] },
+  "closed": [
+    { "function": "windows-emmc", "board": "tspi3m", "fixedIn": "0.4.2",
+      "reason": { "en": "The write can stop at 50%.", "zh-CN": "写入可能停在 50%。" } }
+  ]
+}
+```
+
+- A closed entry wins over everything but the test modes. The page shows its
+  reason, one line of at most 160 characters in each language, as plain text.
+- `fixedIn` is optional: from that version of the app on the entry does not
+  count.
+- Names a version does not know are ignored by it, so a wrong name would
+  close nothing: the unit tests and the workflow refuse the file then.
+- Without the catalog the app uses the built-in list, less what the catalog
+  closed when it was last read.
+
 ## Retries
 
 `retry.yml` runs the failed jobs of a failed Release or CI run of main or a version tag again, up to

@@ -2,30 +2,84 @@
 
 ## Unreleased
 
-- When the list of releases could not be loaded, the app said that the
-  firmware does not support something ("keep the UEFI firmware" for Armbian
-  was off, and replacing the firmware was chosen instead). It now says that
-  the list is missing and why, tries again by itself, and chooses nothing in
-  its place.
-- The release lists no longer depend on GitHub's API alone: the app also
-  reads them from github.com, and starts with the lists it saved last when
-  neither can be reached.
-- Restoring the factory system on an RK3576 board wrote a boot loader the
-  board does not start: a part of it was missing. The restore reported
-  success and the board came back in MaskROM mode. The loader is now written
-  whole, checked against its own checksums before anything is written, and
-  read back. A board this happened to is not damaged: put it in MaskROM mode
-  and restore the factory system again with this version, or write any other
-  image.
-- Factory packages (update.img) over 4 GiB were misread: the wrong data could
-  be written to a partition. They are read right now, and one that does not
-  say clearly where its parts are is refused.
 - Writing Windows or Armbian to the eMMC can go over USB 3: the app writes
   the firmware over MaskROM, the board restarts and shows its storage as a
   USB disk, and the rest is written there, read back whole and compared.
   When that does not work the app goes back to MaskROM by itself and writes
   everything again. "How to write" has the choice, in both modes. It appears
   for a board once its firmware has the USB disk mode.
+- TaishanPi 1M: Wi-Fi and Bluetooth get their own firmware. Until now the
+  first start downloaded the TaishanPi 3M's files and counted that as done,
+  so Wi-Fi did not start and Bluetooth ran without its patch. A board
+  installed before: as an administrator run
+  `powershell -ExecutionPolicy Bypass -File
+  C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart.
+- Windows installs name what they leave out: a device without a driver in
+  the chosen package, a missing firmware file, the firmware's SDIO Wi-Fi
+  option when the job cannot turn it on. Shown before the write is
+  confirmed and at the end, or that nothing is missing.
+- The Wi-Fi, Bluetooth and TaishanPi 4M GPU firmware files are downloaded on
+  this computer and put into Windows, so a board without a network cable has
+  Wi-Fi. If that fails, Windows fetches them as before, now also as soon as
+  a network is connected, and no longer gives up after three tries.
+- A woa-rockchip release without a usable driver package stops the install.
+  Before, Windows was installed with WinPE's few drivers.
+- WinPE checks that every driver went into the image. A missing eMMC or SD
+  card driver stops the install; anything else is listed on the screen and
+  by the self-test.
+- Self-test: also checks the firmware files and what the install left out.
+  A missing Wi-Fi driver on Windows 11, or Bluetooth driver on the CM5-IO,
+  is a problem again and not "expected". `-Console` prints PASS or FAIL.
+- Windows built on the PC onto the eMMC turns SDIO Wi-Fi on in the board's
+  settings, as the staged install does. Onto an SD card or NVMe drive it
+  also works on PCs with Windows 11 24H2 and later, which have no wmic.
+- A second Windows build for the eMMC on the same PC no longer stops because
+  the first one left its drive letters reserved.
+
+## 0.4.1
+
+- Windows (x64): Windows can now be written onto the eMMC of the TaishanPi 3M
+  over MaskROM, in Simple and Advanced mode; the board then installs it by
+  itself. Building Windows for the eMMC on the PC is not available yet. The
+  other jobs over MaskROM still need Linux or macOS, except Armbian with the
+  UEFI firmware kept on the same board.
+- More jobs over MaskROM can be opened on Windows without a new version of
+  the app: it reads what is open with the release lists at the start. A job
+  in which a fault was found can be switched off the same way; the app then
+  shows the reason.
+
+## 0.4.0
+
+- Windows (x64): the first job over MaskROM works, Armbian with the UEFI
+  firmware kept onto the eMMC of the TaishanPi 3M. The app uses Rockchip's
+  own driver (DriverAssistant), no longer WinUSB. The other jobs and boards
+  are opened one by one, each after it ran on that board from a Windows PC;
+  until then the app says before any download that they need Linux or macOS.
+  In 0.3.1 and before they could be started on Windows, but on the PCs tried
+  no data reached the board.
+- Windows onto an SD card or an NVMe drive in the PC never worked from the
+  Linux and Windows packages, from 0.2.0 to 0.3.1: the writer stopped with
+  "Cannot find package 'drivelist'" before anything was written. Fixed;
+  macOS was not affected.
+- When the list of releases could not be loaded, the app said that the
+  firmware does not support something ("keep the UEFI firmware" for Armbian
+  was off, and replacing the firmware was chosen instead). It now says that
+  the list is missing and why, tries again by itself, and chooses nothing in
+  its place.
+- The app reads one small file with all release lists at the start, instead
+  of asking GitHub's API several times, which GitHub limits by internet
+  address. If that file cannot be read it asks the API, then github.com, and
+  last it uses the lists it saved before. The checksums are checked as ever.
+- Restoring the factory system on an RK3576 board wrote a boot loader that
+  the board does not start, from 0.2.0 to 0.3.1: a part of it was missing.
+  The restore reported success and the board came back in MaskROM mode. The
+  loader is now written whole, checked against its own checksums before
+  anything is written, and read back. A board this happened to is not
+  damaged: put it in MaskROM mode and restore the factory system again with
+  this version, or write any other image.
+- Factory packages (update.img) over 4 GiB were misread, from 0.2.0 to 0.3.1:
+  the wrong data could be written to a partition. They are read right now,
+  and one that does not say clearly where its parts are is refused.
 - Writes over MaskROM are safer:
   - Only the chosen board is written. Before, the page warned about a board
     with another chip, but the write could be started. Right before the
@@ -42,11 +96,6 @@
     until it is written again.
 - The computer does not go to sleep while a write runs, to a board, a card
   or a drive.
-- Windows: writing over MaskROM is off for now, in both modes; use Linux or
-  macOS. On the Windows PCs tried the board was found, but no data could be
-  sent to it, and the cause is not known. SD cards, USB drives, NVMe drives
-  and downloads work as before. The steps for installing WinUSB with Zadig
-  are gone; docs/install.md says how to go back to Rockchip's driver.
 - Simple mode: "Update the boot firmware" is now "Install or update the
   boot firmware" (TaishanPi 3M, CM5-IO, ROCK 4D). Before, a new board, or
   one with the factory system or Armbian on it, could not get the UEFI

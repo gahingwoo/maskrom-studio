@@ -1,8 +1,9 @@
 // The page's only way to the main process: window.imager (see shared/ipc.ts).
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ImagerApi, JobProgress } from '../shared/ipc';
+import type { TestMode } from '../shared/maskrom-host';
 
-const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: readonly string[]; blockSectors: number }; usbDiskTest?: boolean };
+const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number }; usbDiskTest?: boolean };
 
 const on = <T>(channel: string, cb: (v: T) => void) => {
   const h = (_e: unknown, v: T) => cb(v);
@@ -44,7 +45,7 @@ const api: ImagerApi = {
   cacheInfo: () => ipcRenderer.invoke('cache:info'),
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
   onProgress: (cb) => on<JobProgress>('job:progress', cb),
-  getLoader: (name) => ipcRenderer.invoke('maskrom:loader', name),
+  getLoader: (name, job) => ipcRenderer.invoke('maskrom:loader', name, job),
   maskromPnp: () => ipcRenderer.invoke('maskrom:pnp'),
   releaseServed: (token) => ipcRenderer.invoke('woa:release', token),
   onUsbChoice: (cb) => on('usb:choose', cb),

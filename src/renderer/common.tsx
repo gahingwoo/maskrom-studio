@@ -132,15 +132,24 @@ export function StepPage({ title, lead, notices, children }: {
 }
 
 /** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
-export function MaskromOffNote() {
+export function MaskromOffNote({ note, reason, board, web }: { note: string; reason?: string; board: string; web: boolean }) {
   const { t } = useI18n();
-  return <Alert isInline variant="warning" className="maskrom-off" title={t('maskrom.off')}>{t('maskrom.off.text')}</Alert>;
+  return (
+    <Alert isInline variant="warning" className="maskrom-off" title={maskromOffText(t, board, note)}>
+      {reason && api.rockusb && <p className="maskrom-reason">{reason}</p>}
+      {web && <p>{t('maskrom.off.web')}</p>}
+      <p>{t('maskrom.off.text')}</p>
+    </Alert>
+  );
 }
+
+/** Why a job is off on this computer: this board on Windows, or Windows on Arm altogether. */
+export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string, note: string): string => (api.rockusb ? t(note, { board }) : t('maskrom.off.arm'));
 
 /** Windows, test mode only: says that this way is a test. */
 export function RockusbTestNote() {
   const { t } = useI18n();
-  return api.rockusb?.test.length ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
+  return api.rockusb?.test ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
 }
 
 export function DriversNote() {

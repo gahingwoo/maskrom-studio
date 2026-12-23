@@ -19,6 +19,8 @@ interface Extra {
   saveTo?: string;
   /** Also at every restart of the board. */
   saveAtReset?: boolean;
+  /** The same for all of it: every 64 KiB page that was written, each with its number (8 bytes) in front. */
+  savePages?: string;
 }
 const o = JSON.parse(process.env.FAKE_ROCKUSB ?? '{}') as FakeRockusbOptions & Extra;
 if (process.env.PID_FILE) appendFileSync(process.env.PID_FILE, `${process.pid}\n`);
@@ -42,6 +44,11 @@ const reader = new FrameReader((r) => {
 process.stdin.on('data', (d: Buffer) => reader.push(d));
 process.stdin.on('end', () => {
   save();
+  if (o.savePages) {
+    const f = openSync(o.savePages, 'w');
+    for (const [page, d] of board.store.pages) { const n = Buffer.alloc(8); n.writeDoubleLE(page); writeSync(f, n); writeSync(f, d); }
+    closeSync(f);
+  }
   if (!o.stubborn) process.exit(0);
 });
 if (o.stubborn) setInterval(() => {}, 1000);

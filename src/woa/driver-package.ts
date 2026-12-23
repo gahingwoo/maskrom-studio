@@ -14,6 +14,8 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { BoardId } from './boards';
+import { WIFI_CHIP } from './driver-firmware';
+import { readInf } from './inf';
 
 /**
  * The package's asset name on a woa-rockchip release: rk3576-* up to 0.8.0,
@@ -145,7 +147,7 @@ export const FIRMWARE_SCRIPT_STAGE = `${DRIVERS_STAGE_DIR}/${FIRMWARE_SCRIPT}`;
 /** The Bluetooth driver whose patchram the script fetches. */
 export const BT_DRIVER = 'bcm4345bt';
 /** The patchram files; a script naming none of them is one from before 63d1afc (Wi-Fi only). */
-export const PATCHRAM_FILES = ['BCM4345C5.hcd', 'BCM4362A2.hcd'] as const;
+export const PATCHRAM_FILES = ['BCM4345C5.hcd', 'BCM4362A2.hcd', 'BCM43430A1.hcd'] as const;
 
 /** Does this install need the firmware script: a Broadcom Wi-Fi driver, or Bluetooth with a script that fetches the patchram. */
 export function needsFirmwareScript(dirs: string[], script: string | null): boolean {
@@ -257,6 +259,14 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
     const prefix = `${root}drivers/${d.dir}/`;
     const mine = entries.filter((e) => e.path.startsWith(prefix) && e.data.length > 0);
     if (!mine.some((e) => /\.inf$/i.test(e.path))) throw new Error(`The driver package ${m.version} has no .inf for ${d.dir}. Nothing was written.`);
+    // An INF whose catalog or files are not in the package cannot be installed: DISM would stop in WinPE, after the disk was erased.
+    const have = new Set(mine.map((e) => e.path.slice(prefix.length).toLowerCase()));
+    for (const e of mine.filter((x) => /\.inf$/i.test(x.path))) {
+      const at = e.path.slice(prefix.length).split('/').slice(0, -1).map((x) => `${x}/`).join('');
+      const inf = readInf(e.data);
+      const lost = [...inf.catalogs, ...inf.files].filter((f) => !have.has(`${at}${f}`.toLowerCase()));
+      if (lost.length) throw new Error(`The driver package ${m.version} lacks ${lost.join(', ')}, which ${e.path.slice(root.length)} names. Nothing was written.`);
+    }
     for (const e of mine) {
       const rest = e.path.slice(prefix.length);
       if (rest.split('/').some((p) => p === '' || p === '..' || /[\\:*?"<>|]/.test(p))) throw new Error(`The driver package has a file name that cannot be staged: ${e.path}`);
@@ -350,6 +360,8 @@ export function driverStamp(o: { release: string; commit: string | null; file: s
     `file=${o.file}`,
     `sha256=${o.sha256}`,
     `board=${o.board}`,
+    // What woa-firstboot.ps1 gives install-firmware.ps1 -Chip.
+    ...(WIFI_CHIP[o.board] ? [`wifi_chip=${WIFI_CHIP[o.board]}`] : []),
     `windows_build=${o.build ?? 'not known'}`,
     `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
     ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode)`] : []),

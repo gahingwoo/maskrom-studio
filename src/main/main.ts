@@ -24,7 +24,7 @@ import { decompress, fetchImage, forgetFile, serveFile, serveFileAs } from './im
 import { ensureLoader } from './loader-cache';
 import { keepAwake } from './keep-awake';
 import { releaseStore } from './release-store';
-import { ListError, releaseSource, type ListFault } from '../woa/release-source';
+import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
 import { migrateOldData } from './migrate';
@@ -32,7 +32,7 @@ import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
-import { ALL_SOCS, MASKROM_OFF, maskromAllOff, TEST_BUILD_SOCS } from '../shared/maskrom-host';
+import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { serveUsbDisk } from './usb-disk';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
@@ -41,7 +41,9 @@ import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { rockchipPnp } from './pnp-rockchip';
-import { driverStamp, DRIVERS_STAMP, selectPackage, type SelectOptions } from '../woa/driver-package';
+import { driverStamp, DRIVERS_STAMP, selectPackage, type PackageSelection, type SelectOptions } from '../woa/driver-package';
+import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
+import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
@@ -80,15 +82,14 @@ const loaderDir = () => join(app.getPath('userData'), 'loaders');
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 /** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
 // The variable, or a test build: rockusb-app.yml puts this file into its installer, release.yml never does.
-const ROCKUSB_TEST: readonly string[] = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? ALL_SOCS
-  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? TEST_BUILD_SOCS : [];
+const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
+  : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
-const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32')
-  && (ROCKUSB_TEST.length > 0 || WOA_BOARDS.some((b) => !maskromAllOff('win32', b.soc)));
+const ROCKUSB = shownPlatform() === 'win32' && (process.arch === 'x64' || process.platform !== 'win32');
 /** A test build must not be taken for the released app. */
-const TITLE = ROCKUSB && ROCKUSB_TEST.length > 0 ? 'Maskrom Studio TEST' : 'Maskrom Studio';
+const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
-const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST.length > 0 && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
+const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST !== null && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
 const WRITER = process.platform === 'win32' ? 'maskrom-studio-writer.exe' : 'maskrom-studio-writer';
 const RAWDISK = 'maskrom-studio-rawdisk';
@@ -232,26 +233,64 @@ if (FAKE_RELEASES) {
 }
 
 const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lists.json'));
+/** What the catalog last closed, for a start without it: a fault does not end when the network does. What it opened is not kept. */
+const GATE_KEY = `${CATALOG_URL}#windowsMaskrom`;
+let gate = (() => {
+  let raw: unknown;
+  try { raw = JSON.parse(releaseStoreFile.get(GATE_KEY)?.text ?? 'null'); } catch { /* as if there were none */ }
+  return windowsGate({ closed: (raw as { closed?: unknown } | null)?.closed }, app.getVersion());
+})();
+async function readGate(source: ReleaseSource): Promise<void> {
+  const raw = FAKE_RELEASES ? JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null') as unknown : await source.windowsMaskrom();
+  if (!raw || typeof raw !== 'object') return;
+  gate = windowsGate(raw, app.getVersion());
+  if (!FAKE_RELEASES) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+}
+
 const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
 let lists: Releases['lists'] = { firmware: NOT_ASKED, winpe: NOT_ASKED, uefi: {} };
-/** One load at a time: the page may ask again while one runs. */
-let loadingReleases: Promise<Releases> | null = null;
+/** False once the catalog named a file that is not there, or another one: from then on the lists come from GitHub itself. */
+let useCatalog = true;
 
-ipcMain.handle('woa:releases', async (_e, force: boolean): Promise<Releases> => {
-  if (loadingReleases) {
-    const r = await loadingReleases;
-    // A forced one is for a new channel or a new try: it must not get the answer of the one before.
-    if (!force) return r;
+/**
+ * Downloads a file of the lists. The catalog is up to an hour old, and the ci releases are replaced all the time:
+ * when the file is gone or is another one, the lists are read again without it, and the download is tried once more.
+ */
+type Listed = { file: string; url: string; size: number; sha256: string } | null | undefined;
+async function fetchListed(asset: () => Listed | Promise<Listed>, missing: string, progress: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const get = async () => { const a = await asset(); if (!a) throw new Error(missing); return fetchImage({ ...a, sample: false }, cacheDir(), progress, signal); };
+  try { return await get(); } catch (e) {
+    if (!useCatalog || FAKE_RELEASES || signal.aborted || !/HTTP 404|does not match|longer than the release|shorter than/.test(String((e as Error)?.message))) throw e;
+    console.log(`The release lists are read again without the catalog: ${(e as Error).message}`);
+    useCatalog = false;
+    await readReleases(true);
+    return get();
   }
-  loadingReleases = loadReleases(force).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
-  return loadingReleases;
-});
+}
 
-async function loadReleases(force: boolean): Promise<Releases> {
+/** One load at a time: the page may ask again while one runs. */
+let loadingReleases: { done: Promise<Releases>; cancel(): void } | null = null;
+
+ipcMain.handle('woa:releases', (_e, force: boolean) => readReleases(force));
+
+async function readReleases(force: boolean): Promise<Releases> {
+  // A forced one is for a new channel or a new try: the one that runs ends at once instead of being waited for.
+  while (loadingReleases) {
+    if (!force) return loadingReleases.done;
+    loadingReleases.cancel();
+    await loadingReleases.done.catch(() => {});
+  }
+  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile, { catalog: useCatalog });
+  const done = loadReleases(force, source).finally(() => { loadingReleases = null; releaseStoreFile.flush(); });
+  loadingReleases = { done, cancel: () => source.cancel() };
+  return done;
+}
+
+async function loadReleases(force: boolean, source: ReleaseSource): Promise<Releases> {
   const problems: string[] = [];
   if (FAKE_RELEASES) force = false;
-  const source = releaseSource((url, init) => net.fetch(url, init), releaseStoreFile);
+  await readGate(source);
   const fetchFn = source.fetch;
   const loaded = (repo: string, failed: ListFault | null = null): ListState => {
     const s = source.state(repo);
@@ -333,7 +372,9 @@ async function loadReleases(force: boolean): Promise<Releases> {
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
     driverReleases: driverRels?.map((x) => x.info) ?? [],
     boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
+    driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
+    windowsGate: gate,
     lists,
   };
 }
@@ -361,7 +402,7 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
     const [sum, size] = readFileSync(`${keep}.sha256`, 'utf8').trim().split(/\s+/);
     if (/^[0-9a-f]{64}$/.test(sum) && statSync(keep).size === Number(size)) return { path: keep, name };
   } catch { /* not there yet */ }
-  const gz = await fetchImage(rel.asset, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const gz = await fetchListed(() => otherUefi?.[board]?.asset, 'The firmware release could not be read again.', (p) => sendProgress(wc, p), signal);
   const raw = /\.gz$/i.test(rel.asset.file) ? gunzipSync(readFileSync(gz), { maxOutputLength: 256 << 20 }) : readFileSync(gz);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -373,9 +414,7 @@ async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortS
 async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<string> {
   // Tests: the made-up releases have no file; a test image stands in.
   if (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_FIRMWARE) return process.env.WOA_IMAGER_TEST_FIRMWARE;
-  const img = firmware?.images[board];
-  if (!img) throw new Error('The edk2-rk3576 release has no firmware image for this board (or it could not be read).');
-  return fetchImage(img, cacheDir(), (p) => sendProgress(wc, p), signal);
+  return fetchListed(() => firmware?.images[board], 'The edk2-rk3576 release has no firmware image for this board (or it could not be read).', (p) => sendProgress(wc, p), signal);
 }
 
 ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (signal) => {
@@ -396,7 +435,8 @@ let winpeImg: { tag: string; path: string; size: number; sha256: string } | null
 async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
   if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
   if (winpeImg && winpeImg.tag === winpe.tag) return winpeImg;
-  const xz = await fetchImage(winpe.image, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
+    || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
   const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
@@ -700,7 +740,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
     else {
       const a = firmware?.sdcard[req.board];
       if (!a) return { ok: false, reason: 'The edk2-rk3576 release has no SD card image for this board.' };
-      const path = await fetchImage(a, cacheDir(), (p) => sendProgress(e.sender, p), signal);
+      const path = await fetchListed(() => firmware?.sdcard[req.board], 'The edk2-rk3576 release has no SD card image for this board.', (p) => sendProgress(e.sender, p), signal);
       img = { path, size: a.size, sha256: a.sha256 };
     }
     return await writeImageToDrive(e.sender, signal, img, req.device);
@@ -837,7 +877,7 @@ function toolsAsset(): { file: string; url: string; size: number; sha256: string
 async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = toolsAsset();
   if (!a) throw new Error('The woa-rockchip release has no RK3576 tools bundle. Turn the RK3576 tools off, or try again later.');
-  const zip = await fetchImage({ ...a, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const zip = await fetchListed(toolsAsset, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
   if (!marker) throw new Error('The RK3576 tools bundle has no offline-install.cmd.');
@@ -863,17 +903,42 @@ function driversAsset(): { file: string; url: string; size: number; sha256: stri
 /**
  * The board's drivers from the package (checked against the release's
  * SHA-256, then each file against the package's SHA256SUMS.txt), as files
- * under rk3576-drivers/. None when the release has no package: the install
- * then adds the WinPE image's drivers, as releases before it did.
+ * under rk3576-drivers/, and the firmware files they need (firmwareFor). A
+ * release without a usable package stops the install: the WinPE image's own
+ * drivers are storage, network and little more, and nothing on the board
+ * would say why the GPU, audio, Wi-Fi and the rest are missing.
  */
 async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: BoardId, build?: number, tag?: string, opts: SelectOptions = {}): Promise<Array<{ path: string; data: Uint8Array }>> {
   const p = await packageAsset(tag);
-  if (!p) return [];
-  const zip = await fetchImage({ ...p.asset, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
+  if (!p) {
+    if (FAKE_RELEASES) return [];
+    const why = winpe?.problems.find((x) => /drivers-arm64/.test(x));
+    throw new Error(`The woa-rockchip release ${winpeTier?.label ?? winpe?.tag ?? ''} has no driver package this app can use${why ? ` (${why})` : ''}, so Windows would lack most of the board's drivers. If the release was just being updated, try again in a few minutes; or choose another release in Settings. Nothing was written.`);
+  }
+  const zip = await fetchListed(async () => (await packageAsset(tag))?.asset, 'The woa-rockchip release could not be read again.', (x) => sendProgress(wc, x), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const selection = selectPackage(entries, board, build, opts);
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
-  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }];
+  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }, ...await firmwareFor(wc, signal, board, selection)];
+}
+
+/**
+ * The firmware files the board's drivers read (driver-firmware.ts), downloaded here so that a board without
+ * a wired network has Wi-Fi at its first start. One that cannot be downloaded is not an error: the first
+ * start fetches it, and the audit says so.
+ */
+async function firmwareFor(wc: WebContents, signal: AbortSignal, board: BoardId, selection: PackageSelection): Promise<StagedFile[]> {
+  const got: Array<{ file: ReturnType<typeof wantedFirmware>[number]; data: Uint8Array }> = [];
+  for (const file of wantedFirmware(board, selection)) {
+    try {
+      const path = await fetchImage({ file: `firmware-${file.dest.replace(/\//g, '-')}`, url: file.url, size: file.size, sha256: file.sha256, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
+      got.push({ file, data: new Uint8Array(readFileSync(path)) });
+    } catch (e) {
+      if (signal.aborted) throw e;
+      console.log(`${file.dest}: ${(e as Error).message}; left to the first start`);
+    }
+  }
+  return stagedFirmware(selection, got);
 }
 
 /**
@@ -934,13 +999,13 @@ async function chromeFiles(wc: WebContents, signal: AbortSignal): Promise<Array<
 /** Charsiu Desktop's installer (charsiu-desktop.ts: the release's, else the pin), downloaded once and checked against its SHA-256. */
 async function charsiuFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const c = charsiuInstaller ?? CHARSIU_PINNED;
-  const file = await fetchImage({ file: c.file, url: c.url, size: c.size, sha256: c.sha256, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
+  const file = await fetchListed(() => charsiuInstaller ?? CHARSIU_PINNED, '', (p) => sendProgress(wc, p), signal);
   return [{ path: CHARSIU_SETUP_PATH, data: new Uint8Array(readFileSync(file)) }];
 }
 
-/** Everything besides the image that goes onto the staging volume (or the PC build's folder). */
-async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) {
-  return [
+/** Everything besides the image that goes onto the staging volume (or the PC build's folder), and what it leaves out. */
+async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted): Promise<{ files: StagedFile[]; audit?: InstallAudit }> {
+  const files = [
     ...(o.boardId ? await packageDriverFiles(wc, signal, o.boardId, o.build, o.driverTag, { optional: uiMode() === 'advanced' ? o.optional ?? [] : [], target: o.target }) : []),
     ...(o.ssh ? await opensshFiles(wc, signal) : []),
     ...(o.drivers ? driverFiles(o.drivers) : []),
@@ -949,6 +1014,9 @@ async function extrasFor(wc: WebContents, signal: AbortSignal, o: ExtrasWanted) 
     ...(o.charsiu ? await charsiuFiles(wc, signal) : []),
     ...(o.ehci && ehciNeeded(woaBoard(o.ehci.boardId), o.ehci.build) ? await ehciFiles(wc, signal) : []),
   ];
+  // The stand-in packages of the tests have no real INFs to look into.
+  if (!o.boardId || !o.build || FAKE_RELEASES && !process.env.WOA_IMAGER_TEST_AUDIT) return { files };
+  return finishExtras({ board: o.boardId, build: o.build, target: o.target ?? 'emmc', files, wifiSetting: !!o.wifiSetting });
 }
 
 /**
@@ -970,8 +1038,7 @@ ipcMain.handle('woa:pick-drivers', async () => {
 
 ipcMain.handle('woa:prepare-extras', (e, o: ExtrasWanted) => exclusive(async (signal) => {
   try {
-    const files = await extrasFor(e.sender, signal, o);
-    return { files };
+    return await extrasFor(e.sender, signal, o);
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
   }
@@ -1002,7 +1069,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
       diskBytes = drives.find((d) => d.device === req.device)!.size ?? undefined;
     }
     const pe = await winpeFile(wc, signal);
-    const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
+    const { files: extras, audit } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const vhdPath = join(dir, 'woa-emmc.vhd');
@@ -1054,12 +1121,14 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     if (!/WOA-HOST-BUILD-OK/.test(log)) {
       return { ok: false, reason: 'host.failed', detail: log.split(/\r?\n/).slice(-30).join('\n') };
     }
+    const missing = (() => { try { return readFileSync(join(dir, 'host-build.log.left.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return []; } })();
+    const said = { ...(audit ? { audit } : {}), ...(missing.length ? { missing } : {}) };
     if (req.target === 'emmc') {
       const s = serve(vhdPath, 'woa-emmc.vhd');
-      return { ok: true, vhd: s };
+      return { ok: true, vhd: s, ...said };
     }
     rmSync(dir, { recursive: true, force: true });
-    return { ok: true };
+    return { ok: true, ...said };
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
@@ -1121,6 +1190,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
   const wc = e.sender;
   let bj: BoardJob;
   let total = 0;
+  let audit: InstallAudit | undefined;
+  const withAudit = (r: JobResult): JobResult => (r.ok && audit ? { ...r, audit } : r);
   try {
     if (req.kind === 'stage-disk') {
       const img = windowsImages.get(req.windowsToken);
@@ -1130,7 +1201,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target });
+      const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
+      audit = left;
       bj = { kind: 'stage-disk', target: req.target, device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1144,7 +1216,8 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const pe = await winpeFile(wc, signal);
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
-      const extras = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
+      const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: 'emmc' });
+      audit = left;
       bj = { kind: 'stage', device: req.device, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: extras.map((x) => ({ path: x.path, base64: Buffer.from(x.data).toString('base64') })),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
@@ -1161,12 +1234,12 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
     if (signal.aborted) return { ok: false, reason: 'Cancelled. Nothing was written.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return stageDiskMac(wc, signal, bj);
+  if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await stageDiskMac(wc, signal, bj));
   const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
   const jobFile = join(dir, 'job.json');
   writeFileSync(jobFile, JSON.stringify(bj), { mode: 0o600 });
   try {
-    return await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+    return withAudit(await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1242,10 +1315,12 @@ const rockusbCommand = (): HelperCommand => {
   return { exec: app.isPackaged ? join(process.resourcesPath, 'rockusb', 'rockusb-helper.exe') : join(appDir, 'build-res', 'rockusb', 'rockusb-helper.exe'), args: [] };
 };
 let rockusbRun: HelperRun | null = null;
+/** Whether the last loader asked for was given out: no helper starts for a job that is off. */
+let loaderGiven = false;
 ipcMain.on('maskrom:rockusb', (e) => {
   const port = e.ports[0];
   if (!port) return;
-  if (!ROCKUSB || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
+  if (!ROCKUSB || !(loaderGiven || ROCKUSB_TEST === 'dev') || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
   // The worker of a job that was stopped may still be closing its port.
   rockusbRun?.stop();
   rockusbRun = runRockusbHelper(rockusbCommand(), {
@@ -1281,12 +1356,25 @@ ipcMain.on('maskrom:usbdisk', (e) => {
 });
 app.on('will-quit', () => usbDiskRun?.stop());
 
-ipcMain.handle('maskrom:loader', async (_e, name: string) => {
-  // No MaskROM job can start without the loader (shared/maskrom-host.ts).
-  const soc = WOA_BOARDS.find((b) => b.loader === name)?.soc ?? '';
-  if (shownPlatform() === 'win32' && (!ROCKUSB || maskromAllOff('win32', soc, ROCKUSB_TEST))) return { error: MASKROM_OFF };
+/** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
+function jobOpen(name: string, job: unknown): boolean {
+  if (shownPlatform() !== 'win32') return true;
+  if (!ROCKUSB) return false;
+  if (ROCKUSB_TEST === 'dev') return true;
+  const j = job as { board?: unknown; fn?: unknown } | undefined;
+  const board = WOA_BOARDS.find((b) => b.id === j?.board);
+  const fn = MASKROM_FUNCTIONS.find((f) => f === j?.fn);
+  return !!board && !!fn && board.loader === name && !maskromOff('win32', fn, board.id, ROCKUSB_TEST, gate.open);
+}
+
+ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
+  // No MaskROM job can start without the loader. The catalog may just be on its way.
+  loaderGiven = false;
+  if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
+  if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => net.fetch(url));
+    loaderGiven = true;
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}` };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };

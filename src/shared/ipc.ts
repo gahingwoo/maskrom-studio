@@ -1,4 +1,6 @@
 // What the preload script exposes to the page as window.imager.
+import type { InstallAudit } from '../woa/install-audit';
+import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
@@ -20,7 +22,8 @@ export type JobProgress = {
   note?: string;
 };
 
-export type JobResult = { ok: true; sha256: string } | { ok: false; reason: string; detail?: string };
+/** `audit`: a Windows install, what goes in and what is left out (woa/install-audit.ts). */
+export type JobResult = { ok: true; sha256: string; audit?: InstallAudit } | { ok: false; reason: string; detail?: string };
 
 /** A release's settings section for one board, as FEATURES.json has it; section undefined when it has none. */
 export interface SettingsSchema { tag: string | null; firmwareVersion: string | null; section?: unknown }
@@ -39,7 +42,11 @@ export interface Releases {
   driverReleases?: DriverRelease[];
   /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
   boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
+  /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
+  driversNeeded?: boolean;
   problems: string[];
+  /** What is open over MaskROM on Windows: the built-in list with what the catalog says. */
+  windowsGate: WindowsGate;
   /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
   lists: { firmware: ListState; winpe: ListState;
     /** UEFI firmware from other projects, by board. */
@@ -62,6 +69,8 @@ export interface ExtrasWanted {
   ehci?: { boardId: BoardId; build: number };
   /** Where Windows goes: Windows 10 on an NVMe drive needs rk3xnvme in the package. */
   target?: WindowsTarget;
+  /** This job turns SDIO Wi-Fi on in the board's UEFI settings (sdio-wifi.ts). */
+  wifiSetting?: boolean;
 }
 
 /** Which tier a release came from: asked for, used (CI falls back to Prerelease where there is no CI release), its label and commit. */
@@ -190,14 +199,17 @@ export interface HostBuildRequest {
   index: number;
   setup: SetupOptions;
   drivers: string | null;
+  /** This job turns SDIO Wi-Fi on in the board's UEFI settings (sdio-wifi.ts). */
+  wifiSetting?: boolean;
   /** The woa-rk3576 release whose driver package is used (default: the WinPE release's). */
   driverTag?: string;
 }
 
-export type HostBuildResult = { ok: true; vhd?: Served } | { ok: false; reason: string; detail?: string };
+/** `missing`: what host-build.cmd says it left out (stage-scripts.ts %LEFT%), in its words. */
+export type HostBuildResult = { ok: true; vhd?: Served; audit?: InstallAudit; missing?: string[] } | { ok: false; reason: string; detail?: string };
 
 export type BoardJobRequest =
-  | { kind: 'stage-disk'; target: DriveTarget; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
+  | { kind: 'stage-disk'; wifiSetting?: boolean; target: DriveTarget; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
   | { kind: 'stage'; boardId: BoardId; device: string; windowsToken: string; index: number; setup: SetupOptions; drivers: string | null; driverTag?: string }
   | { kind: 'firmware'; boardId: BoardId; device: string; targetId: string }
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
@@ -213,8 +225,8 @@ export interface ImagerApi {
   timeZone?: string;
   /** Unpackaged builds, screenshots only: the Maskrom worker script to use instead of woa-worker.js. */
   testWorker?: string;
-  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the chips the test mode opens. */
-  rockusb?: { test: readonly string[]; blockSectors: number };
+  /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
+  rockusb?: { test: TestMode; blockSectors: number };
   /** Developers' test (MASKROM_STUDIO_USB_DISK_TEST=1): USB disk mode is offered on every board. */
   usbDiskTest?: boolean;
   releases(force?: boolean): Promise<Releases>;
@@ -259,7 +271,7 @@ export interface ImagerApi {
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */
   pickDrivers(): Promise<DriverFolder | { error: string } | null>;
   /** The files that go onto the staging volume besides the image: OpenSSH (pinned release), the board's drivers from the release's driver package (boardId), the added driver folder, Chrome, the RK3576 tools, Charsiu Desktop. */
-  prepareExtras(o: ExtrasWanted): Promise<{ files: Array<{ path: string; data: Uint8Array }> } | { error: string }>;
+  prepareExtras(o: ExtrasWanted): Promise<{ files: Array<{ path: string; data: Uint8Array }>; audit?: InstallAudit } | { error: string }>;
   /** Is this app running on an RK3576 board (Linux)? */
   boardHere(): Promise<BoardHereInfo>;
   /** Windows host only: build a finished Windows with DISM on a drive here, or in a VHD for the eMMC. */
@@ -275,7 +287,8 @@ export interface ImagerApi {
   clearCache(o: { nvdata: boolean }): Promise<ClearResult>;
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
-  getLoader(name: string): Promise<{ url: string } | { error: string }>;
+  /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
+  getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;
