@@ -30,11 +30,12 @@
 - Self-test: also checks the firmware files and what the install left out.
   A missing Wi-Fi driver on Windows 11, or Bluetooth driver on the CM5-IO,
   is a problem again and not "expected". `-Console` prints PASS or FAIL.
-- Windows built on the PC onto the eMMC turns SDIO Wi-Fi on in the board's
-  settings, as the staged install does. Onto an SD card or NVMe drive it
-  also works on PCs with Windows 11 24H2 and later, which have no wmic.
-- A second Windows build for the eMMC on the same PC no longer stops because
-  the first one left its drive letters reserved.
+- Windows built on a Windows PC onto an SD card or NVMe drive also works when
+  that PC has Windows 11 24H2 or later, which has no wmic.
+- Windows built on the PC for the eMMC is still not available (see 0.4.1).
+  Two faults in it are fixed for when it is: SDIO Wi-Fi stayed off in the
+  board's settings, and a second build on the same PC stopped because the
+  first one left its drive letters reserved.
 
 ## 0.4.1
 
