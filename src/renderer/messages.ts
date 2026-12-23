@@ -1618,7 +1618,7 @@ export const MESSAGES: Dict = {
   'ai.requests.allow': d('Allow requests again', '重新允许请求'),
   'ai.preparing': d('The app gets the files and reads the board. Nothing is written.', '应用正在获取文件并读取开发板，不会写入任何内容。'),
   'ai.run.ended': d('The request ended before anything was written.', '请求已结束，没有写入任何内容。'),
-  'ai.withdraw.none': d('There is no request to take back. Only the person can stop a write that runs, in the app.', '没有可以撤回的请求。正在进行的写入只能由使用者在应用里停止。'),
+  'ai.withdraw.none': d('There is no request to take back.', '没有可以撤回的请求。'),
   'ai.ask.read': d('What the board said', '从开发板读到的内容'),
   'ai.ask.storage.board': d('{storage} of the {board}: {size}', '{board} 的 {storage}：{size}'),
   'ai.ask.storage.unknown': d('{storage} of the {board}; it did not say its size', '{board} 的 {storage}，没有报告容量'),

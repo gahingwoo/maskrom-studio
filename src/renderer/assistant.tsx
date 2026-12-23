@@ -46,6 +46,8 @@ export interface Host {
   erases: string;
   /** The task writes a card or drive of this computer; `min`: the smallest one it takes. */
   drive: { min: number; chosen: string | null } | null;
+  /** The job as chosen uses the board over MaskROM. */
+  usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
   file: { name: string; refuse: string | null } | null;
   imageIds: string[];
@@ -224,7 +226,7 @@ export function useAssistant(host: Host) {
         storage: storageOf(b, facts.storage, chosen.drive),
         ...(missing.length ? { missing } : {}),
         ...(blocked ? { blocked: { code: h.file?.refuse ? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked) } } : {}),
-        connected: facts.fn ? await connected(b) : { state: 'not_needed' },
+        connected: h.usesBoard ? await connected(b) : { state: 'not_needed' },
         next: digest ? 'Tell the person what is written and erased, then request_start.' : 'Settle what is missing or blocked, then plan_task again.',
       },
     };
@@ -365,7 +367,7 @@ export function useAssistant(host: Host) {
       case 'progress': return yes(progress(req.client));
       case 'withdraw':
         // Also after the click there is nothing left to take back: a write that runs is the person's.
-        if (!asked.current) return yes({ withdrawn: false, note: tt('ai.withdraw.none') });
+        if (!asked.current) return h.run && !h.run.result ? no('WRITE_GOES_ON') : yes({ withdrawn: false, note: tt('ai.withdraw.none') });
         if (asked.current.client.id !== req.client.id) return no('APP_BUSY');
         takeBack('REQUEST_ENDED');
         return yes({ withdrawn: true });
@@ -392,7 +394,7 @@ export function useAssistant(host: Host) {
           if (now.current.run) return no('APP_BUSY');
           if (req.method === 'download') { download(req.client, req.choice); return yes({ state: 'downloading' }); }
           const b = woaBoard(req.choice.board)!;
-          if (taskFacts(b, req.choice.task)!.fn) { const bad = boardFault((await connected(b)).state as string); if (bad) return no(bad); }
+          if (now.current.usesBoard) { const bad = boardFault((await connected(b)).state as string); if (bad) return no(bad); }
           last.current = null;
           endedBy.current = null;
           const first = !!p.drive;

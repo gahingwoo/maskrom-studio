@@ -51,6 +51,7 @@ const CODES = {
   // --- the person's answer ---
   REFUSED_BY_PERSON: e('The person chose not to do it. Nothing was written.', '使用者选择不执行，没有写入任何内容。', ['Do not ask again by yourself. Ask what the person would like instead.'], ['不要自行再次请求。问使用者想怎么做。'], /^Stopped before writing\./),
   REQUEST_ENDED: e('The request ended without an answer: withdrawn, timed out, or the connection was closed. Nothing was written.', '请求没有得到回答就结束了（撤回、超时或连接断开），没有写入任何内容。', ['Make a new plan if the person still wants it.'], ['使用者仍然需要时重新做计划。']),
+  WRITE_GOES_ON: e('The person started this job, so it goes on. Nothing an assistant calls stops it.', '这个任务是使用者开始的，会继续进行。助手的任何调用都不能停止它。', ['Only the person can stop it, with Cancel in the app. That leaves the storage partly written.', 'Watch it with get_progress.'], ['只有使用者能在应用里点“取消”停止，存储会只写了一部分。', '用 get_progress 查看进度。']),
   REQUESTS_OFF: e('Two requests in a row were refused or taken back, so the app takes no more until the person allows them again.', '连续两次请求被拒绝或撤回，在使用者重新允许之前，应用不再接受请求。', ['Do not try again. The person can press "Allow requests again" in the app.'], ['不要再试。使用者可以在应用里点“重新允许请求”。']),
   // --- the engine ---
   NO_DRIVER: e('A board is connected, but Windows does not have Rockchip\'s driver for it.', '已连接开发板，但 Windows 没有使用瑞芯微的驱动。', ['The app\'s page "Get ready" says which driver and how. Then unplug the board and connect it again.'], ['应用的“准备”页面说明需要哪个驱动以及如何安装。之后拔掉开发板再接上。']),

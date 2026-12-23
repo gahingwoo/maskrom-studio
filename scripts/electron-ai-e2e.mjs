@@ -50,7 +50,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
       { device: '/dev/sdc', description: 'Backup disk 4 TB', size: 4000787030016, mountpoints: ['/media/ann/Backup'], kind: 'disk', internal: null, warning: 'not removable', disabled: null },
     ]), ...more };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ args: ['.'], env });
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmp, 'user '))}`], env });
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(60000);

@@ -2672,6 +2672,7 @@ export function App() {
     shows: (c) => boardId === c.board && task === c.task && !withArmbian && (c.task !== 'armbian' || (armbianBoot === 'keep' && (c.image === undefined || c.image === armbianId))),
     rows: simpleRows.filter(([k]) => k !== t('s.confirm.erased')),
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
+    usesBoard: needsMaskrom,
     file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad') }
       : task === 'factory' && factory ? { name: factory.fileName, refuse: factory.refuse ? msg(factory.refuse) : null } : null,
     imageIds: [...(simpleArmbian.recommended ? [simpleArmbian.recommended] : []), ...simpleArmbianIds.filter((x) => x !== simpleArmbian.recommended)],

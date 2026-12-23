@@ -5,7 +5,7 @@ name: AI control, acceptance
 # (test/ai-control/binding.json), all checks against it.
 on:
   push:
-    branches: [ai-control-tests, ai-control]
+    branches: [ai-control-tests]
   workflow_dispatch:
 
 permissions:

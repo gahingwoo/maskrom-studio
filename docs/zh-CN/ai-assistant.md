@@ -3,7 +3,7 @@
 电脑上的 AI 助手可以一步一步带你安装开发板：用哪根线、按哪个键、屏幕上会显示什么、
 出错是什么意思。它在 Maskrom Studio 里做准备，由你在 Maskrom Studio 的窗口里开始。
 
-English: [AI assistant](../ai-assistant.md)。对话示例：[第一次更新固件](ai-dialogue.md)。
+English: [AI assistant](../ai-assistant.md)。
 
 ## 打开
 
