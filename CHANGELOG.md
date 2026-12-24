@@ -4,6 +4,10 @@
 
 New:
 
+- **Fix Wi-Fi** in the desktop folder "Rockchip Tools": says why Wi-Fi does not
+  work, gets missing firmware files (a USB stick, GitHub, or jsDelivr where
+  GitHub is blocked) and restarts the Wi-Fi device. The first start uses the same
+  sources, and "Collect diagnostics" has the Wi-Fi driver's state.
 - An AI assistant can guide you: it sees which board is connected, explains,
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:

@@ -124,7 +124,8 @@ Advanced mode has more:
 - Windows tests its devices once. You see a message only if something needs a
   look.
 - The folder **Rockchip Tools** has
-  **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.
+  **Self-test**, **Collect diagnostics**, **Fix SSH**, **Fix Wi-Fi** and help
+  with drivers.
 - TaishanPi 3M: do not press the RECOVERY key after Windows has started. It is
   the power button of Windows, and with older firmware a short press shuts
   Windows down.

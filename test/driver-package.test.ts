@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, boardFirmwareTable, DRIVERS_ASSET, driverStamp, FIRMWARE_DIR_STAGE, FIRMWARE_LIST, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, requiredDrivers, selectPackage } from '../src/woa/driver-package';
+import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS, boardDrivers, boardFirmwareTable, DRIVERS_ASSET, driverStamp, FIRMWARE_DIR_STAGE, FIRMWARE_LIST, FIRMWARE_SCRIPT_STAGE, needsFirmwareScript, parseManifest, REQUIRED_DRIVERS, requiredDrivers, selectPackage, WIFI_FIX_SCRIPT, WIFI_FIX_STAGE } from '../src/woa/driver-package';
+import { BROADCOM_FILES, mirrorUrl, SCRIPT_FILES } from '../src/woa/driver-firmware';
 import { hasUefi, hasWindows, WOA_BOARDS, type BoardId } from '../src/woa/boards';
 import { MESSAGES } from '../src/renderer/messages';
 import { winpeRelease, type GithubRelease } from '../src/woa/releases';
@@ -224,6 +225,31 @@ describe('the firmware fetcher in the driver package (Wi-Fi and Bluetooth patchr
     const r = selectPackage(pkg(), 'rock4d', 19045);
     expect(paths(r).some((p) => p.endsWith('install-firmware.ps1'))).toBe(false);
     expect(() => selectPackage(pkg({ badSum: true, inFolder: false }), 'tspi3m', 22631)).toThrow(/install-firmware\.ps1.*SHA-256/);
+  });
+
+  it('takes Fix Wi-Fi along on every board, with the script it runs where there is a Wi-Fi driver, both checked', () => {
+    const add = (text: string) => (f: Array<{ path: string; data: Uint8Array }>) => {
+      f.push({ path: `rk3576-drivers/${WIFI_FIX_SCRIPT}`, data: enc(text) }, { path: 'rk3576-drivers/install-firmware.ps1', data: newFw });
+    };
+    const withFix = (sum = 'fix') => {
+      const f = fakePackage(manifestText, add('fix')).filter((x) => !x.path.endsWith('SHA256SUMS.txt'));
+      const sums = f.map((x) => `${bytesToHex(sha256(x.path.endsWith(WIFI_FIX_SCRIPT) ? enc(sum) : x.data))}  ${x.path.slice('rk3576-drivers/'.length)}`).join('\n');
+      return [...f, { path: 'rk3576-drivers/SHA256SUMS.txt', data: enc(`${sums}\n`) }];
+    };
+    for (const b of WOA_BOARDS.filter(hasUefi)) {
+      const s = selectPackage(withFix(), b.id, 22631);
+      expect(paths(s), b.id).toContain(WIFI_FIX_STAGE);
+      if (s.drivers.some((d) => /^(bcmwl|rtw8852be)/.test(d.dir))) expect(paths(s).filter((p) => p === FIRMWARE_SCRIPT_STAGE), b.id).toHaveLength(1);
+    }
+    expect(() => selectPackage(withFix('other'), 'tspi3m', 22631)).toThrow(/woa-wifi-fix\.ps1.*SHA-256/);
+    // A package from before it: nothing to copy, no shortcut.
+    expect(paths(selectPackage(pkg(), 'tspi3m', 22631))).not.toContain(WIFI_FIX_STAGE);
+  });
+
+  it('knows the same file at another server, for a network that blocks the first one', () => {
+    expect(mirrorUrl(BROADCOM_FILES['43456'][0].url)).toBe('https://cdn.jsdelivr.net/gh/armbian/firmware@db8cc456dad5ad511b04f8a5130acda392cad20b/brcm/brcmfmac43456-sdio.bin');
+    for (const f of Object.values(SCRIPT_FILES).flat()) expect(mirrorUrl(f.url), f.dest).toMatch(/^https:\/\/git\.kernel\.org\/.*\/plain\/.+\?id=[0-9a-f]{40}$/);
+    expect(mirrorUrl('https://github.com/x/y/releases/download/1/z.zip')).toBeNull();
   });
 
   it('decides by the drivers chosen and what the script fetches', () => {

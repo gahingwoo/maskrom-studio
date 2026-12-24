@@ -15,11 +15,16 @@
 //                              .txt on the desktop of whoever started it
 //   woa-ssh-fix.ps1            register sshd if it is missing, make it
 //                              automatic, start it, port 22 on every profile
+//   woa-wifi-fix.ps1           (the driver package's, driver-package.ts) find
+//                              out why Wi-Fi does not work, fetch missing
+//                              firmware files, restart the Wi-Fi device
 // The SSH fix elevates itself (UAC); the diagnostics
 // elevate too, for bcdedit and the driver list.
 //
 // Written for Windows PowerShell 5.1, saved with a UTF-8 BOM (5.1 reads a
 // file without one as the ANSI code page and mangles the Chinese text).
+
+import { WIFI_FIX_SCRIPT } from './driver-package';
 
 export const DESKTOP_TOOLS_FILE = 'woa-desktop-tools.ps1';
 export const DIAG_FILE = 'woa-diag.ps1';
@@ -42,7 +47,7 @@ const DOCS = 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs';
 const WOA_DOCS = 'https://github.com/gahingwoo/woa-rockchip/blob/main/docs';
 
 export interface DesktopEntry {
-  id: 'selftest' | 'monitor' | 'drivers' | 'diag' | 'ssh' | 'docs';
+  id: 'selftest' | 'monitor' | 'drivers' | 'diag' | 'ssh' | 'wifi' | 'docs';
   name: Record<ToolsLang, string>;
   desc: Record<ToolsLang, string>;
   /** A .lnk (target and arguments are PowerShell expressions) or a .url. */
@@ -93,6 +98,13 @@ export const DESKTOP_ENTRIES: DesktopEntry[] = [
     desc: { en: 'Register and start the OpenSSH server, open port 22 on every network', 'zh-CN': '注册并启动 OpenSSH 服务器，在所有网络上开放 22 端口' },
     target: '$Ps', args: psFile(SSH_FIX_FILE),
     when: `(Test-Path (Join-Path $Ssh 'install-sshd.ps1')) -and (Test-Path (Join-Path $Scripts '${SSH_FIX_FILE}'))`,
+  },
+  {
+    id: 'wifi', kind: 'lnk',
+    name: { en: 'Fix Wi-Fi', 'zh-CN': '修复 Wi-Fi' },
+    desc: { en: 'Find out why Wi-Fi does not work, fetch missing firmware files and restart the Wi-Fi device', 'zh-CN': '查出 Wi-Fi 不工作的原因，下载缺少的固件文件并重启 Wi-Fi 设备' },
+    target: '$Ps', args: psFile(WIFI_FIX_SCRIPT),
+    when: `Test-Path (Join-Path $Scripts '${WIFI_FIX_SCRIPT}')`,
   },
   {
     id: 'docs', kind: 'url',
@@ -179,6 +191,9 @@ Write-Output "desktop folder: $Folder"
 `;
 }
 
+/** What the Wi-Fi drivers write about their own start (woa-rockchip bcmwlsdio bringup.c, rtw8852be driver.c). */
+export const WIFI_VALUES = ['FwState', 'LastStep', 'PrevStep', 'FileStatus', 'FileMissing', 'ClmMissing', 'LastError', 'LastSdStatus', 'FwFileVersion', 'ProbeState', 'FwFile', 'FwVersion'] as const;
+
 /** woa-diag.ps1: read-only diagnostics into Rockchip-diag-<time>.txt on the desktop. */
 export function diagScript(): string {
   return `${BOM}# Written by Maskrom Studio (src/woa/desktop-tools.ts). Collects diagnostics and
@@ -217,6 +232,24 @@ Section 'ipconfig /all' { ipconfig.exe /all }
 Section 'Network statistics' { Get-NetAdapterStatistics | Format-Table -AutoSize Name, ReceivedBytes, ReceivedUnicastPackets, SentBytes, SentUnicastPackets, ReceivedDiscardedPackets, OutboundDiscardedPackets }
 Section 'Devices with a problem' {
   Get-PnpDevice -PresentOnly | Where-Object { $_.ConfigManagerErrorCode -ne 0 -or $_.Status -eq 'Error' -or $_.Status -eq 'Degraded' } | Format-Table -AutoSize Status, Class, FriendlyName, ConfigManagerErrorCode, InstanceId
+}
+Section 'Wi-Fi driver' {
+  # Named values only: the driver's other ones can hold the board's address or a network's name.
+  $files = Join-Path $env:WINDIR $(if ([Environment]::Is64BitProcess) { 'System32\\drivers' } else { 'Sysnative\\drivers' })
+  foreach ($d in @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^(SD\\\\VID_02D0&PID_\\w+&FN_1|PCI\\\\VEN_10EC&DEV_B852|USB\\\\VID_A69C)' })) {
+    "$(($d.InstanceId -split '\\\\')[0..1] -join '\\'): $($d.Status), code $([int]$d.ConfigManagerErrorCode), service $($d.Service)"
+    $k = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64').OpenSubKey("SYSTEM\\CurrentControlSet\\Enum\\$($d.InstanceId)\\Device Parameters")
+    foreach ($n in ${WIFI_VALUES.map((v) => `'${v}'`).join(', ')}) {
+      $v = if ($k) { $k.GetValue($n) }
+      if ($null -ne $v) { "  $n = $(if ($v -is [int]) { '0x{0:X8}' -f $v } else { $v })" }
+    }
+  }
+  "WlanSvc: $((Get-Service WlanSvc -ErrorAction SilentlyContinue).Status)"
+  foreach ($s in 'brcm', 'rtw89') { Get-ChildItem -LiteralPath (Join-Path $files $s) -File -ErrorAction SilentlyContinue | ForEach-Object { "$s\\$($_.Name): $($_.Length) bytes" } }
+}
+Section 'Fix Wi-Fi log (woa-wifi-fix.log)' {
+  $f = Join-Path $env:WINDIR 'Logs\\woa-wifi-fix.log'
+  if (Test-Path $f) { Get-Content $f -Tail 80 -Encoding UTF8 } else { "no $f" }
 }
 Section 'Third-party drivers (pnputil /enum-drivers)' { pnputil.exe /enum-drivers }
 Section 'Display adapters' { Get-CimInstance Win32_VideoController | Format-List Name, Status, DriverVersion, DriverDate, VideoModeDescription, PNPDeviceID }

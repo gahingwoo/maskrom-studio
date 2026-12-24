@@ -319,7 +319,8 @@ Chosen on the Windows setup page:
   language) on the Public Desktop with .lnk/.url files only, each only when
   its target exists. The scripts stay in `\Windows\Setup\Scripts`:
   `woa-diag.ps1` (read only) and `woa-ssh-fix.ps1` (both elevate through
-  UAC). The drivers entry is a link to
+  UAC). `woa-wifi-fix.ps1` comes from the driver package (woa-rockchip
+  `tools/wifi-fix`), with the `install-firmware.ps1` it runs. The drivers entry is a link to
   woa-rockchip docs/drivers.md: no driver installer is left on the board.
 - **Rockchip Tools** (on when the release has them). `rockchip-tools-arm64*.zip`
   from the woa-rockchip release (checked against SHA256SUMS.txt and GitHub's

@@ -12,6 +12,8 @@ Maskrom Studio 不收集统计数据，也没有遥测。它只连接下面这�
 | api.github.com | 读不到上面那个文件时；检查应用更新时 | 逐个查询同样的发布列表 |
 | raw.githubusercontent.com | 第一次通过 USB 写入；选择 Windows 时 | 瑞芯微的引导组件、驱动列表、开发板的 Wi-Fi 和蓝牙固件 |
 | gitlab.com | 选择 Windows，并且开发板的设备需要时 | linux-firmware 项目的固件文件 |
+| cdn.jsdelivr.net | 选择 Windows，但连不上 raw.githubusercontent.com 时 | 同样的 Wi-Fi 和蓝牙固件 |
+| git.kernel.org | 选择 Windows，但连不上 gitlab.com 时 | 同样的 linux-firmware 文件 |
 | github.armbian.com | 选择 Armbian 时 | Armbian 映像列表 |
 | dl.armbian.com | 选择 Armbian 时 | 映像、校验和与签名 |
 | dl.google.com | 选了 Chrome 时（推荐的 Windows 精简里包含） | Chrome 安装程序 |

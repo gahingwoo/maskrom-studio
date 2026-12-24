@@ -13,6 +13,8 @@ sites below and to no others.
 | api.github.com | When that one file cannot be read, and for app updates | The same release lists, asked one by one |
 | raw.githubusercontent.com | First write over USB; Windows chosen | Rockchip's loader; the list of drivers; Wi-Fi and Bluetooth firmware for the board |
 | gitlab.com | Windows chosen, on boards whose devices need it | Firmware files of the linux-firmware project |
+| cdn.jsdelivr.net | Windows chosen, and raw.githubusercontent.com does not answer | The same Wi-Fi and Bluetooth firmware |
+| git.kernel.org | Windows chosen, and gitlab.com does not answer | The same linux-firmware files |
 | github.armbian.com | Armbian chosen | The list of Armbian images |
 | dl.armbian.com | Armbian chosen | The image, its checksum and its signature |
 | dl.google.com | Chrome chosen (part of the recommended clean-up of Windows) | The Chrome installer |
