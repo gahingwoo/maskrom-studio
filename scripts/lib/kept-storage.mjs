@@ -11,17 +11,15 @@ export const boardLog = (log) => (existsSync(log) ? readFileSync(log, 'utf8').sp
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 /**
- * Waits until the board's process has gone and says how: `code` is its exit code, null when it was killed. Closing the
- * app does not wait for it, so its file may be half there until then; `early` is how much of it was.
+ * After the app was closed: how the board ended (`code`, null when it was killed, as Windows does with it), and whether
+ * its file is all it has: saved after the last write, and as long as the board said. The storage is looked at only then.
  */
-export async function boardGone(log, file, ms = 120000) {
-  const size = () => (existsSync(file) ? statSync(file).size : null);
-  const lines = boardLog(log), pid = lines.findLast((x) => x.start)?.start ?? null, early = { size: size(), running: pid !== null && alive(pid), last: lines.at(-1) ?? null };
-  if (pid === null) return { pid, code: null, early, waited: 0, size: size() };
-  const from = Date.now();
-  while (alive(pid) && Date.now() - from < ms) await new Promise((r) => { setTimeout(r, 50); });
-  const last = boardLog(log).at(-1);
-  return { pid, code: last && 'exit' in last ? last.exit : null, early, waited: Date.now() - from, size: size() };
+export async function boardGone(log, file, ms = 30000) {
+  const pid = boardLog(log).findLast((x) => x.start)?.start ?? null, from = Date.now();
+  while (pid !== null && alive(pid) && Date.now() - from < ms) await new Promise((r) => { setTimeout(r, 50); });
+  const lines = boardLog(log), saved = lines.findLastIndex((x) => 'saved' in x), size = existsSync(file) ? statSync(file).size : null;
+  const whole = saved >= 0 && lines[saved].saved === size && !lines.slice(saved).some((x) => 'writing' in x);
+  return { pid, code: lines.findLast((x) => 'exit' in x)?.exit ?? null, size, whole, last: lines.at(-1) ?? null };
 }
 
 /** Written and empty ranges, for a person: what the board took, and what is in its file. */
