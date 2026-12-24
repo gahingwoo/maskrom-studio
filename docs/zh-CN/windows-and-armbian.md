@@ -38,4 +38,6 @@
 
 Armbian 第一次启动时会要求设置密码和用户名。
 
-**在 Armbian 里不要运行 `armbian-install`，也不要更新引导程序。** 它们会覆盖 UEFI 固件，开发板就不能再启动 Windows。
+**在 Armbian 里不要运行 `armbian-install`，也不要在 `armbian-config` 里选“安装/更新引导程序”（install/update bootloader）。** 它们会覆盖 UEFI 固件，固件菜单和 Windows 就都没有了。修复办法：进 [MaskROM 模式](use.md#maskrom-模式)，把[固件](firmware.md)重新写一次。
+
+泰山派 3M 接着 DSI 屏：Armbian 第一次启动会自己重启一次，然后回到排在第一的系统。再选一次 Armbian 就行。[详见](no-start.md#7-armbian-又回到了-windows)。
