@@ -132,6 +132,8 @@ export class UdfVolume {
 
   private readAll(e: { size: number; extents: Extent[]; inline?: Uint8Array }): Uint8Array {
     if (e.inline) return e.inline;
+    // Only folders are read whole: one of an image made by somebody else may claim any size.
+    if (e.size > 64 << 20) throw new Error('UDF: a folder is larger than 64 MiB');
     const out = new Uint8Array(e.size);
     let at = 0;
     for (const x of e.extents) { out.set(this.src.read(x.offset, x.length), at); at += x.length; }

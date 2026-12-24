@@ -3,7 +3,7 @@
 // is never offered, or one that is not there.
 //   node test/e2e/packed-jobs.mjs [writer] ...
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -20,12 +20,14 @@ function run(writer, job, n) {
   const token = randomBytes(16).toString('hex');
   const socket = win ? `\\\\.\\pipe\\packed-jobs-${token}` : join(tmp, `${n}.sock`);
   const file = join(tmp, `${n}.json`);
-  writeFileSync(file, JSON.stringify(job));
+  const text0 = JSON.stringify(job);
+  writeFileSync(file, text0);
+  const sum = createHash('sha256').update(text0).digest('hex');
   return new Promise((done) => {
     let text = '';
     const server = createServer((s) => { s.on('data', (d) => { text += d; }); s.on('error', () => {}); });
     server.listen(socket, () => {
-      const c = spawn(resolve(writer), ['--socket', socket, '--token', token, '--job', file], { env: { ...process.env, WOA_IMAGER_HELPER: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+      const c = spawn(resolve(writer), ['--socket', socket, '--token', token, '--job', file, '--job-sha256', sum], { env: { ...process.env, WOA_IMAGER_HELPER: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
       c.stderr.on('data', (d) => { err += d; });
       const timer = setTimeout(() => c.kill(), 120000);

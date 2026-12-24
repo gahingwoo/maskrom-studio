@@ -49,7 +49,7 @@ function AllowClient({ ask }: { ask: NonNullable<AiState['asks']> }) {
   return (
     <PageSection aria-label={t('ai.settings')} className="update-notice" id="ai-allow">
       <Alert isInline variant="warning" title={t('ai.allow.title', { name: ask.name })}
-        actionLinks={<><Button id="ai-allow-yes" variant="primary" size="sm" isDisabled={!armed} onClick={say(true)}>{t('ai.allow.yes', { name: ask.name })}</Button>
+        actionLinks={<><Button id="ai-allow-yes" variant="primary" size="sm" isDisabled={!armed} onClick={say(true)}>{t('ai.allow.yes')}</Button>
           <Button id="ai-allow-no" variant="secondary" size="sm" onClick={say(false)}>{t('ai.allow.no')}</Button></>}>
         {t(ask.key.startsWith('cli:') ? 'ai.allow.cli' : ask.again ? 'ai.allow.again' : 'ai.allow.text')}
       </Alert>

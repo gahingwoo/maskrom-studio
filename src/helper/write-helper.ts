@@ -3,7 +3,7 @@
 // main/elevate.ts) because writing a whole drive needs them. It talks to the app over a local socket
 // with one JSON object per line.
 //
-//   write-helper --socket PATH --token T --image FILE.img.xz --device DEV
+//   write-helper --socket PATH --token T --image FILE.img.xz --image-sha256 HEX --device DEV
 //                --extract-size N --extract-sha256 HEX --expect ID [--allow-internal]
 //
 // It checks the target again (the app's list could be stale, and this
@@ -16,6 +16,7 @@
 // extract_sha256.
 
 import { createHash } from 'node:crypto';
+import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import * as drivelist from 'drivelist';
 // Only the parts the writer uses: etcher-sdk's index also loads its device
@@ -29,6 +30,7 @@ import { withDiskFacts } from '../main/linux-disks';
 import { unpackDriveId, type DriveId } from '../shared/drive-id';
 import { otherDrive } from '../main/drive-ids';
 import { runBoardJob, type BoardJob } from './board-write';
+import { differs, markOf, type FileMark } from './file-mark';
 
 export interface HelperArgs {
   socket: string;
@@ -37,6 +39,8 @@ export interface HelperArgs {
   device: string;
   extractSize: number;
   extractSha256: string;
+  /** SHA-256 of the image file as the app checked it (--image-sha256); null only for the CI test's loop devices. */
+  imageSha256: string | null;
   /** Which drive was confirmed; null only for the CI test's loop devices. */
   expect: DriveId | null;
   /** Only for the CI test: allow /dev/loopN, which is never a system disk. */
@@ -62,13 +66,67 @@ export function parseArgs(argv: string[]): HelperArgs {
   if (!Number.isSafeInteger(extractSize) || extractSize <= 0) throw new Error('bad --extract-size');
   if (!/^[0-9a-f]{64}$/.test(extractSha256)) throw new Error('bad --extract-sha256');
   const allowLoop = argv.includes('--allow-loop') && process.env.WOA_IMAGER_TEST === '1';
+  const imageSha256 = argv.includes('--image-sha256') ? get('image-sha256') : null;
+  if (imageSha256 !== null && !/^[0-9a-f]{64}$/.test(imageSha256)) throw new Error('bad --image-sha256');
   return {
+    imageSha256,
     expect: allowLoop && !argv.includes('--expect') ? null : unpackDriveId(get('expect')),
     socket: get('socket'), token: get('token'), image: get('image'), device: get('device'),
     extractSize, extractSha256,
     allowLoop,
     allowInternal: argv.includes('--allow-internal'),
   };
+}
+
+/** A file of the user is not the one the app checked: nothing of it is used. */
+export class NotChecked extends Error {}
+
+/**
+ * The image, opened once and compared with the SHA-256 the app checked, on the file that is open here. The app's
+ * folders belong to the user, and this program has administrator rights: between the app's check and this one
+ * another program of the user can put another file at the path. `path` is what the writing code may open: on Linux
+ * the open file itself (/proc/self/fd), so that a path that names another file by then changes nothing. Windows has
+ * no such name: there `same()` looks at the path again just before the write, which closes less.
+ */
+export interface CheckedFile { fd: number; path: string; mark: FileMark; same(): boolean; close(): void }
+
+export function openChecked(path: string, sha256: string, platform: string = process.platform): CheckedFile {
+  const fd = openSync(path, 'r');
+  try {
+    const h = createHash('sha256');
+    const b = Buffer.allocUnsafe(4 << 20);
+    for (let at = 0; ;) {
+      const n = readSync(fd, b, 0, b.length, at);
+      if (n === 0) break;
+      h.update(b.subarray(0, n));
+      at += n;
+    }
+    if (h.digest('hex') !== sha256) throw new NotChecked('The image file is not the one the app checked. Nothing was written.');
+    const mark = markOf(fd);
+    return {
+      fd, mark,
+      path: platform === 'linux' ? `/proc/self/fd/${fd}` : path,
+      same: () => {
+        if (differs(fd, mark, false)) return false;
+        if (platform === 'linux') return true;
+        let again: number;
+        try { again = openSync(path, 'r'); } catch { return false; }
+        try { return !differs(again, mark); } finally { closeSync(again); }
+      },
+      close: () => closeSync(fd),
+    };
+  } catch (e) {
+    closeSync(fd);
+    throw e;
+  }
+}
+
+/** The job file, read once and compared with the SHA-256 the app started this program with; what is parsed is what was compared. */
+export function readJob(path: string, sha256: string): BoardJob {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new NotChecked('The job has no check sum. Nothing was written.');
+  const text = readFileSync(path);
+  if (createHash('sha256').update(text).digest('hex') !== sha256) throw new NotChecked('The job file is not the one the app wrote. Nothing was written.');
+  return JSON.parse(text.toString('utf8')) as BoardJob;
 }
 
 async function readBackSha256(drive: drivelist.Drive, length: number,
@@ -124,7 +182,30 @@ export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void):
     if (other) { send({ type: 'done', ok: false, reason: other }); return; }
   }
 
-  const source = new sourceDestination.File({ path: a.image });
+  if (a.imageSha256 === null && !a.allowLoop) {
+    send({ type: 'done', ok: false, reason: 'The image has no check sum. Nothing was written.' });
+    return;
+  }
+  let image: CheckedFile | null = null;
+  try {
+    if (a.imageSha256 !== null) image = openChecked(a.image, a.imageSha256);
+  } catch (e) {
+    send({ type: 'done', ok: false, reason: e instanceof NotChecked ? e.message : 'The image file cannot be read. Nothing was written.', ...(e instanceof NotChecked ? {} : { detail: String((e as Error).message) }) });
+    return;
+  }
+  try {
+    await writeChecked(a, drive, image, send);
+  } finally {
+    image?.close();
+  }
+}
+
+async function writeChecked(a: HelperArgs, drive: drivelist.Drive, image: CheckedFile | null, send: (m: HelperMessage) => void): Promise<void> {
+  if (image && !image.same()) {
+    send({ type: 'done', ok: false, reason: 'The image file is not the one the app checked. Nothing was written.' });
+    return;
+  }
+  const source = new sourceDestination.File({ path: image?.path ?? a.image });
   guardReadsAfterClose(source);
   const dest = new sourceDestination.BlockDevice({ drive, write: true, direct: true, unmountOnSuccess: false });
   let failure: Error | null = null;
@@ -144,6 +225,10 @@ export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void):
   });
   if (failure) {
     send({ type: 'done', ok: false, reason: 'Writing failed.', detail: String((failure as Error).message) });
+    return;
+  }
+  if (image && differs(image.fd, image.mark, false)) {
+    send({ type: 'done', ok: false, reason: 'The image file was changed while it was written. Do not use the drive; write it again.' });
     return;
   }
 
@@ -256,12 +341,22 @@ async function boardMain(argv: string[]): Promise<number> {
     if (i < 0 || i + 1 >= argv.length) throw new Error(`missing --${k}`);
     return argv[i + 1];
   };
-  const { readFileSync } = await import('node:fs');
-  const job = JSON.parse(readFileSync(get('job'), 'utf8')) as BoardJob;
+  let job: BoardJob | null = null;
+  let refused = '';
+  try { job = readJob(get('job'), get('job-sha256')); } catch (e) {
+    if (!(e instanceof NotChecked)) throw e;
+    refused = e.message;
+  }
   const sock: Socket = await new Promise((resolve, reject) => {
     const s = connect(get('socket'), () => resolve(s));
     s.on('error', reject);
   });
+  if (!job) {
+    sock.write(`${JSON.stringify({ type: 'hello', token: get('token') } satisfies HelperMessage)}\n`);
+    sock.write(`${JSON.stringify({ type: 'done', ok: false, reason: refused } satisfies HelperMessage)}\n`);
+    await new Promise<void>((r) => sock.end(r));
+    return 1;
+  }
   const rule = stopRule(job.kind);
   const send = (m: HelperMessage) => { rule.sent(m); sock.write(`${JSON.stringify(m)}\n`); };
   send({ type: 'hello', token: get('token') });

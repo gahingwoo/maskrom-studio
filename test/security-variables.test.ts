@@ -35,3 +35,17 @@ describe('variables of the tests', () => {
     expect(readFileSync(join(MAIN, 'main.ts'), 'utf8')).toMatch(/'will-navigate', \(e, url\) => \{ if \(originOf\(url\) !== ORIGIN\) e\.preventDefault\(\); \}/);
   });
 });
+
+describe('the switches built into the packaged program (Electron fuses)', () => {
+  const fuses = (JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { build: { electronFuses?: Record<string, boolean> } }).build.electronFuses;
+  it('no debugger and no code from variables or from beside the archive; the launchers keep their way in', () => {
+    expect(fuses).toMatchObject({ enableNodeCliInspectArguments: false, enableNodeOptionsEnvironmentVariable: false, onlyLoadAppFromAsar: true });
+    // The assistant's launcher and the command line run the app's program as Node (main/ai-install.ts).
+    expect(fuses?.runAsNode).toBe(true);
+  });
+  it('every launcher empties NODE_OPTIONS, so none of them needs that switch', () => {
+    for (const f of ['packaging/launcher.sh', 'packaging/cli/macos/maskrom-studio', 'packaging/cli/windows/maskrom-studio.cmd', 'src/main/ai-install.ts']) {
+      expect(readFileSync(join(__dirname, '..', f), 'utf8'), f).toMatch(/NODE_OPTIONS(=''|=|: '')/);
+    }
+  });
+});

@@ -1736,7 +1736,7 @@ export const MESSAGES: Dict = {
     '你之前允许过同名的程序。这是另一个程序，或者是同一个程序重新启动了。如果你没有刚刚重新启动助手，请拒绝。'),
   'ai.allow.cli': d('This holds for every program on this computer that uses the command line of Maskrom Studio, until the app is closed. None of them can start a write.',
     '允许后，在应用关闭之前，这台电脑上所有使用 Maskrom Studio 命令行的程序都有效。它们都不能开始写入。'),
-  'ai.allow.yes': d('Allow {name}', '允许 {name}'),
+  'ai.allow.yes': d('Allow', '允许'),
   'ai.allow.no': d('Refuse', '拒绝'),
   'ai.requests.off': d('Two requests ended without a Start, so requests are off.', '已有两次请求没有开始，应用不再接受请求。'),
   'ai.requests.allow': d('Allow requests again', '重新允许请求'),

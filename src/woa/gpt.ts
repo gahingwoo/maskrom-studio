@@ -126,6 +126,8 @@ export function parsePrimaryGpt(head: Uint8Array): GptTable {
       if (c === 0) break;
       name += String.fromCharCode(c);
     }
+    // Numbers that cannot be counted with, or a partition that ends before it begins: not a table to work with.
+    if (!Number.isSafeInteger(u64(e, 32)) || !Number.isSafeInteger(u64(e, 40)) || u64(e, 40) < u64(e, 32)) throw new Error(`The partition table is damaged (entry ${i + 1} has impossible sectors).`);
     partitions.push({
       index: i + 1, type: guidToString(e.subarray(0, 16)), guid: guidToString(e.subarray(16, 32)),
       firstLba: u64(e, 32), lastLba: u64(e, 40),
