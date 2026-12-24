@@ -67,7 +67,7 @@ async function write(device, sha, extraEnv = { WOA_IMAGER_TEST: '1' }, allowLoop
   const progress = [];
   const out = await runHelper({
     launch: (dir) => helperLaunch({ writerPath, dir }),
-    args: (socket, token) => ['--socket', socket, '--token', token, '--image', image, '--device', device,
+    args: (socket, token) => ['--socket', socket, '--token', token, '--image', image, '--image-sha256', createHash('sha256').update(readFileSync(image)).digest('hex'), '--device', device,
       '--extract-size', String(size), '--extract-sha256', sha, ...(allowLoop ? ['--allow-loop'] : []), ...(expect ? ['--expect', packDriveId(expect)] : [])],
     onMessage: (m) => { if (m.type === 'progress') progress.push(`${m.stage} ${m.percent}`); },
     elevate: elevateWith(extraEnv),
