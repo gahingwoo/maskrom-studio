@@ -46,11 +46,25 @@ export function driveLeft<R extends { ok: boolean; reason?: string; detail?: str
 
 export type ReadIds = typeof readDriveIds;
 
+/** Is a drive that cannot be told from another of its size still the one confirmed? The person says. */
+export type AskSame = (device: string, bytes: number) => Promise<boolean> | boolean;
+let askSame: AskSame | null = null;
+/** The process with a window sets this (main.ts). The writer with administrator rights has none: the app asked before it started. */
+export const setAskSame = (f: AskSame | null): void => { askSame = f; };
+const known = (d: DriveId) => d.model !== null || d.serial !== null || d.instance !== null || d.table !== null;
+
 /** Why `device` is not the drive that was confirmed, as a sentence; null when it is. `size` is what it has now. */
 export async function otherDrive(device: string, size: number | null, confirmed: unknown, read: ReadIds = readDriveIds): Promise<string | null> {
   if (!isDriveId(confirmed)) return `It is not known which drive was confirmed as ${device}. Choose it again. Nothing was written.`;
   const now = (await read([{ device, size }]))[device];
   if (!now) return `${device} is no longer connected. Nothing was written.`;
+  // Nothing of it could be read, neither when it was chosen nor now: only its size speaks for it. Not written without a word.
+  if (!known(confirmed) && !known(now) && confirmed.size === now.size && askSame) {
+    console.log(`${device}: the drive could not be recognised again (no model, serial number or connection is known, only its ${now.size} bytes); the person is asked.`);
+    if (!(await askSame(device, now.size))) return `${device} could not be recognised again, and it was not confirmed to be the same drive. Refresh the list and choose it again. Nothing was written.`;
+    console.log(`${device}: confirmed as the same drive by the person.`);
+    return null;
+  }
   const what = driveDifference(confirmed, now);
   return what ? `${device} is not the drive you confirmed any more (another ${what === 'instance' ? 'one was connected, or it was taken out and put back' : what}). Refresh the list and choose it again. Nothing was written.` : null;
 }
