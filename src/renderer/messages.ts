@@ -4,6 +4,7 @@
 // edk2-rk3576's own menus use where they meet: 固件, 启动管理器, 平台配置.
 import type { Dict, Lang } from '../shared/i18n';
 import { FAULT_PATTERNS } from './messages-faults';
+import { JOB_MESSAGES } from './messages-job';
 import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
 import { USB_DRIVE_MESSAGES } from './messages-usb-drive';
@@ -17,7 +18,7 @@ export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
   ...REPAIR_MESSAGES,
   ...HELP_MESSAGES,
-  ...FLOW_MESSAGES,
+  ...JOB_MESSAGES, ...FLOW_MESSAGES,
   ...USB_DRIVE_MESSAGES,
   ...SERIAL_MESSAGES,
   // simple and advanced modes
@@ -28,22 +29,6 @@ export const MESSAGES: Dict = {
   'mode.advanced.name': d('Advanced mode', '高级模式'),
   'mode.simple.help': d('Recommended settings, for most people.', '推荐设置，适合大多数人。'),
   'mode.advanced.help': d('All options: firmware variants, partitions, CI and pre-release builds, SD card targets and more.', '全部选项：固件的各种写法、分区、CI 和预发布版本、写到 SD 卡等。'),
-  'mode.reset.title': d('Switch to Simple mode?', '切换到简单模式？'),
-  'mode.reset.text': d('Simple mode uses the recommended settings. These go back to them:', '简单模式使用推荐设置，以下选择会恢复为推荐值：'),
-  'mode.reset.go': d('Switch', '切换'),
-  'mode.reset.layout': d('Disk layout: Windows takes the whole built-in storage', '磁盘布局：Windows 占用整个板载存储'),
-  'mode.reset.tier': d('Firmware and WinPE: Stable releases', '固件和 WinPE：稳定版'),
-  'mode.reset.target': d('Where it is written: the recommended place for the board (its eMMC, or the NVMe drive on the ROCK 4D)', '写入位置：这块板的推荐位置（eMMC；ROCK 4D 上是 NVMe 硬盘）'),
-  'mode.reset.task': d('What to write: choose again (this choice is only in Advanced mode)', '写入内容：需要重新选择（这个选项只在高级模式中）'),
-  'mode.reset.branch': d('Armbian: one of the images Simple mode offers (the board maker\'s kernel or the newest mainline)', 'Armbian：简单模式提供的映像之一（厂商内核或最新主线）'),
-  'mode.reset.keep': d('Firmware update: keep the settings', '固件更新：保留设置'),
-  'mode.reset.here': d('Writing from this computer over USB', '从这台电脑通过 USB 写入'),
-  'mode.reset.hybrid': d('Armbian next to Windows: off (this layout is only in Advanced mode)', 'Windows 旁边再装 Armbian：关闭（这种布局只在高级模式中）'),
-  'mode.reset.hybridSplit': d('Windows and Armbian: a 3 second list of systems at boot', 'Windows 和 Armbian：开机时系统列表显示 3 秒'),
-  'mode.reset.ssh': d('SSH server: on, without your key', 'SSH 服务器：打开，不带你的密钥'),
-  'mode.reset.drivers': d('Your folder of extra drivers ({name}): not added', '你添加的驱动文件夹（{name}）：不再添加'),
-  'mode.reset.uefi': d('UEFI settings you changed: left as they are on the board', '你改过的 UEFI 设置：保持开发板上原来的值'),
-  'mode.reset.fresh': d('Windows install: erase the eMMC first and keep the saved UEFI settings', 'Windows 安装：先清除 eMMC，并保留已保存的 UEFI 设置'),
 
   's.step.board': d('Board', '开发板'),
   's.step.what': d('What to do', '做什么'),

@@ -51,9 +51,7 @@ for (const b of WOA_BOARDS) {
       it(c.name, () => {
         const { does, read, ...seen } = page[c.name];
         const model = answer(c.choices, world(c.world, b.id));
-        // Advanced mode's pages do not say what is missing yet.
-        if (c.choices.mode === 'advanced') model.pages = model.pages.map((p) => p.replace(/ stop: .*/, ' stop'));
-        expect(model).toEqual(asPage(seen, c));
+        expect(model).toEqual(seen);
         // The window after the board was read: the job that ran says what the board answered (worlds.ts boardRead).
         if (read) {
           const w = world(c.world, b.id), sent = boardRead(jobOf(does!, c))!;
@@ -72,16 +70,6 @@ function jobOf(does: string[], c: Case): Record<string, unknown> {
   return { kind: of('kind'), boardId: c.board, targetId: of('targetId'), label: of('label') ?? (line.includes('label=The Armbian image') ? 'The Armbian image' : undefined), keepSettings: is('keepSettings'), orFresh: is('orFresh'),
     ...(is('fresh') ? { fresh: {} } : {}), ...(edits !== undefined && line.includes('boot(') ? { boot: { edits: Object.fromEntries(edits.split(' ').map((x) => x.split('='))) } } : {}),
     ...(line.includes('armbian(') ? { armbian: { partitionBytes: f.armbianBytes, label: f.hybridImage!.file } } : {}), changes: is('changes'), setup: f.layout ? { layout: {} } : {}, ...(is('settings') ? { settings: {} } : {}) };
-}
-/** Where the model answers otherwise than the page on purpose: what is wrong with the page is in docs/dev/one-core.md. */
-function asPage(seen: Omit<Answer, 'does'>, c: Case): Omit<Answer, 'does'> {
-  const { mode, task } = c.choices;
-  const out = { ...seen, start: { ...seen.start } };
-  // Simple mode keeps Start off without a word while the box is not ticked, or while the board is still to be chosen.
-  if (mode === 'simple' && !out.start.on && out.start.why === null) out.start.why = '@review.tick';
-  // Advanced mode's last page looks for the edition, not for whether the image fits.
-  if (mode === 'advanced' && task === 'windows' && c.name.includes('image too big')) out.pages = out.pages.map((p) => (p === 'review' ? 'review closed' : p));
-  return out;
 }
 
 describe('the tasks', () => {

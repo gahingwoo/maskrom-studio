@@ -12,7 +12,7 @@ import { facts } from './facts';
 import type { Choices, Task, World } from './types';
 
 /** As Simple mode shows them. */
-const ORDER: SimpleTask[] = ['windows', 'armbian', 'uefi', 'uefi-keep', 'upgrade', 'usb-drive', 'factory', 'factory-card'];
+const ORDER: SimpleTask[] = ['windows', 'armbian', 'uefi', 'uefi-keep', 'upgrade', 'factory', 'usb-drive', 'factory-card'];
 
 export interface Offer { task: Task; on: boolean }
 

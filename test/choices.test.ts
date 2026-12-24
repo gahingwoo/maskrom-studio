@@ -51,7 +51,7 @@ it('a card that became too small for the image chosen later is not chosen any mo
   expect(primary(p).disabled, 'Start needs a card that is large enough').toBe(true);
 }, 60000);
 
-it('from Advanced to Simple mode: what Simple mode has no field for goes back, and is named', async () => {
+it('from Advanced to Simple mode: every choice stays, and what Simple mode has no field for is named there', async () => {
   const p = await page({ mode: 'advanced', api: { pickDrivers: async () => ({ token: 'd', name: 'my-drivers', infs: 1, files: 2, bytes: 10 }) as never } });
   await p.click('#board-tspi3m'); await next(p, 'board'); await p.click('#task-windows'); await next(p, 'task');
   await p.click([...p.doc.querySelectorAll('button')].find((b) => b.textContent === MESSAGES['win.choose'].en)!);
@@ -65,12 +65,18 @@ it('from Advanced to Simple mode: what Simple mode has no field for goes back, a
   expect(primary(p).disabled, 'the key is wrong').toBe(true);
   await p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === MESSAGES.settings.en)!);
   await p.click('#set-mode-simple');
-  await p.until(() => /SSH server: on, without your key/.test(p.text()) && /Your folder of extra drivers \(my-drivers\)/.test(p.text()), 'both are named');
-  await p.click([...p.doc.querySelectorAll('.pf-v6-c-modal-box button')].find((b) => b.textContent === MESSAGES['mode.reset.go'].en)!);
   await p.until(() => p.$('#s-boards'), 'Simple mode');
-  for (const what of ['board', 'task', 'ready']) await next(p, what);
+  await next(p, 'board');
+  await p.until(() => p.$('#hidden-choices'), 'the note');
+  expect(p.$('#hidden-choices')!.textContent).toMatch(/Your SSH key[\s\S]*Your folder of extra drivers/);
+  await next(p, 'task'); await next(p, 'ready');
   await p.until(() => p.$('#s-confirm-page'), 'Confirm');
   await p.click('#s-understand');
+  expect(primary(p).disabled, 'the key is still wrong').toBe(true);
+  // Named here as well, with the way back.
+  await p.click('#hidden-back');
+  await p.until(() => !p.$('#hidden-choices'), 'nothing is hidden any more');
+  if (!p.$<HTMLInputElement>('#s-understand')!.checked) await p.click('#s-understand');
   expect(primary(p).disabled, 'Start is on: no wrong key is left').toBe(false);
 }, 60000);
 

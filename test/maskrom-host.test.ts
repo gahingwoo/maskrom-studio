@@ -36,7 +36,7 @@ describe('MaskROM by system', () => {
     const open = { ...WINDOWS_OPEN, 'loader-mode': ['tspi3m'] as const };
     expect(boards.filter((b) => !maskromOff('win32', 'loader-mode', b, null, open))).toEqual(['tspi3m']);
     // The page hands on what the main process said with the loader.
-    expect(readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8').match(/loaderMode: loader\.loaderMode/g)).toHaveLength(2);
+    expect(readFileSync(join(__dirname, '../src/renderer/use-run.ts'), 'utf8').match(/loaderMode: loader\.loaderMode/g)).toHaveLength(2);
   });
   it('covers every job that uses the board over MaskROM', () => {
     const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions', 'usb-drive': 'usb-drive' };
@@ -67,7 +67,7 @@ describe('MaskROM by system', () => {
     expect(MESSAGES['maskrom.off.web'].en).toMatch(/^On Linux or macOS/);
   });
   it('is checked wherever a MaskROM worker starts, before it starts', () => {
-    const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8');
+    const app = readFileSync(join(__dirname, '../src/renderer/use-run.ts'), 'utf8');
     const starts = [...app.matchAll(/new Worker\(/g)].map((m) => m.index!);
     expect(starts).toHaveLength(2);
     for (const at of starts) {

@@ -56,9 +56,8 @@ const loaded = new Map<string, () => unknown>();
 
 const DONE = { type: 'result', result: { ok: true, written: 1, summary: null } };
 
-/** Next is off: in a footer of ours with what it says is missing, or in the library's own. */
+/** Next is off, with what the footer says is missing. */
 function stopped(footer: unknown): string {
-  if (!isEl(footer)) return (footer as Props).isNextDisabled ? ' stop' : '';
   const all = [...walk(footer)], why = all.find((e) => e.props.id === 's-next-why');
   return all.find((e) => nameOf(e) === 'Button' && e.props.variant === 'primary')!.props.isDisabled ? ` stop${why ? `: ${text(why.props.children)}` : ''}` : '';
 }
@@ -90,7 +89,7 @@ export class Page {
       pickWindows: async () => structuredClone(this.picks.windows), pickFactory: async () => this.picks.choices?.factory ?? null, pickDrivers: async () => this.picks.choices?.drivers ?? null,
       prepareUpgrade: async (_b: string, from: 'release' | 'file') => upgradeImage(from), onProgress: () => () => {}, hashWindows: async () => ({ sha256: 'ab' }),
       prepareFirmware: async () => served('firmware'), prepareWinpe: async () => served('winpe'), prepareArmbian: async () => served('armbian'), prepareFactory: async () => served('factory'), serveWindows: async () => served('windows'),
-      prepareExtras: async () => ({ files: [] }), getLoader: async () => ({ url: 'app://local/loader', loaderMode: false }), writeDrive: async () => ({ ok: true, sha256: '' }), writeBoard: async () => ({ ok: true, sha256: '' }),
+      prepareExtras: async () => ({ token: null, files: [] }), boardShowsDisk: async () => false, getLoader: async () => ({ url: 'app://local/loader', loaderMode: false }), writeDrive: async () => ({ ok: true, sha256: '' }), writeBoard: async () => ({ ok: true, sha256: '' }),
       writeWinpeStick: async () => ({ ok: true, sha256: '' }), hostBuild: async (r: { target: string }) => ({ ok: true, ...(r.target === 'emmc' ? { vhd: served('vhd') } : {}) }), maskromPnp: async () => [], servedProblem: async () => null, setBusy: () => {}, setTheme: () => {},
       ai: { state: async () => ({ on: true, asks: null, clients: [], calls: [], launcher: { command: '', args: [], env: {}, cli: '', commands: [] } }), onState: () => () => {}, clients: async () => [], setLang: () => {}, attention: () => {},
         computer: async () => ({ words: 'Test', windowsOnArm: false, freeBytes: 1e12, online: true }), onRequest: (cb: (n: number, req: PageRequest) => void) => { this.ask = cb; return () => {}; },
@@ -172,15 +171,10 @@ export class Page {
   async pickRow(id: string) { await this.use(id, this.find(id), (p) => (p.onRowClick as () => void)()); }
   async press(words: string) { await this.use(words, this.all((e) => nameOf(e) === 'Button' && text(e.props.children).startsWith(words))[0] ?? null, (p) => (p.onClick as () => void)()); }
 
-  /** The switch in the bar at the top, with the question it may ask answered by yes; returns what it says goes back. */
-  async switchTo(mode: Choices['mode']): Promise<string[]> {
+  /** The switch in the bar at the top. */
+  async switchTo(mode: Choices['mode']) {
     await this.use('Shell', this.all((e) => 'onMode' in e.props && 'mode' in e.props)[0] ?? null, (p) => (p.onMode as (m: string) => void)(mode));
     this.mode = mode;
-    const asked = this.all((e) => nameOf(e) === 'Modal' && e.props['aria-labelledby'] === 'mode-title')[0];
-    if (!asked?.props.isOpen) return [];
-    const list = [...walk(asked)].filter((e) => nameOf(e) === 'ListItem').map(text);
-    await this.press('@mode.reset.go');
-    return list;
   }
   /** Makes the choices of a case, in the order a person would. */
   async make(c: Choices) {
@@ -211,8 +205,6 @@ export class Page {
     if (Object.keys(c.settings).length) await this.use('settings', this.all((e) => nameOf(e) === 'FlashSettingsPicker')[0] ?? null, (p) => (p.onChange as (v: unknown) => void)(c.settings));
     for (const [group, device] of [['disk', c.disk], ['sd', c.sdDrive], ['stick', c.drive]] as const) {
       if (!device) continue;
-      // The ROCK 4D's first place for Windows is there without a click, and then nothing lists the drives (differences.test.ts).
-      if (!this.find(`${group}-${device}`)) await this.press('@refresh');
       await this.set(`${group}-${device}`);
     }
     if (c.understood) await this.set(this.tick);

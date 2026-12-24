@@ -6,6 +6,7 @@ import { job, pickBoard, pickTask, pickWindows, start, type Choices } from '../.
 import type { BoardId } from '../../src/woa/boards';
 import { simpleOffers } from '../../src/woa/armbian-restore';
 import { Page } from './app';
+import { text } from './react-stand-in';
 import { offers, windowsFile, world, type WorldId } from './worlds';
 
 let page: Page;
@@ -16,12 +17,13 @@ const open = async (b: BoardId, mode: Choices['mode'], w: WorldId = 'usual') => 
 const begun = (b: BoardId, mode: Choices['mode'], task: Choices['task'], more: Partial<Choices> = {}): Choices => ({
   ...pickTask(pickBoard(start(mode), world('usual', b), b), task!), ...(task === 'armbian' ? { armbian: simpleOffers(offers(b)).recommended } : {}), ...more });
 
-it('what is trimmed goes back in silence from Advanced to Simple mode', async () => {
+it('what is trimmed stays from Advanced to Simple mode, and is named there', async () => {
   await open('tspi3m', 'advanced');
   await page.make(pickWindows(begun('tspi3m', 'advanced', 'windows', { trim: { ...start('advanced').trim, chrome: false } }), windowsFile('RK3576', [22631])));
-  expect(await page.switchTo('simple')).toEqual([]);
+  await page.switchTo('simple');
+  expect(text(page.find('hidden-choices'))).toContain('@hidden.trim');
   await page.set(page.tick);
-  expect((await page.run()).find((x) => x.startsWith('prepareExtras'))).toMatch(/\bchrome\b/);
+  expect((await page.run()).find((x) => x.startsWith('prepareExtras'))).not.toMatch(/\bchrome\b/);
 });
 
 describe('what stops where', () => {
@@ -35,14 +37,13 @@ describe('what stops where', () => {
     await page.make(c('advanced'));
     expect(page.see()).toMatchObject({ pages: ['board', 'task', 'windows', 'setup', 'review'], start: { on: false, why: '@why.hybrid.default' } });
   });
-  it('a box that is not ticked is a reason in Advanced mode and silence in Simple mode', async () => {
-    await open('cm5io', 'simple');
-    await page.make(begun('cm5io', 'simple', 'armbian'));
-    expect(page.see().start).toMatchObject({ on: false, why: null });
-    page.close();
-    await open('cm5io', 'advanced');
-    await page.make(begun('cm5io', 'advanced', 'armbian'));
-    expect(page.see().start).toMatchObject({ on: false, why: '@review.tick' });
+  it('a box that is not ticked is a reason in both modes', async () => {
+    for (const mode of ['simple', 'advanced'] as const) {
+      if (mode === 'advanced') page.close();
+      await open('cm5io', mode);
+      await page.make(begun('cm5io', mode, 'armbian'));
+      expect(page.see().start).toMatchObject({ on: false, why: '@review.tick' });
+    }
   });
 });
 
