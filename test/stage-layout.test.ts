@@ -227,7 +227,7 @@ describe('staged install layout', () => {
     expect((a.lastLba - a.firstLba + 1) * 512).toBe(24 * GiB);
     expect(a.lastLba).toBeLessThanOrEqual(Math.floor(diskBytes / 512) - 34);
     expect(resizeLeavesTableAlone(a.lastLba, Math.floor(diskBytes / 512))).toBe(true);
-    expect(plan.armbian).toEqual({ firstLba: a.firstLba, bytes: 24 * GiB, guid: a.guid });
+    expect(plan.armbian).toEqual({ firstLba: a.firstLba, bytes: 24 * GiB, guid: a.guid, boardChecks: false });
     // Staging and Windows before Armbian; nothing overlaps.
     const data = t.partitions.find((p) => p.name === 'WOA-STAGE-DATA')!;
     expect(data.lastLba).toBeLessThan(a.firstLba);

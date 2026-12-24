@@ -67,6 +67,7 @@ import { hashWindowsImage, type WindowsImage } from './windows-image';
 import { heavy, watchLoop } from './heavy';
 import { dropExtras, holdExtras, packExtras } from './extras-store';
 import { ARMBIAN_PATH, ARMBIAN_RULE, ISO_PATH, IsoPathError, isoFile } from './iso-path';
+import { armbianSums } from './armbian-sums';
 import { inspectLocalArmbian, localArmbianGone, type LocalArmbian } from './local-armbian';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
@@ -1077,14 +1078,16 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
   }
 }, { ok: false, reason: 'Another write is running.' }, req.device));
 
-ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
+ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string, sums?: boolean) => exclusive(async (signal) => {
   // Tests (unpackaged builds): an image of theirs instead of the download.
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE && !isLocalImage(id)) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
   try {
     const f = await armbianFile(e.sender, board, id, signal);
     const emmc = woaBoard(board)?.emmc?.bytes ?? null;
     if (emmc !== null && emmc < f.minBytes) return { error: `This Armbian image needs at least ${(f.minBytes / 1e9).toFixed(1)} GB; the board's eMMC has ${(emmc / 1e9).toFixed(1)} GB. Nothing was written.` };
-    return f.picked ? await servePicked(f.path, f.name, f.picked.mark) : serve(f.path, f.name);
+    const of = sums === true ? await armbianSums(f.path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal) : null;
+    const served = f.picked ? await servePicked(f.path, f.name, f.picked.mark) : serve(f.path, f.name);
+    return sums === true ? { ...served, sums: of } : served;
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };

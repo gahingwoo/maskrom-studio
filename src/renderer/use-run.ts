@@ -3,6 +3,7 @@
 // computer, the board itself). What is written comes from the job model;
 // nothing here decides anything about it.
 import { useEffect, useRef, useState } from 'react';
+import type { ArmbianSums } from '../woa/armbian-hybrid';
 import type { BoardRead, Task } from '../job';
 import { firmwareText } from '../job/erased';
 import { driverLabel } from '../job/summary';
@@ -143,7 +144,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
           ? t('result.samples.all', { n: c.samples })
           : t('result.samples.some', { m: c.matched, n: c.samples, k: c.filler + c.unsure, filler: c.filler ? t('result.samples.filler', { n: c.filler }) : '' }));
         // What nobody has read is said as it is: Windows is checked by the board, Armbian beside it by nothing.
-        if (unread) text = [text, own ? t('result.few.windows') : '', hybridEmmc ? t('result.few.armbian') : own ? '' : t('result.few.other'), f.usbDisk && c_.writeWay === 'maskrom' ? t('cf.checked.useUsb') : ''].reduce(sentences);
+        if (unread) text = [text, own ? t('result.few.windows') : '', hybridEmmc ? t((r.summary as { armbian?: { boardChecks?: boolean } | null } | null)?.armbian?.boardChecks ? 'result.few.armbian.board' : 'result.few.armbian') : own ? '' : t('result.few.other'), f.usbDisk && c_.writeWay === 'maskrom' ? t('cf.checked.useUsb') : ''].reduce(sentences);
       }
       return { ok: true, title: okTitle, ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
@@ -338,7 +339,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       winpe: { url: s.winpe.url, size: s.winpe.size },
       image: { url: s.image.url, size: s.image.size, extents: windows!.extents, name: windows!.imageName, imageSize: windows!.imageSize,
         sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
-      ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
+      ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name, sums: (s.armbian as { sums?: ArmbianSums | null }).sums ?? null } } : {}),
       // With the firmware written here the default system goes into its settings; else the board's (hybridEmmc).
       // SDIO Wi-Fi is set the same way on every install of those boards.
       ...((hybridEmmc || (fresh && hybridSdEmmc) || wifiValues) && bootChoice ? { boot: bootChoice } : {}),
@@ -347,7 +348,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       ...freshPrep(b),
       { id: 'winpe', get: () => api.prepareWinpe() },
       { id: 'image', get: () => api.serveWindows(windows!.token) },
-      ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
+      ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!, true) }] : []),
     ], extrasFor(b, ed), onWritten);
   };
 

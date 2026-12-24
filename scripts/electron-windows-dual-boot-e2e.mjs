@@ -99,7 +99,7 @@ async function session(o, run) {
   for (const f of [saved, log]) rmSync(f, { force: true });
   appLog = '';
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
-    WOA_IMAGER_TEST_FIRMWARE: o.firmware ?? firmware, WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: 'win32',
+    WOA_IMAGER_TEST_FIRMWARE: o.firmware ?? firmware, WOA_IMAGER_TEST_WINPE: resolve(`test/fixtures/winpe-small${o.oldWinpe ? '' : '-checks'}.img.xz`), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: 'win32',
     WOA_IMAGER_TEST_FEATURES: featuresFile, WOA_IMAGER_TEST_ARMBIAN: JSON.stringify({ base: armbian.base, key: signature.key }), WOA_IMAGER_FAKE_GATE: o.gate,
     ...(o.own ? { WOA_IMAGER_TEST_PICK_ARMBIAN: o.own } : {}), ...(o.card ? { WOA_IMAGER_TEST_CARD: card, WOA_IMAGER_FAKE_DRIVES: JSON.stringify([reader]) } : {}),
     WOA_IMAGER_ROCKUSB_HELPER: JSON.stringify([process.execPath, helper]),
@@ -227,6 +227,7 @@ try {
     check(/UEFI settings set with the firmware: [^\n]*DefaultBootOs, OsPickerTimeout/.test(r.log), 'the default system goes in with the firmware');
     check(/Read back and compared \d+ bytes within the first 32 MiB: all equal/.test(r.log), 'the first 32 MiB read back and compared');
     check(/Reset Device OK/.test(r.log), 'the board is restarted');
+    check(/The board compares all of it with what was sent before it installs Windows/.test(r.text) && !/the board does not check it/.test(r.text), 'the page says that the board checks the Armbian part');
     for (const l of r.log.match(/Write: [\d.]+ MB in [\d.]+ s, [\d.]+ MB\/s/g) ?? []) console.log(`  ${l}`);
   });
   const d = downloads();
@@ -250,6 +251,12 @@ try {
   check(vars.DefaultBootOs === 5 && vars.OsPickerTimeout === 7, `the UEFI settings: ${JSON.stringify(vars)}`);
   const ini = at(by['WOA-STAGE-DATA'].first, 64 << 20).toString('latin1');
   check(ini.includes(`\r\nlinux_offset=${a.first * 512}\r\n`) && ini.includes('\r\nos_setup_pending=auto\r\n'), 'the install on the board knows Armbian\'s partition, and holds Armbian back until Windows is set up');
+  // What the board will compare: these values against what is really on its storage.
+  for (const k of ['linux', 'uboot']) {
+    const of = (x) => new RegExp(`\\r\\n${k}_${x}=(\\S+)\\r\\n`).exec(ini)?.[1], from = Number(of('offset')), n = Number(of('bytes')), h = createHash('sha256');
+    for (let o = 0; o < n; o += 1 << 20) h.update(at((from + o) / 512, Math.min(1 << 20, n - o)));
+    check(n > 0 && h.digest('hex') === of('sha256'), `the SHA-256 the board gets for ${k} is that of the ${n} bytes at ${from} on its storage`);
+  }
 
   // A board with 32 GB: refused with the reason, in both languages, nothing written.
   for (const [lang, words] of [['en', /The eMMC on this board has 31\.3 GB .*too small for Windows and Armbian together.*64 GB or more.*Nothing was written/s], ['zh-CN', /eMMC 只有 31\.3 GB.*装不下 Windows 加 Armbian.*64 GB.*没有写入任何内容/s]]) {
@@ -275,12 +282,17 @@ try {
     if (!/cannot start Armbian from the eMMC/.test(r.text)) console.log(r.text, r.log);
   });
   // Images of this computer beside Windows on the 3M's eMMC: packed, and unpacked with a name of one's own.
+  // The second one with an older WinPE, which cannot check Armbian: nothing is said that is not so.
   for (const [what, file] of [['packed', ownXz('Lckfb-taishanpi-3m')], ['a name of one\'s own', ownNamed]]) await part(what, async () => {
-    const kept = await session({ gate: OPEN, own: file }, async (page) => {
+    // The unpacked WinPE is kept by the release's SHA-256, which stays the same here.
+    if (file === ownNamed) rmSync(join(userData, 'images', 'winpe'), { recursive: true, force: true });
+    const kept = await session({ gate: OPEN, own: file, oldWinpe: file === ownNamed }, async (page) => {
       await toReview(page, { own: file });
       const r = await runIt(page, 1500000);
       check(r.done && r.asked.includes(file.split(/[\\/]/).pop().replace(/\.xz$/, '')), `this computer's image, ${what}: Windows and Armbian are on the eMMC, and the question names the file`);
       if (!r.done) console.log(r.text, r.log);
+      const checks = /The board compares all of it with what was sent/.test(r.text), not = /the board does not check it/.test(r.text);
+      check(file === ownNamed ? not && !checks : checks && !not, `${what}: the page says whether the board checks Armbian`);
     });
     const s = keptStorage(kept);
     check(s.parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA,Armbian', `${what}: the partitions of Windows and Armbian`);

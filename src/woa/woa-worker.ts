@@ -20,7 +20,7 @@ import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
-import { HybridError, readArmbianImage } from './armbian-hybrid';
+import { HybridError, readArmbianImage, type ArmbianSums } from './armbian-hybrid';
 import { planArmbianAlone } from './armbian-alone';
 import { planHostImage } from './host-image';
 import { readVhd } from './vhd';
@@ -68,7 +68,7 @@ export type WoaJob =
       appVersion: string; spotCheck: boolean; resetAfter: boolean;
       setup: SetupOptions; extras: Array<{ path: string; data: Uint8Array } | { path: string; url: string; size: number }>;
       /** Armbian next to Windows: Armbian's disk image (decompressed) and the size of its partition. */
-      armbian?: FileRef & { partitionBytes: number; label: string };
+      armbian?: FileRef & { partitionBytes: number; label: string; sums?: ArmbianSums | null };
       /** The default system and the boot list's timeout, set in the board's UEFI settings (boot-choice.ts). */
       boot?: BootChoice; fresh?: FreshChoice }
   | { kind: 'firmware'; boardId: string; targetId: string; image: FileRef; spotCheck: boolean; resetAfter: boolean; settings?: FlashSettings;
@@ -363,7 +363,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           if (p.capacity === null) return { stop: 'The loader did not report the eMMC size, which the install layout needs. Nothing was written.' };
           if (!p.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
           try {
-            const armbian = job.armbian ? { parts: readArmbianImage(xhrSource(job.armbian.url, job.armbian.size)), partitionBytes: job.armbian.partitionBytes } : undefined;
+            const armbian = job.armbian ? { parts: readArmbianImage(xhrSource(job.armbian.url, job.armbian.size)), partitionBytes: job.armbian.partitionBytes, sums: job.armbian.sums ?? null } : undefined;
             const fw = await firmwareStep(board, p, job.fresh, job.boot, hooks.log);
             if ('stop' in fw) return fw;
             const slot = armbian ? await slotProblem(board, p, job.fresh, hooks.log) : null;
@@ -373,6 +373,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
               setup: job.setup, extras, ...(armbian ? { armbian } : {}), ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}),
               image: { source: imageSrc, name: job.image.name, sha256: job.image.sha256, index: job.image.index, edition: job.image.edition, build: job.image.build },
             });
+            if (plan.armbian) hooks.log(plan.armbian.boardChecks ? 'The board compares the Armbian partition and its U-Boot with what is sent, before it installs Windows.' : 'This WinPE cannot check the Armbian partition on the board.');
             // A fresh install sets the default system in the settings written with the firmware.
             const boot = fw.fresh
               ? (job.boot ? { region: null, summary: { variables: fw.fresh.summary.applied, skipped: fw.fresh.summary.skipped } } : undefined)
@@ -387,7 +388,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
                 kind: 'stage', capacity: p.capacity, windowsBytes: plan.windowsBytes, totalBytes: plan.totalBytes,
                 removed: plan.removed.map((x) => ({ name: x.name || '(no name)', bytes: (x.lastLba - x.firstLba + 1) * 512 })),
                 diskGuid: plan.diskGuid, certificates: plan.certificates, layout: plan.layout, chosen: !!job.setup?.layout,
-                armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label } : null,
+                armbian: plan.armbian && job.armbian ? { bytes: plan.armbian.bytes, label: job.armbian.label, boardChecks: plan.armbian.boardChecks } : null,
                 ...(boot ? { boot: boot.summary } : {}), ...(acpi ? { acpi: acpi.acpi, clock: acpi.clock } : {}), firmware: firmwareSummary(fw),
               },
             };

@@ -142,8 +142,10 @@ needed.
 | a firmware upgrade or UEFI settings, in MaskROM mode | everything is read back and compared |
 | a system on the eMMC, in MaskROM mode | the start of the eMMC, at most the first 32 MiB: most boards do not let the computer read more |
 
-The board checks the Windows file itself while it installs. Nothing checks
-Armbian on the eMMC past the first 32 MiB, alone or beside Windows. If it does
+The board checks the Windows file itself while it installs. Armbian beside
+Windows is checked by the board too, before it changes anything, with a
+woa-rockchip release that can do that; the result page says whether it does.
+Nothing checks Armbian alone past the first 32 MiB. If an unchecked Armbian does
 not start, write it once more.
 
 ## Without a second computer

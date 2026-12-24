@@ -114,7 +114,7 @@
 | MaskROM 模式下升级固件或修改 UEFI 设置 | 全部读回比较 |
 | MaskROM 模式下把系统写到 eMMC | eMMC 开头的部分，最多前 32 MiB：多数开发板不允许电脑读取更多 |
 
-开发板安装时会自己校验 Windows 文件。eMMC 上的 Armbian，不管是单独安装还是和 Windows 一起，32 MiB 之后的内容没有检查。如果它不能启动，请再写一次。
+开发板安装时会自己校验 Windows 文件。和 Windows 一起安装的 Armbian，如果 woa-rockchip 版本支持，开发板也会在改动任何内容之前检查它；结果页会写明有没有检查。单独安装的 Armbian，32 MiB 之后的内容没有检查。没有检查过的 Armbian 如果不能启动，请再写一次。
 
 ## 没有第二台电脑
 

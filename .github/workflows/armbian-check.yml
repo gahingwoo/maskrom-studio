@@ -1,0 +1,36 @@
+name: The board's check of Armbian
+
+# When the script, its test or the program's version changed; it takes a few minutes.
+on:
+  workflow_dispatch:
+  push:
+    paths: [src/woa/stage-scripts.ts, scripts/armbian-check-win.ts, .github/workflows/armbian-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  armbian-check-windows:
+    name: The board's check of Armbian before the install, on Windows
+    # The part of woa-stage.cmd itself, with woa-rockchip's sha256range and a virtual disk: as sent, a bit flipped,
+    # empty, not readable, and a WinPE without the program.
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, repository: gahingwoo/woa-rockchip, ref: d6f8ff10ba6c545b0910e1e65d0a3048d5e9b310, path: woa, sparse-checkout: tools/sha256range }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - shell: pwsh
+        run: |
+          $ms = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+          & $ms woa\tools\sha256range\sha256range.vcxproj /p:Configuration=Release /p:Platform=x64 /nologo /v:minimal
+          if ($LASTEXITCODE) { throw 'sha256range' }
+          npx esbuild --bundle --platform=node --format=cjs scripts/armbian-check-win.ts --outfile=ac.cjs
+          node ac.cjs woa\tools\sha256range\x64\Release\sha256range.exe
+          exit $LASTEXITCODE

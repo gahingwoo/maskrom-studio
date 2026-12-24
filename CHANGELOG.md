@@ -115,8 +115,11 @@ Fixed:
 - After a run the page says first how it ended and what to do next, then how far
   each part was. While it runs, "Cancel" is in sight.
 - The pages say exactly what is read back after a write in MaskROM mode. The
-  board checks the Windows file; nothing checks Armbian on the eMMC past the
-  first 32 MiB.
+  board checks the Windows file; nothing checks Armbian alone on the eMMC past
+  the first 32 MiB.
+- Windows and Armbian on one eMMC, in MaskROM mode: before the board changes
+  anything, it compares all of Armbian with what the computer sent, and stops
+  if there is a difference. This needs a woa-rockchip release with that check.
 - The pages and dialogs have the same gaps everywhere, in small windows too:
   no headings stuck to their text, no options, boxes or buttons that touch, no
   second scroll bar beside a notice. The button that goes on is always the last

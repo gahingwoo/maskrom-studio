@@ -30,9 +30,11 @@ This erases every storage named in the table.
     Windows offers to format it, say no.
 
 On the TaishanPi 3M Armbian gets 24 GB. You can change **Armbian's share of the
-eMMC** before you start, not later. In MaskROM mode Armbian's part is written,
-but not checked afterwards ([more](use.md#what-is-checked-after-a-write)). If
-Armbian does not start, write both once more.
+eMMC** before you start, not later. In MaskROM mode the
+result page says whether the board checks Armbian's part before it installs
+([more](use.md#what-is-checked-after-a-write)). If the board reports a fault, or
+Armbian does not start, write both once more. Do not start Armbian before
+Windows is installed: the board then finds a changed Armbian and stops.
 
 ### With your own Armbian image
 

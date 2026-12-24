@@ -7,7 +7,7 @@ import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
-import type { HybridFault } from '../woa/armbian-hybrid';
+import type { ArmbianSums, HybridFault } from '../woa/armbian-hybrid';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import type { Extent } from '../woa/udf';
 import type { SetupOptions } from '../woa/setup-files';
@@ -380,7 +380,8 @@ export interface ImagerApi {
   /** Choose an Armbian image on this computer (dialog), read and checked; null when none was chosen. Its id works as one of the list. */
   pickArmbian(board: BoardId): Promise<ArmbianChoice | { error: string } | null>;
   /** Download it, check SHA-256 and signature, decompress it, and serve it. */
-  prepareArmbian(board: BoardId, id: string): Promise<Served | { error: string }>;
+  /** `sums`: with the SHA-256 of its root partition and U-Boot, for the board to check them beside Windows. */
+  prepareArmbian(board: BoardId, id: string, sums?: boolean): Promise<(Served & { sums?: ArmbianSums | null }) | { error: string }>;
   /** Write Armbian or the SD card firmware to a drive of this computer (download, check, write, read back). */
   writeDrive(req: DriveWriteRequest): Promise<JobResult>;
   /** Choose a factory update.img (dialog) and read it, checked for the board's eMMC or for a card. */

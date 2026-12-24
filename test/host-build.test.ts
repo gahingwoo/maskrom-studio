@@ -118,7 +118,7 @@ describe('the scripts', () => {
     const said = lines.filter((l) => /^\s*(if [^e]*)?echo\b.*eMMC/i.test(l) || /^\s*if .*echo\b.*eMMC/.test(l));
     const unguarded = said.filter((l) => !/"%W_target%"=="emmc"/.test(l)
       // Inside blocks that run only on the eMMC: the firmware partition found, Armbian next to Windows on the eMMC, the VHD for the eMMC.
-      && !/Firmware partition found at sector 64|Armbian is on the eMMC too|virtual disk the size of the eMMC/.test(l));
+      && !/Firmware partition found at sector 64|Armbian is on the eMMC too|Checking Armbian on the eMMC|echo {2}!WHAT! |virtual disk the size of the eMMC/.test(l));
     expect(unguarded).toEqual([]);
     expect(INSTALL).toContain('onto %TGT%.');
     expect(INSTALL).toMatch(/set "TGT=this board's eMMC"\nif \/i "%W_target%"=="sd" set "TGT=the SD card"\nif \/i "%W_target%"=="nvme" set "TGT=the NVMe drive"\n/);

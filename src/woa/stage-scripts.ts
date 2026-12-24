@@ -533,6 +533,10 @@ if exist X:\Windows\System32\certutil.exe if defined W_image_sha256 (
   echo no certutil in this WinPE: the image is checked by DISM /Verify while it is applied >> "%LOG%"
 )
 
+rem --- 2b. Armbian beside Windows: what the PC wrote but could not read back ---
+set ARMBIANOK=
+if defined W_linux_sha256 call :checkarmbian || goto :badarmbian
+
 rem --- 3. partitions: clear the gap, then ESP + MSR + Windows in it ----------
 if /i "%W_stage_disk%"=="sd" (
   call :partnvme || goto :faillog
@@ -635,6 +639,7 @@ if defined W_linux_offset if not "%W_linux_offset%"=="none" (
   echo.
   echo Armbian is on the eMMC too. To start it, choose "Armbian (U-Boot^)" in
   echo the firmware's boot manager; the boot after that is Windows again.
+  if defined ARMBIANOK (echo Armbian was checked: it is what the PC sent.) else (echo Armbian was not checked on the board.)
 )
 if "%W_armbian_sd%"=="1" (
   echo.
@@ -830,6 +835,54 @@ type X:\woa-stage\parts.txt >> "%LOG%"
 set NPART=0
 for /f "tokens=2" %%p in ('type X:\woa-stage\parts.txt ^| find "Partition "') do if not "%%p"=="###" set /a NPART+=1
 exit /b 0
+
+:checkarmbian
+rem Every byte of Armbian's partition and of its U-Boot, against the SHA-256 the PC took from the image
+rem (woa-rockchip tools\sha256range; the PC writes these settings only for a WinPE that has it).
+set "CHECKER=%PE%\woa-tools\sha256range.exe"
+if not exist "%CHECKER%" (
+  echo This WinPE cannot check Armbian: no woa-tools\sha256range.exe. >> "%LOG%"
+  exit /b 0
+)
+echo Checking Armbian on the eMMC. This reads all of it once and can take a few minutes.
+set ARMBIANOK=1
+call :checkrange "Armbian's U-Boot" %W_uboot_offset% %W_uboot_bytes% %W_uboot_sha256% || exit /b 1
+call :checkrange "The Armbian partition" %W_linux_offset% %W_linux_bytes% %W_linux_sha256% || exit /b 1
+exit /b 0
+
+:checkrange
+rem %1 what it is, %2 first byte, %3 bytes, %4 SHA-256. 0: right, or the program did not run; 1: not what was sent.
+set "WHAT=%~1"
+"%CHECKER%" \\.\PhysicalDrive%DISK% %2 %3 %4 > X:\woa-stage\range.txt
+set RC=%errorlevel%
+echo check of !WHAT!, bytes %2 + %3, expected %4: exit code %RC% >> "%LOG%"
+type X:\woa-stage\range.txt >> "%LOG%"
+if "%RC%"=="0" exit /b 0
+if "%RC%"=="2" exit /b 1
+rem cmd has 1 for a program it cannot start as well: only with a SHA-256 in the output is it another one.
+if "%RC%"=="1" find "sha256=" X:\woa-stage\range.txt >nul && exit /b 1
+rem The program itself could not run: no reason to refuse the install, but it is said.
+echo !WHAT! could not be checked ^(exit code %RC%^). The install goes on.
+set ARMBIANOK=
+exit /b 0
+
+:badarmbian
+copy /y "%LOG%" "%PE%\woa-stage-failed.log" >nul 2>&1
+type "%LOG%"
+echo.
+echo ======================================================================
+if "%RC%"=="2" (
+  echo  !WHAT! cannot be read from the eMMC. Stopping.
+) else (
+  echo  !WHAT! on the eMMC is not what the PC sent. Stopping.
+)
+echo  Nothing was changed, and Windows was not installed.
+echo  Write Windows and Armbian once more from Maskrom Studio.
+echo  This is also what you see when Armbian was started before Windows
+echo  was installed. Then too: write both once more.
+echo  The log is above, and woa-stage-failed.log on this WinPE volume.
+echo ======================================================================
+goto :fail
 
 :faillog
 echo Something failed. The log follows; it is also in %LOG% and, once the

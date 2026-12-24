@@ -47,7 +47,7 @@ import { desktopScripts } from './desktop-tools';
 import { BROWSER_GPU_FILE, browserGpuScript } from './browser-gpu';
 import { OOBE_UPDATES_FILE, oobeUpdatesCmd } from './oobe-updates';
 import { ESP_MIB, GiB, layoutIni, MiB, MIN_WINDOWS_CHOSEN, MSR_MIB, planLayout, WHOLE_DISK, type Layout, type LayoutChoice } from './windows-layout';
-import { ATTR_LEGACY_BOOTABLE, minArmbianBytes, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts } from './armbian-hybrid';
+import { ATTR_LEGACY_BOOTABLE, minArmbianBytes, resizeLeavesTableAlone, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64, type ArmbianParts, type ArmbianSums } from './armbian-hybrid';
 import type { FreshFirmware } from './fresh-firmware';
 
 const ALIGN = 2048; // 1 MiB
@@ -69,6 +69,9 @@ function infText(b: Uint8Array): string {
   if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
   return new TextDecoder('latin1').decode(b);
 }
+
+/** woa-rockchip tools/sha256range on the WinPE media. A WinPE from before it cannot check Armbian. */
+export const RANGE_CHECKER = 'woa-tools/sha256range.exe';
 
 export interface Region {
   /** First sector on the eMMC. */
@@ -124,7 +127,7 @@ export interface StageInput {
    * partition of `partitionBytes` at the end of the disk, its U-Boot FIT
    * into the firmware's slot. The layout is then planned on the space before it.
    */
-  armbian?: { parts: ArmbianParts; partitionBytes: number };
+  armbian?: { parts: ArmbianParts; partitionBytes: number; sums?: ArmbianSums | null };
   /**
    * A fresh install (eMMC only): the firmware written first (fresh-firmware.ts), and its partition
    * entry used for the new table, so the eMMC's own table need not be edk2-rk3576's (or readable).
@@ -150,7 +153,9 @@ export interface StagePlan {
   /** Thumbprints of the certificates the installed Windows will trust. */
   certificates: string[];
   /** The Armbian partition, when there is one. */
-  armbian: { firstLba: number; bytes: number; guid: string } | null;
+  armbian: { firstLba: number; bytes: number; guid: string;
+    /** The board compares it with what was sent before it installs Windows: this WinPE can, and the SHA-256 values are known. */
+    boardChecks: boolean } | null;
 }
 
 export class StageError extends Error {}
@@ -257,6 +262,9 @@ export function planStage(o: StageInput): StagePlan {
       throw new StageError(`This WinPE release's eMMC driver (dwcsdhc) does not drive the ${o.board.soc} eMMC (${hid}), so WinPE could not install Windows on the ${o.board.name}. Use a woa-rockchip release with ${o.board.soc} drivers. Nothing was written.`);
     }
   }
+  // What the PC cannot read back over MaskROM, the board checks, when its WinPE has the program for it.
+  const sums = o.armbian?.sums && fat.find(RANGE_CHECKER) ? o.armbian.sums : null;
+  if (sums && ![sums.root, sums.fit].every((x) => /^[0-9a-f]{64}$/.test(x))) throw new StageError('The SHA-256 of the Armbian image is not one. Nothing was written.');
   const launcher = fat.replaceFile('woa-debug/collect.cmd', crlf(LAUNCHER));
   const bootSectors = alignUp(Math.ceil(peVol.size / SECTOR));
 
@@ -376,6 +384,10 @@ export function planStage(o: StageInput): StagePlan {
     ssh: setup.ssh ? 1 : 0,
     certificates: certs.map((c) => c.thumbprint).join(' ') || 'none',
     linux_offset: o.armbian ? linuxFirst * SECTOR : 'none',
+    ...(o.armbian && sums ? {
+      linux_bytes: o.armbian.parts.root.size, linux_sha256: sums.root,
+      uboot_offset: SLOT_LBA * SECTOR, uboot_bytes: o.armbian.parts.fit.size, uboot_sha256: sums.fit,
+    } : {}),
     ...(setup.armbianOnSd ? { armbian_sd: 1 } : {}),
     os_setup_pending: 'auto',
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
@@ -441,7 +453,7 @@ export function planStage(o: StageInput): StagePlan {
   }
   return {
     regions, diskGuid, bootFirst, dataFirst, windowsBytes, removed, ini, layout, certificates: certs.map((c) => c.thumbprint),
-    armbian: o.armbian ? { firstLba: linuxFirst, bytes: linuxSectors * SECTOR, guid: linuxGuid } : null,
+    armbian: o.armbian ? { firstLba: linuxFirst, bytes: linuxSectors * SECTOR, guid: linuxGuid, boardChecks: !!sums } : null,
     totalBytes: regions.reduce((s, r) => s + r.source.size, 0),
   };
 }

@@ -38,7 +38,7 @@ export const FLOW_MESSAGES: Dict = {
   'cf.checked.table': d('The partition table is read back and compared.', '分区表会读回比较。'),
   'cf.checked.rest': d('The rest is written, but not read back in full.', '其余内容只写入，不会全部读回。'),
   'cf.checked.windows': d('The board checks the Windows file itself while it installs.', '开发板安装时会自己校验 Windows 文件。'),
-  'cf.checked.armbian': d('Nothing checks the Armbian part after it was written.', 'Armbian 部分写入之后没有检查。'),
+  'cf.checked.armbian': d('The computer cannot read the Armbian part back. The board checks it before it installs Windows if the WinPE release can do that; the result says whether it does.', '电脑无法读回 Armbian 部分。如果 WinPE 版本支持，开发板会在安装 Windows 之前检查它；结果里会写明有没有检查。'),
   'cf.checked.usb': d('With the board as a USB disk everything is read back and compared. If the app has to change to MaskROM:', '开发板显示为 U 盘时，写入的全部内容都会读回比较。如果应用只能改用 MaskROM：'),
   'cf.checked.useUsb': d('To have everything read back, choose "Automatic" under "How to write": this board can be written as a USB disk.', '想全部读回，请在“写入方式”里选“自动”：这块板可以作为 U 盘写入。'),
   'cf.checked.full': d('Everything written is read back and compared.', '写入的内容全部读回比较。'),
@@ -53,6 +53,7 @@ export const FLOW_MESSAGES: Dict = {
   'result.few.text': d('That is normal here: the board\'s loader does not let the computer read back what lies past the first 32 MiB.', '这在这里是正常的：开发板的引导组件不允许电脑读回 32 MiB 之后的内容。'),
   'result.few.windows': d('The board checks the Windows file itself before it installs. If it reports a fault on its screen, write once more.', '开发板安装之前会自己校验 Windows 文件。如果它的屏幕上提示出错，请再写一次。'),
   'result.few.armbian': d('The Armbian part was written, but not read back, and the board does not check it. If Armbian does not start, write once more.', 'Armbian 部分已经写入，但没有读回，开发板也不会检查。如果 Armbian 不能启动，请再写一次。'),
+  'result.few.armbian.board': d('The Armbian part was written, but not read back here. The board compares all of it with what was sent before it installs Windows. If it reports a fault on its screen, write both once more.', 'Armbian 部分已经写入，但没有在这里读回。开发板安装 Windows 之前会把它全部和发送的内容比较。如果它的屏幕上提示出错，请把两个系统再写一次。'),
   'result.few.other': d('If the board does not start, write once more.', '如果开发板不能启动，请再写一次。'),
 
   // who waits for whom

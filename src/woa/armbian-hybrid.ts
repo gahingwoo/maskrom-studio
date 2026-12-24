@@ -44,9 +44,13 @@ export const MIN_ARMBIAN_DESKTOP_BYTES = 10 * 1024 ** 3;
 export type HybridFault = 'table' | 'partitions' | 'root' | 'fs' | 'dirty' | 'uboot';
 export class HybridError extends Error { constructor(what: string, readonly fault: HybridFault = 'root') { super(what); } }
 
+/** The SHA-256 of what is written beside Windows, for the board to compare before it installs (stage-scripts.ts :checkarmbian). */
+export interface ArmbianSums { root: string; fit: string }
+
 export interface ArmbianParts {
-  /** The root partition's bytes in the image. */
+  /** The root partition's bytes in the image, and where they start in it. */
   root: ByteSource;
+  rootOffset: number;
   /** Armbian's U-Boot FIT, whole sectors. */
   fit: ByteSource;
   /** The ext4 file system's UUID, as Linux prints it. */
@@ -112,6 +116,7 @@ export function readArmbianImage(image: ByteSource): ArmbianParts {
   const fitSectors = armbianFit(image, offset);
   return {
     root: sliceSource(image, offset, bytes),
+    rootOffset: offset,
     fit: sliceSource(image, ARMBIAN_FIT_LBA * SECTOR, fitSectors * SECTOR),
     uuid: uuidText(sb.subarray(0x68, 0x78)),
     label,
