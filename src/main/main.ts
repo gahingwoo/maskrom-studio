@@ -69,6 +69,7 @@ import { ISO_PATH, IsoPathError, isoFile } from './iso-path';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
 import { driverStamp, DRIVERS_STAMP, type PackageSelection, type SelectOptions } from '../woa/driver-package';
+import { mirrorUrl } from '../woa/driver-firmware';
 import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
 import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
@@ -1186,8 +1187,14 @@ async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: B
 async function firmwareFor(wc: WebContents, signal: AbortSignal, board: BoardId, selection: PackageSelection): Promise<StagedFile[]> {
   const got: Array<{ file: ReturnType<typeof wantedFirmware>[number]; data: Uint8Array }> = [];
   for (const file of wantedFirmware(board, selection)) {
+    const get = (url: string) => fetchImage({ file: `firmware-${file.dest.replace(/\//g, '-')}`, url, size: file.size, sha256: file.sha256, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
     try {
-      const path = await fetchImage({ file: `firmware-${file.dest.replace(/\//g, '-')}`, url: file.url, size: file.size, sha256: file.sha256, sample: false }, cacheDir(), (x) => sendProgress(wc, x), signal);
+      const path = await get(file.url).catch((e: unknown) => {
+        const other = signal.aborted ? null : mirrorUrl(file.url);
+        if (!other) throw e;
+        console.log(`${file.dest}: ${(e as Error).message}; trying ${new URL(other).host}`);
+        return get(other);
+      });
       got.push({ file, data: new Uint8Array(readFileSync(path)) });
     } catch (e) {
       if (signal.aborted) throw e;

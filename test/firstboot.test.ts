@@ -136,7 +136,9 @@ describe('Wi-Fi firmware and Bluetooth patchram', () => {
     expect(ps1).toContain("$BoardChips = @{ tspi3m = '43456'; cm5io = '43752'; tspi1m = '43430' }");
     expect(step).toContain('-File `"$FwScript`" -Chip $(Get-WifiChip)');
     // Never counted while there is no network.
-    expect(step).toContain("'no network yet'");
+    expect(step).toContain("Ready = { Test-FirmwareSource @('raw.githubusercontent.com', 'cdn.jsdelivr.net') 'brcm'");
+    // A stick with the files is enough, and so is the second server when GitHub's name does not resolve.
+    expect(ps1.slice(ps1.indexOf('function Test-FirmwareSource'))).toContain("return 'no network yet'");
     // After timesync: the download is TLS, which needs the clock.
     expect(MACHINE_STEPS.indexOf('wifi-firmware')).toBe(MACHINE_STEPS.indexOf('timesync') + 1);
   });

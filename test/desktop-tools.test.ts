@@ -15,11 +15,11 @@ describe('the Rockchip Tools desktop folder', () => {
   it('lists the same shortcuts in English and Chinese', () => {
     expect(desktopListing('en').map((e) => e.file)).toEqual([
       'Self-test.lnk', 'Rockchip Monitor.lnk', 'Drivers, install and update.url', 'Collect diagnostics.lnk',
-      'Fix SSH.lnk', 'User guide.url',
+      'Fix SSH.lnk', 'Fix Wi-Fi.lnk', 'User guide.url',
     ]);
     expect(desktopListing('zh-CN').map((e) => e.file)).toEqual([
       '自检.lnk', 'Rockchip 监视器.lnk', '驱动安装与更新.url', '收集诊断信息.lnk',
-      '修复 SSH.lnk', '使用说明.url',
+      '修复 SSH.lnk', '修复 Wi-Fi.lnk', '使用说明.url',
     ]);
     expect(DESKTOP_FOLDER).toEqual({ en: 'Rockchip Tools', 'zh-CN': 'Rockchip 工具' });
   });
@@ -104,6 +104,23 @@ describe('the scripts behind the shortcuts', () => {
     // The elevated copy writes to the desktop of whoever started it.
     expect(d).toContain(`Invoke-Elevated (' -OutDir "' + $OutDir + '"')`);
     expect(d).not.toMatch(/Set-Service|Set-NetFirewallRule|New-NetFirewallRule|Remove-Item|reg add|bcdedit\.exe \/set|Invoke-WebRequest/);
+  });
+
+  it('Fix Wi-Fi: a shortcut to the driver package\'s script, copied beside the firmware fetcher', () => {
+    const ps = desktopToolsScript();
+    expect(ps).toContain("if (Test-Path (Join-Path $Scripts 'woa-wifi-fix.ps1')) { Lnk 'Fix Wi-Fi' $Ps");
+    expect(ps).toContain("Lnk '修复 Wi-Fi' $Ps");
+    expect(CONFIGURE).toContain('if exist "%STAGE%\\rk3576-drivers\\woa-wifi-fix.ps1" copy /y "%STAGE%\\rk3576-drivers\\woa-wifi-fix.ps1" W:\\Windows\\Setup\\Scripts\\woa-wifi-fix.ps1 >nul');
+  });
+
+  it('diagnostics: the Wi-Fi driver\'s own values by name, never all of them', () => {
+    const d = diagScript();
+    for (const v of ['FwState', 'LastStep', 'FileStatus', 'FileMissing', 'LastError']) expect(d).toContain(`'${v}'`);
+    expect(d).toContain("-match '^(SD\\\\VID_02D0&PID_\\w+&FN_1|PCI\\\\VEN_10EC&DEV_B852|USB\\\\VID_A69C)'");
+    expect(d).toContain('Device Parameters")');
+    expect(d).toContain('Logs\\woa-wifi-fix.log');
+    // No passwords: neither the saved profiles nor every value of a key.
+    expect(d).not.toMatch(/wlan (show|export)|key=clear|GetValueNames/i);
   });
 
   it('SSH fix: registers sshd if missing, automatic, started, port 22 on every profile', () => {

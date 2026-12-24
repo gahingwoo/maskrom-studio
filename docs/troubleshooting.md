@@ -98,7 +98,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | Sign | Cause | What to do |
 |---|---|---|
 | Windows setup asks for a network | Windows asks for one at its first start | It is not needed: go on without one, with a local account. Or choose **Skip setup, create this account** in the app |
-| No Wi-Fi or Bluetooth at the first start | Windows still has to download their firmware files | Connect a network cable, sign in, wait a few minutes and restart |
+| No Wi-Fi or Bluetooth at the first start | Windows still has to download their firmware files | Desktop, **Rockchip Tools**, **Fix Wi-Fi**, with a network cable in. Without a network it names the files: copy them to a USB stick, plug it in and start it again. No such shortcut: connect a network cable, sign in, wait a few minutes and restart |
 | TaishanPi 1M: still no Wi-Fi, installed with app 0.4.1 or older | It has the files of another chip | With a network cable in, as administrator: `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart |
 | TaishanPi 3M, CM5-IO: no Wi-Fi device at all | The firmware option is off | Setup, RK3576 Platform Configuration, ACPI / Device Tree, **SDIO Wi-Fi**: Enabled |
 | TaishanPi 3M, CM5-IO: a 5 GHz network does not connect | Some 5 GHz channels, such as 36, do not work | Use 2.4 GHz or another channel |

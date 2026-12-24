@@ -146,8 +146,16 @@ export const RK3588_NVME_DRIVER = 'rk3xnvme11';
 export const FIRMWARE_SCRIPT = 'install-firmware.ps1';
 /** Where selectPackage stages the root copy (CONFIGURE copies it for the first boot's wifi-firmware step). */
 export const FIRMWARE_SCRIPT_STAGE = `${DRIVERS_STAGE_DIR}/${FIRMWARE_SCRIPT}`;
+/**
+ * "Fix Wi-Fi" (desktop-tools.ts): the package's woa-wifi-fix.ps1, on every board (it says so when a chip has
+ * no driver). It runs install-firmware.ps1, so a package that has it gives a board with Wi-Fi the script as well.
+ */
+export const WIFI_FIX_SCRIPT = 'woa-wifi-fix.ps1';
+export const WIFI_FIX_STAGE = `${DRIVERS_STAGE_DIR}/${WIFI_FIX_SCRIPT}`;
 /** The Bluetooth driver whose patchram the script fetches. */
 export const BT_DRIVER = 'bcm4345bt';
+/** The Wi-Fi drivers' folders whose files install-firmware.ps1 has. */
+const WIFI_DRIVER = /^(bcmwl|rtw8852be)/i;
 /** The patchram files; a script naming none of them is one from before 63d1afc (Wi-Fi only). */
 export const PATCHRAM_FILES = ['BCM4345C5.hcd', 'BCM4362A2.hcd', 'BCM43430A1.hcd'] as const;
 
@@ -284,16 +292,20 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
       files.push({ path: `${DRIVERS_STAGE_DIR}/${d.dir}/${rest}`, data: e.data });
     }
   }
-  // The firmware script from the package root, once, whichever driver needs it.
-  const fw = entries.find((e) => e.path === `${root}${FIRMWARE_SCRIPT}` && e.data.length > 0);
-  if (fw && needsFirmwareScript(picked.map((d) => d.dir), new TextDecoder().decode(fw.data))) {
+  // The scripts from the package root: Fix Wi-Fi, and the firmware script, once, whichever driver needs it.
+  const rootScript = (name: string) => entries.find((e) => e.path === `${root}${name}` && e.data.length > 0);
+  const stageScript = (name: string, data: Uint8Array) => {
     if (sumsEntry) {
-      const want = sums.get(FIRMWARE_SCRIPT);
-      if (!want) throw new Error(`The driver package's SHA256SUMS.txt does not list ${FIRMWARE_SCRIPT}. Nothing was written.`);
-      if (bytesToHex(sha256(fw.data)) !== want) throw new Error(`${FIRMWARE_SCRIPT} in the driver package does not match its SHA-256. Nothing was written.`);
+      const want = sums.get(name);
+      if (!want) throw new Error(`The driver package's SHA256SUMS.txt does not list ${name}. Nothing was written.`);
+      if (bytesToHex(sha256(data)) !== want) throw new Error(`${name} in the driver package does not match its SHA-256. Nothing was written.`);
     }
-    files.push({ path: FIRMWARE_SCRIPT_STAGE, data: fw.data });
-  }
+    files.push({ path: `${DRIVERS_STAGE_DIR}/${name}`, data });
+  };
+  const fix = rootScript(WIFI_FIX_SCRIPT);
+  if (fix) stageScript(WIFI_FIX_SCRIPT, fix.data);
+  const fw = rootScript(FIRMWARE_SCRIPT);
+  if (fw && ((fix && picked.some((d) => WIFI_DRIVER.test(d.dir))) || needsFirmwareScript(picked.map((d) => d.dir), new TextDecoder().decode(fw.data)))) stageScript(FIRMWARE_SCRIPT, fw.data);
   // The other firmware scripts, found as install.cmd /online finds them (FirmwareScript).
   const dirs = picked.map((d) => d.dir);
   const online = entries.find((e) => e.path === `${root}install-online.ps1`);

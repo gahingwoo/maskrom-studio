@@ -275,6 +275,8 @@ rem checks them. The package root's copy, staged for Wi-Fi or Bluetooth (driver-
 rem over the Wi-Fi driver's copy (the only one a package before woa-rk3576 63d1afc had staged).
 for /d %%d in ("%STAGE%\rk3576-drivers\bcmwl*") do if exist "%%d\install-firmware.ps1" copy /y "%%d\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul || >> "%LEFT%" echo First start: the Wi-Fi and Bluetooth firmware script.
 if exist "%STAGE%\rk3576-drivers\install-firmware.ps1" copy /y "%STAGE%\rk3576-drivers\install-firmware.ps1" W:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 >nul || >> "%LEFT%" echo First start: the Wi-Fi and Bluetooth firmware script.
+rem Fix Wi-Fi (desktop-tools.ts), beside the firmware fetcher it runs.
+if exist "%STAGE%\rk3576-drivers\woa-wifi-fix.ps1" copy /y "%STAGE%\rk3576-drivers\woa-wifi-fix.ps1" W:\Windows\Setup\Scripts\woa-wifi-fix.ps1 >nul
 rem The package's other firmware scripts (driver-package.ts FirmwareScript: the TaishanPi 4M's G610 and
 rem RTL8852B files, found as install.cmd /online finds them), with their list, for woa-firstboot.ps1's
 rem driver-firmware step.

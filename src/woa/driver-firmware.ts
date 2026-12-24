@@ -88,5 +88,13 @@ export function firmwareFiles(board: BoardId, dirs: readonly string[], broadcom:
   return out;
 }
 
+/** The same commit's file at another server, for a computer that cannot reach the first one; null: there is none. */
+export function mirrorUrl(url: string): string | null {
+  const gh = /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([0-9a-f]{40})\/(.+)$/.exec(url);
+  if (gh) return `https://cdn.jsdelivr.net/gh/${gh[1]}@${gh[2]}/${gh[3]}`;
+  const lf = /^https:\/\/gitlab\.com\/kernel-firmware\/linux-firmware\/-\/raw\/([0-9a-f]{40})\/(.+)$/.exec(url);
+  return lf ? `https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/${lf[2]}?id=${lf[1]}` : null;
+}
+
 /** Where the files go on the staging volume; the install copies the folder over System32\drivers. */
 export const FIRMWARE_FILES_STAGE = 'rk3576-drivers/firmware-files';

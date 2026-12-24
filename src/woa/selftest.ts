@@ -34,7 +34,8 @@
 
 import { WOA_BOARDS, type BoardId } from './boards';
 import { BROADCOM_FILES, SCRIPT_FILES, WIFI_CHIP } from './driver-firmware';
-import { SOC } from './desktop-tools';
+import { DESKTOP_FOLDER, SOC } from './desktop-tools';
+import { WIFI_FIX_SCRIPT } from './driver-package';
 
 /**
  * Devices that have no Windows driver on purpose: woa-rk3576's
@@ -121,6 +122,7 @@ $noDriver = ${knownTable()}
 try {
   # Code 22 is a device disabled on purpose; anything else that is not 0 is a warning in Device Manager.
   $bad = Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object { ($_.ConfigManagerErrorCode -ne 0 -and $_.ConfigManagerErrorCode -ne 22) -or $_.Status -eq 'Error' -or $_.Status -eq 'Degraded' }
+  $wifiBad = $false
   foreach ($d in $bad) {
     $id = ($d.InstanceId -split '\\\\')[0..1] -join '\\'
     $k = $null
@@ -129,6 +131,7 @@ try {
     }
     if ($k) { $known.Add("$((T $k.En $k.Zh)): $($d.FriendlyName) [$id]"); continue }
     $problems.Add((T "Device: $($d.FriendlyName) [$id], code $($d.ConfigManagerErrorCode)" "设备：$($d.FriendlyName) [$id]，错误代码 $($d.ConfigManagerErrorCode)"))
+    if ($id -match '^(SD\\\\VID_02D0|PCI\\\\VEN_10EC&DEV_B852)') { $wifiBad = $true }
   }
 } catch { $problems.Add((T "Device Manager could not be read: $_" "无法读取设备管理器：$_")) }
 
@@ -205,11 +208,15 @@ $gone = @(MissingFirmware)
 if (-not $Now -and -not $Console) {
   for ($i = 0; $i -lt 60 -and $gone.Count -and -not (@('wifi-firmware', 'driver-firmware') | Where-Object { (StepState $_) -in 'waiting', 'failed', 'gave-up' }); $i++) { Start-Sleep -Seconds 5; $gone = @(MissingFirmware) }
 }
+$fixWifi = ''
+if (Test-Path (Join-Path $env:WINDIR 'Setup\\Scripts\\${WIFI_FIX_SCRIPT}')) { $fixWifi = T ' For Wi-Fi, "Fix Wi-Fi" in the "${DESKTOP_FOLDER.en}" folder on the desktop does it at once.' ' Wi-Fi 也可以马上用桌面“${DESKTOP_FOLDER['zh-CN']}”文件夹里的“修复 Wi-Fi”解决。' }
 if ($gone.Count) {
   $names = ($gone | ForEach-Object { Split-Path $_.File -Leaf }) -join ', '
-  $problems.Add((T "Firmware files are missing, so Wi-Fi, Bluetooth or the GPU do not work: $names. Connect a network cable with internet access; Windows downloads them and restarts once." "缺少固件文件，Wi-Fi、蓝牙或 GPU 无法工作：$names。请插上能上网的网线，Windows 会自动下载并重启一次。"))
+  $problems.Add((T "Firmware files are missing, so Wi-Fi, Bluetooth or the GPU do not work: $names. Connect a network cable with internet access; Windows downloads them and restarts once.$fixWifi" "缺少固件文件，Wi-Fi、蓝牙或 GPU 无法工作：$names。请插上能上网的网线，Windows 会自动下载并重启一次。$fixWifi"))
 } elseif ($need.Count) { $notes.Add((T "Firmware files: $($need.Count) in place." "固件文件：$($need.Count) 个，均已就位。")) }
 elseif (-not $id) { $notes.Add((T 'Firmware files: not checked, the board is not known (-Board).' '固件文件：未检查，不知道是哪块开发板（-Board）。')) }
+
+if ($wifiBad -and -not $gone.Count -and $fixWifi) { $problems.Add((T 'Wi-Fi: the device does not work.' 'Wi-Fi：设备不工作。') + $fixWifi) }
 
 # The report.
 $os = Get-CimInstance Win32_OperatingSystem

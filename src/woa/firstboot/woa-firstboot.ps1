@@ -59,7 +59,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 6
+$FbVersion = 7
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -273,6 +273,18 @@ function Test-FirmwareFiles {
     return $true
 }
 
+# $null when a firmware script has somewhere to look: one of its servers' names resolves, or another
+# drive (a USB stick) has one of the files in its root or in $Sub. Else why not.
+function Test-FirmwareSource([string[]]$Servers, [string]$Sub, [string[]]$Files) {
+    foreach ($h in $Servers) { try { [void][Net.Dns]::GetHostAddresses($h); return $null } catch { } }
+    foreach ($d in @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.Name -ne "$env:SystemDrive\" })) {
+        foreach ($f in $Files) {
+            if ((Test-Path -LiteralPath (Join-Path $d.Name $f)) -or (Test-Path -LiteralPath (Join-Path (Join-Path $d.Name $Sub) $f))) { return $null }
+        }
+    }
+    return 'no network yet'
+}
+
 # The driver package's other firmware scripts (driver-package.ts FirmwareScript), copied by the install
 # with their list: scripts.tsv, one line per script, "<file>`t<driver folder>`t<what it installs>".
 # Each downloads from a pinned commit, checks the SHA-256 and exits 0 when its files are in place; a
@@ -407,7 +419,8 @@ $MachineSteps = [ordered]@{
         Always = $true
         Max = $MaxNetworkAttempts
         Needs = { (Test-Path -LiteralPath $FwScript) -and (@(Get-FirmwareFiles).Count -gt 0) }
-        Ready = { try { [void][Net.Dns]::GetHostAddresses('raw.githubusercontent.com'); $null } catch { 'no network yet' } }
+        # The script looks on a stick first, then asks GitHub, then jsDelivr.
+        Ready = { Test-FirmwareSource @('raw.githubusercontent.com', 'cdn.jsdelivr.net') 'brcm' @(Get-FirmwareFiles) }
         Check = { Test-FirmwareFiles }
         Act = {
             $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -File `"$FwScript`" -Chip $(Get-WifiChip)" 300
@@ -429,10 +442,7 @@ $MachineSteps = [ordered]@{
         Always = $true
         Max = $MaxNetworkAttempts
         Needs = { @(Get-DriverFirmware | Where-Object { Test-Path -LiteralPath $_.Path }).Count -gt 0 }
-        Ready = {
-            foreach ($h in @('gitlab.com', 'raw.githubusercontent.com')) { try { [void][Net.Dns]::GetHostAddresses($h); return $null } catch { } }
-            'no network yet'
-        }
+        Ready = { Test-FirmwareSource @('gitlab.com', 'git.kernel.org', 'raw.githubusercontent.com') 'rtw89' @('rtw8852b_fw-2.bin') }
         Check = { @(Get-DriverFirmware | Where-Object { (Test-Path -LiteralPath $_.Path) -and -not (Test-Path -LiteralPath $_.Done) }).Count -eq 0 }
         Act = {
             $res = @()
