@@ -94,10 +94,13 @@ describe('the contract', () => {
   it('two waits end before the board gives up', () => {
     for (const ms of [DISK_WAIT_MS, VM_WAIT_MS]) expect(2 * ms).toBeLessThan(TIMEOUT_S * 1000);
   });
-  it('looks only at USB disks of the right size, the likely ones first', () => {
+  it('looks only at USB disks of the right size', () => {
     const d = (description: string, size: number, isUSB: boolean) => ({ description, size, isUSB });
-    expect(candidates([d('Stick', 5, true), d('Rockchip USB Disk eMMC', 5, true), d('Other', 6, true), d('SSD', 5, false)], 5).map((x) => x.description)).toEqual(['Rockchip USB Disk eMMC', 'Stick']);
+    const all = [d('Stick', 5, true), d('Rockchip USB Disk eMMC', 5, true), d('Other', 6, true), d('SSD', 5, false)];
+    expect(candidates(all, 5).map((x) => x.description)).toEqual(['Stick', 'Rockchip USB Disk eMMC']);
+    expect(candidates(all, null)).toHaveLength(3);
   });
+
 });
 
 const BYTES = 40 * MIB;
@@ -293,6 +296,19 @@ describe('back to MaskROM', () => {
     expect(told).toEqual(['usb.wait.vm', 'usb.back.noDisk.again', 'usb.wait.vm']);
     for (const name of ['Parallels International GmbH.\nParallels ARM Virtual Machine', 'VMware, Inc.', 'QEMU', 'SystemProductName    REG_SZ    Virtual Machine']) expect(namesVirtualMachine(name)).toBe(true);
     for (const name of ['LENOVO\n21HMCTO1WW', 'ASUSTeK COMPUTER INC.', '']) expect(namesVirtualMachine(name)).toBe(false);
+  });
+  it('a Linux gadget with the USB ID, the size and even the name of the board: not even looked at', async () => {
+    const mine = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    const gadget = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    const usb = (more = {}) => ({ id: '1d6b:0104', maker: 'Rockchip', product: 'USB Disk eMMC', serial: `35880001${'0'.repeat(16)}101112131415161718191A1B1C1D1E1F`, ...more });
+    const foreign = usb({ maker: 'Linux 6.1.99 with dwc3-gadget', product: 'Multifunction Composite Gadget', serial: '0123456789' });
+    const who = async () => ({ '/dev/sdx': foreign, '/dev/sdy': usb() });
+    const { r } = await run({ disks: () => [gadget, mine], deps: { identities: who } });
+    expect(r.ok).toBe(true);
+    expect([gadget.opens, gadget.writes]).toEqual([0, 0]);
+    const alone = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    expect(failed((await run({ disks: () => [alone], deps: { identities: who } })).r).cause).toBe('no-disk');
+    expect(alone.opens).toBe(0);
   });
   it('only a disk of the same size that is not the board: never written', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, token: new Uint8Array(16).fill(9) });

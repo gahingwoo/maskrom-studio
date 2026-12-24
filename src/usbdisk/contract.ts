@@ -163,16 +163,12 @@ export async function readCard(read: ReadSectors, board: BoardId): Promise<{ inf
   return head && head.length === FIT_HEAD && crc32(head) === info.fit.crc ? { info, sectors } : null;
 }
 
-/** The name the firmware gives its disk. It proves nothing. */
-export const namedLikeBoard = (d: { description: string }): boolean => /USB.disk/i.test(d.description);
-
 /**
- * Only which disks are looked at: the name and the size prove nothing. The likely ones come first. Without a
- * size (a session from the board's menu) only disks with such a name.
+ * Only which disks are looked at: name and size prove nothing. Without a size (a session from the board's menu) all
+ * USB disks. Whether one of them could be the board says identity.ts.
  */
-export function candidates<T extends { description: string; size: number | null; isUSB: boolean | null }>(all: T[], bytes: number | null): T[] {
-  const named = (d: T) => (namedLikeBoard(d) ? 0 : 1);
-  return all.filter((d) => d.isUSB === true && !!d.size && (bytes === null ? named(d) === 0 : d.size === bytes)).sort((a, b) => named(a) - named(b));
+export function candidates<T extends { size: number | null; isUSB: boolean | null }>(all: T[], bytes: number | null): T[] {
+  return all.filter((d) => d.isUSB === true && !!d.size && (bytes === null || d.size === bytes));
 }
 
 /** What a board may do over USB disk mode; both false hides the choice. */

@@ -9,6 +9,8 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import type { DriveInfo } from '../shared/targets';
+import { knownUsbIds } from '../usbdisk/identity';
+import type { Identities } from './usb-identity';
 import { sessionDisk, type OpenDrive, type SeenDisk } from '../usbdisk/drive';
 
 export type DriveNow = { state: 'none' | 'several' } | ({ state: 'open' } & OpenDrive);
@@ -17,7 +19,9 @@ export type Ejected = { ok: true } | { ok: false; why: 'gone' | 'busy' | 'failed
 export interface DriveDeps {
   platform: string;
   drives(): Promise<DriveInfo[]>;
-  serials(drives: DriveInfo[]): Promise<Record<string, string | null>>;
+  /** The USB devices behind these drives (usb-identity.ts). */
+  identities(drives: DriveInfo[]): Promise<Identities>;
+  usbIds?(): string[];
   /** Runs a program; `ok` is false for any other end than 0. */
   run(cmd: string, args: string[]): Promise<{ ok: boolean; out: string }>;
   sleep?(ms: number): Promise<void>;
@@ -29,12 +33,8 @@ export const runProgram: DriveDeps['run'] = (cmd, args) => new Promise((resolve)
 
 /** The drive of the session with this token. */
 export async function driveNow(token: Uint8Array, d: DriveDeps): Promise<DriveNow> {
-  const all = await d.drives();
-  // Asking for serial numbers starts a program on every system: only for the drives that could be it.
-  const named = all.filter((x) => sessionDisk([x as SeenDisk], {}, token) !== null);
-  if (!named.length) return { state: 'none' };
-  const serials = await d.serials(named);
-  const x = sessionDisk(named as Array<DriveInfo & SeenDisk>, serials, token);
+  const all = (await d.drives()).filter((x) => x.isUSB !== false && !!x.size);
+  const x = sessionDisk(all as Array<DriveInfo & SeenDisk>, await d.identities(all), token, d.usbIds?.() ?? knownUsbIds());
   if (x === null) return { state: 'none' };
   if (x === 'several') return { state: 'several' };
   return { state: 'open', device: x.device, bytes: x.size!, writable: !x.isReadOnly, places: x.mountpoints.map((m) => ({ path: m.path, label: (m as { label?: string | null }).label ?? null })) };
