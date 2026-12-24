@@ -183,6 +183,7 @@ export async function main(argv: string[]): Promise<number> {
   // The app asks us to stop by sending "cancel". The drive is then left
   // half written, which the app says.
   sock.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });
+  const finished = endsWithApp(sock);
   let code = 0;
   try {
     await runWrite(args, send);
@@ -190,8 +191,19 @@ export async function main(argv: string[]): Promise<number> {
     send({ type: 'done', ok: false, reason: 'Writing stopped with an error.', detail: String((e as Error)?.message ?? e) });
     code = 1;
   }
+  finished();
   await new Promise<void>((r) => sock.end(r));
   return code;
+}
+
+/**
+ * The app was closed or killed: nobody sees this write any more, and the app started again could write the same
+ * drive at the same time. Call the result once the job is over.
+ */
+export function endsWithApp(sock: Pick<Socket, 'on' | 'off'>): () => void {
+  const gone = () => process.exit(4);
+  sock.on('close', gone);
+  return () => { sock.off('close', gone); };
 }
 
 /**
@@ -245,6 +257,8 @@ async function boardMain(argv: string[]): Promise<number> {
   const send = (m: HelperMessage) => { sock.write(`${JSON.stringify(m)}\n`); };
   send({ type: 'hello', token: get('token') });
   sock.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });
+  // The board's own firmware is finished without the app too: half of it would not start.
+  const finished = job.kind === 'firmware' || job.kind === 'spinor' ? () => {} : endsWithApp(sock);
   let code = 0;
   try {
     await runBoardJob(job, send);
@@ -252,6 +266,7 @@ async function boardMain(argv: string[]): Promise<number> {
     send({ type: 'done', ok: false, reason: 'Writing stopped with an error.', detail: String((e as Error)?.message ?? e) });
     code = 1;
   }
+  finished();
   await new Promise<void>((r) => sock.end(r));
   return code;
 }

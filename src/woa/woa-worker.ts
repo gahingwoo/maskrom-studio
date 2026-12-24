@@ -7,7 +7,7 @@
 // confirm what will be erased before anything is written.
 
 import { createRunner } from '../maskrom/runner';
-import { checkedRunner } from '../maskrom/checked-runner';
+import { checkedRunner, sayWhoHolds } from '../maskrom/checked-runner';
 import { prepareLoaderMode } from '../maskrom/loader-mode';
 // maskrom/worker.ts also listens for its own 'start' message; this worker
 // never sends one, so only its xhrSource is used here.
@@ -468,7 +468,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         loader, readHead: true, spotCheck: false, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: async (raw) => {
-          const c = job.orFresh ? await checkInstalled(board, raw) : null;
+          const c = job.orFresh ? await checkInstalled(board, raw, image) : null;
           if (c && 'stop' in c) return c;
           if (c?.state === 'absent') return keepFirst(() => planFreshInstall(board, image, c, job.settings, hooks.log))(c.probe);
           return planUpgrade({
@@ -592,7 +592,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           : m.rockusb ? { checkHeadBytes: TRUSTED_READ_BYTES } : {}),
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
-          const c = job.orFresh ? await checkInstalled(board, p) : null;
+          const c = job.orFresh ? await checkInstalled(board, p, image) : null;
           if (c && 'stop' in c) return c;
           if (c?.state === 'absent') return planFreshInstall(board, image, c, job.settings, hooks.log);
           const r = await firmwareRegions(board, target, image, p);
@@ -604,7 +604,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         confirm,
       }, hooks);
     }
-    const out = outcome(!result.ok && refused ? { ...result, reason: refused } : result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb);
+    const ended = outcome(!result.ok && refused ? { ...result, reason: refused } : result, board.spi ? 'SPI NOR flash' : 'eMMC', runner, !!rockusb);
+    const out = rockusb ? ended : await sayWhoHolds(ended, board.maskromPid);
     post({ type: 'result', result: result.usb ? { ...out, usb: result.usb, ...(!out.ok && 'partly' in result.usb && result.usb.partly ? { partly: 'eMMC' } : {}) } : out });
   } catch (e) {
     const text = String((e as Error)?.message ?? e);

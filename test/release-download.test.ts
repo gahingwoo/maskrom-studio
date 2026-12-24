@@ -23,7 +23,7 @@ let base = '';
 beforeAll(async () => {
   server = createServer((req, res) => {
     requests.push(`${req.url ?? ''}${req.headers.range ? ` ${req.headers.range}` : ''}`);
-    const m = /^\/(ok|slow|swapped|norange|flaky|cut)\/image\.img\.xz(?:\.part(\d))?$/.exec(req.url ?? '');
+    const m = /^\/(ok|slow|swapped|norange|flaky|cut|short|mute)\/image\.img\.xz(?:\.part(\d))?$/.exec(req.url ?? '');
     if (!m) {
       res.statusCode = 404;
       res.end();
@@ -53,6 +53,8 @@ beforeAll(async () => {
     }
     res.setHeader('content-length', data.length);
     res.write(data.subarray(0, 1000));
+    // Every answer breaks off after 100000 bytes; or stops there and says nothing more.
+    if ((m[1] === 'short' && data.length > 100000) || (m[1] === 'mute' && !r)) { res.write(data.subarray(1000, 100000), () => { if (m[1] === 'short') setTimeout(() => res.destroy(), 100); }); return; }
     // The second part slow enough to be cancelled.
     if (m[1] === 'slow' && m[2] === '2') setTimeout(() => res.end(data.subarray(1000)), 2000);
     // The first answer of a whole file breaks off after 250000 bytes.
@@ -193,6 +195,18 @@ describe('going on after a failure', () => {
     // had reached the disk before it broke off, it asks for the whole file again.
     expect(requests[1]).toMatch(/^\/cut\/image\.img\.xz( bytes=\d+-)?$/);
     expect(requests).toHaveLength(2);
+  });
+
+  it('gets through a line that breaks off more often than it would try a dead server', async () => {
+    const path = await downloadReleaseFile(whole('short'), cache('short-lines'), () => {}, undefined, f, { retries: 2, backoffMs: 1 });
+    expect(readFileSync(path).equals(image)).toBe(true);
+  });
+
+  it('gives up a connection that says nothing, goes on in a new one, and names it when that does not help', async () => {
+    const path = await downloadReleaseFile(whole('mute'), cache('mute'), () => {}, undefined, f, { backoffMs: 1, stallMs: 300 });
+    expect(readFileSync(path).equals(image)).toBe(true);
+    const never: FetchFn = (_u, i) => new Promise((_r, no) => { i!.signal!.addEventListener('abort', () => no(new Error('aborted'))); });
+    await expect(downloadReleaseFile(whole(), cache('never'), () => {}, undefined, never, { retries: 1, backoffMs: 1, stallMs: 50 })).rejects.toThrow(/^ETIMEDOUT: the download server sent nothing/);
   });
 
   it('waits out a few server errors before giving up', async () => {

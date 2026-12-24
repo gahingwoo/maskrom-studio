@@ -57,6 +57,8 @@ export type BoardJob =
 export type DriveJob = Extract<BoardJob, { kind: 'stage-disk' | 'factory-card' }>;
 
 const CHUNK = 4 << 20;
+/** Lets the message "cancel", or the end of the app, be heard between two pieces (write-helper.ts). */
+const breathe = () => new Promise<void>((r) => setImmediate(r));
 
 async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
   fail: (reason: string, detail?: string) => void): Promise<void> {
@@ -189,6 +191,7 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
         h.update(b);
         let w = 0;
         while (w < n) w += writeSync(fd, b, w, n - w, r.lba * 512 + off + w);
+        await breathe();
         done += n;
         send({ type: 'progress', stage: 'write', bytes: done, percent: Math.floor((done * 100) / total),
           speed: done / Math.max(0.001, (Date.now() - started) / 1000) });
@@ -215,6 +218,7 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
           got += k;
         }
         h.update(b.subarray(0, n));
+        await breathe();
         checked += n;
         send({ type: 'progress', stage: 'verify', bytes: checked, percent: Math.floor((checked * 100) / total), speed: 0 });
       }

@@ -502,7 +502,7 @@ export function App() {
     );
   })();
   // A failed download says what to do, with the system's own words kept for a search.
-  const NETWORK = /^net::ERR_[A-Z_]+|fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|socket hang up/i;
+  const NETWORK = /^net::ERR_[A-Z_]+|fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE|socket hang up/i;
   const errorText = (e: string) => (/^[a-z]+\.[a-z.]+$/.test(e) ? t(e)
     : NETWORK.test(e) ? t('error.network', { code: NETWORK.exec(e)![0] }) : msg(e));
 
@@ -809,7 +809,7 @@ export function App() {
       return { ok: true, title: okTitle, ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
     return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
-      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found|^The board did not switch from Loader mode|^The board is in Loader mode, which/.test(r.reason) ? { help: 'noBoard' as const }
+      ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found|^The board is connected, but another program|^The board did not switch from Loader mode|^The board is in Loader mode, which/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
 

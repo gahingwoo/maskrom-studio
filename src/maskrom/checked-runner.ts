@@ -9,6 +9,9 @@
 //   could be there after the confirmation. Before the first write it is asked
 //   again: still one board, the right chip, the same storage, and the same
 //   partition table as when the plan was made.
+// - A command that gets no answer ends: WebUSB has no timeouts, so without
+//   this a loader that hangs would keep the job waiting for ever. While data
+//   moves the time starts again.
 // - It knows whether a write command was sent, so that a failure after that
 //   can say what it leaves behind (woa/before-write.ts outcome).
 //
@@ -16,7 +19,7 @@
 // the partition table is added here.
 
 import type { ByteSink } from './rkcore';
-import { parseFlashSize, parseList, type Runner } from './sequence';
+import { parseFlashSize, parseList, STUCK, type Runner } from './sequence';
 
 export interface WatchedRunner extends Runner {
   /** Whether a write command was sent to the board. */
@@ -39,6 +42,20 @@ export function listedPids(lines: string[]): number[] {
   });
 }
 
+/** Longer than an eMMC takes to clean up, and as long as the USB helper of Windows and the USB disk mode wait. */
+export const NO_ANSWER_MS = 60_000;
+
+/** Starts the reason when the board is on USB but cannot be opened; the page has help for it. */
+export const HELD = 'The board is connected, but another program or a virtual machine is using it.';
+
+/** ld does not list a board that cannot be opened, so the job ends with "No board"; the browser's own list still has it. */
+export async function sayWhoHolds<R extends { ok: boolean; reason?: string }>(r: R, pid: number,
+  usb = (navigator as unknown as { usb?: { getDevices(): Promise<Array<{ vendorId: number; productId: number }>> } }).usb): Promise<R> {
+  if (r.ok || !r.reason?.startsWith('No board in MaskROM mode was found')) return r;
+  const there = (await usb?.getDevices().catch(() => []) ?? []).some((d) => d.vendorId === 0x2207 && d.productId === pid);
+  return there ? { ...r, reason: `${HELD} Close that program and try again. Nothing was written.` } : r;
+}
+
 /** Passes everything on and keeps the first 34 sectors. */
 class Head implements ByteSink {
   bytes = new Uint8Array(TABLE_BYTES);
@@ -52,7 +69,7 @@ class Head implements ByteSink {
 }
 
 /** `pid`: the USB product ID of the chosen board's chip (woa/boards.ts maskromPid). */
-export function checkedRunner(r: Runner, pid: number): WatchedRunner {
+export function checkedRunner(tool: Runner, pid: number, noAnswerMs = NO_ANSWER_MS): WatchedRunner {
   let wrote = false;
   let fault: string | null = null;
   /** The storage as rfi last named it, since the last cs; null when it did not answer. */
@@ -61,6 +78,22 @@ export function checkedRunner(r: Runner, pid: number): WatchedRunner {
   let table: Uint8Array | null = null;
   const sinks = new Map<string, Head>();
   const stop = (why: string): never => { fault = why; throw new Error(why); };
+  /** Time without an answer or data, counted in steps: a computer that slept does not add its night. */
+  let quiet = 0;
+  const every = Math.min(1000, noAnswerMs / 10);
+  const r: Runner = {
+    async run(args) {
+      quiet = 0;
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const silent = new Promise<null>((resolve) => { timer = setInterval(() => { quiet += every; if (quiet >= noAnswerMs) resolve(null); }, every); });
+      try {
+        return await Promise.race([tool.run(args), silent]) ?? stop(`${STUCK} (${args[0]}: no answer in ${Math.round(noAnswerMs / 1000)} s)`);
+      } finally { clearInterval(timer); }
+    },
+    mountSource: (s) => tool.mountSource({ size: s.size, read: (at, n) => { const d = s.read(at, n); quiet = 0; return d; } }),
+    mountSink: (s) => tool.mountSink({ write: (c) => { quiet = 0; s.write(c); } }),
+    writeFile: (n, d) => tool.writeFile(n, d),
+  };
   const mountSink = (to: ByteSink | null) => { const h = new Head(to); const path = r.mountSink(h); sinks.set(path, h); return path; };
 
   const ask = async (args: string[]) => {

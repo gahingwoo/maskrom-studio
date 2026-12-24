@@ -12,7 +12,7 @@
 // first write its flash and its partition table must be what was read.
 
 import type { ByteSink, ByteSource } from '../maskrom/rkcore';
-import type { Runner } from '../maskrom/sequence';
+import { STUCK, type Runner } from '../maskrom/sequence';
 import { factoryGpt, SPARSE_MAGIC, sparsePieces } from './factory';
 import { capability, changeStorage, chipInfo, flashInfo, type FlashInfo, loaderEntries, makerName, readLba, resetDevice, SECTOR, sendLoader, TO_MASKROM, writeLba } from './protocol';
 import { HelperGone, type Transport, type UsbDevice } from './transport';
@@ -62,9 +62,6 @@ export function inLoaderMode(d: UsbDevice): boolean {
   const serial = serialOf(d);
   return serial !== null && serial.toUpperCase() !== 'ROCKCHIP';
 }
-
-/** The board or its driver is left in a state only unplugging ends; the page shows how (messages.ts stuck.*). */
-export const STUCK = 'The board does not answer over USB any more. Unplug it from power and from this computer, put it into MaskROM mode again, connect it and try again.';
 
 /** No further command can work until the board was unplugged. */
 export class BoardStuck extends Error {

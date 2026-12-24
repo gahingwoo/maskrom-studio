@@ -24,6 +24,8 @@ export const TRUSTED_READ_BYTES = 32 * 1024 * 1024;
 
 /** The start of the reason when the board left the USB bus during a job (the page shows how to get it back). */
 export const BOARD_GONE = 'The board was disconnected.';
+/** Everything was sent, but the board left before it was read back: not a bad write, and not a good one either. */
+export const GONE_CHECKING = `${BOARD_GONE} Everything was written, but not all of it was checked: run the same write again.`;
 const FILLER = 0xcc;
 const SAMPLE = 64 * 1024;
 
@@ -136,6 +138,8 @@ function samplesOf(r: Region): Array<{ off: number; len: number }> {
 
 export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks): Promise<RegionResult> {
   let written = 0;
+  /** The board has left the USB bus: a read that failed says nothing about what is on the storage then. */
+  const gone = async () => { try { return parseList((await r.run(['ld'])).lines) === 'none'; } catch { return true; } };
   const step = async (args: string[], what: string) => {
     if (hooks.cancelled()) throw new Stop('Cancelled.');
     hooks.log(`$ rkdeveloptool ${args.join(' ')}`);
@@ -171,9 +175,11 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       const deadline = job.reconnectTimeout ?? 20000;
       let waited = 0;
       let seen = false;
+      let several = false;
       while (waited < deadline) {
         if (hooks.cancelled()) throw new Stop('Cancelled.');
         const m = parseList((await r.run(['ld'])).lines);
+        several = m === 'several';
         if (m === 'loader' || m === 'maskrom') {
           seen = true;
           capacity = await rfi();
@@ -182,6 +188,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
         await hooks.sleep(500);
         waited += 500;
       }
+      if (!seen && several) return { ok: false, written, reason: 'More than one Rockchip device is connected. Leave only the board you want to write.' };
       if (!seen) {
         return { ok: false, written, reason: `${BOARD_GONE} It did not come back after the loader was sent.`,
           detail: 'Unplug the USB cable, put the board in MaskROM mode again and retry.' };
@@ -206,6 +213,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       head = await readSectors(r, 0, 34);
       if (!head) hooks.log('Reading the partition table failed.');
     }
+    let unread = false;
     const read = async (lba: number, sectors: number) => {
       for (let i = 1; i <= 3; i++) {
         hooks.log(`$ rkdeveloptool rl ${lba} ${sectors}${i > 1 ? ` (try ${i})` : ''}`);
@@ -213,10 +221,14 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
         if (got && got.length === sectors * SECTOR) return got;
         await hooks.sleep(1000);
       }
+      unread = true;
       return null;
     };
     const planned = await job.plan({ capacity, head, manufacturer, read });
-    if ('stop' in planned) return { ok: false, reason: planned.stop, written };
+    if ('stop' in planned) {
+      if ((unread || (job.readHead && !head)) && await gone()) return { ok: false, reason: `${BOARD_GONE} Nothing was written.`, detail: planned.stop, written };
+      return { ok: false, reason: planned.stop, written };
+    }
     const { regions, summary } = planned;
     if (capacity !== null) {
       for (const g of regions) {
@@ -269,6 +281,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
           checks.samples++;
           const same = got !== null && sameBytes(got.subarray(0, s.len), want);
           if (same) { checks.matched++; continue; }
+          if (!got && await gone()) return { ok: false, written, reason: GONE_CHECKING };
           const trusted = at + s.len <= TRUSTED_READ_BYTES;
           if (trusted) {
             return { ok: false, written, reason: `${g.label} does not read back as written (sector ${at / SECTOR}). Write it again.` };
@@ -291,6 +304,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
         for (let at = start; at < end; at += CHUNK) {
           const len = Math.min(CHUNK, end - at);
           const got = await readSectors(r, at / SECTOR, Math.ceil(len / SECTOR));
+          if (!got && await gone()) return { ok: false, written, reason: GONE_CHECKING };
           if (!got || !sameBytes(got.subarray(0, len), g.source.read(at - start, len))) {
             return { ok: false, written, reason: `${g.label} does not read back as written (sector ${at / SECTOR}). Write it again.` };
           }
@@ -311,9 +325,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       const partly = written > 0 ? ` The ${job.storage?.label ?? 'eMMC'} is only partly written: run the same write again.` : '';
       // A command that failed because the board went away (cable pulled, board reset) says so.
       if (e.message !== 'Cancelled.' && !hooks.cancelled()) {
-        let gone = false;
-        try { gone = parseList((await r.run(['ld'])).lines) === 'none'; } catch { gone = true; }
-        if (gone) return { ok: false, reason: `${BOARD_GONE}${partly}`, detail: e.message, written };
+        if (await gone()) return { ok: false, reason: `${BOARD_GONE}${partly}`, detail: e.message, written };
       }
       return { ok: false, reason: `${e.message}${partly}`, written };
     }

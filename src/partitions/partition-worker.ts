@@ -3,7 +3,7 @@
 // WASM rkdeveloptool or, on Windows, the Rockusb helper, as woa-worker.ts.
 
 import { createRunner } from '../maskrom/runner';
-import { checkedRunner } from '../maskrom/checked-runner';
+import { checkedRunner, sayWhoHolds } from '../maskrom/checked-runner';
 import { prepareLoaderMode } from '../maskrom/loader-mode';
 // maskrom/worker.ts also listens for its own 'start' message; this worker never sends one.
 import { xhrSource } from '../maskrom/worker';
@@ -87,7 +87,7 @@ self.addEventListener('message', async (ev: MessageEvent<PartsRequest>) => {
       },
       log, sleep,
     });
-    post({ type: 'result', result });
+    post({ type: 'result', result: m.rockusb ? result : await sayWhoHolds(result, board.maskromPid) });
   } catch (e) {
     post({ type: 'result', result: { ok: false, written: 0, reason: 'The MaskROM writer could not start.', detail: String((e as Error)?.message ?? e) } });
   }

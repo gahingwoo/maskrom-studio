@@ -65,6 +65,15 @@ export async function checkNewImage(image: ByteSource, boardId: string): Promise
   return info;
 }
 
+/**
+ * The power went while the FIT was written: it cannot be read any more, but the settings behind it are still a
+ * variable store. Without this the only way left would be the whole image, which drops the installed systems.
+ */
+export async function interrupted(read: NonNullable<Probe['read']>, slot: FirmwareInfo['nvdata']): Promise<boolean> {
+  const b = await read(slot.lba, 1);
+  return !!b && isVariableStore(b);
+}
+
 export async function planUpgrade(u: UpgradeInput): Promise<{ regions: Region[]; summary: UpgradeSummary } | { stop: string }> {
   const { probe } = u;
   if (!probe.head) return { stop: 'The partition table could not be read from the eMMC. Nothing was written.' };
@@ -78,7 +87,11 @@ export async function planUpgrade(u: UpgradeInput): Promise<{ regions: Region[];
   if (typeof next === 'string') return { stop: `${next} Nothing was written.` };
   if (!probe.read) return { stop: 'The board cannot be read. Nothing was written.' };
   const read = probe.read;
-  const installed = await readFirmware(async (o, n) => read(o / SECTOR, Math.ceil(n / SECTOR)));
+  let installed = await readFirmware(async (o, n) => read(o / SECTOR, Math.ceil(n / SECTOR)));
+  if (typeof installed === 'string' && await interrupted(read, next.nvdata)) {
+    u.log(`The firmware on the eMMC is damaged (${installed}), but its UEFI settings are there: an earlier write was interrupted, and this one repairs it.`);
+    installed = { ...next, version: null, stampBoard: null };
+  }
   if (typeof installed === 'string') {
     return { stop: `The eMMC does not hold edk2-rk3576 firmware that can be read (${installed}) Write "UEFI firmware, whole image" instead. Nothing was written.` };
   }

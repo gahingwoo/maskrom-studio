@@ -38,6 +38,12 @@ export async function readDriveIds(drives: Array<{ device: string; size: number 
   return out;
 }
 
+/** A failed write to a drive that is not there any more (`size` null) says so, in place of the system's error. */
+export function driveLeft<R extends { ok: boolean; reason?: string; detail?: string }>(r: R, size: number | null): R {
+  if (r.ok || size !== null || /Nothing was written|^Cancelled/.test(String(r.reason))) return r;
+  return { ...r, reason: 'The drive was disconnected while it was written, so it is only partly written. Connect it again, choose it in the list and write it again.', detail: [r.reason, r.detail].filter(Boolean).join(' ') };
+}
+
 export type ReadIds = typeof readDriveIds;
 
 /** Why `device` is not the drive that was confirmed, as a sentence; null when it is. `size` is what it has now. */

@@ -50,6 +50,14 @@ export interface FakeOptions {
   readStatus?: number;
   /** Fail this many reads that start at this sector. */
   badRead?: { lba: number; times: number };
+  /** The cable is pulled (the device is gone) when this many bytes were written; it comes back with `plugIn()`. */
+  pullAfterWritten?: number;
+  /** The cable is pulled when this many bytes were read. */
+  pullAfterRead?: number;
+  /** A command (its number) that never gets an answer. */
+  silentOn?: number;
+  /** Another program, or a virtual machine, has the device open. */
+  busy?: boolean;
 }
 
 class Storage {
@@ -138,6 +146,23 @@ export class FakeBoard {
     setTimeout(() => { this.devices = [new FakeUsbDevice(this, true, !this.opts.loaderLooksLikeMaskrom)]; }, 300);
   }
 
+  written = 0;
+  readBytes = 0;
+  /** Counts what moved; true when the cable goes now. */
+  moved(kind: 'written' | 'readBytes', n: number): boolean {
+    this[kind] += n;
+    const at = kind === 'written' ? this.opts.pullAfterWritten : this.opts.pullAfterRead;
+    if (at === undefined || this[kind] < at) return false;
+    this.devices = [];
+    return true;
+  }
+
+  /** Connected again after a pull, in MaskROM mode; what was written stays. */
+  plugIn() {
+    this.opts = { ...this.opts, pullAfterWritten: undefined, pullAfterRead: undefined };
+    this.devices = [new FakeUsbDevice(this, false)];
+  }
+
   /** Reset with subcode 3, in Loader mode. */
   toMaskrom() {
     this.toMaskromResets++;
@@ -168,7 +193,12 @@ class FakeUsbDevice {
     this.productId = board.opts.productId ?? 0x350e;
   }
 
-  async open() { this.opened = true; }
+  async open() {
+    if (this.board.opts.busy) throw new DOMException('Unable to claim interface.', 'NetworkError');
+    this.opened = true;
+  }
+  /** WebUSB's error for a transfer to a device that has left. */
+  private here() { if (!this.board.devices.includes(this)) throw new DOMException('The device was disconnected.', 'NotFoundError'); }
   async close() { this.opened = false; }
   async selectConfiguration() {}
   async claimInterface() {}
@@ -212,6 +242,7 @@ class FakeUsbDevice {
   }
 
   async transferOut(_ep: number, data: DataView) {
+    this.here();
     const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
     if (!this.loader) return { status: 'stall', bytesWritten: 0 };
     if (this.pending && this.pending.op === 0x15) {
@@ -221,6 +252,7 @@ class FakeUsbDevice {
         this.csw(p.tag, 1);
       } else {
         st.write(p.addr * SECTOR, bytes);
+        if (this.board.moved('written', bytes.length)) this.here();
         this.csw(p.tag, this.board.opts.writeStatus ?? 0);
       }
       this.pending = null;
@@ -236,6 +268,7 @@ class FakeUsbDevice {
     const count = v.getUint16(22, false);
     const cmd = { op, tag, addr, count, reserved, len };
     this.board.log.push(`cmd 0x${op.toString(16)}`);
+    if (this.board.opts.silentOn === op) return new Promise<never>(() => {});
     if (this.board.opts.lacks?.includes(op)) { this.csw(tag, 1); return { status: 'ok', bytesWritten: bytes.length }; }
     switch (op) {
       case 0x2a: { // CHANGE_STORAGE
@@ -267,6 +300,7 @@ class FakeUsbDevice {
         const st = this.board.storages.get(this.board.current)!;
         const off = addr * SECTOR;
         const data = st.read(off, count * SECTOR);
+        if (this.board.moved('readBytes', data.length)) this.here();
         const { corruptReadAt, fillerFrom, badRead } = this.board.opts;
         if (badRead && badRead.lba === addr && badRead.times > 0) { badRead.times--; this.inQueue.push(data); this.csw(tag, 1); break; }
         if (corruptReadAt !== undefined && corruptReadAt >= off && corruptReadAt < off + data.length) {
@@ -305,6 +339,7 @@ class FakeUsbDevice {
   }
 
   async transferIn(_ep: number, length: number) {
+    this.here();
     const next = this.inQueue.shift();
     if (!next) return { status: 'stall', data: new DataView(new ArrayBuffer(0)) };
     if (next.length > length) {

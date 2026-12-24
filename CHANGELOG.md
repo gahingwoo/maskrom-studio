@@ -78,6 +78,14 @@ Fixed:
 - Two copies of the app no longer run at once and delete each other's files.
 - Working files are removed after a job, also after a failed one.
 - On a 4 GB board Windows' services share processes (recommended trimming).
+- "Try again" after an interrupted firmware update finishes the update. If the
+  power went in the wrong moment, the app used to ask for the whole image,
+  which removes the installed systems.
+- A board that stops answering ends the job after a minute, on Linux and macOS
+  too. A cable pulled during the check, and another program that holds the
+  board, are named as what they are.
+- Downloads go on after a connection that breaks off often or falls silent.
+- Closing the app also ends a write to a card or drive.
 
 Linux and Windows files come first; the macOS files are added to the same
 release when they are built. Every package holds the licence texts

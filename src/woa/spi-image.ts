@@ -81,6 +81,8 @@ export interface SpiBoardState {
   settings: 'store' | 'empty' | 'other';
   /** The firmware the board's flash holds, or why none was found. */
   installed: SpiFirmwareInfo | string;
+  /** A boot loader (idblock, "RKNS") is at sector 64. */
+  loader: boolean;
   /** The settings blocks as read, for the copy kept on the computer. */
   data: Uint8Array;
 }
@@ -91,12 +93,15 @@ export async function readSpiBoard(read: (lba: number, sectors: number) => Promi
   const data = await read(spi.nvdataLba, SPI_SETTINGS_BYTES / SECTOR);
   if (!data) return `The UEFI settings could not be read from the SPI NOR flash (sector ${spi.nvdataLba}). Nothing was written.`;
   const installed = await readSpiFirmware(async (o, n) => read(o / SECTOR, Math.ceil(n / SECTOR)), spi.fitLba, false);
-  return { settings: isVariableStore(data) ? 'store' : isEmptySlot(data) ? 'empty' : 'other', installed, data };
+  const idb = await read(64, 1);
+  return { loader: !!idb && String.fromCharCode(...idb.subarray(0, 4)) === 'RKNS', settings: isVariableStore(data) ? 'store' : isEmptySlot(data) ? 'empty' : 'other', installed, data };
 }
 
 /** Why keeping the settings on this flash would leave a board that cannot read them, or null. */
 export function spiKeepProblem(s: SpiBoardState, b: WoaBoard): string | null {
   const whole = '"UEFI firmware" (the whole flash, which resets the settings)';
+  // The power went while the FIT was written: the boot loader and the settings are there, and this write repairs the rest.
+  if (typeof s.installed === 'string' && s.settings === 'store' && s.loader) return null;
   if (typeof s.installed === 'string') {
     return `The SPI NOR flash does not hold edk2-rk3576 firmware (${s.installed}), so it has no UEFI settings to keep. Choose ${whole} instead. Nothing was written.`;
   }
