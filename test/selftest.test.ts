@@ -64,7 +64,8 @@ describe('first-desktop self-test', () => {
     const from = ps.indexOf('if ($problems.Count -eq 0) {');
     const block = ps.slice(from, ps.indexOf('\n  return\n', from));
     expect(from).toBeGreaterThan(0);
-    expect(block).toContain("Join-Path $env:LOCALAPPDATA 'Maskrom Studio'");
+    expect(ps).toContain("$own = Join-Path $env:LOCALAPPDATA 'Maskrom Studio'");
+    expect(block).toContain('$saved = SaveReport @($own)');
     // The only message box there is behind -Now, and there is no issue link.
     expect(block).toMatch(/if \(\$Now\) \{[\s\S]*MessageBox\]::Show/);
     expect(block.split('MessageBox]::Show').length).toBe(2);
@@ -72,6 +73,14 @@ describe('first-desktop self-test', () => {
     expect(block).not.toContain("GetFolderPath('Desktop')");
     // Not connected yet is a note, not a problem.
     expect(ps).toContain("$notes.Add((T 'Network: not connected");
+  });
+
+  it('names the place the report was really saved in', () => {
+    expect(ps).not.toMatch(/on the desktop \(|在桌面上/);
+    expect(ps).toContain('$saved = SaveReport @($desktop, $own)');
+    for (const x of ['This report is saved here: $saved', '这份报告保存在：$saved', 'The full report is saved here: $saved', '完整报告保存在：$saved']) expect(ps).toContain(x);
+    // The path names the user: it is shown here and is not in the issue.
+    expect(ps).toContain('$issue = $report\n');
   });
 
   it('only opens a prefilled issue when asked, never sends anything itself', () => {

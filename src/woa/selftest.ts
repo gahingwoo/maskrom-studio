@@ -237,16 +237,30 @@ function MessageBoxStyle {
   [System.Windows.Forms.Application]::EnableVisualStyles()
 }
 
+# Writes the report into the first of these folders that takes it, and says where it is: the message names that place.
+function SaveReport([string[]]$Folders) {
+  foreach ($d in $Folders) {
+    if (-not $d) { continue }
+    try {
+      New-Item -ItemType Directory -Force -Path $d -ErrorAction Stop | Out-Null
+      $f = Join-Path $d 'Rockchip-selftest.txt'
+      Set-Content -LiteralPath $f -Value $report -Encoding UTF8 -ErrorAction Stop
+      return $f
+    } catch {}
+  }
+}
+$desktop = [Environment]::GetFolderPath('Desktop')
+$own = Join-Path $env:LOCALAPPDATA 'Maskrom Studio'
+
 # Nothing to act on: the report goes to the user's app data folder, and on the first run nothing is shown.
 if ($problems.Count -eq 0) {
-  try {
-    $dir = Join-Path $env:LOCALAPPDATA 'Maskrom Studio'
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Set-Content -Path (Join-Path $dir 'Rockchip-selftest.txt') -Value $report -Encoding UTF8
-  } catch {}
+  $saved = SaveReport @($own)
+  # One of an earlier run on the desktop would still name problems that are gone.
+  if ($desktop -and (Test-Path -LiteralPath (Join-Path $desktop 'Rockchip-selftest.txt'))) { $saved = SaveReport @($desktop, $own) }
   if ($Now) {
     MessageBoxStyle
-    [System.Windows.Forms.MessageBox]::Show((T 'All checks passed.' '全部检查通过。') + $nl + $nl + $report, $title, 'OK', 'Information') | Out-Null
+    $where = if ($saved) { $nl + $nl + (T "This report is saved here: $saved" "这份报告保存在：$saved") } else { '' }
+    [System.Windows.Forms.MessageBox]::Show((T 'All checks passed.' '全部检查通过。') + $nl + $nl + $report + $where, $title, 'OK', 'Information') | Out-Null
   }
   return
 }
@@ -254,11 +268,12 @@ if ($problems.Count -eq 0) {
 # Something to look at: the report on the desktop, a short message, and the issue link.
 # The message holds what matters, since opening the .txt needs a working Notepad app,
 # which some images do not have (trim.ts, notepadFixCmd).
-try { Set-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Rockchip-selftest.txt') -Value $report -Encoding UTF8 } catch {}
+$saved = SaveReport @($desktop, $own)
+$where = if ($saved) { T "The full report is saved here: $saved" "完整报告保存在：$saved" } else { T 'The full report could not be saved.' '完整报告无法保存。' }
 $list = ($problems | ForEach-Object { "- $_" }) -join $nl
 $body = if ($Now) { $report } else { $list }
 $text = (T 'The self-test found something that may need a look:' '自检发现以下可能需要检查的地方：') + $nl + $nl + $body + $nl + $nl +
-  (T 'The other checks passed. The full report is on the desktop (Rockchip-selftest.txt).' '其他检查都通过了。完整报告在桌面上（Rockchip-selftest.txt）。') + $nl + $nl +
+  (T 'The other checks passed.' '其他检查都通过了。') + $nl + $where + $nl + $nl +
   (T 'Open a prefilled report on GitHub? Nothing is sent until you submit it there.' '要在 GitHub 上打开预先填好的问题报告吗？在那里提交之前不会发送任何内容。')
 MessageBoxStyle
 $r = [System.Windows.Forms.MessageBox]::Show($text, $title, 'YesNo', 'Information')
