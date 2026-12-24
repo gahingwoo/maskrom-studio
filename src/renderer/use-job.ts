@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { choicesFor, job, pickBoard, pickTask, pickWindows, say, setMode, start, type Choices, type Job, type Mode, type Speaker, type Task, type Text, type World } from '../job';
 import { driveDifference } from '../shared/drive-id';
 import { formatBytes } from '../shared/format';
-import type { ArmbianChoice, BoardHereInfo, Releases, UpgradeImage, WindowsChoice } from '../shared/ipc';
+import { isLocalImage, type ArmbianChoice, type BoardHereInfo, type Releases, type UpgradeImage, type WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import { defaultLanguage, windowsZoneFor } from '../shared/windows-intl';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from '../woa/armbian-restore';
@@ -14,6 +14,9 @@ import { hybridOnSd, minDiskBytes, woaBoard, type BoardId } from '../woa/boards'
 import { settingOptions } from '../woa/uefi-settings';
 import { api } from './common';
 import { useI18n } from './i18n';
+
+/** The row for an Armbian image on this computer is chosen, and no file yet. */
+export const LOCAL_ROW = 'local:';
 
 /** Something the app asks for: on its way, there, or why not. */
 export type Asked<X> = X | { error: string } | 'looking' | null;
@@ -34,7 +37,9 @@ export interface JobView {
   setMode(m: Mode): void;
   lists: { loading: boolean; load(force: boolean): Promise<void> };
   /** What Armbian publishes for the board, and the chosen image of it, for either task. */
-  armbian: { offers: Asked<ArmbianOffer[]>; image: Asked<ArmbianChoice>; again(): void };
+  armbian: { offers: Asked<ArmbianOffer[]>; image: Asked<ArmbianChoice>; again(): void;
+    /** An image on this computer instead; `note`: how far the reading of it is. */
+    local: { error: string | null; note: string | null; choose(): Promise<void>; /** A file a program named, as if it had been picked; Simple mode keeps the image it has when the file is no good. */ take(r: ArmbianChoice | { error: string }): void; clear(): void } };
   /** `take`: a file a program named (an assistant, the command line), as if it had been picked. */
   windows: { error: string | null; choose(file?: File): Promise<void>; take(r: WindowsChoice | { error: string }): void };
   factory: { error: string | null; choose(): Promise<void> };
@@ -118,7 +123,8 @@ export function useJob(running: boolean): JobView {
     if (!wanted || !c.board || !ARMBIAN_RESTORE[c.board]) return undefined;
     let live = true;
     setOffers('looking');
-    setImages({});
+    // A file of this computer does not depend on the list.
+    setImages((x) => Object.fromEntries(Object.entries(x).filter(([k]) => isLocalImage(k))));
     void api.listArmbian(c.board).then((r) => {
       if (!live) return;
       if ('error' in r) { setOffers(r); return; }
@@ -181,7 +187,7 @@ export function useJob(running: boolean): JobView {
 
   // --- the files ----------------------------------------------------------------
   const errorText = (e: string) => (/^[a-z]+\.[a-z.]+$/.test(e) ? t(e) : NETWORK.test(e) ? t('error.network', { code: NETWORK.exec(e)![0] }) : msg(e));
-  const [errors, setErrors] = useState<{ windows: string | null; factory: string | null; drivers: string | null }>({ windows: null, factory: null, drivers: null });
+  const [errors, setErrors] = useState<{ windows: string | null; factory: string | null; drivers: string | null; armbian: string | null }>({ windows: null, factory: null, drivers: null, armbian: null });
   const fault = (what: keyof typeof errors, e: string | null) => setErrors((x) => ({ ...x, [what]: e }));
   const byHand = useRef(false);
   const takeWindows = (r: WindowsChoice | { error: string }) => {
@@ -197,6 +203,27 @@ export function useJob(running: boolean): JobView {
     const soc = f.board?.soc;
     const r = await (file ? api.dropWindows(file, soc) : api.pickWindows(soc));
     if (r) takeWindows(r);
+  };
+  const [localNote, setLocalNote] = useState<string | null>(null);
+  const takeLocal = (r: ArmbianChoice | { error: string }) => {
+    const bad = 'error' in r ? errorText(r.error) : null;
+    fault('armbian', bad);
+    if (!('error' in r)) setImages((x) => ({ ...x, [r.id]: r }));
+    if ('error' in r && now.current.mode === 'simple') return;
+    const id_ = 'error' in r ? LOCAL_ROW : r.id;
+    change((x) => (x.task === 'armbian' ? { ...x, armbian: id_ } : { ...x, hybridImage: id_ }));
+  };
+  const chooseLocal = async () => {
+    const { board, task } = now.current;
+    if (!board || localNote !== null) return;
+    fault('armbian', null);
+    setLocalNote('');
+    const off = api.onProgress((x) => setLocalNote(t(`progress.${x.stage}`, { done: formatBytes(x.bytes), total: formatBytes(x.total) })));
+    const r = await api.pickArmbian(board).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+    off();
+    setLocalNote(null);
+    // Another board or task was chosen while the file was read: it is not for that one.
+    if (r && now.current.board === board && now.current.task === task && now.current.mode === 'advanced') takeLocal(r);
   };
   const chooseFactory = async () => {
     fault('factory', null);
@@ -263,12 +290,13 @@ export function useJob(running: boolean): JobView {
       const file = c.windows, next = pickBoard(c, w, to);
       change(next);
       drop();
-      setErrors({ windows: file && !next.windows ? t('win.otherBoard', { file: file.fileName, board: woaBoard(to)!.name }) : null, factory: null, drivers: errors.drivers });
+      setErrors({ windows: file && !next.windows ? t('win.otherBoard', { file: file.fileName, board: woaBoard(to)!.name }) : null, factory: null, drivers: errors.drivers, armbian: null });
     },
-    pickTask: (to) => { if (to !== c.task) { fault('factory', null); change((x) => pickTask(x, to)); } },
-    setMode: (m) => change((x) => setMode(x, m)),
+    pickTask: (to) => { if (to !== c.task) { fault('factory', null); fault('armbian', null); change((x) => pickTask(x, to)); } },
+    // The image that goes with Simple mode has the recommended one in its place.
+    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
     lists: { loading, load },
-    armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1) },
+    armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, clear: () => { if (errors.armbian) fault('armbian', null); } } },
     windows: { error: errors.windows, choose: chooseWindows, take: takeWindows }, factory: { error: errors.factory, choose: chooseFactory }, drivers: { error: errors.drivers, choose: chooseDrivers },
     upgrade: { ...upgrade, load: loadUpgrade, drop, stop: async () => { if (onItsWay.current) { drop(); void api.cancel(); await onItsWay.current; } } },
     drives: { list: drives, refresh, set: (x) => { before.current = x; setDrives(x); } },

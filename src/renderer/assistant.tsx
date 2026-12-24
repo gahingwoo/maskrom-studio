@@ -61,6 +61,10 @@ export interface Host {
   chooseFile(): void;
   /** Puts a Windows file on the page as if the person had picked it, or shows why it cannot be used. */
   takeWindows(r: WindowsChoice | { error: string }): void;
+  /** The same for an Armbian image on this computer, for Armbian alone or beside Windows. */
+  takeArmbian(r: ArmbianChoice | { error: string }): void;
+  /** The image chosen is such a file; `asked`: the path as a program gave it. */
+  localImage: { id: string; name: string; asked: string | null } | null;
   toSimple(): void;
   /** Gets what else the job needs (drivers, tools) and checks the chosen file; an error, or null. */
   fetchMore(): Promise<string | null>;
@@ -269,12 +273,13 @@ export function useAssistant(host: Host) {
   const contradiction = (c: Choice): { from: string; to: string } | null => {
     const x = now.current.choice;
     const there = x.both ? now.current.both.image : x.task === 'armbian' ? x.image : null;
-    const image = c.image !== undefined && !!there && there !== c.image;
+    const file = now.current.localImage, name = file && file.id === there ? file.name : there;
+    const image = !!there && (c.armbian !== undefined ? file?.asked !== c.armbian : c.image !== undefined && there !== c.image);
     if (!x.board || (x.board === c.board && (!x.task || ((x.both ? BOTH : x.task) === c.task && !(c.task === 'armbian' && x.replace) && !image)))) return null;
     const say = (b: BoardId, what: string) => `${woaBoard(b)!.name}, ${what}`;
     const { t: tt } = words.current;
-    return { from: x.task ? say(x.board, x.both ? tt('s.what.both') : taskName(x.board, x.task)) + (there ? ` (${there})` : '') : woaBoard(x.board)!.name,
-      to: say(c.board as BoardId, taskName(c.board as BoardId, c.task)) + (c.image ? ` (${c.image})` : '') };
+    return { from: x.task ? say(x.board, x.both ? tt('s.what.both') : taskName(x.board, x.task)) + (there ? ` (${name})` : '') : woaBoard(x.board)!.name,
+      to: say(c.board as BoardId, taskName(c.board as BoardId, c.task)) + (c.image || c.armbian ? ` (${c.image ?? cleanText(c.armbian!.split(/[\\/]/).pop() ?? '', 120)})` : '') };
   };
 
   /** Chooses on the page what a person would click, and waits until the page has settled. */
@@ -294,6 +299,7 @@ export function useAssistant(host: Host) {
     if (c.image !== undefined && c.task !== 'armbian' && !both) return no('BAD_ARGUMENTS', asData('app', 'image is for the tasks armbian and windows-armbian only'));
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
     if (c.iso !== undefined && task !== 'windows') return no('BAD_ARGUMENTS', asData('app', 'iso is for the tasks windows and windows-armbian only'));
+    if (c.armbian !== undefined && ((c.task !== 'armbian' && !both) || c.image !== undefined)) return no('BAD_ARGUMENTS', asData('app', 'armbian is for the tasks armbian and windows-armbian only, and not together with image'));
     // What the person chose stays: a plan that agrees fills in the rest, one that contradicts is a question to the person.
     const other = contradiction(c);
     if (other && !agreed && (own.current || atConfirm())) return askChange(client, c, other);
@@ -331,6 +337,17 @@ export function useAssistant(host: Host) {
         }
       }
     }
+    /** Puts the Armbian image on this computer that was named on the page; the page says why one cannot be used. */
+    const takeArmbian = async (): Promise<PageAnswer | null> => {
+      const there = h().localImage;
+      if (there?.asked === c.armbian && await api.ai!.armbianSame(there!.id)) return null;
+      const r = await api.ai!.armbianAt(c.armbian!, b.id, client.name);
+      h().takeArmbian(r);
+      await pause(200);
+      if (!('error' in r)) return null;
+      if (!atConfirm() && h().page !== 2) h().goTo(2);
+      return no('ARMBIAN_NOT_USED');
+    };
     if (both) {
       // The page offers it only where the firmware and the layout allow it: its own rule, read after the task is there.
       if (!h().both.possible) return no('TASK_NOT_OFFERED', asData('app', h().both.why ?? 'The page does not offer Windows and Armbian together for this board now.', 300));
@@ -338,14 +355,18 @@ export function useAssistant(host: Host) {
       if (!h().choice.both || (c.image !== undefined && c.image !== h().both.image)) h().pickBoth(c.image);
       await pause(300);
       if (!await settled()) return no('LISTS_NOT_LOADED');
+      if (c.armbian !== undefined) { const bad = await takeArmbian(); if (bad) return bad; }
       // Never Windows alone under this name.
       if (!h().both.on) return no('TASK_NOT_OFFERED', asData('app', h().both.why ?? 'The page does not offer Windows and Armbian together for this board now.', 300));
     }
-    if (c.task === 'armbian') {
+    if (c.task === 'armbian' && c.armbian !== undefined) {
+      const bad = await takeArmbian();
+      if (bad) return bad;
+    } else if (c.task === 'armbian') {
       const there = h().choice.image;
-      const id = c.image ?? ((own.current || atConfirm()) && there && h().imageIds.includes(there) ? there : h().imageIds[0]);
+      const id = c.image ?? ((own.current || atConfirm()) && there && (h().imageIds.includes(there) || h().localImage?.id === there) ? there : h().imageIds[0]);
       if (!id) return no('LISTS_NOT_LOADED');
-      if (!h().imageIds.includes(id)) return no('UNKNOWN_IMAGE');
+      if (id !== h().localImage?.id && !h().imageIds.includes(id)) return no('UNKNOWN_IMAGE');
       if (id !== there) h().pickImage(id);
       await pause(300);
       if (!await settled()) return no('LISTS_NOT_LOADED');
@@ -439,7 +460,7 @@ export function useAssistant(host: Host) {
     const fw = (r.boardUefi?.[c.board]?.size ?? r.firmware?.boards[c.board]?.size ?? 0) * 2;
     // The Windows tools are unpacked beside the download (about 560 MB); OpenSSH, Chrome and firmware files are about 200 MB.
     if (pageTask(c.task) === 'windows') return fw + (r.winpe?.size ?? 0) + 560e6 + 200e6 + (r.winpe?.drivers?.size ?? 0) + (r.winpe?.tools?.size ?? 0) + (r.charsiu?.size ?? 0);
-    if (c.task === 'armbian') return image?.imageBytes ? fw + image.size + image.imageBytes : null;
+    if (c.task === 'armbian') return image?.imageBytes ? fw + (image.local ? (image.imageBytes === image.size ? 0 : image.imageBytes) : image.size + image.imageBytes) : null;
     return c.task === 'factory' || c.task === 'factory-card' ? 0 : fw;
   };
   type Plan = { digest: string | null; drive: Target | null; moved: boolean; view: Record<string, unknown> };
@@ -462,7 +483,7 @@ export function useAssistant(host: Host) {
     if (h.usesBoard) { usbNow.current = onUsb.state as string; setUsb(usbNow.current); }
     const need = needNow();
     const wipes = !chosen.drive && WIPES.includes(c.task);
-    const digest = missing.length || blocked ? null : digestOf(JSON.stringify([c, h.rows, h.file, h.erases]));
+    const digest = missing.length || blocked ? null : digestOf(JSON.stringify([c, h.rows, h.file, h.erases, ...(h.localImage ? [h.localImage.id] : [])]));
     return {
       digest, drive: chosen.drive, moved: chosen.moved,
       view: {

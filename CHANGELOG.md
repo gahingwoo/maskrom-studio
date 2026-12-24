@@ -23,6 +23,12 @@ New:
 - An assistant you allowed and the command line can name the Windows ISO by its
   path: `maskrom-studio request tspi3m windows --iso PATH`. The window shows the
   whole path and who chose it, before you click Start.
+- Armbian from an image on this computer (.img.xz or .img), in Advanced mode:
+  the last row of the list, also when the list does not load. The app checks
+  what it can (an .asc or .sha beside the file, or what Armbian published),
+  refuses a damaged file and warns when the name says another board. The
+  command line has `--armbian PATH`:
+  [Install Armbian](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/armbian.md#from-a-file-on-your-computer).
 - After an installation, type `maskrom-studio status` in a terminal. On a Mac
   and for the AppImage a button on the page "AI assistant" installs the command.
 - Writing Windows or Armbian to the eMMC of the TaishanPi 3M can go over USB 3,

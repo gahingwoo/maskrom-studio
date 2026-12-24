@@ -27,12 +27,16 @@ writeFileSync('build/renderer/fake-layout-worker.js', `self.onmessage = (e) => {
   if (e.data.type === 'woa-confirm' && !e.data.ok) self.postMessage({ type: 'result', result: { ok: false, written: 0, reason: 'Stopped before writing. Nothing was written.', detail: 'rkdeveloptool ended with code 1: ' + '/home/user/a folder with a long name/'.repeat(4) } });
   if (e.data.type === 'woa-confirm' && e.data.ok) { self.postMessage({ type: 'stage', stage: 'write' }); self.postMessage({ type: 'progress', done: 3e9, total: 6978990080 }); }
 };`);
+// An Armbian image on this computer whose long name says another board.
+await build({ entryPoints: ['test/armbian-fixture.ts'], bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'armbian.mjs'), logLevel: 'warning' });
+const own = join(tmp, 'Armbian-unofficial_26.11.0-trunk_Lckfb-taishanpi-4m_resolute_vendor_6.1.172_kde-plasma_desktop.img');
+writeFileSync(own, (await import(join(tmp, 'armbian.mjs'))).fakeArmbian());
 const drives = [
   { device: '/dev/sdy', description: 'Generic Mass-Storage USB 3.2 Gen 2 multi card reader with a very long name', size: 64e9, mountpoints: ['/media/user/a volume with a long name', '/media/user/boot'], kind: 'sd', internal: null, warning: null, disabled: null },
   { device: '\\\\.\\PhysicalDrive11', description: 'SanDisk Extreme', size: 256e9, mountpoints: [], kind: 'usb', internal: null, warning: 'This drive is larger than 128 GB. Make sure it is not a backup drive.', disabled: null },
   { device: '/dev/sdz', description: 'NVMe', size: 4e9, mountpoints: ['/mnt'], kind: 'usb', internal: null, warning: null, disabled: null },
 ];
-const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'newer', WOA_IMAGER_FAKE_DRIVES: JSON.stringify(drives), WOA_IMAGER_TEST_PICK: iso,
+const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'newer', WOA_IMAGER_FAKE_DRIVES: JSON.stringify(drives), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_TEST_PICK_ARMBIAN: own,
   WOA_IMAGER_TEST_FIRMWARE: join(tmp, 'fw.img'), WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_WORKER: 'fake-layout-worker.js', WOA_IMAGER_SHOW_PLATFORM: 'linux' };
 delete env.ELECTRON_RUN_AS_NODE;
 
@@ -153,7 +157,8 @@ async function advanced() {
   await look('Windows setup'); await next();
   await page.waitForSelector('.confirm-body'); await look('review');
   for (let i = 0; i < 3; i++) await page.click(BACK);
-  await page.click('label[for="task-armbian"]'); await next(); await page.waitForSelector('#armbian-offers'); await look('Armbian images'); await page.click(BACK);
+  await page.click('label[for="task-armbian"]'); await next(); await page.waitForSelector('#armbian-offers'); await look('Armbian images');
+  await page.click('#offer-local'); await page.click('#armbian-local-choose'); await page.waitForSelector('#armbian-local-other'); await look('Armbian from this computer'); await page.click(BACK);
   await page.click('label[for="task-factory"]'); await next(); await page.waitForSelector('#choose-factory'); await look('maker\'s system'); await page.click(BACK);
   await page.click('label[for="task-upgrade"]'); await next(); await page.waitForSelector('text=rk3576-lckfb-tspi-3m'); await look('firmware upgrade');
   await app.close();

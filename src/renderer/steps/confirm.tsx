@@ -23,7 +23,7 @@ export function confirmFacts(q: Question, say: (x: Text) => string, t: T, audit:
       {q.byHand && <Alert isInline variant="warning" id="acpi-by-hand" title={t('confirm.acpi.title')}><p>{t('next.acpi')}</p></Alert>}
     </>
   ) : null;
-  return { board: say(q.board), ...(q.ask ? { question: say(q.ask) } : {}), ...(q.installsAs ? { installsAs: say(q.installsAs) } : {}), where: say(q.where), ...(q.title ? { title: say(q.title) } : {}), lost: say(q.lost), erases: q.erases, installs: say(q.installs), ...(q.file ? { file: q.file } : {}), time: say(q.time), warnings: q.warnings.map(say),
+  return { board: say(q.board), ...(q.ask ? { question: say(q.ask) } : {}), ...(q.installsAs ? { installsAs: say(q.installsAs) } : {}), where: say(q.where), ...(q.title ? { title: say(q.title) } : {}), lost: say(q.lost), erases: q.erases, installs: say(q.installs), ...(q.files ? { files: q.files } : {}), time: say(q.time), warnings: q.warnings.map(say),
     tick: say(q.tick), more: inWords(q.more, say), backup, ...(extra ? { extra } : {}) };
 }
 

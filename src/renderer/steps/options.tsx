@@ -10,6 +10,7 @@ import { typedBytes } from '../../job/facts';
 import { join, m } from '../../job/say';
 import { driverLabel, kindOfImage, layoutRows } from '../../job/summary';
 import { formatBytes } from '../../shared/format';
+import { isLocalImage } from '../../shared/ipc';
 import { defaultDriverRelease, WIN10_REFERENCE, win10Support, type DriverRelease } from '../../shared/driver-releases';
 import { imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices } from '../../shared/windows-intl';
 import { distroWords } from '../../woa/armbian-restore';
@@ -24,8 +25,8 @@ import { useI18n } from '../i18n';
 import { Picker } from '../picker';
 import { FlashSettingsPicker } from '../uefi-settings-view';
 import { DriveChoice } from '../usb-drive';
-import { languagesOf, useJobView } from '../use-job';
-import { ArmbianCards, Controls, ImageLine } from './file';
+import { languagesOf, LOCAL_ROW, useJobView } from '../use-job';
+import { ArmbianCards, Controls, ImageLine, LocalChoose, LocalFacts, LocalNotes } from './file';
 import { FactList, Hint, Looking, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
@@ -45,6 +46,13 @@ export function OptionsStep({ amount }: StepProps) {
 }
 
 // --- Armbian beside Windows --------------------------------------------------------
+/** Why an image of this computer does not work this way, though another way may do. */
+function PartsProblem() {
+  const { t, msg } = useI18n();
+  const { j: { facts: f } } = useJobView();
+  return f.armbianPartsProblem ? <Alert isInline variant="danger" id="armbian-parts" title={t(f.keep ? 'local.parts.keep' : 'local.parts.both')}>{msg(f.armbianPartsProblem)}</Alert> : null;
+}
+
 /** Which system starts by default: chosen by the person, none preselected (decided 2026-11-25). */
 function DefaultSystem() {
   const { t } = useI18n();
@@ -104,6 +112,9 @@ function BothShort() {
         <FormGroup fieldId="s-hybrid" role="radiogroup" label={t('s.armbian.label')}>
           <ArmbianCards chosen={c.hybridImage} onChoose={(id) => change({ hybridImage: id })} />
           <FormHelperText><HelperText><ImageLine there={x ? (f.hybridEmmc ? t('s.hybrid.emmc', { armbian: GB(f.armbianBytes) }) : t('hybrid.sd.size', { need: x.minBytes ? formatBytes(x.minBytes) : '?' })) : null} /></HelperText></FormHelperText>
+          {x?.local && <Content component="p">{t('local.info', { file: x.file, need: formatBytes(x.minBytes!) })}</Content>}
+          <LocalNotes x={x} />
+          <PartsProblem />
           {f.onCard && <Hint>{t('s.hybrid.check', { board: b.name })}</Hint>}
           <ArmbianSize />
           <DefaultSystem />
@@ -115,7 +126,7 @@ function BothShort() {
 
 function BothFull() {
   const { t } = useI18n();
-  const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), b = f.board!, x = f.hybridImage, time = f.boot?.timeout;
+  const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), b = f.board!, x = f.hybridImage, time = f.boot?.timeout, local = isLocalImage(c.hybridImage);
   if (!f.hybridPossible) return null;
   const where = m(`where.${c.dest}`), board = { board: b.name }, late = f.pickerTimeout === null;
   return (
@@ -136,10 +147,14 @@ function BothFull() {
             <Looking what={armbian.offers} words={t('restore.list.looking')} />
             {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={`${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
               description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : '')} />)}
-            <Hint variant={c.hybridImage ? 'default' : 'warning'}>{t(c.hybridImage ? 'hybrid.image.help' : 'why.hybrid.pick')}</Hint>
+            <Radio id="hybrid-local" name="hybrid-image" isChecked={local} onChange={() => { if (!local) change({ hybridImage: LOCAL_ROW }); }} label={t('upgrade.useFile')} {...(local ? { body: <LocalChoose /> } : {})} />
+            {!x?.local && <Hint variant={c.hybridImage && !local ? 'default' : 'warning'}>{t(c.hybridImage && !local ? 'hybrid.image.help' : 'why.hybrid.pick')}</Hint>}
           </FormGroup>
           <Looking what={armbian.image} words={t('restore.looking')} />
-          {x && <Content component="p" className="muted">{t('hybrid.found', { file: x.file, image: x.imageBytes === null ? '?' : formatBytes(x.imageBytes) })}</Content>}
+          <LocalNotes x={x} />
+          <PartsProblem />
+          {x?.local && <LocalFacts x={x} />}
+          {x && !x.local && <Content component="p" className="muted">{t('hybrid.found', { file: x.file, image: x.imageBytes === null ? '?' : formatBytes(x.imageBytes) })}</Content>}
           <ArmbianSize />
           {f.hybridSd && <Content component="p" id="hybrid-sd-size">{t('hybrid.sd.size', { need: x?.minBytes ? formatBytes(x.minBytes) : '?' })}</Content>}
           <DefaultSystem />
@@ -167,6 +182,7 @@ function ArmbianStarts() {
       <Radio id="armbian-boot-keep" name="armbian-boot" label={t('armbian.boot.keep')} isChecked={f.keep} isDisabled={!f.keepPossible} onChange={() => change({ armbianBoot: 'keep' })}
         description={f.keepUnknown ? t('list.wait') : f.keepPossible ? t(card ? 'armbian.boot.keep.desc.sd' : 'armbian.boot.keep.desc') : t('armbian.boot.keep.no', { board: f.board!.name, tag: f.firmwareTag })} />
       <Radio id="armbian-boot-replace" name="armbian-boot" label={t(card ? 'armbian.boot.card' : 'armbian.boot.replace')} isChecked={!f.keep} onChange={() => change({ armbianBoot: 'replace' })} description={t(card ? 'armbian.boot.card.desc' : 'armbian.boot.replace.desc')} />
+      <PartsProblem />
       {/* Windows on an NVMe drive stays, but no longer starts by default. */}
       {f.keepSd && <Hint id="armbian-keep-windows" variant="warning">{t('armbian.boot.keep.windows')}</Hint>}
     </FormGroup>

@@ -1,10 +1,12 @@
-// The one path an assistant or the command line may name: the Windows ISO
-// (docs/dev/ai-control-security.md, rule 10). It is looked at as text first,
-// so that a path to another computer, a device or a pipe is never touched:
+// The two paths an assistant or the command line may name: the Windows ISO and
+// an Armbian image (docs/dev/ai-control-security.md, rule 10). A path is
+// looked at as text first, so that one to another computer, a device or a
+// pipe is never touched:
 // on Windows a look at \\host\share sends the account's name there. Then
 // every link on the way is followed by hand under the same rules, and what
-// is left has to be a file with the ending .iso. The person sees the reason
-// in the app; the assistant gets one answer for all of them (assistant.tsx).
+// is left has to be a file with the ending .iso, or .img and .img.xz for
+// Armbian. The person sees the reason in the app; the assistant gets one
+// answer for all of them (assistant.tsx).
 // No Electron here.
 
 import { execFile } from 'node:child_process';
@@ -20,8 +22,18 @@ export const ISO_PATH = {
   gone: 'There is no file at this path.',
   rights: 'You have no permission to read this file.',
 } as const;
+/** The same for an Armbian image. */
+export const ARMBIAN_PATH: Record<keyof typeof ISO_PATH, string> = {
+  form: 'The path of the Armbian image has to be the whole path of a file on this computer.',
+  network: 'The Armbian image is on another computer or a network drive. Copy it to this computer first.',
+  ending: 'The path does not lead to a file with the ending .img or .img.xz.',
+  gone: ISO_PATH.gone, rights: ISO_PATH.rights,
+};
+/** What the file may end in, and the sentences for it. */
+export interface PathRule { ending: RegExp; say: Record<keyof typeof ISO_PATH, string> }
+const ISO_RULE: PathRule = { ending: /\.iso$/i, say: ISO_PATH };
+export const ARMBIAN_RULE: PathRule = { ending: /\.img(\.xz)?$/i, say: ARMBIAN_PATH };
 export class IsoPathError extends Error {}
-const no = (why: keyof typeof ISO_PATH): never => { throw new IsoPathError(ISO_PATH[why]); };
 
 export const MAX_ISO_PATH = 1000;
 /** Names Windows takes for a device in every folder. */
@@ -72,7 +84,8 @@ const real = (platform: string): PathDeps => ({
 });
 
 /** The file the path leads to, every link followed; throws IsoPathError. Nothing of it is opened. */
-export async function isoFile(path: string, platform: string = process.platform, deps: PathDeps = real(platform)): Promise<string> {
+export async function isoFile(path: string, platform: string = process.platform, deps: PathDeps = real(platform), rule: PathRule = ISO_RULE): Promise<string> {
+  const no = (why: keyof typeof ISO_PATH): never => { throw new IsoPathError(rule.say[why]); };
   const P = platform === 'win32' ? win32 : posix;
   let at = path;
   const known = new Map<string, boolean>();
@@ -82,7 +95,7 @@ export async function isoFile(path: string, platform: string = process.platform,
     if (!known.has(k)) known.set(k, await deps.remote(p));
     return known.get(k)!;
   };
-  if (!/\.iso$/i.test(path)) no(isoPathProblem(path, platform) ?? 'ending');
+  if (!rule.ending.test(path)) no(isoPathProblem(path, platform) ?? 'ending');
   follow: for (let links = 0; links <= 40; links++) {
     const bad = isoPathProblem(at, platform);
     if (bad) no(bad);
@@ -105,7 +118,7 @@ export async function isoFile(path: string, platform: string = process.platform,
         continue follow;
       }
       if (i === parts.length - 1) {
-        if (!s.isFile() || !/\.iso$/i.test(part)) no('ending');
+        if (!s.isFile() || !rule.ending.test(part)) no('ending');
         if (platform !== 'win32' && await deps.remote(here)) no('network');
         return here;
       }

@@ -30,6 +30,8 @@ export function versionText(e: EditionInfo): Text {
 export const whereWords = (targets: WindowsTarget[]): Text => either(targets.map((k) => m(`where.${k}`)));
 export const kindOfImage = (o: { desktop: boolean; variant: string }): Text => (o.desktop ? m('restore.desktop', { name: variantWords(o.variant) }) : m(o.variant === 'server' ? 'restore.server' : 'restore.minimal'));
 const imageWords = (a: ArmbianChoice): Text => [kindOfImage(a), `, ${distroWords(a.distro)}`];
+/** How a file of this computer was checked. */
+const localRow = (f: Facts): Row[] => (f.localImage ? [[m('local.source'), m(`local.checked.${f.localImage.local!.checked ?? 'none'}`)]] : []);
 const branchWords = (branch: string): Text => ({ key: `restore.branch.${branch}`, or: branch });
 const tierWord = (tier: ReleaseTier): Text => (tier.used === 'stable' ? '' : [' (', m(`tier.${tier.used}`), ')']);
 const notChosen = m('review.notChosen'), unavailable = m('review.unavailable');
@@ -124,15 +126,16 @@ export function shortSummary(c: Choices, w: World, f: Facts): Row[] {
     ...(task === 'windows' && f.edition ? [[m('s.confirm.version'), [f.edition.name, ', ', versionText(f.edition)]] as Row] : []),
     ...(task === 'windows' ? [[m('s.confirm.where'), m(`s.where.${f.dest}`), 'storage'] as Row] : []),
     ...(both ? [
-      [m('s.confirm.armbian'), { spaced: m('s.confirm.armbian.value', { what: imageWords(both), kernel: both.kernel, branch: branchWords(both.branch), where: m(f.hybridSd ? 's.where.card' : 's.where.emmc.short') }) }] as Row,
+      [m('s.confirm.armbian'), { spaced: both.local ? m('local.confirm', { file: both.file, where: m(f.hybridSd ? 's.where.card' : 's.where.emmc.short') }) : m('s.confirm.armbian.value', { what: imageWords(both), kernel: both.kernel, branch: branchWords(both.branch), where: m(f.hybridSd ? 's.where.card' : 's.where.emmc.short') }) }] as Row,
       [m('review.hybrid.default'), defaultSystem(c, f)] as Row] : []),
+    ...localRow(f),
     ...(f.keepOffered ? [[m('armbian.boot'), [m(f.keep ? 'armbian.boot.keep' : f.armbianTo === 'drive' ? 'armbian.boot.card' : 'armbian.boot.replace'),
       ...(f.keepSd ? ['. ', m('armbian.boot.keep.windows')] : [])]] as Row] : []),
     [m('s.confirm.erased'), erasedShort(c, w, f)],
     [m('s.confirm.checked'), checkedHow(c, f)],
     ...(task === 'windows' ? [[m('setup.updates'), m('review.updates.off')] as Row] : []),
     ...(task === 'windows' ? [[m('s.confirm.time'), m(f.windowsToDrive ? 's.time.windows.drive' : 's.time.windows')] as Row]
-      : task === 'armbian' && f.armbian ? [[m('s.confirm.time'), m('s.time.armbian', { size: sizeWords(f.armbian.size) })] as Row] : []),
+      : task === 'armbian' && f.armbian ? [[m('s.confirm.time'), f.localImage ? m('cf.time.bar') : m('s.time.armbian', { size: sizeWords(f.armbian.size) })] as Row] : []),
     ...(ADVANCED_NAMES[task] ? [] : [[m('s.confirm.after'), [target ? firmwareText(board, target, 'done') : m(task === 'windows' && f.windowsToDrive ? 's.after.windows.drive' : f.keepSd ? 's.after.armbianKeepSd' : f.keep ? 's.after.armbianKeep'
       : f.driveTask && !f.factoryTask ? 's.after.armbianCard' : `s.after.${word}`, { board: board.name }),
     ...(f.hybrid ? [' ', m(f.hybridSd ? 's.after.armbian.card' : 's.after.armbian.emmc')] : [])]] as Row]),
@@ -160,8 +163,8 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
     [m('review.tools'), f.tools ? m('tools.on') : none],
     [m('review.charsiu'), f.charsiu ? m('review.charsiu.on', { tag: r?.charsiu?.tag ?? '' }) : none],
     [m('review.target'), m(`review.target.${dest}.${f.method}`)],
-    ...(f.hybrid ? [[m('review.armbian'), f.hybridImage ? m('review.armbian.value', { what: imageWords(f.hybridImage), version: f.hybridImage.version, kernel: f.hybridImage.kernel }) : notChosen] as Row,
-      [m('review.hybrid.default'), defaultSystem(c, f)] as Row] : []),
+    ...(f.hybrid ? [[m('review.armbian'), f.hybridImage?.local ? f.hybridImage.file : f.hybridImage ? m('review.armbian.value', { what: imageWords(f.hybridImage), version: f.hybridImage.version, kernel: f.hybridImage.kernel }) : notChosen] as Row,
+      ...localRow(f), [m('review.hybrid.default'), defaultSystem(c, f)] as Row] : []),
     ...(f.staged ? [[m('layout.label'), f.diskBytes ? join(layoutRows(f).map(([k, v]) => [k, ': ', v]), '; ') : m('layout.preview.later')] as Row] : []),
     ...(f.freshPossible ? [[m('review.fresh'), f.fresh ? m('review.fresh.on', { tag: f.firmwareTag, file: f.firmware?.file ?? '' }) : m('review.fresh.off')] as Row] : []),
     ...(f.fresh ? [[m('review.fresh.settings'), [m(f.freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset'), ...(f.hybrid && f.settingsWritten ? [' ', m('review.fresh.settings.boot')] : [])]] as Row] : []),
@@ -187,7 +190,7 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
   const checked = m('review.checked'), written = m('review.written'), then = m('review.then'), erased = m('review.erased');
   const erasedRow: Row = [erased, erasedExactly(c, w, f) ?? ''];
   const a = f.armbian;
-  const armbian = (what: string): Text => (a ? [m('review.restore.armbian', { what: imageWords(a), version: a.version, kernel: a.kernel, branch: a.branch, file: a.file }), '. ', m(what)] : unavailable);
+  const armbian = (what: string): Text => (a?.local && !a.version ? [a.file, '. ', m(what)] : a ? [m('review.restore.armbian', { what: imageWords(a), version: a.version, kernel: a.kernel, branch: a.branch, file: a.file }), '. ', m(what)] : unavailable);
   const p = c.factory;
   const factory = (what: string, vars?: Record<string, Text>): Text => (p ? [m('review.restore.factory', { file: p.fileName, chip: p.chip, model: p.model, version: p.version }), '. ', m(what, vars)] : notChosen);
   const features = firmwareFeatures(f);
@@ -240,5 +243,5 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       [checked, m(f.onBoard ? 'review.checked.fw.here' : board.spi ? 'review.checked.fw.spi' : 'review.checked.fw.maskrom')],
       [then, firmwareText(board, target!, 'done')]];
   })();
-  return [[m('review.board'), m(f.onBoard ? 'review.board.here' : 'review.board.maskrom', { board: board.name })], ...rows];
+  return [[m('review.board'), m(f.onBoard ? 'review.board.here' : 'review.board.maskrom', { board: board.name })], ...rows, ...(task === 'armbian' ? localRow(f) : [])];
 }

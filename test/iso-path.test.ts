@@ -1,4 +1,4 @@
-// The one path a program may name (src/main/iso-path.ts): what is refused as text and never looked at, and where links lead.
+// The path of a Windows ISO a program may name (src/main/iso-path.ts): what is refused as text and never looked at, and where links lead.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';

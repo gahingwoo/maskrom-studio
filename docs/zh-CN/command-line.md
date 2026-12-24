@@ -33,6 +33,12 @@ echo "Windows 已写入开发板"
 
 ISO 必须在这台电脑上，不能在网络驱动器上。窗口会显示它的完整路径。不加 `--iso` 时，由人在应用里选择文件。
 
+用这台电脑上的文件安装 Armbian：
+
+```
+maskrom-studio install tspi3m armbian --armbian ~/Downloads/Armbian_26.11.0_Lckfb-taishanpi-3m_trixie_vendor_6.1.172_minimal.img.xz
+```
+
 命令会一直等：等人勾选方框、点**开始**，再等写入完成。
 在点**开始**之前按 Ctrl+C，请求会撤回；之后按，写入会继续。
 

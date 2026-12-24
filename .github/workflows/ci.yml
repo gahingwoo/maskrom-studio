@@ -119,6 +119,12 @@ jobs:
       - name: TaishanPi 1M (RK3566) Armbian over the whole eMMC and the quartz64_uefi firmware writes, the rk356x loader, inside Electron against a pretend RK3566
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-tspi1m-armbian-e2e.mjs
+      - name: Armbian from a file on this computer, without a network (bad files, another board's image, byte for byte on the eMMC), inside Electron against a pretend RK3566
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a node scripts/electron-local-armbian-e2e.mjs local-armbian-shots
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: local-armbian-shots, path: local-armbian-shots, if-no-files-found: ignore }
       - name: TaishanPi 1M (RK3566) Windows staged behind the quartz64_uefi firmware, its partitions and settings kept, inside Electron against a pretend RK3566
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-tspi1m-windows-e2e.mjs

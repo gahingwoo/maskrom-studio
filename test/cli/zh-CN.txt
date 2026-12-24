@@ -39,7 +39,7 @@ maskrom-studio 命令 [选项]
 --- exit 0
 
 $ maskrom-studio help request
-maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
+maskrom-studio request BOARD TASK [--image ID] [--armbian PATH] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 与 install 相同
 写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
 需要在应用里选择的内容（例如没有用 --iso 指定的 Windows 文件），它也会等。
@@ -47,6 +47,7 @@ maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--time
 
 选项
   --image ID         Armbian 映像，编号见 images；省略时用推荐的
+  --armbian PATH     改用这台电脑上的 Armbian 映像（.img 或 .img.xz）
   --drive ID         要写入的卡或硬盘，编号见 devices
   --iso PATH         这台电脑上的 Windows ISO；省略时由人在应用里选择
   --timeout SECONDS  超过这个时间就放弃
@@ -298,7 +299,7 @@ Read back and compared.
 --- exit 0
 
 $ maskrom-studio help install
-maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
+maskrom-studio install BOARD TASK [--image ID] [--armbian PATH] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 装到开发板上：在应用里提出请求，由人在那里点“开始”，并等到结束
 写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
 需要在应用里选择的内容（例如没有用 --iso 指定的 Windows 文件），它也会等。
@@ -307,6 +308,7 @@ maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--time
 
 选项
   --image ID         Armbian 映像，编号见 images；省略时用推荐的
+  --armbian PATH     改用这台电脑上的 Armbian 映像（.img 或 .img.xz）
   --drive ID         要写入的卡或硬盘，编号见 devices
   --iso PATH         这台电脑上的 Windows ISO；省略时由人在应用里选择
   --timeout SECONDS  超过这个时间就放弃

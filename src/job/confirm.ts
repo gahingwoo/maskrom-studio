@@ -31,8 +31,8 @@ export interface Question {
   /** False when nothing of the person's is erased. */
   erases: boolean;
   installs: Text;
-  /** The Windows ISO when a program named it: its whole path, and what the program calls itself. */
-  file?: { path: string; by: string };
+  /** Files a program named, the Windows ISO and an Armbian image: the whole path, and what the program calls itself. */
+  files?: Array<{ what: 'windows' | 'armbian'; path: string; by: string }>;
   time: Text;
   /** What could change the person's mind. */
   warnings: Text[];
@@ -144,13 +144,13 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const bar = m('cf.time.bar');
   const time: Text = firmware ? m(task === 'uefi-sd' ? 'cf.time.bar' : 'cf.time.short')
     : task === 'windows' ? [f.fn && !f.windowsToDrive && c.windows ? minutes(bytes ?? c.windows.imageSize + 560e6) : bar, ...(f.method === 'host' && f.windowsToDrive ? [] : [' ', m('cf.time.windows')])]
-      : task === 'armbian' && f.armbian ? [...(read ? [] : [m('cf.time.download', { size: sizeWords(f.armbian.size) }), ' ']), !f.driveTask && (bytes ?? f.armbian.imageBytes) ? minutes((bytes ?? f.armbian.imageBytes)!) : bar]
+      : task === 'armbian' && f.armbian ? [...(read || f.localImage ? [] : [m('cf.time.download', { size: sizeWords(f.armbian.size) }), ' ']), !f.driveTask && (bytes ?? f.armbian.imageBytes) ? minutes((bytes ?? f.armbian.imageBytes)!) : bar]
         : bytes && !f.driveTask ? minutes(bytes) : bar;
 
   const from = (what: Text, file: string | undefined): Text => (file ? m('cf.from', { what, file }) : what);
-  const linux = (x: ArmbianChoice): Text => [`Armbian ${x.version}, `, kindOfImage(x)];
+  const linux = (x: ArmbianChoice): Text => x.local && !x.version ? m('local.image') : [`Armbian ${x.version}, `, kindOfImage(x)];
   const notChosen = m('review.notChosen'), next = read?.kind === 'firmware' ? read.fresh?.next ?? read.spi?.next : read?.kind === 'upgrade' ? read.next : null;
-  const installs: Text = task === 'windows' ? join([f.edition ? from([f.edition.name, ', ', { brief: versionText(f.edition) }], c.windows?.fileName) : notChosen, ...(f.hybridImage ? [linux(f.hybridImage)] : [])], '; ')
+  const installs: Text = task === 'windows' ? join([f.edition ? from([f.edition.name, ', ', { brief: versionText(f.edition) }], c.windows?.fileName) : notChosen, ...(f.hybridImage ? [from(linux(f.hybridImage), f.hybridImage.local ? f.hybridImage.file : undefined)] : [])], '; ')
     : task === 'armbian' ? (f.armbian ? from(linux(f.armbian), f.armbian.file) : notChosen)
       : f.factoryTask ? (c.factory ? from(`${c.factory.model} ${c.factory.version}`, c.factory.fileName) : notChosen)
         : task === 'stick' ? `WinPE ${f.releases?.winpe?.tier.label ?? ''}`
@@ -164,19 +164,23 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const byHand = read?.kind === 'stage' && read.acpi?.state === 'by-hand';
   const warnings: Text[] = [
     ...(found ? [found.other ? m('s.fresh.other', { storage, other: found.other, board: board.name }) : m(found.badSettings ? 's.fresh.badSettings' : 's.fresh.none', { storage })] : []),
+    ...(f.localImage?.local?.otherBoard ? [m('local.other', { file: f.localImage.file, other: f.localImage.local.otherBoard, board: board.name })] : []),
+    ...(f.localImage && !f.localImage.local!.checked ? [m('local.checked.none')] : []),
     ...(task === 'windows' ? windowsNotes(board, f, [f.dest]) : []),
     ...(task === 'windows' && f.driverNotice === 'warn' ? [m('drv.win10.warn.title', { label: driverLabel(f) })] : []),
     ...(audit?.leftOut.filter((x) => x.why === 'freezes').map((x) => m('audit.why.freezes', { what: m(x.what), detail: x.detail })) ?? []),
     ...(without.length > 2 ? [m('cf.drivers.more', { n: without.length })] : without.length ? [m('cf.drivers.missing', { list: join(without.map((x) => m(x.what)), ', ') })] : []),
     ...(byHand ? [m('confirm.acpi.title')] : []), ...(mounted.length ? [m('cf.mounted', { list: mounted.join(', ') })] : [])];
 
+  const named = [...(task === 'windows' && c.windows?.named ? [{ what: 'windows' as const, ...c.windows.named }] : []), ...(f.localImage?.local?.named ? [{ what: 'armbian' as const, ...f.localImage.local.named }] : [])]
+    .map(({ what, path, by }) => ({ what, path, by }));
   const place = m(c.dest === 'nvme' && f.windowsToDrive || task === 'stick' ? 'cf.drive' : 'cf.card');
   const places: Text[] = [...(onBoard ? [the(storage)] : []), ...(f.windowsToDrive ? [place] : []), ...(nvmeInBoard ? own : []), ...(f.hybridSd && !(f.windowsToDrive && place.key === 'cf.card') ? [m('cf.card')] : []), ...(oneDrive ? [place] : [])];
   // The first lines say these already.
   const said = simple ? ['s.confirm.board', 's.confirm.file', 's.confirm.version', 's.confirm.time'] : ['review.board'];
   const page = (simple ? shortSummary(c, w, f) : fullSummary(c, w, f)).filter(([k]) => !said.includes((k as Msg).key));
   return {
-    board: { board: board.name }, where: join(nvmeInBoard ? [...cards, ...own] : [...own, ...cards], ', '), title: !read && f.installsOrUpdates ? m('s.erase.depends.title') : null, lost, erases: !replaces, installs, ...(task === 'windows' && c.windows?.named ? { file: { path: c.windows.named.path, by: c.windows.named.by } } : {}), time, warnings,
+    board: { board: board.name }, where: join(nvmeInBoard ? [...cards, ...own] : [...own, ...cards], ', '), title: !read && f.installsOrUpdates ? m('s.erase.depends.title') : null, lost, erases: !replaces, installs, ...(named.length ? { files: named } : {}), time, warnings,
     tick: m(replaces ? 'cf.tick.fw' : 'cf.tick', { what: join(places, { name: { en: ' and ', zh: '\u548c' } }) }),
     more: read ? [...readRows(board, read, f), [m('cf.checked'), checkedHow(c, f), 'readBack']] : page.map((x): Row => (['review.checked', 's.confirm.checked'].includes((x[0] as Msg).key) ? [x[0], x[1], 'readBack'] : x)),
     byHand,

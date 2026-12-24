@@ -3,6 +3,7 @@
 // first entry is the reason the page gives.
 
 import { formatBytes } from '../shared/format';
+import { isLocalImage } from '../shared/ipc';
 import { maskromOff } from '../shared/maskrom-host';
 import type { Facts } from './facts';
 import { m, type Msg, type Text } from './say';
@@ -10,7 +11,7 @@ import type { Choices, StepId, World } from './types';
 
 export type MissingId = 'board' | 'task' | 'off' | 'lists' | 'disk' | 'sd-drive' | 'fresh-firmware' | 'emmc-refused' | 'no-windows' | 'other-firmware' | 'winpe' | 'drivers'
   | 'windows-file' | 'image-too-big' | 'hybrid-image' | 'hybrid-default' | 'picker-time' | 'account' | 'password' | 'ssh-key' | 'layout' | 'hybrid-check' | 'hybrid-size'
-  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'no-usb-drive' | 'tick';
+  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'armbian-other-board' | 'armbian-parts' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'no-usb-drive' | 'tick';
 
 export interface Missing {
   id: MissingId;
@@ -32,7 +33,7 @@ const STOPS: Record<MissingId, { simple: 'next' | 'start'; advanced: 'next' | 's
   'windows-file': { simple: 'next', advanced: 'next' }, 'image-too-big': { simple: 'next', advanced: 'next' },
   'hybrid-image': { simple: 'next', advanced: 'next' }, 'hybrid-check': { simple: 'next', advanced: 'next' }, 'hybrid-size': { simple: 'next', advanced: 'next' },
   account: { simple: 'start', advanced: 'next' }, password: { simple: 'start', advanced: 'next' }, layout: { simple: 'start', advanced: 'next' },
-  upgrade: { simple: 'next', advanced: 'next' }, armbian: { simple: 'next', advanced: 'next' }, 'armbian-too-big': { simple: 'next', advanced: 'next' }, 'factory-file': { simple: 'next', advanced: 'next' }, 'factory-refused': { simple: 'next', advanced: 'next' },
+  upgrade: { simple: 'next', advanced: 'next' }, armbian: { simple: 'next', advanced: 'next' }, 'armbian-too-big': { simple: 'next', advanced: 'next' }, 'armbian-other-board': { simple: 'next', advanced: 'next' }, 'armbian-parts': { simple: 'next', advanced: 'next' }, 'factory-file': { simple: 'next', advanced: 'next' }, 'factory-refused': { simple: 'next', advanced: 'next' },
   off: { simple: 'start', advanced: 'start' }, disk: { simple: 'next', advanced: 'start' }, 'sd-drive': { simple: 'next', advanced: 'start' }, drive: { simple: 'next', advanced: 'start' }, stick: { simple: 'start', advanced: 'start' },
   'fresh-firmware': { simple: 'start', advanced: 'start' }, 'emmc-refused': { simple: 'start', advanced: 'start' }, 'no-windows': { simple: 'start', advanced: 'start' }, winpe: { simple: 'start', advanced: 'start' },
   drivers: { simple: 'start', advanced: 'start' }, 'picker-time': { simple: 'start', advanced: 'start' }, 'boot-settings': { simple: 'start', advanced: 'start' }, mtd: { simple: 'start', advanced: 'start' }, tick: { simple: 'start', advanced: 'start' },
@@ -71,8 +72,15 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
   const freshFirmware = () => add(f.fresh && !f.firmware, 'fresh-firmware', 'options', f.advanced ? 'fresh-on' : null, m('why.fresh.noFirmware', { tag: f.firmwareTag }));
   const bootSettings = () => add(f.keep && !f.settingsWritten, 'boot-settings', 'options', 'armbian-boot', m('why.keep.boot'));
   const refused = () => add(f.onBoard && w.here?.emmcRefusal, 'emmc-refused', 'storage', null, { said: w.here?.emmcRefusal ?? '' });
+  const local = f.localImage?.local;
+  // A file of this computer: its name says another board, or it is not made up as this way needs it.
+  const localImage = (step: StepId, control: string) => {
+    add(local?.otherBoard && c.otherBoardOk !== f.localImage!.id, 'armbian-other-board', step, control, m('why.local.board', { board: board.name }));
+    add(f.armbianPartsProblem, 'armbian-parts', 'options', f.keep ? 'armbian-boot' : 'hybrid-image', m('why.local.parts'));
+  };
   const armbian = () => {
-    add(!f.armbian, 'armbian', 'file', 'armbian-image', m('why.restore.armbian'));
+    add(!f.armbian, 'armbian', 'file', 'armbian-image', m(isLocalImage(c.armbian) ? 'why.hybrid.pick' : 'why.restore.armbian'));
+    localImage('file', 'armbian-image');
     add(f.armbianTooBig, 'armbian-too-big', 'file', 'armbian-image', m('why.restore.armbian'));
   };
 
@@ -99,12 +107,13 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
     add(f.hybrid && !c.hybridImage, 'hybrid-image', 'options', 'hybrid-image', m('why.hybrid.pick'));
     add(f.hybrid && !c.hybridDefault, 'hybrid-default', 'options', 'hybrid-default', m('why.hybrid.default'));
     add(f.hybrid && f.boot?.timeout && f.pickerTimeout === null, 'picker-time', 'options', 'hybrid-timeout', m('why.hybrid.timeout', { min: f.boot?.timeout?.min ?? 0, max: f.boot?.timeout?.max ?? 0 }));
+    if (f.hybrid) localImage('options', 'hybrid-image');
     const setup = m('why.setup');
     add(f.accountWrong, 'account', 'options', 'acc-user', setup);
     add(f.passwordsDiffer, 'password', 'options', 'acc-password2', setup);
     add(f.sshKeyWrong, 'ssh-key', 'options', 'ssh-key', setup);
     add(f.layoutWrong, 'layout', 'options', 'layout-win', setup);
-    add(f.hybrid && c.hybridImage && !f.hybridImage, 'hybrid-check', 'options', 'hybrid-image', setup);
+    add(f.hybrid && c.hybridImage && !f.hybridImage, 'hybrid-check', 'options', 'hybrid-image', isLocalImage(c.hybridImage) ? m('why.hybrid.pick') : setup);
     add(f.hybrid && f.armbianSizeWrong, 'hybrid-size', 'options', 'hybrid-size', setup);
   } else if (task === 'upgrade') {
     add(!c.upgrade, 'upgrade', 'file', 'upgrade', m('why.upgrade'));

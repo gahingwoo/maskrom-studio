@@ -1,7 +1,7 @@
 // The app's WoA worker with a pretend TaishanPi 1M on navigator.usb: an RK3566
 // (USB ID 2207:350a) whose eMMC of 30535680 sectors holds a factory GPT, the
 // primary table at sector 1 and the backup in the last 33 sectors. For
-// scripts/electron-tspi1m-armbian-e2e.mjs and electron-tspi1m-windows-e2e.mjs; never part of the app.
+// scripts/electron-tspi1m-armbian-e2e.mjs, electron-tspi1m-windows-e2e.mjs and electron-local-armbian-e2e.mjs; never part of the app.
 import { FakeBoard } from '../fake-rockchip';
 import { viaRockusb } from './via-rockusb';
 import { rk356xEmptyStore, rk356xImage, rk356xStore } from '../rk356x-fixture';
@@ -78,6 +78,16 @@ self.addEventListener('message', (e: MessageEvent) => {
     // Just before the cleared tail: untouched (the image is far smaller than the eMMC).
     beforeTail: emmc.read((SECTORS - 34) * 512, 512).every((b) => b === 0),
   });
+});
+
+// For scripts/electron-local-armbian-e2e.mjs: the SHA-256 of the eMMC's first bytes, and what was written at all.
+self.addEventListener('message', (e: MessageEvent) => {
+  if (e.data?.type !== 'sum') return;
+  const head = emmc.read(0, e.data.bytes);
+  void crypto.subtle.digest('SHA-256', head as BufferSource).then((d) => (self as unknown as Worker).postMessage({
+    type: 'sum', resets: board.resets, sha256: [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''),
+    tailZeroed: emmc.read((SECTORS - 33) * 512, 33 * 512).every((b) => b === 0),
+  }));
 });
 
 await import('../../src/woa/woa-worker');

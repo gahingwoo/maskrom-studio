@@ -37,6 +37,12 @@ echo "Windows is on the board"
 The ISO has to be on this computer, not on a network drive. The window shows its
 whole path. Without `--iso` somebody chooses the file in the app.
 
+For Armbian from a file on this computer:
+
+```
+maskrom-studio install tspi3m armbian --armbian ~/Downloads/Armbian_26.11.0_Lckfb-taishanpi-3m_trixie_vendor_6.1.172_minimal.img.xz
+```
+
 The command waits until somebody has ticked the box and clicked **Start**, and
 until the write is done. Ctrl+C before **Start**
 takes the request back. After it the write goes on.

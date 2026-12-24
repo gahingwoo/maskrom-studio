@@ -18,7 +18,7 @@ const values = (c: Command, n: number): string[] => {
 };
 const VALUES: Record<string, string> = { lang: 'en zh-CN' };
 /** Options that name a file: the shell's own completion of files. */
-const FILES = ['iso'];
+const FILES = ['iso', 'armbian'];
 const noFile = Object.keys(OPTIONS).filter((k) => OPTIONS[k].value && !VALUES[k] && !FILES.includes(k)).map((k) => `--${k}`);
 const named = [...noFile, '--lang', ...FILES.map((k) => `--${k}`)];
 

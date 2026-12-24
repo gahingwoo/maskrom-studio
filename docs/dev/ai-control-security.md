@@ -101,20 +101,23 @@ These cannot be closed inside the app, and the user documentation says so:
    own list, never by a path. System, internal, hidden and mounted-in-use
    drives are not in that list, and the answer does not describe them.
 10. **Only chosen files.** The assistant gets ids of release files and of files
-    the person picked in the app's file dialog. No tool takes a URL, and one
-    argument takes a path: `iso` of `plan_task` (`--iso` on the command line),
-    a Windows ISO on this computer (`src/main/iso-path.ts`):
+    the person picked in the app's file dialog. No tool takes a URL, and two
+    arguments of `plan_task` take a path (`src/main/iso-path.ts`): `iso`, a
+    Windows ISO on this computer, and `armbian`, an Armbian image on it
+    (`--iso` and `--armbian` on the command line):
     - only from a program the person allowed; the main process looks, with the
       person's own rights;
     - refused as text, before the disk is touched: anything but a whole local
       path, `\\host` and `//host`, device and `\\?\` paths, `/dev`, `/proc`,
       `/sys`, a mapped network drive of Windows, hidden or turning characters;
     - every link is followed under the same rules, to a regular file whose name
-      ends in .iso;
-    - "not there", "no rights" and "not a Windows ISO" are one answer to the
+      ends in .iso, or in .img or .img.xz for Armbian;
+    - "not there", "no rights" and "not such a file" are one answer to the
       program. The page tells the person the reason;
     - the file is then the same as a picked one: same checks, its mark taken
       when it is read and compared before the write;
+    - an `.asc` or `.sha` beside an Armbian image is read only when it is a file
+      itself, no link, and at most 64 KiB; nothing of it is in the answer;
     - the question before the write shows the whole path and "chosen by" with
       the name the program gives itself. It never replaces a file the person
       picked without asking.

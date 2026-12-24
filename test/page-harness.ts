@@ -64,6 +64,9 @@ export interface Opened {
   next: () => Promise<void>;
   close: () => void;
 }
+/** An Armbian image on this computer, as the main process describes it. */
+export const armbianFile = (file: string, named?: { asked: string; path: string; by: string }) => ({ id: `local:${file}`, branch: 'vendor', file, size: 4e8, version: '26.11.0', kernel: '6.1.172', distro: 'trixie', variant: 'minimal', signed: null, desktop: false, imageBytes: 2e9, minBytes: 3.1e9,
+  local: { checked: null, otherBoard: /4m/i.test(file) ? 'JLCLab (LCKFB) TaishanPi 4M' : null, partsProblem: null, ...(named ? { named } : {}) } });
 export interface Options { platform?: 'win32' | 'darwin' | 'linux'; lang?: 'en' | 'zh-CN'; mode?: 'simple' | 'advanced'; api?: Partial<ImagerApi>; exe?: string; width?: number }
 
 export async function openPage(o: Options = {}): Promise<Opened> {
@@ -93,7 +96,9 @@ export async function openPage(o: Options = {}): Promise<Opened> {
       set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
       clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true,
       windowsAt: async (path: string, soc: never, by: string) => (/gone|text/.test(path) ? { error: 'There is no file at this path.' } : { ...windowsFile(soc), token: `at ${path} ${calls.push(['ai.windowsAt', [path, soc, by]])}`, fileName: path.split(/[\\/]/).pop()!, named: { asked: path, path, by } }),
-      windowsSame: async (token: string, path?: string) => { calls.push(['ai.windowsSame', [token, path]]); return !changed.iso && (path === undefined || path === '/home/me/picked.iso'); } } as never,
+      windowsSame: async (token: string, path?: string) => { calls.push(['ai.windowsSame', [token, path]]); return !changed.iso && (path === undefined || path === '/home/me/picked.iso'); },
+      armbianAt: async (path: string, _board: string, by: string) => { calls.push(['ai.armbianAt', [path, by]]); return /gone/.test(path) ? { error: 'There is no file at this path.' } : armbianFile(path.split('/').pop()!, { asked: path, path, by }); },
+      armbianSame: async () => !changed.iso } as never,
     serial: { get: async () => ({ state: serialNow.state, log: { lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), ports: async () => [{ id: 'p1', name: 'FT232R USB UART', path: '/dev/ttyUSB0' }, { id: 'p2', name: 'Debug Probe', path: '/dev/ttyACM0' }],
       open: async (...a: unknown[]) => { calls.push(['serial.open', a]); }, close: async () => { calls.push(['serial.close', []]); }, clear: async () => { calls.push(['serial.clear', []]); }, save: async () => null,
       refuse: async (...a: unknown[]) => { calls.push(['serial.refuse', a]); }, allowRead: async (...a: unknown[]) => { calls.push(['serial.allowRead', a]); },

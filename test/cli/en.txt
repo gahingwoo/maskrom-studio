@@ -39,7 +39,7 @@ Help for one command: maskrom-studio help COMMAND
 --- exit 0
 
 $ maskrom-studio help request
-maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
+maskrom-studio request BOARD TASK [--image ID] [--armbian PATH] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 the same as install
 A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
 What has to be chosen in the app, such as the Windows file without --iso, it waits for too.
@@ -47,6 +47,7 @@ Ending the command before Start was clicked takes the request back.
 
 Options
   --image ID         the Armbian image, from "images"; the recommended one when left out
+  --armbian PATH     an Armbian image on this computer (.img or .img.xz) instead
   --drive ID         the card or drive to write, from "devices"
   --iso PATH         the Windows ISO on this computer; when left out, a person chooses it in the app
   --timeout SECONDS  give up after so long
@@ -298,7 +299,7 @@ Working: Write Windows 42%, 3 min left
 --- exit 0
 
 $ maskrom-studio help install
-maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
+maskrom-studio install BOARD TASK [--image ID] [--armbian PATH] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 put it on the board: asks in the app, where a person clicks Start, and waits for the end
 A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
 What has to be chosen in the app, such as the Windows file without --iso, it waits for too.
@@ -307,6 +308,7 @@ When the app is closed, this command opens it.
 
 Options
   --image ID         the Armbian image, from "images"; the recommended one when left out
+  --armbian PATH     an Armbian image on this computer (.img or .img.xz) instead
   --drive ID         the card or drive to write, from "devices"
   --iso PATH         the Windows ISO on this computer; when left out, a person chooses it in the app
   --timeout SECONDS  give up after so long

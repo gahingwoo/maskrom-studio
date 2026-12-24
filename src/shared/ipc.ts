@@ -163,7 +163,23 @@ export interface ArmbianChoice {
   imageBytes: number | null;
   /** The smallest disk it is written to. */
   minBytes: number | null;
+  /** A file of this computer, not one of the list. What its name does not tell (version, kernel, distro, variant) is empty then. */
+  local?: LocalImage;
 }
+
+/** What is known of an Armbian image the person has (main/local-armbian.ts). */
+export interface LocalImage {
+  /** How it was checked: Armbian's own SHA-256 and signature, the .asc or the .sha beside it, or nothing to check it with. */
+  checked: 'armbian' | 'signature' | 'sum' | null;
+  /** Another board its name clearly names, or null. */
+  otherBoard: string | null;
+  /** Why it cannot go beside Windows, nor be started by a UEFI firmware that stays; null when it can. */
+  partsProblem: string | null;
+  /** Named by an assistant or the command line: `asked` as it was named, `path` the file it leads to. */
+  named?: { asked: string; path: string; by: string };
+}
+/** An image id that stands for a file of this computer. */
+export const isLocalImage = (id: string | null | undefined): boolean => !!id?.startsWith('local:');
 
 /** Writing to an SD card or USB drive of this computer instead of the board's eMMC. `drive`, here and below: which one the page showed (Target.id). */
 export type DriveWriteRequest =
@@ -281,6 +297,9 @@ export interface AiApi {
   windowsAt(path: string, soc: Soc, by: string): Promise<WindowsChoice | { error: string }>;
   /** Whether that file is still the one that was read; with a path, also whether the path leads to it. */
   windowsSame(token: string, path?: string): Promise<boolean>;
+  /** The same for an Armbian image on this computer. */
+  armbianAt(path: string, board: BoardId, by: string): Promise<ArmbianChoice | { error: string }>;
+  armbianSame(id: string, path?: string): Promise<boolean>;
   onState(cb: (s: AiState) => void): () => void;
   /** The page answers each request once. */
   onRequest(cb: (n: number, req: PageRequest) => void): () => void;
@@ -357,6 +376,8 @@ export interface ImagerApi {
   listArmbian(board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }>;
   /** One of those images: name, kernel, date, sizes (only its .sha, .asc and the end of the file are downloaded). */
   findArmbian(board: BoardId, id: string): Promise<ArmbianChoice | { error: string }>;
+  /** Choose an Armbian image on this computer (dialog), read and checked; null when none was chosen. Its id works as one of the list. */
+  pickArmbian(board: BoardId): Promise<ArmbianChoice | { error: string } | null>;
   /** Download it, check SHA-256 and signature, decompress it, and serve it. */
   prepareArmbian(board: BoardId, id: string): Promise<Served | { error: string }>;
   /** Write Armbian or the SD card firmware to a drive of this computer (download, check, write, read back). */

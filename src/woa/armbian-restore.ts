@@ -235,6 +235,27 @@ export function parseArmbianFileName(file: string): ArmbianFileName | null {
   return { file, channel: m[1] ?? '', version: m[2], board: m[3], distro: m[4], branch: m[5], kernel: m[6], variant: m[7] };
 }
 
+/**
+ * The name of a file the person has: Armbian's, unpacked or not, or of a build of one's own, which says
+ * "Armbian-unofficial_". Null for any other name, which is no error.
+ */
+export function parseLocalArmbianName(file: string): ArmbianFileName | null {
+  const m = /^Armbian(?:[-_]([a-z]+))?_(\d+\.\d+\.\d+(?:-[\w.]+?)?)_([A-Za-z0-9-]+)_([a-z]+)_([a-z]+)_(\d+\.\d+(?:\.\d+)?(?:-[\w.]+?)?)_([\w-]+?)\.img(?:\.xz)?$/i.exec(file);
+  return m ? { file, channel: m[1] ?? '', version: m[2], board: m[3], distro: m[4].toLowerCase(), branch: m[5].toLowerCase(), kernel: m[6], variant: m[7] } : null;
+}
+
+/** How files name the boards; the TaishanPi 1M is "taishanpi" alone at Armbian. */
+const NAMED: Record<BoardId, RegExp> = {
+  tspi3m: /(taishanpi|tspi)[-_ ]?3m/i, tspi4m: /(taishanpi|tspi)[-_ ]?4m/i, tspi1m: /tspi[-_ ]?1m|taishanpi(?![-_ ]?[34]m)/i,
+  cm5io: /cm5[-_ ]?io/i, rock4d: /rock[-_ ]?4d/i,
+};
+/** The board a file name clearly names instead of this one: one of ours by its id, another by Armbian's name for it. Null when it names this one or none. */
+export function otherBoardNamed(file: string, board: BoardId): BoardId | string | null {
+  if (NAMED[board].test(file)) return null;
+  const ours = (Object.keys(NAMED) as BoardId[]).find((id) => NAMED[id].test(file));
+  return ours ?? parseLocalArmbianName(file)?.board ?? null;
+}
+
 /** "<sha256> <file name>" (sha256sum format, one line). */
 export function parseShaLine(text: string): { sha256: string; file: string } | null {
   const m = /^([0-9a-f]{64})\s+\*?(\S+)\s*$/im.exec(text.trim());

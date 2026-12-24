@@ -104,6 +104,10 @@ export function facts(c: Choices, w: World) {
   const armbianTooBig = !!armbian?.minBytes && armbianTo === 'emmc' && !!board?.emmc && board.emmc.bytes < armbian.minBytes;
 
   // What is written into the board's UEFI settings on the way.
+  /** The image that is used is a file of this computer; and why the way it is to go does not work with it. */
+  const usedImage = hybrid ? hybridImage : task === 'armbian' ? armbian : null;
+  const localImage = usedImage?.local ? usedImage : null;
+  const armbianPartsProblem = keepEmmc || hybridEmmc ? localImage?.local?.partsProblem ?? null : null;
   const bootValues = hybrid && c.hybridDefault ? bootEdits(c.hybridDefault, pickerTimeout, boot) : keep ? bootEdits('armbian', null, boot) : null;
   const wifiValues = task === 'windows' ? sdioWifiEdits(board?.id, options) : null;
   const settingsWritten = options && (bootValues || wifiValues) ? { ...(wifiValues ?? {}), ...(bootValues ?? {}) } : null;
@@ -166,7 +170,7 @@ export function facts(c: Choices, w: World) {
     armbianTo, factoryTask, restoreTask, driveTask, windowsToDrive,
     lists, edition, win10, imageTooBig,
     kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && has('armbianOnce') === false, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
-    boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig,
+    boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig, localImage, armbianPartsProblem,
     bootValues, wifiValues, settingsWritten, flashPossible, flash, freshPossible, fresh, freshKeep, installsOrUpdates,
     oneDrive, windowsMax, customPossible, layout, diskBytes, freeBytes, layoutNaN, layoutPlan, layoutWrong, armbianMin, armbianBytes, armbianMax, armbianSizeWrong,
     trim: win10 ? { ...c.trim, classicMenu: false } : c.trim,

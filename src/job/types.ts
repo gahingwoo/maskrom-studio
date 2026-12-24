@@ -35,6 +35,8 @@ export interface Choices {
   upgradeFrom: 'release' | 'file';
   /** Armbian alone: the image, and whether the UEFI firmware is kept to start it. */
   armbian: string | null;
+  /** The image (its id) of which the person said that it is for this board, though its name says another. */
+  otherBoardOk: string | null;
   armbianBoot: 'keep' | 'replace';
 
   // The storage.

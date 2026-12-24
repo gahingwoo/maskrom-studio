@@ -138,7 +138,7 @@ describe('the skill file for assistants', () => {
     // `iso` is a path that is refused unless it leads to a file here, and shown to the person whole (iso-path.test.ts).
     // One function takes free text, and it is for the person's eyes: shown as the assistant's own words and never as the app's (threat model C6, test/mcp-better.test.ts).
     const free = (name: string, k: string) => name === 'message_user' && (k === 'text' || k === 'answers');
-    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) if (!free(x.name, k)) expect(['board', 'task', 'image', 'drive', 'iso', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
+    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) if (!free(x.name, k)) expect(['board', 'task', 'image', 'drive', 'iso', 'armbian', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
     expect(TOOLS.filter((x) => Object.keys(x.props).some((k) => free(x.name, k))).map((x) => x.name)).toEqual(['message_user']);
   });
 });

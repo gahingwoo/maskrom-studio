@@ -3,7 +3,7 @@
 // that still fits is kept, one that was made for another board or place is
 // not, and changing how much is shown changes nothing.
 
-import type { WindowsChoice } from '../shared/ipc';
+import { isLocalImage, type WindowsChoice } from '../shared/ipc';
 import { armbianTargets } from '../woa/armbian-alone';
 import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -19,7 +19,7 @@ import type { Choices, Mode, StepId, Task, World } from './types';
 export function start(mode: Mode, timeZone = ''): Choices {
   return {
     mode, board: null, via: 'maskrom', task: null,
-    windows: null, edition: null, factory: null, upgrade: null, upgradeFrom: 'release', armbian: null, armbianBoot: 'keep',
+    windows: null, edition: null, factory: null, upgrade: null, upgradeFrom: 'release', armbian: null, otherBoardOk: null, armbianBoot: 'keep',
     dest: 'emmc', armbianTo: 'emmc', disk: null, sdDrive: null, drive: null,
     withArmbian: false, hybridImage: null, hybridDefault: null, armbianGb: String(SIMPLE_ARMBIAN_GB), pickerSecs: String(PICKER_TIMEOUT_DEFAULT),
     method: 'stage', skipSetup: true, account: { user: '', password: '', computerName: '', locale: '', keyboard: '', timeZone, autoLogonAlways: false }, password2: '',
@@ -61,9 +61,9 @@ export function pickTask(c: Choices, task: Task): Choices {
   };
 }
 
-/** Armbian's images are there: one that is not among them is no choice, and Armbian's own recommendation stands in for it (beside Windows in Simple mode only). */
+/** Armbian's images are there: one that is neither among them nor a file of this computer is no choice, and Armbian's own recommendation stands in for it (beside Windows in Simple mode only). */
 export function choicesFor(c: Choices, offers: ArmbianOffer[]): Choices {
-  const there = (id: string | null) => (id && offers.some((o) => o.id === id) ? id : null);
+  const there = (id: string | null) => (id && (isLocalImage(id) || offers.some((o) => o.id === id)) ? id : null);
   const best = simpleOffers(offers).recommended;
   return { ...c, armbian: there(c.armbian) ?? best, hybridImage: there(c.hybridImage) ?? (c.mode === 'simple' ? best : null) };
 }
@@ -86,8 +86,11 @@ export function pickWindows(c: Choices, windows: WindowsChoice): Choices {
   return { ...c, windows, edition: (proEdition(list) ?? list[0])?.index ?? null, understood: false };
 }
 
-/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). */
-export const setMode = (c: Choices, mode: Mode): Choices => ({ ...c, mode, understood: false });
+/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). Only an Armbian image from this computer goes, for Simple mode has no way to choose one. */
+export const setMode = (c: Choices, mode: Mode): Choices => {
+  const gone = (id: string | null) => (mode === 'simple' && c.mode !== 'simple' && isLocalImage(id) ? null : id);
+  return { ...c, mode, armbian: gone(c.armbian), hybridImage: gone(c.hybridImage), understood: false };
+};
 
 export type HiddenId = 'task' | 'here' | 'place' | 'method' | 'account' | 'ssh' | 'ssh-key' | 'layout' | 'trim' | 'updates' | 'drivers' | 'driver-release' | 'optional-drivers'
   | 'picker-time' | 'fresh-firmware' | 'fresh-settings' | 'keep-settings' | 'settings' | 'upgrade-file';

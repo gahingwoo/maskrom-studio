@@ -32,7 +32,8 @@
     "task": "The task's id from list_boards. windows-armbian: both systems in one go.",
     "image": "armbian and windows-armbian: an image id from list_releases. Left out: the recommended one.",
     "drive": "ROCK 4D only: the drive id from list_drives that the person chose.",
-    "iso": "windows and windows-armbian: the full path of a Windows ISO on this computer, exactly as the person told you or as you saved it. Never guess one. Left out: the person chooses the file in the app."
+    "iso": "windows and windows-armbian: the full path of a Windows ISO on this computer, exactly as the person told you or as you saved it. Never guess one. Left out: the person chooses the file in the app.",
+    "armbian": "armbian and windows-armbian: the full path of an Armbian image (.img or .img.xz) on this computer, instead of image. Only when the person told you one. Never guess it."
    }
   },
   "show_step": {
@@ -184,6 +185,13 @@
    "meaning": "Something changed since the plan was made.",
    "next_steps": [
     "Call plan_task again and say what is different."
+   ]
+  },
+  "ARMBIAN_NOT_USED": {
+   "meaning": "The app cannot use the Armbian image at this path. The reason is shown in the app's window.",
+   "next_steps": [
+    "Ask the person to read the reason on the page What to do.",
+    "Do not try other paths. Call plan_task again when the person gives you another one, or wants an image from the list."
    ]
   },
   "ISO_NOT_USED": {

@@ -20,7 +20,8 @@ import { factoryCardMinBytes, factoryCardProblem } from '../woa/factory-card';
 import { checkNewImage } from '../woa/upgrade-plan';
 import type { UpgradeImage } from '../shared/ipc';
 import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer } from '../woa/armbian-restore';
-import type { ArmbianChoice, DriveWriteRequest, FactoryChoice } from '../shared/ipc';
+import { isLocalImage, type ArmbianChoice, type DriveWriteRequest, type FactoryChoice } from '../shared/ipc';
+import { sha256OfFile } from './local-image';
 import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
 import { moveFile, needSpace } from './files';
@@ -65,7 +66,8 @@ import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, type WindowsImage } from './windows-image';
 import { heavy, watchLoop } from './heavy';
 import { dropExtras, holdExtras, packExtras } from './extras-store';
-import { ISO_PATH, IsoPathError, isoFile } from './iso-path';
+import { ARMBIAN_PATH, ARMBIAN_RULE, ISO_PATH, IsoPathError, isoFile } from './iso-path';
+import { inspectLocalArmbian, localArmbianGone, type LocalArmbian } from './local-armbian';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
 import { driverStamp, DRIVERS_STAMP, type PackageSelection, type SelectOptions } from '../woa/driver-package';
@@ -890,8 +892,78 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
   }
 });
 
-/** Armbian's image for the board, downloaded, checked (SHA-256, signature) and decompressed into the cache. */
-async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: AbortSignal): Promise<{ path: string; name: string; size: number; sha256: string; minBytes: number }> {
+/** Armbian images the person has on this computer, by the id the page chooses them with. */
+const armbianLocal = new Map<string, LocalArmbian>();
+
+/** Reads and checks such a file; the answer has the shape of an image of the list. */
+async function localArmbian(wc: WebContents, path: string, board: BoardId, signal: AbortSignal): Promise<ArmbianChoice> {
+  const x = await inspectLocalArmbian(path, board, {
+    fetch: FAKE_ARMBIAN ? null : armbianFetch, nightly: (id) => armbianNightly.has(armbianKey(board, id)), key: TEST_ARMBIAN?.key,
+    progress: (bytes, total) => sendProgress(wc, { stage: 'check', bytes, total }), signal,
+  });
+  const id = `local:${randomBytes(16).toString('hex')}`;
+  armbianLocal.set(id, x);
+  const s = x.said;
+  return { id, branch: s?.branch ?? '', file: x.name, size: x.size, version: s?.version ?? '', kernel: s?.kernel ?? '', distro: s?.distro ?? '', variant: s?.variant.replace(/_desktop$/, '') ?? '',
+    signed: x.signed, desktop: x.desktop, imageBytes: x.imageBytes, minBytes: x.minBytes, local: x.local };
+}
+
+ipcMain.handle('restore:pick-armbian', (e, board: BoardId) => exclusive(async (signal): Promise<ArmbianChoice | { error: string } | null> => {
+  try {
+    if (!ARMBIAN_RESTORE[board]) return { error: 'Unknown board.' };
+    let path = !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK_ARMBIAN : undefined;
+    if (!path) {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Choose an Armbian image', properties: ['openFile'],
+        filters: [{ name: 'Armbian image', extensions: ['img', 'xz'] }, { name: 'All files', extensions: ['*'] }],
+      });
+      if (r.canceled || r.filePaths.length === 0) return null;
+      path = r.filePaths[0];
+    }
+    return await localArmbian(e.sender, path, board, signal);
+  } catch (err) {
+    if (signal.aborted) return { error: 'Cancelled.' };
+    return { error: String((err as Error).message ?? err) };
+  }
+}, { error: 'Another job is running.' }));
+
+interface ArmbianReady { path: string; name: string; size: number; sha256: string; minBytes: number; /** The person's own unpacked file, read where it is. */ picked?: LocalArmbian }
+
+/** A file of this computer as armbianFile gives it: an .img as it is, an .img.xz unpacked into the cache. `hash`: the write needs the SHA-256. */
+async function localArmbianFile(wc: WebContents, x: LocalArmbian, hash: boolean, signal: AbortSignal): Promise<ArmbianReady> {
+  const progress = (p: JobProgress) => sendProgress(wc, p);
+  const gone = async () => { const bad = await localArmbianGone(x); if (bad) throw new Error(bad); };
+  await gone();
+  if (!x.xz) {
+    const sha256 = hash ? await sha256OfFile(x.path, (bytes) => progress({ stage: 'check', bytes, total: x.size }), signal) : '';
+    await gone();
+    return { path: x.path, name: x.name, size: x.size, sha256, minBytes: x.minBytes, picked: x };
+  }
+  const dir = join(cacheDir(), 'armbian');
+  const name = x.name.replace(/\.xz$/i, '');
+  const keep = join(dir, name), from = createHash('sha256').update(JSON.stringify(x.mark)).digest('hex');
+  const done = (k: { size: number; sha256: string }) => ({ path: keep, name, ...k, minBytes: minimumDiskBytes(k.size, x.desktop) });
+  const kept = await readKept(keep, from, progress);
+  if (kept) return done({ size: kept.size, sha256: kept.sha256 });
+  removeDir(dir);
+  await needSpace(cacheDir(), x.imageBytes, 'the Armbian image');
+  const out = await decompress(x.path, dir, progress, signal, x.imageBytes).catch((e: unknown) => {
+    if (signal.aborted || /is full\./.test(String(e))) throw e;
+    throw new Error(`"${x.name}" cannot be unpacked. It is damaged or incomplete: get it again. (${(e as Error).message}) Nothing was written.`);
+  });
+  await gone();
+  await moveFile(out.path, keep);
+  noteKept(keep, out, from);
+  return done(out);
+}
+
+/** Armbian's image for the board, downloaded, checked (SHA-256, signature) and decompressed into the cache; or the person's own file. */
+async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: AbortSignal, hash = false): Promise<ArmbianReady> {
+  if (isLocalImage(id)) {
+    const x = armbianLocal.get(id);
+    if (!x) throw new Error('Choose the Armbian image again.');
+    return localArmbianFile(wc, x, hash, signal);
+  }
   const a = armbianFound.get(armbianKey(board, id));
   if (!a) throw new Error('Look up the Armbian image again.');
   const progress = (p: JobProgress) => sendProgress(wc, p);
@@ -935,13 +1007,13 @@ async function fileSha256(path: string, signal?: AbortSignal): Promise<string> {
 }
 
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
-async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string, drive: DriveId | null): Promise<JobResult> {
+async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string; picked?: LocalArmbian }, device: string, drive: DriveId | null): Promise<JobResult> {
   // Before the password is asked for; the writer looks again.
   const other = await otherDrive(device, await driveSize(device), drive);
   if (other) return { ok: false, reason: other };
   // The file as it is now, which was checked: the writer with administrator rights takes no other one (write-helper.ts).
   let imageSum = '';
-  try { if (process.platform !== 'darwin') imageSum = await fileSha256(img.path, signal); } catch (e) {
+  try { if (process.platform !== 'darwin') imageSum = img.picked ? img.sha256 : await fileSha256(img.path, signal); } catch (e) {
     return { ok: false, reason: signal.aborted ? 'Cancelled. Nothing was written.' : 'The image file cannot be read. Nothing was written.', ...(signal.aborted ? {} : { detail: String((e as Error).message) }) };
   }
   const out = process.platform === 'darwin'
@@ -975,7 +1047,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
     }
     let img: { path: string; size: number; sha256: string };
     if (req.kind === 'armbian') {
-      const a = await armbianFile(e.sender, req.board, req.id, signal);
+      const a = await armbianFile(e.sender, req.board, req.id, signal, true);
       const have = await driveSize(req.device);
       if (have !== null && have < a.minBytes) {
         return { ok: false, reason: `The drive is ${(have / 1e9).toFixed(1)} GB; this Armbian image needs at least ${(a.minBytes / 1e9).toFixed(1)} GB (the image and room for its first start). Nothing was written.` };
@@ -999,12 +1071,12 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
 
 ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
   // Tests (unpackaged builds): an image of theirs instead of the download.
-  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
+  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE && !isLocalImage(id)) return serve(process.env.WOA_IMAGER_TEST_ARMBIAN_IMAGE, 'armbian.img');
   try {
     const f = await armbianFile(e.sender, board, id, signal);
     const emmc = woaBoard(board)?.emmc?.bytes ?? null;
     if (emmc !== null && emmc < f.minBytes) return { error: `This Armbian image needs at least ${(f.minBytes / 1e9).toFixed(1)} GB; the board's eMMC has ${(emmc / 1e9).toFixed(1)} GB. Nothing was written.` };
-    return serve(f.path, f.name);
+    return f.picked ? await servePicked(f.path, f.name, f.picked.mark) : serve(f.path, f.name);
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
     return { error: String((err as Error).message ?? err) };
@@ -1761,7 +1833,7 @@ ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: stri
   }
 });
 ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === aiPage()?.mainFrame) ai.allow(key, yes === true); });
-// The one path a program may name (iso-path.ts). A plan comes this far only from one the person allowed (ai-server.ts).
+// The paths a program may name (iso-path.ts): a Windows ISO and an Armbian image. A plan comes this far only from one the person allowed (ai-server.ts).
 ipcMain.handle('ai:windows-at', async (_e, path: unknown, soc: unknown, by: unknown): Promise<WindowsChoice | { error: string }> => {
   if (!ai.state().on || typeof path !== 'string') return { error: ISO_PATH.form };
   try {
@@ -1781,6 +1853,27 @@ ipcMain.handle('ai:windows-same', async (_e, token: unknown, path: unknown) => {
     if (a === null || a !== b) return false;
   }
   return await pickedProblem(x.path, x.mark) === null;
+});
+ipcMain.handle('ai:armbian-at', (e, path: unknown, board: BoardId, by: unknown) => exclusive(async (signal): Promise<ArmbianChoice | { error: string }> => {
+  if (!ai.state().on || typeof path !== 'string' || !ARMBIAN_RESTORE[board]) return { error: ARMBIAN_PATH.form };
+  try {
+    const file = await isoFile(path, undefined, undefined, ARMBIAN_RULE);
+    const r = await localArmbian(e.sender, file, board, signal);
+    return { ...r, local: { ...r.local!, named: { asked: path, path: file, by: clientName(by) } } };
+  } catch (err) {
+    if (signal.aborted) return { error: 'Cancelled.' };
+    return { error: err instanceof Error ? err.message : ARMBIAN_PATH.gone };
+  }
+}, { error: 'Another job is running.' }));
+ipcMain.handle('ai:armbian-same', async (_e, id: unknown, path: unknown) => {
+  const x = armbianLocal.get(String(id));
+  if (!x) return false;
+  if (typeof path === 'string') {
+    if (!ai.state().on) return false;
+    const [a, b] = await Promise.all([isoFile(path, undefined, undefined, ARMBIAN_RULE).then((p) => realpath(p)), realpath(x.path)].map((p) => p.catch(() => null)));
+    if (a === null || a !== b) return false;
+  }
+  return await localArmbianGone(x) === null;
 });
 ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
 ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });

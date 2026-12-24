@@ -33,8 +33,8 @@ export interface ConfirmFacts {
   /** False when nothing of the person's is erased. */
   erases: boolean;
   installs: string;
-  /** The Windows ISO when a program named it: its whole path, and what the program calls itself. */
-  file?: { path: string; by: string };
+  /** Files a program named (src/job Question). */
+  files?: Array<{ what: 'windows' | 'armbian'; path: string; by: string }>;
   time: string;
   /** What could change the person's mind. */
   warnings: string[];
@@ -69,7 +69,7 @@ export function ConfirmBody({ facts: f }: { facts: ConfirmFacts }) {
     <Stack hasGutter className="confirm-body">
       <StackItem><Alert isInline variant={f.erases ? 'danger' : f.title ? 'warning' : 'info'} className="confirm-erased" title={f.title ?? t(f.erases ? 'cf.erase' : 'cf.keep', { where: f.where })}>{f.lost}</Alert></StackItem>
       <StackItem className="confirm-facts"><Rows compact rows={[[t('cf.board'), f.board], [f.installsAs ?? t('cf.install'), f.installs],
-        ...(f.file ? [[t('cf.file'), <span key="file" id="confirm-file"><span className="mono selectable">{cleanText(f.file.path, MAX_PATH)}</span> <span className="confirm-by">{t('cf.file.by', { name: f.file.by })}</span></span>] as Row] : []),
+        ...(f.files ?? []).map((x): Row => [t(x.what === 'windows' ? 'cf.file' : 'local.image'), <span key="file" id={x.what === 'windows' ? 'confirm-file' : 'confirm-file-armbian'}><span className="mono selectable">{cleanText(x.path, MAX_PATH)}</span> <span className="confirm-by">{t('cf.file.by', { name: x.by })}</span></span>]),
         [t('cf.time'), f.time]]} /></StackItem>
       {f.warnings.map((w) => <StackItem key={w}><Alert isInline variant="warning" className="confirm-warning" title={w} /></StackItem>)}
       {(more.length > 0 || f.extra) && (

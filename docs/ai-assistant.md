@@ -56,8 +56,8 @@ on.
 The assistant can never:
 
 - start, confirm or stop a write,
-- see your folders. It can name one file, the Windows ISO, by its path. The
-  window then shows the whole path and who chose it,
+- see your folders. It can name two files by their path, the Windows ISO
+  and an Armbian image. The window then shows the whole path and who chose it,
 - change a setting of the app.
 
 If your assistant can run commands (Claude Code, for example), do not approve

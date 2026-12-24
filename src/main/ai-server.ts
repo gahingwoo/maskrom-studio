@@ -457,7 +457,7 @@ export class AiServer {
       case 'get_progress': return this.progress(c, client, a.wait_seconds ?? 0);
       case 'message_user': return this.message(c, client, (args as { text: string }).text, (args as { answers?: string[] }).answers ?? [], a.wait_seconds ?? 0);
       case 'plan_task': {
-        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}) };
+        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}), ...(a.armbian !== undefined ? { armbian: a.armbian } : {}) };
         const r = await this.o.page({ method: 'plan', client, choice });
         if (!r.ok) return r;
         const { digest, ...result } = r.result;

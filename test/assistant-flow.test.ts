@@ -323,3 +323,35 @@ describe('a Windows ISO named by its path', () => {
     expect(calls(p, 'ai.windowsAt')).toBe(0);
   });
 });
+
+describe('an Armbian image named by its path', () => {
+  const FILE = '/home/me/own-build.img.xz';
+  const calls = (p: Opened, name: string) => p.calls.filter(([n]) => n === name).length;
+  it('is used in Simple mode, shown there and on the last page with its whole path', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350a);
+    await p.assistant.connect();
+    const r = await plan(p, 'tspi1m', 'armbian', { armbian: FILE });
+    expect(r).toMatchObject({ ok: true });
+    expect(r.result.digest).toBeTruthy();
+    expect(JSON.stringify(r.result), 'the folder is not told').not.toContain('/home/me');
+    expect(calls(p, 'pickArmbian'), 'no dialog').toBe(0);
+    expect((await plan(p, 'tspi1m', 'armbian', { armbian: FILE })).result.digest, 'the same file, not read again').toBe(r.result.digest);
+    expect(calls(p, 'ai.armbianAt')).toBe(1);
+    for (let i = 0; i < 4 && !p.$('#s-confirm-page'); i++) { await p.next(); }
+    await p.until(() => p.$('#confirm-file-armbian'), 'the file');
+    expect(p.$('#confirm-file-armbian')!.textContent).toBe(`${FILE} (chosen by "Claude")`);
+    expect(p.text()).toMatch(/source of this image cannot be checked/);
+  });
+  it('one answer whatever is wrong with it, and another board\'s image waits for the person', async () => {
+    const p = await page({ lang: 'en' });
+    await p.assistant.connect();
+    expect(await plan(p, 'tspi1m', 'armbian', { armbian: '/home/me/gone.img' })).toEqual({ ok: false, code: 'ARMBIAN_NOT_USED' });
+    await p.until(() => /There is no file at this path/.test(p.text()), 'the reason, on the page');
+    expect(await plan(p, 'tspi1m', 'windows', { armbian: FILE })).toMatchObject({ ok: false, code: 'BAD_ARGUMENTS' });
+    const r = await plan(p, 'tspi1m', 'armbian', { armbian: '/home/me/taishanpi-4m.img' });
+    expect(r.result).toMatchObject({ state: 'blocked' });
+    expect(r.result.digest).toBeFalsy();
+    await p.until(() => p.$('#armbian-local-other-ok'), 'the question about the board');
+  });
+});

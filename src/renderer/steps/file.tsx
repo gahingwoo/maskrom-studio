@@ -2,7 +2,7 @@
 // update.img, one of Armbian's images, or the firmware of a release.
 import { useState } from 'react';
 import {
-  Alert, Button, Card, CardBody, CardHeader, CardTitle, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection,
+  Alert, Button, Card, CardBody, CardHeader, CardTitle, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, Checkbox, ExpandableSection,
   Flex, FlexItem, Form, FormGroup, FormHelperText, Gallery, HelperText, HelperTextItem, Radio, Stack,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
@@ -12,14 +12,14 @@ import { m, type Text } from '../../job/say';
 import { kindOfImage, unsure, versionText } from '../../job/summary';
 import { boardNames } from '../../shared/board-name';
 import { formatBytes, sizeWords } from '../../shared/format';
-import type { EditionInfo } from '../../shared/ipc';
+import { isLocalImage, type ArmbianChoice, type EditionInfo } from '../../shared/ipc';
 import { sourceFits, WINDOWS_SOURCES } from '../../shared/windows-sources';
 import { maxBuild } from '../../shared/windows-version';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
 import { branchOf, RECOMMENDED_BRANCH, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
 import { Help, withHelp } from '../help';
 import { useI18n } from '../i18n';
-import { errorOf, languagesOf, useJobView } from '../use-job';
+import { errorOf, languagesOf, LOCAL_ROW, useJobView } from '../use-job';
 import { FactList, Hint, Looking, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
@@ -163,9 +163,10 @@ function WindowsFull() {
 
 // --- Armbian ------------------------------------------------------------------
 /** The maker's kernel or the newest one, then a picture for each desktop; for Armbian alone and beside Windows. */
-export function ArmbianCards({ chosen, onChoose }: { chosen: string | null; onChoose: (id: string | null) => void }) {
+export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null; onChoose: (id: string | null) => void }) {
   const { t } = useI18n();
   const { w: { offers }, armbian } = useJobView();
+  const onChoose = (id: string | null) => { armbian.local.clear(); put(id); };
   const branches = simpleBranches(offers), branch = branchOf(offers, chosen) ?? RECOMMENDED_BRANCH, on = simpleOffers(offers, branch);
   const card = (o: ArmbianOffer) => {
     const picture = o.desktop ? DESKTOPS[o.variant]?.picture : undefined, name = variantWords(o.variant), own = t(`s.desk.${o.variant}`);
@@ -188,6 +189,10 @@ export function ArmbianCards({ chosen, onChoose }: { chosen: string | null; onCh
   return (
     <>
       <Looking what={armbian.offers} words={t('s.armbian.looking')} />
+      {/* There the list is not needed. */}
+      {errorOf(armbian.offers) && <Hint id="s-armbian-local">{t('local.simple')}</Hint>}
+      {/* A file an assistant or the command line named. */}
+      {armbian.local.error && <Alert isInline variant="danger" id="armbian-local-error" title={armbian.local.error} />}
       {branches.length > 1 && (
         <FormGroup role="radiogroup" fieldId="s-branch" label={t('s.branch.label')} labelHelp={<Help id="kernel" />} isStack>
           {branches.map((x) => (
@@ -209,13 +214,63 @@ export function ImageLine({ there }: { there: string | null }) {
   return armbian.image === 'looking' ? <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem> : there ? <HelperTextItem>{there}</HelperTextItem> : null;
 }
 
+/** The button for an image on this computer, under its row; how far the reading is, or why the file is no good. */
+export function LocalChoose() {
+  const { t } = useI18n();
+  const { armbian: { local } } = useJobView();
+  return (
+    <>
+      <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
+        <FlexItem><Button variant="secondary" id="armbian-local-choose" isDisabled={local.note !== null} onClick={() => { void local.choose(); }}>{t('win.choose')}</Button></FlexItem>
+      </Flex>
+      {local.note ? <Content component="p" id="armbian-local-note">{t('local.reading')} {local.note}</Content> : null}
+      {local.error && <Alert isInline variant="danger" id="armbian-local-error" title={local.error} />}
+    </>
+  );
+}
+
+/** What there is to know of an image on this computer before it is written: whether it was checked, and a name that says another board. */
+export function LocalNotes({ x }: { x: ArmbianChoice | null }) {
+  const { t } = useI18n();
+  const { c, j: { facts: f }, change } = useJobView();
+  if (!x?.local) return null;
+  const other = x.local.otherBoard;
+  return (
+    <>
+      {!x.local.checked && <Alert isInline variant="info" id="armbian-local-unchecked" title={t('local.checked.none')} />}
+      {other && (
+        <Alert isInline variant="warning" id="armbian-local-other" title={t('local.other', { file: x.file, other, board: f.board!.name })}>
+          <Checkbox id="armbian-local-other-ok" label={t('local.other.ok', { board: f.board!.name })} isChecked={c.otherBoardOk === x.id} onChange={(_e, v) => change({ otherBoardOk: v ? x.id : null })} />
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** File, size, and what the name tells: release and kernel. */
+export function LocalFacts({ x }: { x: ArmbianChoice }) {
+  const { t } = useI18n();
+  const { say } = useJobView();
+  return (
+    <FactList label={t('restore.found')} rows={[
+      [t('restore.file'), `${x.file}, ${formatBytes(x.size)}`],
+      ...(x.version ? [[t('restore.version'), x.version], [t('restore.distro'), `${distroWords(x.distro)}, ${variantWords(x.variant)}`],
+        [t('restore.kernel'), t('restore.withNote', { what: x.kernel, note: say({ key: `restore.branch.${x.branch}`, or: x.branch }) })]] as Array<[string, string]> : []),
+      ...(x.imageBytes !== null && x.imageBytes !== x.size ? [[t('restore.image'), formatBytes(x.imageBytes)] as [string, string]] : []),
+      [t('restore.needs'), t('restore.needs.value', { size: formatBytes(x.minBytes!) })],
+      ...(x.local?.checked ? [[t('local.source'), t(`local.checked.${x.local.checked}`)] as [string, string]] : []),
+    ]} />
+  );
+}
+
 function ArmbianShort() {
   const { t } = useI18n();
   const { c, j: { facts: f }, change, say } = useJobView(), a = f.armbian;
   return (
     <FormGroup fieldId="s-armbian" role="radiogroup" label={t('s.armbian.label')}>
       <ArmbianCards chosen={c.armbian} onChoose={(id) => change({ armbian: id })} />
-      <FormHelperText><HelperText><ImageLine there={a ? t('s.armbian.info', { version: a.version, kernel: a.kernel, branch: say({ key: `restore.branch.${a.branch}`, or: a.branch }), distro: distroWords(a.distro), need: a.minBytes ? sizeWords(a.minBytes) : '?' }) : null} /></HelperText></FormHelperText>
+      <FormHelperText><HelperText><ImageLine there={a?.local ? t('local.info', { file: a.file, need: sizeWords(a.minBytes!) }) : a ? t('s.armbian.info', { version: a.version, kernel: a.kernel, branch: say({ key: `restore.branch.${a.branch}`, or: a.branch }), distro: distroWords(a.distro), need: a.minBytes ? sizeWords(a.minBytes) : '?' }) : null} /></HelperText></FormHelperText>
+      <LocalNotes x={a} />
     </FormGroup>
   );
 }
@@ -223,41 +278,48 @@ function ArmbianShort() {
 function ArmbianFull() {
   const { t } = useI18n();
   const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), a = f.armbian, b = f.board!;
-  const pick = (id: string) => change({ armbian: id });
+  const local = isLocalImage(c.armbian);
+  const pick = (id: string) => { if (id !== LOCAL_ROW || !local) change({ armbian: id }); };
   return (
     <>
       <Looking what={armbian.offers} words={t('restore.list.looking')} />
-      {offers.length > 0 && (
-        <Table aria-label={t('restore.list')} variant="compact" id="armbian-offers">
-          <Thead><Tr>
-            <Th screenReaderText={t('restore.list.pick')} />
-            <Th>{t('restore.col.desktop')}</Th><Th>{t('restore.col.system')}</Th><Th>{withHelp(t('restore.col.kernel'), 'kernel')}</Th>
-            <Th modifier="nowrap">{t('restore.col.download')}</Th><Th modifier="nowrap">{t('restore.col.date')}</Th>
-          </Tr></Thead>
-          <Tbody>
-            {offers.map((o, i) => (
-              <Tr key={o.id} id={`offer-${o.id}`} isClickable isRowSelected={c.armbian === o.id} onRowClick={() => pick(o.id)}>
-                <Td select={{ rowIndex: i, onSelect: () => pick(o.id), isSelected: c.armbian === o.id, variant: 'radio' }} />
-                <Td dataLabel={t('restore.col.desktop')}>{o.promoted ? t('restore.withNote', { what: say(kindOfImage(o)), note: t('restore.promoted') }) : say(kindOfImage(o))}</Td>
-                <Td dataLabel={t('restore.col.system')}>{distroWords(o.distro)}</Td>
-                <Td dataLabel={t('restore.col.kernel')}>{t('restore.withNote', { what: o.kernel, note: say({ key: `restore.branch.${o.branch}`, or: o.branch }) })}</Td>
-                <Td dataLabel={t('restore.col.download')} modifier="nowrap">{formatBytes(o.size)}</Td>
-                <Td dataLabel={t('restore.col.date')} modifier="nowrap">{o.date}</Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      )}
-      <Content component="p" className="muted">{t('restore.branches')}</Content>
+      <Table aria-label={t('restore.list')} variant="compact" id="armbian-offers">
+        {offers.length > 0 && <Thead><Tr>
+          <Th screenReaderText={t('restore.list.pick')} />
+          <Th>{t('restore.col.desktop')}</Th><Th>{t('restore.col.system')}</Th><Th>{withHelp(t('restore.col.kernel'), 'kernel')}</Th>
+          <Th modifier="nowrap">{t('restore.col.download')}</Th><Th modifier="nowrap">{t('restore.col.date')}</Th>
+        </Tr></Thead>}
+        <Tbody>
+          {offers.map((o, i) => (
+            <Tr key={o.id} id={`offer-${o.id}`} isClickable isRowSelected={c.armbian === o.id} onRowClick={() => pick(o.id)}>
+              <Td select={{ rowIndex: i, onSelect: () => pick(o.id), isSelected: c.armbian === o.id, variant: 'radio' }} />
+              <Td dataLabel={t('restore.col.desktop')}>{o.promoted ? t('restore.withNote', { what: say(kindOfImage(o)), note: t('restore.promoted') }) : say(kindOfImage(o))}</Td>
+              <Td dataLabel={t('restore.col.system')}>{distroWords(o.distro)}</Td>
+              <Td dataLabel={t('restore.col.kernel')}>{t('restore.withNote', { what: o.kernel, note: say({ key: `restore.branch.${o.branch}`, or: o.branch }) })}</Td>
+              <Td dataLabel={t('restore.col.download')} modifier="nowrap">{formatBytes(o.size)}</Td>
+              <Td dataLabel={t('restore.col.date')} modifier="nowrap">{o.date}</Td>
+            </Tr>
+          ))}
+          <Tr id="offer-local" isClickable isRowSelected={local} onRowClick={() => pick(LOCAL_ROW)}>
+            <Td select={{ rowIndex: offers.length, onSelect: () => pick(LOCAL_ROW), isSelected: local, variant: 'radio' }} />
+            <Td colSpan={5}>{t('upgrade.useFile')}</Td>
+          </Tr>
+        </Tbody>
+      </Table>
+      {local && <LocalChoose />}
+      {/* What to look out for comes before the facts, so that it is in sight. */}
+      <LocalNotes x={a} />
+      {a?.local && <LocalFacts x={a} />}
+      {!local && <Content component="p" className="muted">{t('restore.branches')}</Content>}
       <Looking what={armbian.image} words={t('restore.looking')} />
-      {a && <FactList label={t('restore.found')} rows={[
+      {a && !a.local && <FactList label={t('restore.found')} rows={[
         [t('restore.file'), a.file], [t('restore.version'), a.version], [t('restore.kernel'), t('restore.withNote', { what: a.kernel, note: a.branch })],
         [t('restore.distro'), `${distroWords(a.distro)}, ${variantWords(a.variant)}`], [t('restore.signed'), a.signed ?? '?'], [t('restore.download'), formatBytes(a.size)],
         [t('restore.image'), a.imageBytes === null ? t('restore.image.later') : formatBytes(a.imageBytes)],
         [t('restore.needs'), a.minBytes === null ? t('restore.image.later') : t('restore.needs.value', { size: formatBytes(a.minBytes) })],
       ]} />}
       {f.armbianTooBig && <Alert isInline variant="danger" title={t('restore.tooBig', { need: formatBytes(a!.minBytes!), have: formatBytes(b.emmc!.bytes) })} />}
-      <Content component="p">{t('restore.checks')}</Content>
+      {!local && <Content component="p">{t('restore.checks')}</Content>}
       <Content component="p"><Button variant="link" isInline component="a" href={ARMBIAN_RESTORE[b.id]!.page} target="_blank">{t('restore.armbianPage')}</Button></Content>
     </>
   );
