@@ -88,6 +88,9 @@ jobs:
           wimlib-imagex verify boot.wim | tail -1
           dd if=pe.img of=vol.img bs=1M skip=1 status=none
           fsck.fat -n vol.img | tail -2
+          # None of the registry may point into Setup's temporary folder any more: wmic and Windows 10's WinPE stop at that.
+          wimlib-imagex extract boot.wim 1 /Windows/System32/config/SOFTWARE /Windows/System32/config/SYSTEM --dest-dir=h >/dev/null
+          python3 -c "import sys; t='\$windows.~bt'.encode('utf-16-le'); [print(f, open(f,'rb').read().lower().count(t)) for f in ('h/SOFTWARE','h/SYSTEM')]"
           rm vol.img boot.wim
       - name: The same with questions in place of collect.cmd
         run: |
@@ -127,24 +130,6 @@ jobs:
             shots
             made.json
           retention-days: 7
-
-  adk:
-    name: The ADK image of 0.8.1, the same questions
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 mtools >/dev/null
-          curl -sSfL https://github.com/gahingwoo/woa-rockchip/releases/download/0.8.1/woa-rk3576-winpe-0.8.1.img.xz | xz -d > test.img
-          sed 's/\r*$/\r/' test/winpe/collect.cmd > collect.cmd
-          export MTOOLS_SKIP_CHECK=1
-          mcopy -o -i test.img@@1M collect.cmd ::/woa-debug/collect.cmd
-          python3 scripts/winpe-qemu.py test.img cortex-a72 50 shots || true
-          mkdir -p shots/out; mcopy -s -n -i test.img@@1M ::/woa-debug/out/* shots/out/
-          for f in shots/out/*.txt; do echo "== $f"; tr -d '\r\0' < "$f" | head -60; done
 
   dism:
     name: The registry of build ${{ matrix.build }} against DISM's
@@ -246,6 +231,7 @@ jobs:
   macos:
     name: The same bytes on macOS
     needs: start
+    if: ${{ !cancelled() }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:

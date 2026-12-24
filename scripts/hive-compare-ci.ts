@@ -6,6 +6,8 @@ import { Hive } from '../src/woa/regf';
 
 const [base, dism, ours] = process.argv.slice(2).map((p) => {
   const h = new Hive(new Uint8Array(readFileSync(p)));
+  // Ours has these paths put right (winpe-local.ts); DISM leaves them.
+  h.replaceText('X:\\$windows.~bt\\', 'X:\\');
   const out = new Map<string, string>();
   const walk = (path: string) => {
     out.set(path.toLowerCase(), 'key');

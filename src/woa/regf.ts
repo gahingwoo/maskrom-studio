@@ -371,6 +371,34 @@ export class Hive {
     return true;
   }
 
+  /**
+   * Replaces a text in every string value of the hive, upper and lower case alike, by one that is not longer:
+   * the values stay where they are. How many values were changed.
+   */
+  replaceText(from: string, to: string): number {
+    if (to.length > from.length) throw new Error('The new text must not be longer.');
+    const re = new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    let n = 0;
+    const walk = (key: number) => {
+      for (const o of this.valueCells(this.nk(key))) {
+        const x = this.vk(o), type = this.v.getUint32(x + 12, true), raw = this.v.getUint32(x + 4, true);
+        if ((type !== REG_SZ && type !== REG_EXPAND_SZ && type !== REG_MULTI_SZ) || raw & 0x80000000 || raw < from.length * 2 || raw > BIG) continue;
+        const old = new TextDecoder('utf-16le').decode(this.valueData(o)), next = old.replace(re, () => to);
+        if (next === old) continue;
+        const b = utf16(next), at = this.cell(this.v.getUint32(x + 8, true)).at;
+        this.b.set(b, at);
+        this.b.fill(0, at + b.length, at + raw);
+        // Up to four bytes stand in the value itself; a path that short cannot come out of this.
+        if (b.length <= 4) throw new Error('The new text is too short.');
+        this.v.setUint32(x + 4, b.length, true);
+        n++;
+      }
+      for (const k of this.kids(key)) walk(k);
+    };
+    walk(this.root());
+    return n;
+  }
+
   private dropValue(off: number) {
     const x = this.vk(off);
     const raw = this.v.getUint32(x + 4, true);

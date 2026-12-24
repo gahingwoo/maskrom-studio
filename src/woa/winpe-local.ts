@@ -152,12 +152,17 @@ export function buildLocalWinpe(o: LocalWinpeInput): LocalWinpe {
     if (!own.some(([p]) => p.toLowerCase().endsWith(`/${reg.inf.toLowerCase()}`)) || !own.some(([p]) => /\.sys$/i.test(p))) throw new WinpeError(`The WinPE kit has no files for ${d.dir}.`);
     if (d.stornvme) takeNvme(pe, system, d.stornvme);
   }
+  system.replaceText('X:\\$windows.~bt\\', 'X:\\');
   pe.write(`${SYSTEM32}\\config\\SYSTEM`, system.bytes());
 
   // Our drivers' test certificates: Plug and Play and drvload take a driver without asking only from a trusted publisher.
   for (const [p, data] of o.kit.files) if (p.startsWith('media/') && /\.cat$/i.test(p)) cats.push(data);
   for (const f of o.inside ?? []) if (/\.cat$/i.test(f.path)) cats.push(f.data);
   const software = new Hive(pe.read(`${SYSTEM32}\\config\\SOFTWARE`));
+  // Microsoft's image 1 was made for Setup's temporary folder: its COM classes, VBScript among them, point to
+  // X:\$windows.~bt\Windows, which is not there when it is started from a medium. wmic, which the install scripts
+  // ask for the disks, needs them. Image 2 and the ADK's WinPE have X:\Windows.
+  software.replaceText('X:\\$windows.~bt\\', 'X:\\');
   for (const c of trustedCerts(cats)) {
     for (const store of ['ROOT', 'TrustedPublisher']) software.setValue(`Microsoft\\SystemCertificates\\${store}\\Certificates\\${c.thumbprint}`, 'Blob', REG_BINARY, c.blob);
   }
