@@ -3,7 +3,7 @@
 import * as drivelist from 'drivelist';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/helper/write-helper';
-import { otherDrive, readDriveIds } from '../src/main/drive-ids';
+import { otherDrive, readDriveIds, setAskSame } from '../src/main/drive-ids';
 import { restartArgs } from '../src/main/update-install';
 import { driveDifference, isDriveId, packDriveId, parseIoMedia, parseWindowsDrives, plainFact, sameDriveScript, unpackDriveId, type DriveId } from '../src/shared/drive-id';
 
@@ -30,6 +30,23 @@ describe('a drive\'s id', () => {
     expect(() => parseArgs(args)).toThrow(/missing --expect/);
     expect(() => parseArgs([...args, '--allow-loop'])).toThrow(/missing --expect/);
     expect(parseArgs([...args, '--expect', packDriveId(card)]).expect).toEqual(card);
+  });
+  it('a drive of which only the size is known is asked about, never written silently', async () => {
+    const bare: DriveId = { size: 32e9, model: null, serial: null, instance: null, table: null };
+    const now = (d: Partial<DriveId>) => async () => ({ '/dev/sdb': { ...bare, ...d } });
+    const asked: Array<[string, number]> = [];
+    try {
+      setAskSame((device, bytes) => { asked.push([device, bytes]); return false; });
+      expect(await otherDrive('/dev/sdb', 32e9, bare, now({}))).toMatch(/could not be recognised again.*Nothing was written/);
+      setAskSame(() => true);
+      expect(await otherDrive('/dev/sdb', 32e9, bare, now({}))).toBeNull();
+      expect(asked).toEqual([['/dev/sdb', 32e9]]);
+      // Readable when it was chosen and not at the write: refused, nobody is asked.
+      setAskSame(() => { throw new Error('asked'); });
+      expect(await otherDrive('/dev/sdb', 32e9, card, now({}))).toMatch(/not the drive you confirmed any more/);
+      // Another size is another drive.
+      expect(await otherDrive('/dev/sdb', 32e9, bare, now({ size: 64e9 }))).toMatch(/another size/);
+    } finally { setAskSame(null); }
   });
   it('another drive under the path is refused, with a reason', async () => {
     const now = (d: Partial<DriveId>) => async () => ({ '/dev/sdb': { ...card, ...d } });

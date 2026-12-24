@@ -12,7 +12,7 @@ import * as drivelist from 'drivelist';
 import { classifyDrives, isOfferedTarget, type DriveInfo, type Target } from '../shared/targets';
 import { withDiskFacts } from './linux-disks';
 import { packDriveId, type DriveId } from '../shared/drive-id';
-import { driveLeft, otherDrive, readDriveIds } from './drive-ids';
+import { driveLeft, otherDrive, readDriveIds, setAskSame } from './drive-ids';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
 import { checkArmbianSignature, checkFactoryMd5, findOfferedArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
@@ -1966,6 +1966,18 @@ ipcMain.on('theme', (_e, t: 'light' | 'dark') => { nativeTheme.themeSource = t; 
 let busy: { title: string; text: string; stay: string; leave: string } | null = null;
 const awake = keepAwake(powerSaveBlocker);
 ipcMain.on('app:busy', (_e, ask: typeof busy) => { busy = ask; awake(!!ask); });
+
+// A drive of which nothing but its size can be read (no PowerShell, no lsblk): asked once more before every write to it.
+setAskSame((device, bytes) => {
+  const size = `${(bytes / 1e9).toFixed(1)} GB`;
+  const o = {
+    type: 'warning' as const, buttons: ['Stop / \u505c\u6b62', 'It is the same drive / \u662f\u540c\u4e00\u4e2a\u76d8'], defaultId: 0, cancelId: 0, noLink: true,
+    title: 'Maskrom Studio',
+    message: `The drive could not be recognised again. Is it still the same card or drive?\n\u65e0\u6cd5\u518d\u6b21\u8bc6\u522b\u8fd9\u4e2a\u76d8\u3002\u5b83\u8fd8\u662f\u521a\u624d\u786e\u8ba4\u7684\u90a3\u5f20\u5361\u6216\u90a3\u4e2a\u76d8\u5417\uff1f`,
+    detail: `${size}, ${device}\n\nThis computer does not tell its model, serial number or connection, so only its size and place can be compared. Everything on it is erased.\n\u8fd9\u53f0\u7535\u8111\u8bfb\u4e0d\u5230\u5b83\u7684\u578b\u53f7\u3001\u5e8f\u5217\u53f7\u548c\u8fde\u63a5\uff0c\u53ea\u80fd\u6309\u5927\u5c0f\u548c\u4f4d\u7f6e\u6bd4\u5bf9\u3002\u76d8\u4e0a\u7684\u5185\u5bb9\u4f1a\u5168\u90e8\u64e6\u9664\u3002`,
+  };
+  return (win ? dialog.showMessageBoxSync(win, o) : dialog.showMessageBoxSync(o)) === 1;
+});
 
 app.whenReady().then(() => {
   watchLoop((l) => console.log(l));
