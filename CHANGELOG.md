@@ -8,6 +8,14 @@ New:
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- The same functions on the command line, with JSON answers:
+  `maskrom-studio status`, `boards`, `plan`, `download`, `progress`. A write
+  still needs your click in the app.
+- Repair a Windows on the board that no longer starts: save its logs, turn
+  drivers off and on, go back to the driver before, add an SSH key:
+  [Repair Windows](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/repair-windows.md).
+- The board can show its storage as a USB drive, to save files from it, also
+  when its system does not start: [USB drive](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/usb-drive.md).
 - Windows no longer looks for updates during its first setup, which could take
   long and restart the board. Windows Update works as usual on the desktop.
   Advanced mode has a switch for it.
