@@ -68,13 +68,22 @@ export function choicesFor(c: Choices, offers: ArmbianOffer[]): Choices {
   return { ...c, armbian: there(c.armbian) ?? best, hybridImage: there(c.hybridImage) ?? (c.mode === 'simple' ? best : null) };
 }
 
+/**
+ * Windows Pro among the editions: by the image's EditionID, which is "Professional" in every language, and by
+ * the name only when no edition says its EditionID (a Chinese image calls it "Windows 11 专业版").
+ */
+export function proEdition<E extends { name: string; editionId?: string }>(list: E[]): E | undefined {
+  const byId = list.find((e) => e.editionId?.toLowerCase() === 'professional');
+  if (byId || list.some((e) => e.editionId)) return byId;
+  return list.find((e) => (/\bpro\b/i.test(e.name) && !/workstation|education/i.test(e.name)) || /专业版|專業版/.test(e.name));
+}
+
 /** The edition preselected: Pro of a release that has run on these boards, else the first that can be installed. */
 export function pickWindows(c: Choices, windows: WindowsChoice): Choices {
   const can = windows.editions.filter((e) => !e.refuse);
   const tested = can.filter((e) => e.version?.tested === 'tested');
   const list = tested.length ? tested : can;
-  const pro = list.find((e) => /\bpro\b/i.test(e.name) && !/workstation|education/i.test(e.name));
-  return { ...c, windows, edition: (pro ?? list[0])?.index ?? null, understood: false };
+  return { ...c, windows, edition: (proEdition(list) ?? list[0])?.index ?? null, understood: false };
 }
 
 /** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). */

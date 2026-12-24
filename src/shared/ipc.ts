@@ -98,6 +98,8 @@ export interface Served {
 export interface EditionInfo {
   index: number;
   name: string;
+  /** The image's EDITIONID ("Professional"), the same in every language; absent or '' when the image does not say. */
+  editionId?: string;
   /** The build it is once installed; `sure` is false when it could be another release of the same base (main/windows-image.ts). */
   build: number | null;
   sure: boolean;

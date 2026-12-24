@@ -21,6 +21,8 @@ import { wimNames } from '../woa/wim-files';
 export interface Edition {
   index: number;
   name: string;
+  /** The image's EDITIONID ("Professional"), the same in every language; '' when the image does not say. */
+  editionId?: string;
   /** The build it is once installed (shared/windows-version.ts releaseOfImage): 22631 for a 23H2 image whose XML says 22621. */
   build: number | null;
   /** False when the image could be another release of the same base than `build` says. */
@@ -103,7 +105,7 @@ export function inspectWindowsImage(path: string, soc: Soc = 'RK3576'): WindowsI
       const { build, sure } = releaseOfImage(i.build, packagesOf(src, i));
       const check = checkEdition({ ...i, build, sure }, soc);
       return {
-        index: i.index, name: i.displayName || i.name, build, sure, spBuild: i.spBuild, arch: i.arch,
+        index: i.index, name: i.displayName || i.name, editionId: i.editionId, build, sure, spBuild: i.spBuild, arch: i.arch,
         archName: archName(i.arch), release: releaseName(build), version: check.level === 'ok' ? windowsVersion(build, soc) : null, languages: i.languages,
         refuse: refuse ?? (check.level === 'refuse' ? check.text : null),
         check, totalBytes: i.totalBytes,
