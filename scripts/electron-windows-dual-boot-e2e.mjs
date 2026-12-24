@@ -280,7 +280,7 @@ try {
   await part('CM5-IO', async () => {
   const cm5 = await session({ gate: OPEN, own: ownXz('Armsom-cm5-io'), firmware: firmwareCm5, card: true }, async (page) => {
     await toReview(page, { board: 'cm5io', own: ownXz('Armsom-cm5-io'), card: true });
-    check(/matches the \.sha beside it/.test(await body(page)), 'CM5-IO: the last page says how the image was checked');
+    check(/matches the \.sha beside it/.test(await page.evaluate(() => document.querySelector('.confirm-body').textContent)), 'CM5-IO: the last page says how the image was checked');
     const r = await runIt(page, 1500000);
     check(r.done, 'CM5-IO: Windows on the eMMC, Armbian on the card');
     if (!r.done) console.log(r.text, r.log);

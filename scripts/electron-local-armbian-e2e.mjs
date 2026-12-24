@@ -95,7 +95,8 @@ async function shot(name) {
 async function write(end) {
   await next();
   await page.waitForSelector('#review-understood');
-  const review = await body();
+  // All of it, the closed "Details" too.
+  const review = await page.evaluate(() => document.querySelector('.confirm-body').textContent);
   await page.click('label[for="review-understood"]');
   await next();
   const ask = page.locator('#confirm-go'), over = page.locator('#save-log');
