@@ -19,6 +19,7 @@ import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
 import type { LauncherInfo } from '../main/ai-install';
 import type { ClientEntry, ClientId } from '../main/ai-clients';
 import type { Lines, Port, SerialState } from './serial';
+import type { KeyName } from './serial-send';
 import type { Held } from '../main/resources';
 
 export type JobProgress = {
@@ -332,7 +333,7 @@ export interface CommandLineApi {
   set(on: boolean): Promise<{ now: CommandLine | null; error: string | null }>;
 }
 
-/** The boot log (main/serial.ts). It reads; there is nothing here that sends. open() and close() are the person's clicks. */
+/** The boot log (main/serial.ts). Everything here is the person's own click or typing. */
 export interface SerialApi {
   get(): Promise<{ state: SerialState; log: Lines }>;
   ports(): Promise<Port[]>;
@@ -343,6 +344,14 @@ export interface SerialApi {
   save(): Promise<{ path: string } | { error: string } | null>;
   refuse(key: string): Promise<void>;
   allowRead(key: string, yes: boolean): Promise<void>;
+  /** The person's own line, or a key. `hide`: a password; it is neither shown nor kept. An error in English, or null. */
+  type(what: { text?: string; key?: KeyName; enter?: boolean; hide?: boolean }): Promise<string | null>;
+  /** The answer to "may it send". `free`: only dangerous lines are asked for. */
+  allowSend(key: string, yes: boolean, free: boolean): Promise<void>;
+  /** The answer to one line, by the id of the question. */
+  allowLine(id: string, yes: boolean, free: boolean): Promise<void>;
+  /** Nobody but the person sends any more, at once. */
+  stopSend(): Promise<void>;
   onState(cb: (s: SerialState) => void): () => void;
   onLines(cb: (l: Lines) => void): () => void;
 }

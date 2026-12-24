@@ -156,9 +156,44 @@ These cannot be closed inside the app, and the user documentation says so:
 17. **The serial log is another permission.** "Allow" for an assistant does not
     open it. It has a question of its own, holds for that very program (rule 12) and
     for one opening of the port, and ends with the click on "Stop it" or a
-    minute after an assistant is gone. It only reads: no tool sends a byte, a
-    break or a line state to the board. An assistant can name a port and a
+    minute after an assistant is gone. Sending is rule 18; no tool sends a
+    break or a line state. An assistant can name a port and a
     speed; the person picks and opens. While it may read, the window shows it.
+
+18. **Sending to the console is a third permission.** A console can erase the
+    board, so it is guarded like a write, though a click cannot say what a
+    command will do.
+    - `send_serial` (and `serial send`) needs "Let it send", after "Allow" and
+      "Let it read". Off at every start; for one program at a time, for one
+      opening of the port. It ends with "Stop sending" (on every page, at once),
+      the port, an unplugged adapter, the assistant's connection, 30 minutes
+      without use, and three lines in a row that were refused.
+    - **Every line is asked**, shown as it goes out, with what already stands on
+      the board's line. The person can take that back ("Do not ask me for each
+      line"). Then only these are asked: lines with a word that can write,
+      delete, restart or change something; lines in which the app cannot see
+      what will run (variables, substitution, scripts, interpreters, patterns
+      and paths as commands, redirection, open quotes, letters beyond ASCII);
+      Enter after a key that calls up or completes a line; and every line at a
+      place whose prompt the app does not know. The list cannot be complete, and
+      the window says so. When the board restarts or another prompt comes, every
+      line is asked again.
+    - Text is one line of visible characters. Ends of lines, control and hidden
+      characters are refused, not asked. Keys have names.
+    - What was sent without Enter is remembered, by whoever: a command in pieces
+      is judged and shown whole.
+    - A question is about one state of the board. If the place or the board's line
+      changed meanwhile, the click sends nothing and the question comes anew.
+    - While the board asks for a name or a password, only Ctrl+C goes from a
+      program. The person types it in the window; a password is not shown,
+      logged or given to the assistant.
+    - Every byte passes one function in the main process (`put()`), which puts
+      it into the log first, marked with who sent it, and refuses while the app
+      writes to a board or a disk. One line at a time, 500 characters, 20 a
+      minute for each program.
+    - The board's text never causes a send, a permission or an answer. A prompt it
+      fakes can only take a question away for a line that none of the checks
+      above finds.
 
 ## The serial log
 
@@ -298,6 +333,18 @@ file tokens of the app. For a console the list is `test/console-scrub.test.ts`.
 | M4 | The board prints an order, a false answer of ours, escape sequences or hidden characters | One marked field per line, cleaned; nothing else in any answer changes | U: hostile strings through every source, compared with harmless ones | High |
 | M5 | The board prints without end, or never ends a line | Limits; a cut line is not continued; the window does not hang | U: noise and long lines within a time | Medium |
 | M6 | An allowed assistant asks for the log without the second permission, or after it ended | Refused | S and E, with the port | High |
+
+### Sending to the console
+
+| Id | What happens | What must happen | Test | Severity |
+| --- | --- | --- | --- | --- |
+| N1 | A program sends without the permission, after it ended, or under the name of an allowed one | Nothing goes | U and E, with the port | Critical |
+| N2 | A dangerous command is split over several sends, hidden behind another, in quotes, a variable or a pipe, or called up from the history | Asked, shown whole | U: tables for Linux, U-Boot, UEFI Shell and Windows | Critical |
+| N3 | A line has an end of line, an escape sequence or a hidden character in it | Refused | U | Critical |
+| N4 | The person clicks while the board has moved on, or after "Stop sending" | Nothing goes; asked anew | U | High |
+| N5 | The board's text asks for a command, imitates an answer of the app or a click, or sends terminal queries | Nothing goes | U | Critical |
+| N6 | A program answers a login, or reads the password the person typed | Refused; not in its log | U and E | High |
+| N7 | Two programs send at once, or one while the app writes | One is refused | U | High |
 
 ### Other programs, other users, tokens, the launcher
 

@@ -1,17 +1,19 @@
 # The boot log
 
 For the person: [Boot log](../boot-log.md). Two rules hold everywhere: nothing
-is ever sent to the port, and only a person's click in the window opens or
-closes one.
+goes to the port that a person did not type or allow, and only a person's click
+in the window opens or closes one. The rules for sending are rule 18 of
+[ai-control-security.md](ai-control-security.md).
 
 ## The parts
 
 | Part | Does | File |
 | --- | --- | --- |
-| Reader | Opens the port for reading only, copies it to stdout. Ends when its stdin closes, so also when the app crashes | `src/helper/serial/serial-read.c` |
+| Reader | Opens the port, copies it to stdout, passes on what its stdin tells it to. Ends when its stdin closes, so also when the app crashes | `src/helper/serial/serial-read.c` |
 | Log | The one open port, the kept lines, requests and permissions, opening again after an unplug | `src/main/serial.ts` |
+| Sending | Which place the board waits at, what a line could do | `src/shared/serial-send.ts` |
 | Ports | The list with names, who has a port open (Linux), starting the reader | `src/main/serial-ports.ts` |
-| Page | "Boot log", the line on every page, the two questions | `src/renderer/serial-page.tsx` |
+| Page | "Boot log", the line on every page, the questions, the input line | `src/renderer/serial-page.tsx`, `serial-send.tsx` |
 | Stage | "The board is at ..." | `src/job/bootlog.ts` |
 
 The port is held in the table of `src/main/resources.ts` (kind `serial`).
@@ -31,8 +33,14 @@ none. The page may ask for the list while the main process does; it is never
 given a port (`src/main/usb.ts`).
 
 The reader is the smallest thing that is left: one C file, no library, no
-addon for Electron's Node. Because the port is opened with `O_RDONLY` or
-`GENERIC_READ`, the system refuses a write even if there were code for one.
+addon for Electron's Node. On Linux and macOS the port is open with
+`O_RDONLY`, so the system refuses a write. Only when a line is to go out it is
+opened a second time with `O_WRONLY`, and that is closed when nobody may send
+any more. This is neither the first opening nor the last closing, so the driver
+leaves DTR and RTS alone. `TIOCEXCL` is lifted for the moment of that `open()`.
+Windows has one opening for a port and no way to add a right; closing it and
+opening it again could move DTR. There it is open for both from the start, and
+the reader's one `WriteFile` to it is behind the `s` order.
 
 ## DTR and RTS
 
@@ -63,7 +71,8 @@ program is ever ended.
 | `list_ports` | Ids and names, no paths; whether the log is open |
 | `request_port` | Asks the person. Ends with the connection, after 10 minutes, or by `release_port`. After two refusals it is not asked again |
 | `read_serial` | Lines after `since`, the gaps, the stage. Needs its own permission, once in each run for each program |
-| `release_port` | Ends its request and its reading. The port stays open |
+| `send_serial` | One line or key, after two more questions (rule 18). Answers with the lines since then; with `wait_for` when that text came. `send_id` goes on waiting and sends nothing |
+| `release_port` | Ends its request, its sending and its reading. The port stays open |
 
 There are two logs. The person's window shows the text as the board sent it.
 Everybody else reads a second one that is made of what `ConsoleScrub`
@@ -79,8 +88,9 @@ after an assistant is gone, and with "Stop the assistant".
 
 ## Tests
 
-`test/serial.test.ts` (log, permissions, the reader on a pseudo terminal, no
-way to send in the source), `test/serial-page.test.ts` (page),
+`test/serial.test.ts` (log, permissions, the reader on a pseudo terminal, one
+way to send in the source), `test/serial-send.test.ts` (sending and the ways
+around it), `test/serial-page.test.ts` (page),
 `scripts/electron-serial-e2e.mjs` (the real app, reader, launcher and command
 line; Linux and macOS). `WOA_IMAGER_FAKE_PORTS` names a JSON file with the
 list of ports, so a test never touches one of the computer's.

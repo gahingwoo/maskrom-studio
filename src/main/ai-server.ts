@@ -478,7 +478,7 @@ export class AiServer {
         if (r.ok && (r.result.state === 'waiting_for_person' || r.result.state === 'preparing')) return { ok: true, result: { job_id: this.jobBegins(c, client, p.choice, r.result.state), ...r.result } };
         return r;
       }
-      case 'list_ports': case 'request_port': case 'read_serial': case 'release_port':
+      case 'list_ports': case 'request_port': case 'read_serial': case 'send_serial': case 'release_port':
         return this.o.serial ? this.o.serial.answer(client, def.name, args) : { ok: false, code: 'UNKNOWN_TOOL' };
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
     }

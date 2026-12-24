@@ -19,6 +19,7 @@ maskrom-studio 命令 [选项]
   serial ports           串口列表，以及启动日志是否打开
   serial request [PORT]  在应用里请求打开串口，由人在那里打开
   serial read            开发板启动时输出的内容
+  serial send [TEXT]     向开发板发送一行，需要有人在应用里点击同意
   serial release         结束请求；已打开的串口保持打开
   doctor                 命令行能否连上应用，不能时该怎么做
   explain CODE           错误代码的含义
@@ -34,7 +35,7 @@ maskrom-studio 命令 [选项]
   --lang en|zh-CN  语言；省略时与应用相同
   --help           这个命令的说明
 
-退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，124 --timeout 到了，130 Ctrl+C。
+退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，7 没有等到文字，124 --timeout 到了，130 Ctrl+C。
 单个命令的说明：maskrom-studio help 命令
 --- exit 0
 
@@ -107,6 +108,24 @@ maskrom-studio serial read [--lines N] [--since N] [--follow] [--timeout SECONDS
 示例
   maskrom-studio serial read --lines 200
   maskrom-studio serial read --follow
+
+maskrom-studio serial send [TEXT] [--key KEY] [--no-enter] [--wait-for TEXT] [--timeout SECONDS]
+向开发板发送一行，需要有人在应用里点击同意
+需要有人在应用里允许，并能看到要发送的原文。命令会显示开发板的回答。加 --wait-for 时，如果 30 秒内没有等到指定文字，退出码为 7。
+
+选项
+  --key KEY          发送按键而不是文字：enter、ctrl_c、esc、tab、up、down、left、right
+  --no-enter         文字后面不按回车
+  --wait-for TEXT    等到开发板输出这段文字
+  --timeout SECONDS  超过这个时间就放弃
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio serial send "printenv" --wait-for "=>"
+  maskrom-studio serial send --key ctrl_c
 
 maskrom-studio serial release
 结束请求；已打开的串口保持打开
@@ -392,6 +411,49 @@ $ maskrom-studio serial release
 请求已结束。 串口在应用里保持打开。
 --- exit 0
 
+$ maskrom-studio help serial send
+maskrom-studio serial send [TEXT] [--key KEY] [--no-enter] [--wait-for TEXT] [--timeout SECONDS]
+向开发板发送一行，需要有人在应用里点击同意
+需要有人在应用里允许，并能看到要发送的原文。命令会显示开发板的回答。加 --wait-for 时，如果 30 秒内没有等到指定文字，退出码为 7。
+
+选项
+  --key KEY          发送按键而不是文字：enter、ctrl_c、esc、tab、up、down、left、right
+  --no-enter         文字后面不按回车
+  --wait-for TEXT    等到开发板输出这段文字
+  --timeout SECONDS  超过这个时间就放弃
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio serial send "printenv" --wait-for "=>"
+  maskrom-studio serial send --key ctrl_c
+--- exit 0
+
+$ maskrom-studio serial send lsblk
+=> lsblk
+mmcblk0  58.2G
+--- exit 0
+
+$ maskrom-studio serial send --key ctrl_c
+=> lsblk
+mmcblk0  58.2G
+--- exit 0
+
+$ maskrom-studio serial send reboot
+--- stderr
+请看 Maskrom Studio 窗口顶部的问题。
+没有完成: 应用里拒绝了这一行，没有发送。 [SERIAL_LINE_REFUSED]
+如果仍然需要，请在“启动日志”页面（“帮助”菜单）自己输入。
+--- exit 5
+
+$ maskrom-studio serial send
+--- stderr
+用法不对: 请给出一行带引号的文字，或用 --key 指定其中一个：enter, ctrl_c, esc, tab, up, down, right, left。
+请看：maskrom-studio help serial send
+--- exit 2
+
 $ maskrom-studio doctor
 Maskrom Studio 正在运行  是
 命令行已连上             是
@@ -455,10 +517,10 @@ $ maskrom-studio log --lines 900
 请看：maskrom-studio help log
 --- exit 2
 
-$ maskrom-studio serial send x
+$ maskrom-studio serial type x
 --- stderr
-用法不对: 没有命令“serial send”。
-用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。应用从不向串口发送内容。
+用法不对: 没有命令“serial type”。
+用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。发送一行用“maskrom-studio serial send”。
 --- exit 2
 
 $ maskrom-studio request tspi3m upgrade --yes

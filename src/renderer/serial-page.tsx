@@ -1,6 +1,7 @@
-// The boot log: the page, the line on every page while a port is open, and the two questions a program can lead to
-// (open a port, read the log). The port is opened and closed here, by the person's click, and nowhere else; nothing
-// is ever sent to it (main/serial.ts, docs/dev/serial-log.md).
+// The boot log: the page, the line on every page while a port is open, and the questions a program can lead to (open
+// a port, read the log, send to the board, this very line). The port is opened and closed here, by the person's
+// click, and nowhere else (main/serial.ts, docs/dev/serial-log.md).
+import { SerialInput, SendQuestions, SentLine } from './serial-send';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Button, Checkbox, Content, Flex, FlexItem, Form, FormGroup, FormSelect, FormSelectOption, PageSection, SearchInput, Title } from '@patternfly/react-core';
 import { DEFAULT_SPEED, QUIET_MS, SPEEDS, type Line, type Lines, type Port, type SerialState } from '../shared/serial';
@@ -20,6 +21,7 @@ class LogStore {
   tail = '';
   stage: Lines['stage'] | null = null;
   heard: number | null = null;
+  asks: Lines['asks'] = null;
   dropped = false;
   version = 0;
   private readonly subs = new Set<() => void>();
@@ -35,13 +37,14 @@ class LogStore {
     this.tail = l.tail;
     this.stage = l.stage;
     this.heard = l.heard;
+    this.asks = l.asks;
     this.version++;
     for (const f of this.subs) f();
   };
 }
 
 export interface Serial { state: SerialState; log: LogStore }
-const NONE: SerialState = { open: null, problem: null, request: null, readAsk: null, readers: [] };
+const NONE: SerialState = { open: null, problem: null, request: null, readAsk: null, readers: [], sendAsk: null, sender: null, lineAsk: null };
 
 /** Null where the app has no boot log. */
 export function useSerial(): Serial | null {
@@ -73,13 +76,15 @@ export function SerialBar({ serial: { state }, here, onShow }: { serial: Serial;
         yes={here ? null : { label: t('serial.ask.go'), act: onShow }} no={{ label: t('serial.ask.no'), act: () => { void api.serial!.refuse(state.request!.key); } }} />}
       {state.readAsk && <Ask key={`r${state.readAsk.key}`} id="serial-read" title={t('serial.read.title', { name: state.readAsk.name })} text={t(state.readAsk.cli ? 'serial.read.text.cli' : 'serial.read.text')}
         yes={{ label: t('serial.read.yes'), act: () => { void api.serial!.allowRead(state.readAsk!.key, true); } }} no={{ label: t('serial.read.no'), act: () => { void api.serial!.allowRead(state.readAsk!.key, false); } }} />}
+      <SendQuestions state={state} />
       {o && o.status !== 'opening' && (
         <PageSection aria-label={t('serial.title')} className="serial-bar" id="serial-bar" hasBodyWrapper={false}>
           <Flex columnGap={{ default: 'columnGapMd' }} rowGap={{ default: 'rowGapXs' }}>
             <FlexItem grow={{ default: 'grow' }} role="status">
               {[t(o.status === 'open' ? 'serial.bar.open' : 'serial.bar.waiting', { port: portName(o.port) }), o.askedBy === null ? t('serial.bar.you') : t('serial.bar.asked', { name: o.askedBy }),
-                names ? t('serial.bar.reads', { names }) : t('serial.bar.nobody')].reduce(sentences)}
+                names ? t('serial.bar.reads', { names }) : t('serial.bar.nobody'), ...(state.sender ? [t(state.sender.free ? 'serial.bar.sends.free' : 'serial.bar.sends', { name: state.sender.name })] : [])].reduce(sentences)}
             </FlexItem>
+            {state.sender && <FlexItem><Button id="serial-stop" variant="danger" size="sm" onClick={trusted(() => { void api.serial!.stopSend(); })}>{t('serial.send.stop')}</Button></FlexItem>}
             {!here && <FlexItem><Button id="serial-bar-show" variant="link" isInline onClick={onShow}>{t('serial.bar.show')}</Button></FlexItem>}
             <FlexItem><Button id="serial-bar-close" variant="link" isInline onClick={trusted(() => { void api.serial!.close(); })}>{t('serial.close')}</Button></FlexItem>
           </Flex>
@@ -109,7 +114,7 @@ const Block = memo(function Block({ lines, find, words }: { lines: Line[]; find:
   let text: string[] = [];
   const put = () => { if (text.length) out.push(<Marked key={`t${out.length}`} text={`${text.join('\n')}\n`} find={find} />); text = []; };
   for (const l of lines) {
-    if (l.mark) { put(); out.push(<span key={l.n} className="serial-mark">{`${new Date(l.at).toLocaleTimeString()}  ${words(l.mark)}\n`}</span>); } else text.push(l.text);
+    if (l.mark === 'sent') { put(); out.push(<SentLine key={l.n} line={l} />); } else if (l.mark) { put(); out.push(<span key={l.n} className="serial-mark">{`${new Date(l.at).toLocaleTimeString()}  ${words(l.mark)}\n`}</span>); } else text.push(l.text);
   }
   put();
   return <>{out}</>;
@@ -228,7 +233,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
         <div id="serial-stage" className="selectable" role="status">
           {!['nothing', 'unsure', 'garbled'].includes(stage.stage) && <>{t('serial.stage')}{between(t('serial.stage'))}</>}<strong>{where}</strong>
           {quiet >= QUIET_MS && <>{between(where ?? '')}<span id="serial-quiet">{t('serial.quiet', { n: quiet < 120_000 ? `${Math.floor(quiet / 1000)} s` : `${Math.floor(quiet / 60_000)} min` })}</span></>}
-          {hint && <div className="muted">{sentences(hint, ['uboot-prompt', 'grub'].includes(stage.stage) ? t('serial.typing') : '')}</div>}
+          {hint && <div className="muted">{hint}</div>}
         </div>
       )}
       <Flex columnGap={{ default: 'columnGapMd' }} rowGap={{ default: 'rowGapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -249,6 +254,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
         {!find && source.tail}
         {empty && <span className="serial-mark">{t(o?.status === 'open' ? 'serial.empty.open' : 'serial.empty')}</span>}
       </pre>
+      {o?.status === 'open' && <SerialInput asks={log.asks} />}
       {state.readers.length > 0 && (
         <div id="serial-readers">
           <Title headingLevel="h3" size="md">{t('serial.readers')}</Title>

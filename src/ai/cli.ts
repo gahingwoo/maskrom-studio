@@ -12,6 +12,7 @@ import { fit, helpFor, list, live, overview, red, say, VIEWS, type Look } from '
 import { MAX_LOG_LINES, type Data } from './protocol';
 import { goesOn, WAITS, type State } from './states';
 import type { Lang } from '../shared/i18n';
+import { KEY_NAMES } from '../shared/serial-send';
 import { SIMPLE_BOARDS } from '../woa/simple-mode';
 import { TASKS, tool } from './tools';
 
@@ -70,7 +71,7 @@ const langOf = (x: string | undefined): Lang | null => { const m = LANG.exec(x ?
 
 function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>) => string): Asked {
   const words: string[] = [], opts: Record<string, string> = {}, flags = new Set<string>(), given: string[] = [];
-  const valued = ['image', 'armbian', 'drive', 'iso', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'gone', 'json', 'text', 'help'];
+  const valued = ['image', 'armbian', 'drive', 'iso', 'timeout', 'lines', 'since', 'speed', 'key', 'wait-for', 'lang'], plain = ['no-enter', 'until-started', 'follow', 'gone', 'json', 'text', 'help'];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '-h') { flags.add('help'); continue; }
     if (argv[i] === '-v' || argv[i] === '--version') { words.unshift('version'); continue; }
@@ -101,7 +102,7 @@ function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>)
     if (words[0] === 'serial') {
       if (flags.has('help')) return { cmd: COMMANDS.find((c) => c.name === 'help')!, words: ['serial'], opts, flags };
       const names = COMMANDS.filter((c) => c.name.startsWith('serial ')).map((c) => c.name.slice(7));
-      throw new Misuse(words[1] ? w('unknownCommand', { x: two }) : w('noCommand'), words[1] && (/^(open|close|send|type|write)$/i.test(words[1]) || !nearest(words[1], names)) ? w('useSerialRequest') : w('oneOf', { x: names.map((x) => `serial ${x}`).join(', ') }));
+      throw new Misuse(words[1] ? w('unknownCommand', { x: two }) : w('noCommand'), words[1] && (/^(open|close|type|write)$/i.test(words[1]) || !nearest(words[1], names)) ? w('useSerialRequest') : w('oneOf', { x: names.map((x) => `serial ${x}`).join(', ') }));
     }
     const near = nearest(words[0], COMMANDS.filter((c) => !c.hidden).map((c) => c.name));
     throw new Misuse(w('unknownCommand', { x: words[0] }), WRITES.test(words[0]) ? `${w('neverWrites')} ${w('useRequest')}` : near ? w('didYouMean', { x: near }) : w('seeHelp', { x: '' }).trim());
@@ -284,6 +285,24 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       if (r.state !== 'open') throw new Stop('SERIAL_NOT_OPENED', r.problem ? { problem: r.problem } : {});
       answer(r, `${w('portOpen')}\n`);
       return 0;
+    }
+    if (what === 'send') {
+      if ((port === undefined) === (o.opts.key === undefined) || (o.opts.key && !(KEY_NAMES as string[]).includes(o.opts.key))) throw new Misuse(w('textOrKey', { x: KEY_NAMES.join(', ') }), w('seeHelp', { x: 'serial send' }));
+      const waits = { ...(o.opts['wait-for'] ? { wait_for: o.opts['wait-for'] } : {}), timeout: 20 };
+      const args: Obj = { ...(port === undefined ? { key: o.opts.key } : { text: port }), ...(o.flags.has('no-enter') ? { enter: false } : {}) };
+      let told = false, id = '';
+      for (let end = 0; ;) {
+        const r = await ask('send_serial', id ? { send_id: id, ...waits, ...(end ? { timeout: 10 } : {}) } : { ...args, ...waits });
+        const waiting = !r.ok ? ['SERIAL_READ_WAITING', 'SERIAL_SEND_WAITING'].includes(r.error.code) : r.result.state === 'waiting_for_person';
+        if (waiting) { if (!told) tell('sendNow', r.ok ? r.result : r.error as unknown as Obj); told = true; if (r.ok) id = String(r.result.send_id); await pause(300); continue; }
+        const d = need(r);
+        id = String(d.send_id);
+        end ||= Date.now() + 10_000;
+        if (d.found === false && Date.now() < end) continue;
+        answer(d, VIEWS.serial(d, l));
+        if (d.found === false) throw new Stop('SERIAL_NOT_SEEN');
+        return 0;
+      }
     }
     const lines = o.opts.lines ? { lines: Number(o.opts.lines) } : {};
     const wait = o.flags.has('follow');

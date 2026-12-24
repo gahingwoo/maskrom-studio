@@ -42,7 +42,7 @@ describe('the page "Boot log"', () => {
     expect(p.$('#serial-stage')!.textContent).toBe('开发板现在的位置：正在查找固件等一会');
     expect(p.$('#serial-quiet')).toBeNull();
     await p.serial.lines({ heard: Date.now() - 45_000, stage: { stage: 'uboot-prompt', text_en: 'en', text_zh: '等待命令', hint_zh: '输入 boot' } });
-    expect(p.$('#serial-stage')!.textContent).toMatch(/已有 45 s 没有新内容。[^]*本页面不能输入/);
+    expect(p.$('#serial-stage')!.textContent).toMatch(/已有 45 s 没有新内容。[^]*输入 boot/);
     await p.serial.lines({ lines: [{ n: 2, at: 0, text: 'twice' }, { n: 3, at: 0, text: 'login:' }] });
     expect(log()).not.toContain('twice');
     expect(log()).toMatch(/login:\n$/);
@@ -130,5 +130,49 @@ describe('a program and the boot log', () => {
     await visit(p);
     await p.hand('#serial-readers button');
     expect(called(p, 'serial.allowRead').at(-1)).toEqual(['mcp:Claude', false]);
+  });
+});
+
+describe('sending to the board', () => {
+  const asks: Partial<SerialState> = { sender: { key: 'k', name: 'Claude', free: false }, lineAsk: { id: 'q1', name: 'Claude', text: 'mmc erase  0 1', key: null, enter: true, before: 'x', reasons: ['every', 'storage'] } };
+  it('the question for the permission: off without a click, each line asked unless the box is ticked', async () => {
+    const p = await page();
+    await p.serial.state({ ...isOpen, sendAsk: { key: 'k', name: 'Claude', cli: false } });
+    expect(p.$('#serial-send')!.textContent).toMatch(/wants to send to the board[^]*cannot know every dangerous command/);
+    expect(p.$<HTMLInputElement>('#serial-send-free')!.checked).toBe(false);
+    expect(p.$<HTMLButtonElement>('#serial-send-yes')!.disabled).toBe(true);
+    await p.until(() => !p.$<HTMLButtonElement>('#serial-send-yes')!.disabled, 'armed');
+    await p.click('#serial-send-yes');
+    expect(called(p, 'serial.allowSend')).toEqual([]);
+    await p.hand('#serial-send-yes');
+    expect(called(p, 'serial.allowSend')).toEqual([['k', true, false]]);
+  });
+  it('a line is shown exactly, with what stands there already, why, and Stop on every page', async () => {
+    const p = await page();
+    await p.serial.state({ ...isOpen, ...asks });
+    expect(p.$('#serial-line-text')!.textContent).toBe('mmc erase  0 1');
+    expect(p.$('#serial-line-before')!.textContent).toBe('x');
+    expect(p.$('#serial-line-why')!.textContent).toMatch(/erase or overwrite/);
+    expect(p.$('#serial-line-free'), 'not offered beside a dangerous line').toBeNull();
+    await p.click('#serial-line-yes');
+    expect(called(p, 'serial.allowLine')).toEqual([]);
+    await p.until(() => !p.$<HTMLButtonElement>('#serial-line-yes')!.disabled, 'armed');
+    await p.hand('#serial-line-no');
+    expect(called(p, 'serial.allowLine')).toEqual([['q1', false, false]]);
+    await p.hand('#serial-stop');
+    expect(called(p, 'serial.stopSend')).toHaveLength(1);
+  });
+  it('a password field when the board asks for one; what was sent stands apart in the log', async () => {
+    const p = await page({ lang: 'zh-CN' });
+    await visit(p);
+    await p.serial.state(isOpen);
+    expect(p.$('#serial-input')!.getAttribute('type')).toBe('text');
+    await p.serial.lines({ asks: 'secret', lines: [{ n: 1, at: 0, text: 'ls <b>', mark: 'sent', by: 'Claude' }, { n: 2, at: 0, text: '<not shown and not kept>', mark: 'sent', by: null }] });
+    expect(p.$('#serial-input')!.getAttribute('type')).toBe('password');
+    expect([...p.doc.querySelectorAll('.serial-sent')].map((x) => x.textContent)).toEqual(['Claude \u25b8 ls <b>\n', '你 \u25b8 （密码，未保存）\n']);
+    await p.click('#serial-key-ctrl_c');
+    expect(called(p, 'serial.type')).toEqual([]);
+    await p.hand('#serial-key-ctrl_c');
+    expect(called(p, 'serial.type')).toEqual([[{ key: 'ctrl_c' }]]);
   });
 });

@@ -2,7 +2,7 @@
 // launcher, against a pseudo terminal instead of a serial port. The ports of this computer are never touched: the app
 // gets a list with the pretend one only. Covers: open and close by the person; a program that has the port; text at
 // full speed, search, pause; unplugged and back; the app closes; an assistant asks, reads only when allowed; the
-// command line; the page during a write; nothing is ever sent to the board. Linux and macOS.
+// command line; the page during a write; nothing goes to the board until somebody types it or allows it. Linux and macOS.
 //   npm run build && node scripts/electron-serial-e2e.mjs [OUTPUT_DIR]     OUTPUT_DIR gets the screenshots
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
@@ -201,7 +201,51 @@ try {
   check(got.board_is_at.stage === 'tfa', `where the board is (${got.board_is_at.says.untrusted_text})`);
   await b.shot('reading');
   const names = (await c.request('tools/list')).result.tools.map((t) => t.name);
-  check(!names.some((n) => /open|close|send|write_/.test(n)), 'no function opens, closes or sends');
+  check(!names.some((n) => /open|close|write_/.test(n)), 'no function opens or closes');
+  check(sentFirst + board.sent().length === 0, 'not one byte was sent to the board so far');
+
+  console.log('--- sending, line by line');
+  const sent = () => board.sent().toString();
+  await board.say('\r\nU-Boot 2026.10\r\n=> ');
+  const first = call('send_serial', { text: 'printenv arch', timeout: 20 });
+  await p.waitForSelector('#serial-send');
+  check(!(await p.isChecked('#serial-send-free')), 'every line is asked unless the person says otherwise');
+  await b.shot('may-send');
+  await p.waitForFunction(() => document.getElementById('serial-send-yes')?.disabled === false);
+  await p.click('#serial-send-yes');
+  await p.waitForSelector('#serial-line');
+  check(await p.textContent('#serial-line-text') === 'printenv arch' && sent() === '', 'the exact line is asked, and nothing went yet');
+  await b.shot('this-line');
+  await p.waitForFunction(() => document.getElementById('serial-line-yes')?.disabled === false);
+  await p.click('#serial-line-yes');
+  await until(() => sent() === 'printenv arch\r', 5000);
+  await board.say('printenv arch\r\narch=arm\r\n=> ');
+  const answered = await first;
+  check(answered.state === 'sent' && /arch=arm/.test(text(answered)) && sent() === 'printenv arch\r', 'it went out once, and the answer came back');
+  check(/Claude \u25b8 printenv arch/.test(await p.textContent('#serial-log')) && await p.isVisible('#serial-stop'), 'the log says who sent what, and Stop is there');
+  const danger = call('send_serial', { text: 'mmc erase 0 1000', timeout: 20 });
+  await p.waitForSelector('#serial-line-why');
+  await b.shot('dangerous-line');
+  await p.click('#serial-line-no');
+  check((await danger).error?.code === 'SERIAL_LINE_REFUSED' && !/erase/.test(sent()), 'a no sends nothing');
+  check((await call('send_serial', { text: 'help\nmmc erase 0 1' })).error?.code === 'SERIAL_TEXT_REFUSED', 'one line only');
+  await board.say('\r\ntspi login: ');
+  await p.waitForSelector('#serial-input');
+  check((await until(async () => { const r = await call('send_serial', { text: 'root' }); return r.error?.code === 'SERIAL_AT_LOGIN' && r; }, 5000)), 'a login is the person\'s');
+  await p.fill('#serial-input', 'ann'); await p.click('#serial-input-send');
+  await until(() => sent().endsWith('ann\r'), 5000);
+  await board.say('ann\r\nPassword: ');
+  await p.waitForSelector('#serial-input[type="password"]');
+  await b.shot('password');
+  await p.fill('#serial-input', 'swordfish'); await p.click('#serial-input-send');
+  await until(() => sent().endsWith('swordfish\r'), 5000);
+  await board.say('\r\nann@tspi:~$ ');
+  await b.page.waitForTimeout(300);
+  check(!/swordfish/.test(await p.textContent('#serial-log')) && !/swordfish|\bann\b/.test(JSON.stringify(await call('read_serial'))), 'the password is in no log, and the assistant gets neither name nor password');
+  const late = call('send_serial', { text: 'ls', timeout: 20 });
+  await p.waitForSelector('#serial-line');
+  await p.click('#serial-stop');
+  check((await late).error?.code === 'SERIAL_SEND_REFUSED' && !/ls\r/.test(sent()), '"Stop sending" takes the line back at once');
   await call('release_port');
   await c.close();
   check(await p.isVisible('#serial-bar'), 'the port stays the person\'s when the assistant is gone');
@@ -222,7 +266,7 @@ try {
   await b.app.close();
   check(await until(() => spawnSync('build-res/serial/maskrom-studio-serial', [board.path, '1500000'], { input: '' }).status === 0, 5000), 'the end of the app frees the port');
 
-  check(sentFirst + board.sent().length === 0, 'not one byte was sent to the board');
+  check(sent() === 'printenv arch\rann\rswordfish\r', 'nothing else ever went to the board');
 
   console.log('--- the real list of ports, which opens none');
   const l = await start('light', 'en', [1100, 780], '');

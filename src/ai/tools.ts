@@ -4,6 +4,7 @@
 // only opens the app's own window. A new function that could do more than
 // read needs the design page changed first (docs/dev/ai-control.md).
 import texts from '../../ai/texts.json';
+import { KEY_NAMES, MAX_SEND } from '../shared/serial-send';
 import { SIMPLE_BOARDS } from '../woa/simple-mode';
 import { MAX_ANSWER_CHARS, MAX_ANSWERS, MAX_LOG_LINES, MAX_MESSAGE_CHARS, MAX_WAIT_SECONDS, type AssistantTask } from './protocol';
 
@@ -11,6 +12,7 @@ import { MAX_ANSWER_CHARS, MAX_ANSWERS, MAX_LOG_LINES, MAX_MESSAGE_CHARS, MAX_WA
 export const TASKS: AssistantTask[] = ['windows', 'armbian', 'windows-armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card', 'usb-drive'];
 
 type Prop = { type: 'string'; description: string; enum?: string[]; maxLength?: number } | { type: 'integer'; description: string; minimum: number; maximum: number }
+  | { type: 'boolean'; description: string }
   | { type: 'array'; description: string; items: { type: 'string'; maxLength: number }; maxItems: number };
 export interface Tool {
   name: string;
@@ -50,10 +52,12 @@ export const TOOLS: Tool[] = [
   def('withdraw_request', 'Take the request back', false),
   def('get_progress', 'How far it is', true, { wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
   def('read_log', 'The log of the job', true, { lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES } }),
-  // The boot log (main/serial.ts). None of them opens or closes a port or sends to one: a person does the first two, and nothing does the last.
+  // The boot log (main/serial.ts). None of them opens or closes a port: a person does. send_serial asks the person, for the permission and for each line.
   def('list_ports', 'Serial ports of this computer', true),
   def('request_port', 'Ask the person to open a serial port', false, { port: { type: 'string', maxLength: 40 }, speed: { type: 'integer', minimum: 1200, maximum: 4_000_000 } }),
   def('read_serial', 'The boot log from the serial port', true, { since: { type: 'integer', minimum: 0, maximum: 1_000_000_000 }, lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES }, wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
+  def('send_serial', 'Send one line or key to the board, after the person agreed', false, { text: { type: 'string', maxLength: MAX_SEND }, key: { type: 'string', enum: KEY_NAMES }, enter: { type: 'boolean' },
+    wait_for: { type: 'string', maxLength: 200 }, timeout: { type: 'integer', minimum: 1, maximum: MAX_WAIT_SECONDS }, send_id: { type: 'string', maxLength: 40 } }),
   def('release_port', 'End the request for the serial port', false),
   // A short text in the app's window, shown as the assistant's own words (renderer/assistant-guide.tsx AssistantMessage). Its buttons answer the assistant and do nothing else.
   def('message_user', 'Write a short message to the person in the app', false, { text: { type: 'string', maxLength: MAX_MESSAGE_CHARS }, answers: { type: 'array', items: { type: 'string', maxLength: MAX_ANSWER_CHARS }, maxItems: MAX_ANSWERS }, wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }, ['text']),
@@ -74,7 +78,9 @@ export function argumentProblem(x: Tool, args: unknown): string | null {
   for (const [k, p] of Object.entries(x.props)) {
     const v = a[k];
     if (v === undefined) continue;
-    if (p.type === 'integer') {
+    if (p.type === 'boolean') {
+      if (typeof v !== 'boolean') return `${k} is not true or false`;
+    } else if (p.type === 'integer') {
       if (!Number.isInteger(v) || (v as number) < p.minimum || (v as number) > p.maximum) return `${k} is not a whole number from ${p.minimum} to ${p.maximum}`;
     } else if (p.type === 'array') {
       if (!Array.isArray(v) || v.length > p.maxItems || v.some((x) => typeof x !== 'string' || !x.trim() || x.length > p.items.maxLength)) return `${k} is not a list of at most ${p.maxItems} texts of at most ${p.items.maxLength} characters`;

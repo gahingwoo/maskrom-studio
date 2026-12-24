@@ -1741,6 +1741,8 @@ const serial = new SerialLog({
   read: (path, speed, dtr) => startReader({ command: app.isPackaged ? join(process.resourcesPath, 'serial', SERIAL) : join(appDir, 'build-res', 'serial', SERIAL) }, path, speed, dtr),
   holders: (path) => (process.platform === 'linux' ? linuxHolders(path) : { names: [], modemManager: false }),
   resources, who: reporter(),
+  // A run of the page (it says so before it begins), or anything that holds the board or writes a disk.
+  writing: () => !!busy || resources.list().some((h) => h.writing || h.kind === 'rockusb'),
   onState: (s) => { aiPage()?.send('serial:changed', s); },
   onLines: (l) => { aiPage()?.send('serial:lines', l); },
   lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
@@ -1756,6 +1758,10 @@ ipcMain.handle('serial:close', async (e) => { if (fromPage(e)) await serial.clos
 ipcMain.handle('serial:clear', (e) => { if (fromPage(e)) serial.clear(); });
 ipcMain.handle('serial:refuse', (e, key: unknown) => { if (fromPage(e)) serial.refuseRequest(key); });
 ipcMain.handle('serial:allow-read', (e, key: unknown, yes: unknown) => { if (fromPage(e)) serial.allowRead(key, yes === true); });
+ipcMain.handle('serial:type', (e, what: unknown) => (fromPage(e) ? serial.type(what) : 'not from the page'));
+ipcMain.handle('serial:allow-send', (e, key: unknown, yes: unknown, free: unknown) => { if (fromPage(e)) serial.allowSend(key, yes === true, free === true); });
+ipcMain.handle('serial:allow-line', async (e, id: unknown, yes: unknown, free: unknown) => { if (fromPage(e)) await serial.allowLine(id, yes === true, free === true); });
+ipcMain.handle('serial:stop-send', (e) => { if (fromPage(e)) serial.stopSend(); });
 ipcMain.handle('serial:save', async (): Promise<{ path: string } | { error: string } | null> => {
   const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), `boot-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return null;

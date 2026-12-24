@@ -64,8 +64,16 @@ grep -q "Linux version" boot.txt && echo "Linux started"
 ```
 
 Somebody opens the port in the window and clicks **Let it read**. The app takes
-out passwords, names and addresses it recognises, and sends nothing to the
-board. More: [Boot log](boot-log.md).
+out passwords, names and addresses it recognises. More: [Boot log](boot-log.md).
+
+To send a line, for example at the prompt of U-Boot:
+
+```sh
+maskrom-studio serial send "printenv" --wait-for "=>" || exit 1
+```
+
+Somebody allows it once in the window and sees every line there before it goes
+out. Passwords are typed in the window.
 
 ## Commands
 
@@ -125,6 +133,7 @@ These fields stay as they are. Others may change.
 | 4 | No board, or not the right one | Connect it |
 | 5 | The person did not agree. Nothing was written | Ask again |
 | 6 | The app is busy | `maskrom-studio wait` |
+| 7 | `serial send`: sent, but the text of `--wait-for` did not come | `maskrom-studio serial read` |
 | 124 | The time of `--timeout` is over | |
 | 130, 143 | Stopped with Ctrl+C, or by the system | |
 

@@ -78,7 +78,8 @@ and MAC addresses, serial numbers.
 
 The assistant can read the [boot log](boot-log.md) only after you allow that too. It then gets
 the lines the board printed, without what is listed above. Setup programs that
-fill the whole screen are left out. It cannot type anything to the board.
+fill the whole screen are left out. To send a command to the board it needs one
+more permission, and you see each line first: [Let it send](boot-log.md#let-it-send).
 
 Not everything can be recognised: the board's name, names of files and
 programs, or a password typed where no password was asked for. Read the log

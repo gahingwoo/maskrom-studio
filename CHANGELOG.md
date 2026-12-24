@@ -13,9 +13,15 @@ New:
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
 - Boot log (Help menu): what the board prints on its serial port while it
-  starts, where it is or where it stopped, with search and save. The app only
-  reads. An assistant can ask for it; you open the port, and you decide
-  whether it may read.
+  starts, where it is or where it stopped, with search and save.
+  An assistant can ask for it; you open the port, and you decide whether it may
+  read.
+- Type to the board under the boot log: a line for commands, with Enter, Ctrl+C
+  and other keys. Passwords are hidden and not kept.
+- An assistant, or the command line with `maskrom-studio serial send`, may send
+  to the board after you allow it. You see every line before it goes out, and
+  "Stop sending" ends it at once:
+  [Boot log](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/boot-log.md#let-it-send).
 - A command line for a terminal and for scripts, also beside an assistant: it
   looks, plans, asks and waits, with tables or JSON. You start the write in
   the app:

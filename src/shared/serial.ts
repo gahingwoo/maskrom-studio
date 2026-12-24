@@ -1,5 +1,7 @@
 // The boot log from the board's serial console: what the main process (main/serial.ts), the page (serial-page.tsx)
-// and the tests share. The app only reads; there is nothing here to send with.
+// and the tests share. What may be sent: serial-send.ts.
+
+import type { KeyName, Reason } from './serial-send';
 
 /** Rockchip boards talk at 1500000; the others are for other boards and systems. */
 export const SPEEDS = [1500000, 921600, 460800, 230400, 115200, 57600, 38400, 19200, 9600] as const;
@@ -15,9 +17,10 @@ export const MAX_LINE = 4096;
 export interface Port { id: string; name: string; path: string }
 
 /** What the app itself notes between the lines. */
-export type Mark = 'opened' | 'lost' | 'back' | 'closed';
+export type Mark = 'opened' | 'lost' | 'back' | 'closed' | 'sent';
 /** `n` counts up from 1 in one run of the app and is never used again, also after "Clear". */
-export interface Line { n: number; at: number; text: string; mark?: Mark }
+/** `by`, with the mark `sent`: the program that sent it; null: the person. */
+export interface Line { n: number; at: number; text: string; mark?: Mark; by?: string | null }
 
 export type ProblemCode = 'busy' | 'denied' | 'not-there' | 'refused' | 'helper';
 export interface Problem { code: ProblemCode; /** The program that has the port, where the system tells. */ holder?: string; modemManager?: boolean; detail?: string }
@@ -32,11 +35,25 @@ export interface SerialState {
   readAsk: { key: string; name: string; cli: boolean } | null;
   /** The person's answers in this run of the app. */
   readers: Array<{ key: string; name: string; allowed: boolean }>;
+  /** A program asks to send to the board; a third question, apart from reading. */
+  sendAsk: { key: string; name: string; cli: boolean } | null;
+  /** The one program that may send now. `free`: not every line is asked for. */
+  sender: { key: string; name: string; free: boolean } | null;
+  /** The exact line, or key, it wants to send now. */
+  lineAsk: LineAsk | null;
+}
+
+export interface LineAsk {
+  id: string; name: string;
+  text: string; key: KeyName | null; enter: boolean;
+  /** What stands on the board's line already: it is one command with this. */
+  before: string;
+  reasons: Reason[];
 }
 
 export interface Stage { text_en: string; text_zh: string; hint_en?: string; hint_zh?: string; stage: string }
 /** New lines, the beginning of the next one, and the number of the oldest line that is kept. */
-export interface Lines { lines: Line[]; tail: string; first: number; stage: Stage; /** When text last came, in this opening of the port; null: none yet. */ heard: number | null }
+export interface Lines { lines: Line[]; tail: string; first: number; stage: Stage; /** When text last came, in this opening of the port; null: none yet. */ heard: number | null; /** The board waits for a password or a name to log in. */ asks: 'secret' | 'name' | null }
 
 /** The board stopped, or has nothing more to say: after so long without new text the page says so. */
 export const QUIET_MS = 30_000;
@@ -76,7 +93,7 @@ export class LineMaker {
 
 const two = (n: number, w = 2) => String(n).padStart(w, '0');
 export const clock = (at: number): string => { const d = new Date(at); return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${two(d.getMilliseconds(), 3)}`; };
-const MARK_TEXT: Record<Mark, string> = { opened: 'port opened', lost: 'connection lost, text may be missing here', back: 'connected again', closed: 'port closed' };
+const MARK_TEXT: Record<Mark, string> = { opened: 'port opened', lost: 'connection lost, text may be missing here', back: 'connected again', closed: 'port closed', sent: 'sent' };
 /** The log as a file: the time of each line, and the app's own notes set off from the board's text. */
 export const asFile = (lines: Line[], tail: string): string =>
-  `${[...lines.map((l) => `[${clock(l.at)}] ${l.mark ? `--- ${MARK_TEXT[l.mark]} ---` : l.text}`), ...(tail ? [tail] : [])].join('\n')}\n`;
+  `${[...lines.map((l) => `[${clock(l.at)}] ${l.mark === 'sent' ? `>>> ${l.by === null ? 'sent by you' : `sent by "${l.by}"`}: ${l.text}` : l.mark ? `--- ${MARK_TEXT[l.mark]} ---` : l.text}`), ...(tail ? [tail] : [])].join('\n')}\n`;

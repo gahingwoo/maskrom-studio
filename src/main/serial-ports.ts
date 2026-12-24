@@ -29,17 +29,37 @@ export function linuxHolders(path: string, proc = '/proc'): { names: string[]; m
 export function startReader(exe: { command: string; args?: string[]; env?: NodeJS.ProcessEnv }, path: string, speed: number, dtr: boolean): Reader {
   const p = spawn(exe.command, [...(exe.args ?? []), path, String(speed), ...(dtr ? ['dtr'] : [])], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(exe.env ? { env: exe.env } : {}) });
   let said = '';
+  /** The answers to what was sent, in order. */
+  const waiting: Array<(why: string | null) => void> = [];
+  let half = '';
   let isOpen: () => void = () => {};
   const opened = new Promise<void>((r) => { isOpen = r; });
-  p.stderr.on('data', (b: Buffer) => { said = (said + b.toString()).slice(-1000); if (/^open\r?$/m.test(said)) isOpen(); });
+  p.stderr.on('data', (b: Buffer) => {
+    const lines = (half + b.toString()).split('\n');
+    half = lines.pop()!;
+    for (const l of lines.map((x) => x.trimEnd())) {
+      if (l === 'open') isOpen(); else if (l === 'sent') waiting.shift()?.(null); else if (l.startsWith('not sent: ')) waiting.shift()?.(l.slice(10)); else said = `${said}${l}\n`.slice(-1000);
+    }
+  });
   p.stdin.on('error', () => {});
   const ended = new Promise<{ code: number | null; detail: string }>((resolve) => {
     p.on('error', (e) => resolve({ code: null, detail: e.message }));
-    p.on('close', (code) => resolve({ code: code ?? 0, detail: said.replace(/^open\r?\n/, '').trim() }));
+    p.on('close', (code) => { for (const f of waiting.splice(0)) f('the port was closed'); resolve({ code: code ?? 0, detail: `${said}${half}`.trim() }); });
   });
   return {
     opened, ended,
     onText: (cb) => { p.stdout.on('data', cb); },
+    send: async (b) => {
+      // The length is one byte; a line can be longer in UTF-8.
+      for (let at = 0; at < b.length; at += 255) {
+        const part = b.subarray(at, at + 255);
+        if (p.exitCode !== null || !p.stdin.writable) return 'the port was closed';
+        const why = await new Promise<string | null>((done) => { waiting.push(done); p.stdin.write(Buffer.concat([Buffer.from([0x73, part.length]), part])); });
+        if (why) return why;
+      }
+      return null;
+    },
+    quiet: () => { if (p.exitCode === null && p.stdin.writable) p.stdin.write('q'); },
     // The end of its stdin ends it; a system call that hangs in a driver does not hold it for ever.
     stop: () => { p.stdin.end(); setTimeout(() => { if (p.exitCode === null) p.kill('SIGKILL'); }, 1000).unref(); },
   };

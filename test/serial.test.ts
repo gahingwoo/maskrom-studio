@@ -57,6 +57,10 @@ class FakeReader implements Reader {
   opened: Promise<void>;
   constructor(code?: number) { this.opened = code === undefined ? Promise.resolve() : new Promise(() => {}); if (code !== undefined) this.end({ code, detail: 'why' }); }
   onText(cb: (b: Buffer) => void) { this.text = cb; }
+  sent: string[] = [];
+  why: string | null = null;
+  async send(b: Buffer) { this.sent.push(b.toString()); return this.why; }
+  quiet() {}
   stop() { this.stopped = true; this.end({ code: 0, detail: '' }); }
   say(s: string) { this.text(Buffer.from(s)); }
 }
@@ -69,7 +73,7 @@ function rig(more: Partial<SerialOptions> = {}) {
   const r = { ports: [ftdi, probe], readers: [] as FakeReader[], asked: [] as unknown[][], codes: [] as Array<number | undefined>, state: null as SerialState | null, lines: [] as Lines[], resources: new Resources(), log: null as unknown as SerialLog };
   r.log = new SerialLog({
     ports: async () => r.ports, read: (...a) => { r.asked.push(a); const x = new FakeReader(r.codes.shift()); r.readers.push(x); return x; }, holders: () => ({ names: [], modemManager: false }),
-    resources: r.resources, onState: (s) => { r.state = s; }, onLines: (l) => { r.lines.push(l); }, lang: () => 'en', retryMs: 5, batchMs: 1, ...more,
+    resources: r.resources, writing: () => false, onState: (s) => { r.state = s; }, onLines: (l) => { r.lines.push(l); }, lang: () => 'en', retryMs: 5, batchMs: 1, ...more,
   });
   const id = async (path = ftdi.path) => (await r.log.ports()).find((p) => p.path === path)!.id;
   const call = async (tool: string, args: object = {}, who: Client = claude) => { const a = await r.log.answer(who, tool, args); return a.ok ? a.result : { code: a.code } as Record<string, unknown>; };
@@ -164,10 +168,10 @@ describe('the port', () => {
 });
 
 describe('an assistant and the boot log', () => {
-  it('has four functions, and none that opens, closes or sends', () => {
-    expect(TOOLS.map((t) => t.name).filter((n) => /port|serial/.test(n))).toEqual(['list_ports', 'request_port', 'read_serial', 'release_port']);
-    // message_user has a text: it is shown to the person in the window and goes to no port.
-    expect(JSON.stringify(TOOLS.filter((x) => x.name !== 'message_user'))).not.toMatch(/"(send|data|bytes|text|break|dtr|rts)":/);
+  it('has five functions, and none that opens or closes', () => {
+    expect(TOOLS.map((t) => t.name).filter((n) => /port|serial/.test(n))).toEqual(['list_ports', 'request_port', 'read_serial', 'send_serial', 'release_port']);
+    // message_user has a text: it is shown to the person in the window and goes to no port. send_serial asks for each: serial-send.test.ts.
+    expect(JSON.stringify(TOOLS.filter((x) => !['message_user', 'send_serial'].includes(x.name)))).not.toMatch(/"(send|data|bytes|text|break|dtr|rts)":/);
   });
   it('asks; the person opens; nothing opens by itself', async () => {
     const { r, id, call } = rig();
@@ -350,7 +354,7 @@ describe('the command line', () => {
     expect(f.code).toBe(0);
     expect(f.out.trim().split('\n')).toHaveLength(1);
     expect(f.calls.map(([, a]) => (a as { since: number }).since)).toEqual([4, 9]);
-    for (const bad of [['serial'], ['serial', 'send', 'x'], ['serial', 'open'], ['serial', 'close'], ['serial', 'read', 'x'], ['serial', 'release', '--follow']]) expect((await run(bad, {})).code, bad.join(' ')).toBe(2);
+    for (const bad of [['serial'], ['serial', 'send'], ['serial', 'type', 'x'], ['serial', 'open'], ['serial', 'close'], ['serial', 'read', 'x'], ['serial', 'release', '--follow']]) expect((await run(bad, {})).code, bad.join(' ')).toBe(2);
   });
 });
 
@@ -379,15 +383,19 @@ describe('the list of ports', () => {
 describe('the source', () => {
   // Comments may speak of sending; code may not do it.
   const code = (f: string) => readFileSync(join(root, f), 'utf8').replace(/\/\*[^]*?\*\/|^\s*\/\/.*$/gm, '');
-  it('has no way to send to a port: it is opened for reading only', () => {
+  it('sends in one place only, and is open for reading only until then', () => {
     const c = code('src/helper/serial/serial-read.c');
-    expect(c).not.toMatch(/O_RDWR|O_WRONLY|GENERIC_WRITE|GENERIC_ALL|TransmitCommChar|SetCommBreak|EscapeCommFunction|tcsendbreak|TIOCSBRK|TCSBRK|TIOCSTI|TIOCMSET|TIOCMBIS|TIOCMBIC|tcflow|TCXONC|dup2?\(/);
+    expect(c).not.toMatch(/O_RDWR|GENERIC_ALL|TransmitCommChar|SetCommBreak|EscapeCommFunction|tcsendbreak|TIOCSBRK|TCSBRK|TIOCSTI|TIOCMSET|TIOCMBIS|TIOCMBIC|tcflow|TCXONC|dup2?\(/);
     expect(c.match(/open\(argv\[1\], O_RDONLY/g)).toHaveLength(1);
-    expect(c.match(/CreateFileA\(path, GENERIC_READ, 0,/g)).toHaveLength(1);
-    // Everything that writes goes to stdout.
-    expect(c.match(/\bwrite\([^,]+,/g)).toEqual(['write(1,']);
-    expect(c.match(/\bWriteFile\([^,]+,/g)).toEqual(['WriteFile(out,']);
-    for (const f of ['src/main/serial.ts', 'src/main/serial-ports.ts', 'src/renderer/serial-page.tsx']) expect(code(f), f).not.toMatch(/stdin\.write|\.writable|getWriter|setSignals|createWriteStream|writeFile/);
+    // Once more for writing, when something is to be sent. Windows has one opening for both.
+    expect(c.match(/open\(path, O_WRONLY/g)).toHaveLength(1);
+    expect(c.match(/CreateFileA\(path, GENERIC_READ \| GENERIC_WRITE, 0,/g)).toHaveLength(1);
+    expect(c.match(/\bwrite\([^,]+,/g)).toEqual(['write(tx,', 'write(1,']);
+    expect(c.match(/\bWriteFile\([^,]+,/g)).toEqual(['WriteFile(port,', 'WriteFile(out,']);
+    // One call from the app, behind every check (serial.ts put()).
+    expect(code('src/main/serial.ts').match(/reader\.send\(/g)).toHaveLength(1);
+    expect(code('src/main/serial-ports.ts').match(/stdin\.write\(/g)).toHaveLength(2);
+    for (const f of ['src/main/serial.ts', 'src/renderer/serial-page.tsx', 'src/renderer/serial-send.tsx']) expect(code(f), f).not.toMatch(/stdin\.write|\.writable|getWriter|setSignals|createWriteStream|writeFile/);
   });
   it('opens and closes for the window only', () => {
     const main = code('src/main/main.ts');
