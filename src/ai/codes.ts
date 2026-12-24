@@ -79,6 +79,11 @@ const CODES = {
     match: /^Another (job|write) is running/ },
   CANCELLED: { zh: ['使用者停止了写入。板子上原来的内容和文件都已经没有，无法恢复。板子暂时不能启动，但是没有坏。', ['两点都要说，先说损失：文件没有了；板子没有坏。', '使用者准备好之后：重新进入刷机模式，再装一次 Windows 或 Linux。']],
     match: /^Cancelled\./ },
+  SERIAL_NOT_OPEN: { zh: ['没有打开串口，也没有保存的启动日志。', ['如果使用者有接在开发板调试针脚上的 USB 串口适配器：先调用 list_ports，再调用 request_port。没有的话，不用串口也能继续帮忙。']] },
+  SERIAL_PORT_UNKNOWN: { zh: ['没有这个串口，可能已经拔掉。', ['重新调用 list_ports。']] },
+  SERIAL_REFUSED: { zh: ['使用者两次没有同意打开串口。', ['尊重这个决定，不要再问。使用者可以自己在“启动日志”页面打开。']] },
+  SERIAL_READ_WAITING: { zh: ['应用正在等使用者允许你读取启动日志。', ['只说这一件事：窗口顶部有一个问题，如果愿意，请点“允许读取”。说明日志会发送给你的提供商。然后带 wait_seconds 再调用 read_serial。']] },
+  SERIAL_READ_REFUSED: { zh: ['使用者没有允许你读取启动日志。', ['尊重这个决定，不要再问。可以请使用者自己看“启动日志”页面，说说“开发板现在的位置”那一行写了什么。']] },
   FAILED: { zh: ['失败了，应用不知道原因。', ['如实说不知道原因，请使用者在应用里点“报告问题”。']] },
 } satisfies Record<string, Entry>;
 

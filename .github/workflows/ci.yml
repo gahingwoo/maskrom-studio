@@ -179,6 +179,9 @@ jobs:
       - name: Language, keyboard and time zone pickers of the setup step inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-setup-pickers-e2e.mjs
+      - name: The boot log (Help menu) on a pseudo terminal, inside Electron
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a node scripts/electron-serial-e2e.mjs
       - name: Screenshots
         run: xvfb-run -a node scripts/shots.mjs shots
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -468,7 +471,9 @@ jobs:
       # Built as in release.yml, so this is the helper the DMG ships.
       - name: Raw disk helper (C, opens the disk through authopen)
         run: npm run writer
-      - run: file build-res/writer/maskrom-studio-rawdisk
+      - run: file build-res/writer/maskrom-studio-rawdisk build-res/serial/maskrom-studio-serial
+      - name: The reader of the boot log, on a pseudo terminal
+        run: npx vitest run test/serial.test.ts
       - run: command -v xz || brew install xz
       - name: Write, read back, refuse the system disk, cancel
         run: node test/e2e/sd-ramdisk-mac.mjs
@@ -551,6 +556,8 @@ jobs:
           node --input-type=module -e "import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
       - name: Refusals, volume locks, protected regions, read back
         run: node scripts/rawdisk-win-check.mjs
+      - name: The reader of the boot log compiles
+        run: node scripts/build-serial.mjs
 
   browser-gpu:
     name: Browser switch cleanup script (Windows PowerShell 5.1)

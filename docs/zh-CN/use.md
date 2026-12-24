@@ -99,4 +99,6 @@ TaishanPi 3M 和 CM5-IO 可以写入自己。ROCK 4D 可以写入自己的 UEFI 
 
 写入 eMMC 之前，应用会把开发板的分区表和 UEFI 设置保存到这台电脑上，页面会写明文件夹。
 
+想看开发板启动到哪一步：[启动日志](boot-log.md)。
+
 常见故障见[故障排除](troubleshooting.md)。

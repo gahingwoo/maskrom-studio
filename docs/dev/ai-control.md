@@ -52,6 +52,7 @@ that job in every client.
 | `get_progress` | State, percent, next steps, or a code |
 | `read_log` | The last lines, as data |
 | `explain_error` | A code in plain words |
+| `list_ports`, `request_port`, `read_serial`, `release_port` | The [boot log](serial-log.md): ask for a port, read what the board printed after a permission of its own. Answered by the main process, in both modes |
 
 There is no function that confirms, writes, stops a write, opens a file by
 path, changes a setting or turns anything on. An argument that is not in the

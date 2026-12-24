@@ -48,6 +48,9 @@ import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restar
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { serveUsbDisk } from './usb-disk';
+import { SerialLog, type RawPort } from './serial';
+import { linuxHolders, PortList, startReader } from './serial-ports';
+import { asFile } from '../shared/serial';
 import { Resources, THE_BOARD, WINDOW, type Lease } from './resources';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
@@ -1558,12 +1561,46 @@ function askPage(req: PageRequest): Promise<PageAnswer> {
   });
 }
 const pageLang = { now: null as string | null };
+
+// The boot log from the board's serial port (serial.ts). Opened and closed by the window's messages below, and by nothing else.
+/** Tests and screenshots (unpackaged builds): a file with the list of ports; the computer's own are then left alone. */
+const FAKE_PORTS = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_PORTS : undefined;
+const portList = new PortList(() => aiPage());
+const SERIAL = `maskrom-studio-serial${process.platform === 'win32' ? '.exe' : ''}`;
+const serial = new SerialLog({
+  ports: async () => (FAKE_PORTS ? JSON.parse(readFileSync(FAKE_PORTS, 'utf8')) as RawPort[] : portList.list()),
+  read: (path, speed, dtr) => startReader({ command: app.isPackaged ? join(process.resourcesPath, 'serial', SERIAL) : join(appDir, 'build-res', 'serial', SERIAL) }, path, speed, dtr),
+  holders: (path) => (process.platform === 'linux' ? linuxHolders(path) : { names: [], modemManager: false }),
+  resources,
+  onState: (s) => { aiPage()?.send('serial:changed', s); },
+  onLines: (l) => { aiPage()?.send('serial:lines', l); },
+  lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
+  attention: () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); },
+  log: (line) => console.log(line),
+});
+/** From the app's own page only. */
+const fromPage = (e: { senderFrame: unknown }) => !!e.senderFrame && e.senderFrame === aiPage()?.mainFrame;
+ipcMain.handle('serial:ports', (e) => (fromPage(e) ? serial.ports() : []));
+ipcMain.handle('serial:get', () => ({ state: serial.state(), log: serial.all() }));
+ipcMain.handle('serial:open', async (e, id: unknown, speed: unknown, dtr: unknown) => { if (fromPage(e) && typeof id === 'string' && typeof speed === 'number') await serial.open(id, speed, dtr === true); });
+ipcMain.handle('serial:close', async (e) => { if (fromPage(e)) await serial.close(); });
+ipcMain.handle('serial:clear', (e) => { if (fromPage(e)) serial.clear(); });
+ipcMain.handle('serial:refuse', (e, key: unknown) => { if (fromPage(e)) serial.refuseRequest(key); });
+ipcMain.handle('serial:allow-read', (e, key: unknown, yes: unknown) => { if (fromPage(e)) serial.allowRead(key, yes === true); });
+ipcMain.handle('serial:save', async (): Promise<{ path: string } | { error: string } | null> => {
+  const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), `boot-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return null;
+  const log = serial.all();
+  try { writeFileSync(r.filePath, asFile(log.lines, log.tail)); return { path: shownPath(r.filePath) }; } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+app.on('will-quit', () => serial.stop());
 const ai = new AiServer({
   dir: aiDir(), version: app.getVersion(), page: askPage,
   lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
-  onState: (s) => { aiPage()?.send('ai:changed', s); },
+  onState: (s) => { if (!s.on) serial.forget(); aiPage()?.send('ai:changed', s); },
   log: (line) => console.log(line),
   scrub: (text) => scrub(text, reporter()),
+  serial,
 });
 const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
 async function aiStart(): Promise<void> {
@@ -1796,7 +1833,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE) serveFileAs('test', process.env.WOA_IMAGER_TEST_SERVE);
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_XZ) serveFileAs('xz', process.env.WOA_IMAGER_TEST_SERVE_XZ);
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
-  installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb);
+  installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb, portList);
   createWindow();
   if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });

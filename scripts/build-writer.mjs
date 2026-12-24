@@ -15,6 +15,10 @@ import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { buildRawdisk } from './lib/rawdisk-win.mjs';
+import { buildSerial } from './build-serial.mjs';
+
+// The reader of the boot log goes into every package as well.
+buildSerial();
 
 if (process.platform === 'darwin') {
   rmSync('build-res/writer', { recursive: true, force: true });

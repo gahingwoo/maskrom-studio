@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AiInfo, ImagerApi, JobProgress } from '../shared/ipc';
 import type { AiState, PageRequest } from '../main/ai-server';
 import type { Held } from '../main/resources';
+import type { Lines, SerialState } from '../shared/serial';
 import type { TestMode } from '../shared/maskrom-host';
 
 const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number }; usbDiskTest?: boolean };
@@ -76,6 +77,18 @@ const api: ImagerApi = {
   resources: {
     list: () => ipcRenderer.invoke('resources:list'),
     onChange: (cb) => on<Held[]>('resources:changed', cb),
+  },
+  serial: {
+    get: () => ipcRenderer.invoke('serial:get'),
+    ports: () => ipcRenderer.invoke('serial:ports'),
+    open: (id, speed, dtr) => ipcRenderer.invoke('serial:open', id, speed, dtr === true),
+    close: () => ipcRenderer.invoke('serial:close'),
+    clear: () => ipcRenderer.invoke('serial:clear'),
+    save: () => ipcRenderer.invoke('serial:save'),
+    refuse: (key) => ipcRenderer.invoke('serial:refuse', key),
+    allowRead: (key, yes) => ipcRenderer.invoke('serial:allow-read', key, yes === true),
+    onState: (cb) => on<SerialState>('serial:changed', cb),
+    onLines: (cb) => on<Lines>('serial:lines', cb),
   },
   ai: {
     state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,

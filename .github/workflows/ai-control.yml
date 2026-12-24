@@ -6,7 +6,7 @@ name: AI control
 on:
   push:
     branches: [main]
-    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
+    paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'src/helper/serial/**', 'src/main/serial*', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
   pull_request:
     paths: ['src/ai/**', 'ai/**', 'src/main/ai-*', 'src/renderer/assistant.tsx', 'scripts/electron-ai-*', 'test/ai-*.ts', '.github/workflows/ai-control.yml']
   workflow_dispatch:
@@ -55,7 +55,20 @@ jobs:
         timeout-minutes: 5
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - run: npm run typecheck
-      - run: npx vitest run test/ai-control.test.ts test/ai-control-security.test.ts test/drive-id.test.ts test/report.test.ts test/i18n.test.ts
+      - run: npx vitest run test/ai-control.test.ts test/ai-control-security.test.ts test/drive-id.test.ts test/report.test.ts test/i18n.test.ts test/serial.test.ts test/serial-page.test.ts test/bootlog.test.ts
+      # Exit codes of src/helper/serial/serial-read.c: 12 no such port, 2 not a serial port.
+      - name: The reader of the boot log, built for this system
+        run: |
+          node scripts/build-serial.mjs
+          code() { set +e; "$@" < /dev/null; echo $?; set -e; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            R=build-res/serial/maskrom-studio-serial.exe
+            test "$(code $R COM250 1500000 | tail -1)" = 12
+            test "$(code $R 'C:\Windows\win.ini' 1500000 | tail -1)" = 2
+            ! objdump -p $R | grep -iE 'DLL Name: (libgcc|libwinpthread)'
+          else
+            test "$(code build-res/serial/maskrom-studio-serial /dev/ttyNONE 1500000 | tail -1)" = 12
+          fi
       - run: npm run build
       - name: From the switch in Settings to the end of a write
         run: ${{ matrix.x }} node scripts/electron-ai-e2e.mjs ai-out

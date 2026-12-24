@@ -6,7 +6,7 @@
 // for the paths those files would have inside it.
 // With an architecture it also checks that every native addon (.node) and
 // the writer (on macOS maskrom-studio-rawdisk, which must be there) are built
-// for that CPU.
+// for that CPU, and the boot log's reader, which must be there everywhere.
 //   node scripts/check-package.mjs <unpacked app dir or .app/Contents/Resources dir> [x64|arm64]
 import { listPackage } from '@electron/asar';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -45,7 +45,7 @@ const icon = files.filter((f) => /resources[\\/]icons[\\/]png[\\/]maskrom-studio
 console.log(`${files.length} files in ${root}`);
 for (const f of files.filter((x) => /icon|\.icns$|\.ico$/i.test(x))) console.log(`  icon file: ${f}`);
 if (arch) {
-  const native = files.filter((f) => !f.includes('app.asar/') && (/\.node$/.test(f) || /maskrom-studio-(writer|rawdisk)(\.exe)?$/.test(f)));
+  const native = files.filter((f) => !f.includes('app.asar/') && (/\.node$/.test(f) || /maskrom-studio-(writer|rawdisk|serial)(\.exe)?$/.test(f)));
   const wrong = [];
   for (const f of native) {
     const m = machines(join(root, f));
@@ -57,6 +57,9 @@ if (arch) {
   }
   if (process.platform === 'win32' && !native.some((f) => /maskrom-studio-rawdisk\.exe$/.test(f))) {
     console.log('FAIL: writer/maskrom-studio-rawdisk.exe is missing (scripts/build-writer.mjs)'); process.exit(1);
+  }
+  if (!native.some((f) => /maskrom-studio-serial(\.exe)?$/.test(f))) {
+    console.log('FAIL: serial/maskrom-studio-serial is missing (scripts/build-serial.mjs)'); process.exit(1);
   }
   if (wrong.length) { console.log(`FAIL: not built for ${arch}:\n  ${wrong.join('\n  ')}`); process.exit(1); }
 }

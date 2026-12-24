@@ -118,4 +118,6 @@ UEFI firmware.
 Before a write to the eMMC, the app saves the board's partition table and UEFI
 settings on this computer. The page names the folder.
 
+To see how far a board gets when it starts: [Boot log](boot-log.md).
+
 Known faults: [troubleshooting](troubleshooting.md).

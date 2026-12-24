@@ -21,7 +21,7 @@ import type { CacheInfo } from '../main/cache';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import type { Theme } from './theme';
-import { AssistantPageContext, Help } from './help';
+import { SerialPageContext, AssistantPageContext, Help } from './help';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
 import { WOA_BOARDS } from '../woa/boards';
@@ -91,12 +91,14 @@ function HelpMenu({ onAbout }: { onAbout: () => void }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const assistant = useContext(AssistantPageContext);
+  const serial = useContext(SerialPageContext);
   const docs = `https://github.com/gahingwoo/maskrom-studio/blob/main/docs/${lang === 'en' ? '' : 'zh-CN/'}`;
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen} onSelect={() => setOpen(false)} popperProps={{ position: 'end' }}
       toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
       <DropdownList>
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
+        {serial && <DropdownItem id="help-serial" onClick={serial}>{t('serial.title')}</DropdownItem>}
         <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
         <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
         <DropdownItem id="help-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.open')}</DropdownItem>

@@ -43,6 +43,8 @@ export interface AiServerOptions {
   log(line: string): void;
   /** Takes the user's name, home folder, addresses and serial numbers out of text that did not come from the app (shared/report.ts). */
   scrub?(text: string): string;
+  /** The boot log (serial.ts): answered here and not by the page; `gone` when a program is no longer connected. */
+  serial?: { answer(client: Client, tool: string, args: unknown): Promise<PageAnswer>; clientGone(client: Client): void };
   /** For the tests: milliseconds. */
   helloMs?: number;
   planMs?: number;
@@ -211,6 +213,7 @@ export class AiServer {
       conn.queue.shift()?.();
       this.o.log(`assistant control: ${name} disconnected`);
       void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
+      this.o.serial?.clientGone({ id, name, role });
       this.changed();
     });
   }
@@ -317,9 +320,9 @@ export class AiServer {
   private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {
     const one = (x: unknown, max: number) => cleanText(typeof x === 'string' ? x : JSON.stringify(x) ?? '', max).replace(/\n/g, ' ');
     const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one(m.args ?? {}, 200), outcome: r.ok ? 'ok' : r.code };
-    // A wait for progress repeats for as long as a write takes: only its last one is kept.
+    // A wait for progress or for new text repeats for as long as it takes: only its last one is kept.
     const last = this.calls[this.calls.length - 1];
-    if (rec.tool === 'get_progress' && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
+    if ((rec.tool === 'get_progress' || rec.tool === 'read_serial') && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
     else this.keep(rec);
     this.calls.push(rec);
     if (this.calls.length > KEEP_CALLS) this.calls = this.calls.slice(-KEEP_CALLS);
@@ -364,6 +367,8 @@ export class AiServer {
         if (r.ok) { c.plans.delete(a.plan_id); c.used.add(a.plan_id); if (c.used.size > 50) c.used.delete(c.used.values().next().value!); }
         return r;
       }
+      case 'list_ports': case 'request_port': case 'read_serial': case 'release_port':
+        return this.o.serial ? this.o.serial.answer(client, def.name, args) : { ok: false, code: 'UNKNOWN_TOOL' };
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
     }
   }

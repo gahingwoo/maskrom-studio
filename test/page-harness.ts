@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom';
 import type { ImagerApi, Releases, WindowsChoice } from '../src/shared/ipc';
 import { windowsVersion } from '../src/shared/windows-version';
 import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
+import type { Lines, SerialState } from '../src/shared/serial';
 import { WOA_BOARDS } from '../src/woa/boards';
 import { featuresFromRelease } from './page-features';
 
@@ -55,6 +56,8 @@ export interface Opened {
   assistant: { connect: (name?: string) => Promise<void>; leave: () => Promise<void>; say: (req: Record<string, unknown>) => Promise<{ ok: boolean; code?: string; result: Record<string, unknown>; details?: { untrusted_text: string } }> };
   /** The board on USB (its product ID), or none. */
   plug: (pid: number | null) => void;
+  /** The boot log, as the main process sends it. */
+  serial: { state: (s: Partial<SerialState>) => Promise<void>; lines: (l: Partial<Lines>) => Promise<void> };
   /** The page's next step. */
   next: () => Promise<void>;
   close: () => void;
@@ -72,6 +75,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   let ai = { on: false, clients: [], calls: [], asks: null, launcher: { ...l, commands: clientCommands(l, platform) } } as unknown as Awaited<ReturnType<NonNullable<ImagerApi['ai']>['state']>>;
   const off = () => () => {};
   const page_ = { state: (_s: unknown) => {}, request: (_n: number, _r: unknown) => {} };
+  const serialNow = { state: { open: null, problem: null, request: null, readAsk: null, readers: [] } as SerialState, onState: (_s: SerialState) => {}, onLines: (_l: Lines) => {} };
   const waiting = new Map<number, (a: never) => void>();
   let usb: Array<{ vendorId: number; productId: number }> = [];
   const base = {
@@ -85,6 +89,10 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     ai: { computer: async () => ({ words: 'Linux arm64', windowsOnArm: false, freeBytes: 5e10, online: true }), state: async () => ai,
       set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
       clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true } as never,
+    serial: { get: async () => ({ state: serialNow.state, log: { lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), ports: async () => [{ id: 'p1', name: 'FT232R USB UART', path: '/dev/ttyUSB0' }, { id: 'p2', name: 'Debug Probe', path: '/dev/ttyACM0' }],
+      open: async (...a: unknown[]) => { calls.push(['serial.open', a]); }, close: async () => { calls.push(['serial.close', []]); }, clear: async () => { calls.push(['serial.clear', []]); }, save: async () => null,
+      refuse: async (...a: unknown[]) => { calls.push(['serial.refuse', a]); }, allowRead: async (...a: unknown[]) => { calls.push(['serial.allowRead', a]); },
+      onState: (f: never) => { serialNow.onState = f; return () => {}; }, onLines: (f: never) => { serialNow.onLines = f; return () => {}; } } as never,
     ...o.api,
   } as Partial<ImagerApi>;
   (win as Record<string, unknown>).imager = new Proxy(base, { get: (t, k: string) => {
@@ -144,7 +152,11 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     leave: async () => { ai = { ...ai, clients: [] } as never; page_.state(ai); await pause(30); },
     say: (req) => new Promise((resolve) => { const n = ++calls_; waiting.set(n, resolve as never); page_.request(n, { client: { id: 1, name: 'Claude', role: 'mcp' }, ...req }); }),
   };
-  return { hand, assistant, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
+  const serial: Opened['serial'] = {
+    state: async (s) => { serialNow.state = { ...serialNow.state, ...s }; serialNow.onState(serialNow.state); await pause(20); },
+    lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(20); },
+  };
+  return { serial, hand, assistant, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
     next: () => click('.pf-v6-c-wizard__footer button.pf-m-primary') };
 }
 export const css = () => readFileSync(join(root, 'src/renderer/app.css'), 'utf8');

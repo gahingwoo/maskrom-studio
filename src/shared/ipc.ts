@@ -16,6 +16,7 @@ import type { DriverRelease } from './driver-releases';
 import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
 import type { LauncherInfo } from '../main/ai-install';
 import type { ClientEntry, ClientId } from '../main/ai-clients';
+import type { Lines, Port, SerialState } from './serial';
 import type { Held } from '../main/resources';
 
 export type JobProgress = {
@@ -270,6 +271,21 @@ export interface AiApi {
   setLang(lang: string): void;
 }
 
+/** The boot log (main/serial.ts). It reads; there is nothing here that sends. open() and close() are the person's clicks. */
+export interface SerialApi {
+  get(): Promise<{ state: SerialState; log: Lines }>;
+  ports(): Promise<Port[]>;
+  /** `dtr`: for adapters that pass nothing on without it (Windows; elsewhere the system switches it on). */
+  open(id: string, speed: number, dtr?: boolean): Promise<void>;
+  close(): Promise<void>;
+  clear(): Promise<void>;
+  save(): Promise<{ path: string } | { error: string } | null>;
+  refuse(key: string): Promise<void>;
+  allowRead(key: string, yes: boolean): Promise<void>;
+  onState(cb: (s: SerialState) => void): () => void;
+  onLines(cb: (l: Lines) => void): () => void;
+}
+
 export interface ImagerApi {
   platform: string;
   version: string;
@@ -375,6 +391,7 @@ export interface ImagerApi {
   openExternal(url: string): Promise<void>;
   setTheme(theme: 'light' | 'dark'): void;
   ai?: AiApi;
+  serial?: SerialApi;
   /** Who holds the serial port, the board, a disk and the app's job (main/resources.ts). */
   resources?: { list(): Promise<Held[]>; onChange(cb: (held: Held[]) => void): () => void };
   /** A write is running (the words to ask with before the window closes), or null once it has ended. */

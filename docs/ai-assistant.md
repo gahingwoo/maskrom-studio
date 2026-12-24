@@ -59,6 +59,9 @@ What the assistant reads goes to the company that provides it: board, versions,
 names of files and drives, log lines. The app takes out user names, folders and
 serial numbers it knows.
 
+The [boot log](boot-log.md) of the board has a question of its own: the
+assistant reads it only after you click **Let it read**.
+
 ## Add it by hand
 
 On the page **AI assistant** open **Another assistant, or by hand** and copy the

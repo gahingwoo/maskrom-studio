@@ -5,6 +5,7 @@
 import type { Dict, Lang } from '../shared/i18n';
 import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
+import { SERIAL_MESSAGES } from './messages-serial';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
 const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh });
@@ -13,6 +14,7 @@ export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
   ...HELP_MESSAGES,
   ...FLOW_MESSAGES,
+  ...SERIAL_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),

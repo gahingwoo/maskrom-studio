@@ -8,6 +8,10 @@ New:
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- Boot log (Help menu): what the board prints on its serial port while it
+  starts, where it is or where it stopped, with search and save. The app only
+  reads. An assistant can ask for it; you open the port, and you decide
+  whether it may read.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the
