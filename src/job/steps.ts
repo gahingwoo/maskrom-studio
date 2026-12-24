@@ -19,7 +19,8 @@ export interface Page {
   why: Msg | null;
 }
 
-const WHY: Partial<Record<Missing['id'], string>> = { board: 's.why.board', task: 's.why.task', lists: 'list.why', 'windows-file': 's.why.windows', 'factory-file': 's.why.factory', disk: 's.why.drive', 'sd-drive': 's.why.drive', drive: 's.why.drive' };
+const WHY: Partial<Record<Missing['id'], string>> = { board: 's.why.board', task: 's.why.task', lists: 'list.why', 'windows-file': 's.why.windows', 'factory-file': 's.why.factory', disk: 's.why.drive', 'sd-drive': 's.why.drive', drive: 's.why.drive',
+  armbian: 'why.hybrid.pick', 'armbian-other-board': 'why.local.board', 'armbian-parts': 'why.local.parts' };
 function nextWhy(all: Missing[]): Msg | null {
   const first = all.find((x) => WHY[x.id]);
   return first ? m(WHY[first.id]!) : null;

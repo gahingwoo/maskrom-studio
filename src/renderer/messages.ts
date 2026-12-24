@@ -787,7 +787,7 @@ export const MESSAGES: Dict = {
   'local.fault.fs': d('Its file system is not ext4. For your own build set ROOTFS_TYPE=ext4, without encryption.', '它的文件系统不是 ext4。自己编译时请设置 ROOTFS_TYPE=ext4，不要加密。'),
   'local.fault.dirty': d('Its file system was not closed properly: the build was cut short, or the image was opened afterwards. Build or download it again.', '它的文件系统没有正常关闭：可能编译中断，或之后被打开过。请重新编译或下载。'),
   'local.fault.uboot': d('It has no U-Boot the firmware can start (at sector 16384). For your own build keep Armbian\'s settings for this board, and its U-Boot.', '里面没有固件能启动的 U-Boot（扇区 16384）。自己编译时请使用 Armbian 为这块板提供的配置，不要更换 U-Boot。'),
-  'why.local.board': d('Say first whether this image is for the {board}.', '请先确认这个映像适用于 {board}。'),
+  'why.local.board': d('Say first whether this image is for your board.', '请先确认这个映像适用于你的开发板。'),
   'why.local.parts': d('This image does not work this way. Choose another way or image.', '这个映像不能这样安装，请改选其他方式或映像。'),
   'restore.factory.where': d('Where to get it', '从哪里获取'),
   'restore.factory.tspi3m': d('LCKFB publishes the TaishanPi 3M images in its download center (cloud drive). Download the update.img you want there.',

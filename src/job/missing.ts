@@ -75,7 +75,7 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
   const local = f.localImage?.local;
   // A file of this computer: its name says another board, or it is not made up as this way needs it.
   const localImage = (step: StepId, control: string) => {
-    add(local?.otherBoard && c.otherBoardOk !== f.localImage!.id, 'armbian-other-board', step, control, m('why.local.board', { board: board.name }));
+    add(local?.otherBoard && c.otherBoardOk !== f.localImage!.id, 'armbian-other-board', step, control, m('why.local.board'));
     add(f.armbianPartsProblem, 'armbian-parts', 'options', f.keep ? 'armbian-boot' : 'hybrid-image', m('why.local.parts'));
   };
   const armbian = () => {
