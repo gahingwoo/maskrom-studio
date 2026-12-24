@@ -59,7 +59,7 @@ import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type 
 import { useAssistant, type Host } from './assistant';
 import { ConfirmBody, ConfirmWindow, Rows, whatIsThere, type ConfirmFacts, type Row } from './confirm';
 import { AssistantPage } from './assistant-page';
-import { AssistantPageContext, Help, withHelp } from './help';
+import { AssistantPageContext, Help, Para, withHelp } from './help';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings' | 'partitions';
 type Via = 'maskrom' | 'here';
@@ -2632,7 +2632,7 @@ export function App() {
             <FormHelperText><HelperText><HelperTextItem>{t(isWin10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</HelperTextItem></HelperText></FormHelperText>
             {toolsGroup}
             {ehciGroup}
-            <Content component="p" id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')} <Help id="driverPackage" /></Content>
+            <Para id="s-drivers">{packageThere ? t('s.drivers', { board: board?.name ?? '', label: driverWords, what: t(`drivers.short.${board?.soc ?? 'RK3576'}`) }) : t('setup.drivers.winpe')} <Help id="driverPackage" /></Para>
             {driverAlert}
           </FormGroup>
         )}
@@ -2877,7 +2877,7 @@ export function App() {
       : cards.length || task === 'windows' || armbianKeep ? t('cf.lost') : t('cf.lost.all'))
       : replaces ? t('cf.now.fw') : c.kind === 'firmware' && c.spi ? t('s.fresh.erased.spi')
       : [names.length ? t('cf.now', { names: names.join(', ') }) : parts?.length ? t('cf.now.any') : t('cf.now.empty'), ...(hybridSd ? [t('s.erase.card', { card: driveName(sdDrive) ?? '' })] : [])].join(' ');
-    const minutes = (bytes: number) => t('cf.time.write', { n: Math.max(1, Math.round(bytes / 12e6 / 60)) });
+    const minutes = (bytes: number) => t('cf.time.write', { n: Math.max(2, Math.round(bytes / 12e6 / 60)) });
     const bytes = c && 'totalBytes' in c ? c.totalBytes : c && 'bytes' in c ? c.bytes : null;
     const time = fwTask ? t(task === 'uefi-sd' ? 'cf.time.bar' : 'cf.time.short')
       : task === 'windows' ? `${needsMaskrom && !onPc && windows ? minutes(bytes ?? windows.imageSize + 560e6) : t('cf.time.bar')}${method === 'host' && onPc ? '' : ` ${t('cf.time.windows')}`}`

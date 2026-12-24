@@ -21,5 +21,8 @@ export function Help({ id }: { id: HelpId }) {
   );
 }
 
+/** A paragraph that can hold a question mark: PatternFly puts a <div> around the button, which may not stand in a <p>. */
+export const Para = ({ id, className, children }: { id?: string; className?: string; children: ReactNode }) => <div id={id} className={`pf-v6-c-content--p${className ? ` ${className}` : ''}`}>{children}</div>;
+
 /** A text with its question mark. */
 export const withHelp = (text: ReactNode, id: HelpId): ReactNode => <>{text} <Help id={id} /></>;

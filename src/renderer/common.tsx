@@ -21,7 +21,7 @@ import type { CacheInfo } from '../main/cache';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import type { Theme } from './theme';
-import { AssistantPageContext, Help } from './help';
+import { AssistantPageContext, Help, Para } from './help';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
 import { WOA_BOARDS } from '../woa/boards';
@@ -146,7 +146,7 @@ export function StepPage({ title, lead, notices, children }: {
     <Stack hasGutter className="step">
       <StackItem>
         <Title headingLevel="h2">{title}</Title>
-        {lead && <Content component="p" className="step-lead">{lead}</Content>}
+        {lead && <Para className="step-lead">{lead}</Para>}
       </StackItem>
       {notices}
       {children}
@@ -194,12 +194,12 @@ export function DriversNote() {
   if (api.platform === 'linux') {
     return (
       <>
-        <Content component="p">{t(kind === 'appimage' ? 'drivers.linux.appimage' : 'drivers.linux')} <Help id="usbDriver" /></Content>
+        <Para>{t(kind === 'appimage' ? 'drivers.linux.appimage' : 'drivers.linux')} <Help id="usbDriver" /></Para>
         <CopyBlock text={'echo \'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", TAG+="uaccess"\' | sudo tee /etc/udev/rules.d/70-maskrom-studio.rules\nsudo udevadm control --reload-rules && sudo udevadm trigger'} />
       </>
     );
   }
-  return <Content component="p">{t('drivers.note')} <Help id="usbDriver" /></Content>;
+  return <Para>{t('drivers.note')} <Help id="usbDriver" /></Para>;
 }
 
 /** Copy text: through the main process in the desktop app (the page has no clipboard permission), else the browser's clipboard. */

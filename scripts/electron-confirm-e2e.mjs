@@ -142,7 +142,9 @@ try {
       await shot(`popover-${lang}-${theme}`);
       await page.click('.help-ai');
       await page.waitForSelector('#set-ai');
-      await page.click('label[for="set-ai"]');
+      // The switch is kept from one start to the next.
+      if (!await page.isChecked('#set-ai')) await page.click('label[for="set-ai"]');
+      await page.waitForSelector('#ai-config');
       await page.waitForSelector('.ai-command');
       await shot(`assistant-${lang}-${theme}`);
       await page.evaluate(() => document.getElementById('ai-commands').scrollIntoView({ block: 'center' }));

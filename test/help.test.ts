@@ -46,21 +46,22 @@ describe.each(['simple', 'advanced'] as const)('question marks in %s mode', (mod
     const p = await page({ mode });
     const seen = new Set<string>();
     await visit(p, mode, async (where) => {
-      for (const m of marks(p)) {
-        const id = m.dataset.help!;
+      for (const id of marks(p).map((x) => x.dataset.help!)) {
+        // Found again each time: the line about the board is made anew when it was looked for.
+        const m = () => marks(p).find((x) => x.dataset.help === id)!;
         seen.add(id);
         const text = words(id, 'linux').en;
-        await p.click(m);
+        await p.click(m());
         await p.until(() => popover(p)?.textContent?.includes(text), `${where}: ${id}`);
         expect(popover(p)!.textContent).toContain(MESSAGES['help.ai'].en);
         await p.click('.pf-v6-c-popover__close button');
         await p.until(() => !popover(p), `${id} closed by its button`);
-        m.focus();
-        await p.key('Enter', m);
+        m().focus();
+        await p.key('Enter', m());
         await p.until(() => popover(p), `${id} by Enter`);
         await p.key('Escape');
         await p.until(() => !popover(p), `${id} closed by Escape`);
-        expect(m.getAttribute('aria-label')).toBe(MESSAGES['help.what'].en.replace('{word}', MESSAGES[`help.${id}`].en));
+        expect(m().getAttribute('aria-label')).toBe(MESSAGES['help.what'].en.replace('{word}', MESSAGES[`help.${id}`].en));
       }
     });
     for (const id of mode === 'simple' ? ['maskrom', 'uefi', 'windowsVersion', 'dualBoot', 'driverPackage', 'readBack', 'storage', 'armbian', 'updateImg', 'trim'] : ['maskrom', 'uefi', 'keepParts', 'uefiSettings', 'winpe', 'partitions', 'windowsVersion', 'windowsSetup', 'driverPackage', 'layout', 'storage', 'ssh', 'readBack']) expect([...seen], id).toContain(id);
@@ -68,6 +69,12 @@ describe.each(['simple', 'advanced'] as const)('question marks in %s mode', (mod
 });
 
 describe('the page for an AI assistant', () => {
+  it('stands in nothing that may not hold it: no <div> in a <p>', async () => {
+    for (const mode of ['simple', 'advanced'] as const) {
+      const p = await page({ mode });
+      await visit(p, mode, async (where) => { for (const m of marks(p)) expect(m.closest('p'), `${where}: ${m.dataset.help}`).toBeNull(); });
+    }
+  }, 120000);
   it('opens from a question mark, the Help menu and Settings, starts nothing, and gives the step back with every choice', async () => {
     const p = await page();
     await p.click('#s-board-input-tspi3m'); await p.next();
