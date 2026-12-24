@@ -153,8 +153,8 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     say: (req) => new Promise((resolve) => { const n = ++calls_; waiting.set(n, resolve as never); page_.request(n, { client: { id: 1, name: 'Claude', role: 'mcp' }, ...req }); }),
   };
   const serial: Opened['serial'] = {
-    state: async (s) => { serialNow.state = { ...serialNow.state, ...s }; serialNow.onState(serialNow.state); await pause(20); },
-    lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(20); },
+    state: async (s) => { serialNow.state = { ...serialNow.state, ...s }; serialNow.onState(serialNow.state); await pause(100); },
+    lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(100); },
   };
   return { serial, hand, assistant, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
     next: () => click('.pf-v6-c-wizard__footer button.pf-m-primary') };

@@ -506,6 +506,19 @@ describe('the commands doctor and withdraw, by the launcher', () => {
     expect(out).toBe('没有可以撤回的请求。\n');
     expect((await start(r.dir, 'version')).json).toEqual({ ok: true, data: { version: '9.9.9' } });
   });
+  // Windows has no signal to send from here; there the console does it.
+  it.skipIf(process.platform === 'win32')('Ctrl+C ends a command that waits, and its request with it', async () => {
+    const r = await rig((q) => ({ ok: true, result: q.method === 'plan' ? { digest: 'abc' } : { state: 'waiting_for_person', change_key: 'x' } }));
+    copyFileSync(launcher, join(r.dir, 'launcher.js'));
+    const p = spawn(process.execPath, [join(r.dir, 'launcher.js'), 'request', 'tspi3m', 'upgrade']);
+    let out = '';
+    p.stdout.on('data', (b: Buffer) => { out += b.toString(); });
+    const ended = new Promise<number | null>((f) => { p.on('close', f); });
+    for (let i = 0; i < 1000 && !r.asked.some((x) => x.method === 'progress'); i++) await new Promise((f) => { setTimeout(f, 20); });
+    p.kill('SIGINT');
+    expect([await ended, (JSON.parse(out) as { error: { code: string } }).error.code]).toEqual([130, 'INTERRUPTED']);
+    await until(() => r.asked.some((x) => x.method === 'dropped'));
+  });
   it('withdraw passes on what the app says', async () => {
     let answer: PageAnswer = { ok: true, result: { withdrawn: true } };
     const r = await rig((q) => (q.method === 'withdraw' ? answer : { ok: true, result: {} }));

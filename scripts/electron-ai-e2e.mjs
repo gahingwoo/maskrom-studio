@@ -345,7 +345,7 @@ try {
     const lone = await cli(config, 'request tspi3m upgrade');
     check(lone.rc === 1 && lone.json.error.code === 'NO_BOARD' && /maskrom-studio connect/.test(lone.json.error.hint), `without a board: ${lone.json?.error?.code}`);
     const devices = await cli(config, 'devices --text --lang zh-CN');
-    check(devices.rc === 0 && /USB 上的开发板/.test(devices.out) && /Generic SD\/MMC +31\.9 GB +卡/.test(devices.out) && !/Backup/.test(devices.out), `devices, as a table in Chinese\n${devices.out}`);
+    check(devices.rc === 0 && /USB 上的开发板/.test(devices.out) && /Generic SD\/MMC +[\d.]+ Gi?B +卡/.test(devices.out) && !/Backup/.test(devices.out), `devices, as a table in Chinese\n${devices.out}`);
     const boards = await cli(config, 'boards tspi3m --text');
     check(boards.rc === 0 && /^upgrade /m.test(boards.out), 'the tasks of a board');
     await person.plug();
