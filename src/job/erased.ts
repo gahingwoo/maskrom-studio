@@ -69,7 +69,8 @@ export const storageWord = (f: Facts): Msg => m(f.task !== 'windows' && f.board?
 export function beforeStart(c: Choices, w: World, f: Facts): { title: Msg; text: Text } | null {
   const { board, task } = f;
   if (!board || !task) return null;
-  const drive = driveName(w, c.drive) ?? '', disk = driveName(w, c.disk) ?? '', card = driveName(w, c.sdDrive) ?? '';
+  const later = m('s.erase.card.later');
+  const drive = driveName(w, c.drive) ?? later, disk = driveName(w, c.disk) ?? m(`s.erase.drive.${c.dest === 'emmc' ? 'sd' : c.dest}`), card = driveName(w, c.sdDrive) ?? later;
   const ask = (name: string, vars?: Record<string, Text>, text = `ask.${name}.text`) => ({ title: m(`ask.${name}.title`), text: m(text, vars) });
   if (f.driveTask) return ask('drive', { drive }, f.keepSd ? 'ask.keepSd.text' : 'ask.drive.text');
   if (f.keep) return ask('keep');

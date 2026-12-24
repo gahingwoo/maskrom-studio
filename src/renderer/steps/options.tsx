@@ -27,6 +27,7 @@ import { DriveChoice } from '../usb-drive';
 import { languagesOf, useJobView } from '../use-job';
 import { ArmbianCards, Controls, ImageLine } from './file';
 import { FactList, Hint, Looking, type StepProps } from './parts';
+import { between, sentences } from '../../shared/i18n';
 
 const GB = (n: number) => `${(n / GiB).toFixed(1)} GB`;
 const wholeGB = (n: number) => `${Math.floor(n / GiB)} GB`;
@@ -363,7 +364,7 @@ function Drivers() {
             {!f.driverTag && <FormSelectOption value="" label={t('drv.opt.winpe', { label: f.releases?.winpe?.tier.label ?? '' })} />}
             {f.driverList.map((r) => <FormSelectOption key={r.tag} value={r.tag} label={say(m(`drv.opt.${win10Support(r, build, b.id)}`, { name: m(`drv.kind.${r.kind}`, { name: releaseName(r) }) }))} />)}
           </FormSelect>
-          <Hint>{b.npu ? t('drv.select.help') : t('drv.select.help.nonpu', { soc: b.soc })}{c.driverRelease && c.driverRelease !== f.driverAuto.tag && <>{' '}<Button variant="link" isInline onClick={() => change({ driverRelease: null })}>{t('drv.reset')}</Button></>}</Hint>
+          <Hint>{b.npu ? t('drv.select.help') : t('drv.select.help.nonpu', { soc: b.soc })}{c.driverRelease && c.driverRelease !== f.driverAuto.tag && <>{between(t('drv.select.help'))}<Button variant="link" isInline onClick={() => change({ driverRelease: null })}>{t('drv.reset')}</Button></>}</Hint>
         </>
       )}
       <DriverNote amount="full" />
@@ -380,7 +381,7 @@ function Drivers() {
       <Content component="p" className="muted">{t('setup.drivers.desc')}</Content>
       <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
         <FlexItem><Button variant="secondary" onClick={() => { void drivers.choose(); }}>{t('setup.drivers.choose')}</Button></FlexItem>
-        {c.drivers && <FlexItem>{t('setup.drivers.chosen', { name: c.drivers.name, infs: c.drivers.infs, files: c.drivers.files, size: formatBytes(c.drivers.bytes) })}{' '}<Button variant="link" isInline onClick={() => change({ drivers: null })}>{t('setup.drivers.remove')}</Button></FlexItem>}
+        {c.drivers && <FlexItem>{t('setup.drivers.chosen', { name: c.drivers.name, infs: c.drivers.infs, files: c.drivers.files, size: formatBytes(c.drivers.bytes) })}{between(t('setup.drivers.chosen'))}<Button variant="link" isInline onClick={() => change({ drivers: null })}>{t('setup.drivers.remove')}</Button></FlexItem>}
       </Flex>
       {drivers.error && <Alert isInline variant="danger" title={drivers.error} />}
     </FormGroup>
@@ -408,7 +409,7 @@ function Trim() {
       <Content component="p" className="muted">{t('trim.desc')}</Content>
       {/* Windows 10 has the classic right-click menu already. */}
       {TRIM_KEYS.filter((k) => !(f.win10 && k === 'classicMenu')).map((k) => <Checkbox key={k} id={`trim-${k}`} label={t(`trim.${k}`)} description={t(`trim.${k}.desc`)} isChecked={x[k]} onChange={(_e, v) => change({ trim: { ...x, [k]: v } })} />)}
-      {(x.removeEdge || x.removeStore) && <Alert isInline variant="warning" title={t('trim.warn.title')}>{[x.removeEdge ? t('trim.warn.edge') : '', x.removeStore ? t('trim.warn.store') : ''].filter(Boolean).join(' ')}</Alert>}
+      {(x.removeEdge || x.removeStore) && <Alert isInline variant="warning" title={t('trim.warn.title')}>{[x.removeEdge ? t('trim.warn.edge') : '', x.removeStore ? t('trim.warn.store') : ''].reduce(sentences)}</Alert>}
       <Flex><FlexItem><Button variant="link" isInline onClick={() => change({ trim: RECOMMENDED_TRIM })}>{t('trim.recommended')}</Button></FlexItem><FlexItem><Button variant="link" isInline onClick={() => change({ trim: NO_TRIM })}>{t('trim.none')}</Button></FlexItem></Flex>
     </FormGroup>
   );
@@ -425,7 +426,7 @@ function ExtrasShort() {
       <ExpandableSection toggleText={t('trim.simple.all')}><Content component="p">{t(f.win10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</Content></ExpandableSection>
       <Tools />
       <UsbDriver />
-      <Para id="s-drivers">{f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(`drivers.short.${b.soc}`) }) : t('setup.drivers.winpe')} <Help id="driverPackage" /></Para>
+      <Para id="s-drivers">{withHelp(f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(`drivers.short.${b.soc}`) }) : t('setup.drivers.winpe'), 'driverPackage')}</Para>
       <DriverNote amount="basic" />
     </FormGroup>
   );

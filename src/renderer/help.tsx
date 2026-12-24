@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { Button, Popover } from '@patternfly/react-core';
 import { OutlinedQuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon';
+import { between } from '../shared/i18n';
 import { useI18n } from './i18n';
 import type { HelpId } from './messages-help';
 
@@ -27,4 +28,4 @@ export function Help({ id }: { id: HelpId }) {
 export const Para = ({ id, className, children }: { id?: string; className?: string; children: ReactNode }) => <div id={id} className={`pf-v6-c-content--p${className ? ` ${className}` : ''}`}>{children}</div>;
 
 /** A text with its question mark. */
-export const withHelp = (text: ReactNode, id: HelpId): ReactNode => <>{text} <Help id={id} /></>;
+export const withHelp = (text: ReactNode, id: HelpId): ReactNode => <>{text}{typeof text === 'string' ? between(text) : ' '}<Help id={id} /></>;

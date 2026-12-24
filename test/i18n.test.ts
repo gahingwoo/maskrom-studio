@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pickLang, translateMessage, translator } from '../src/shared/i18n';
+import { pickLang, sentences, translateMessage, translator } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
+import { say } from '../src/job/say';
+import { boardNames } from '../src/shared/board-name';
 import { FALLBACK } from '../src/usbdisk/fallback';
 import { simpleTasks } from '../src/woa/simple-mode';
 import { firmwareTargets, hasUefi, maskromSteps, WOA_BOARDS } from '../src/woa/boards';
@@ -63,6 +65,18 @@ describe('i18n', () => {
       .toBe('JLCLab (LCKFB) TaishanPi 3M 不支持把 Windows 装到 NVMe 硬盘。没有写入任何内容。');
     expect(translateMessage('The loader selected a 59.6 GiB storage, not the Radxa ROCK 4D\'s 16.0 MiB SPI NOR flash (a UFS module, or another board?). Nothing was written.', MESSAGE_PATTERNS, 'zh-CN'))
       .toBe('引导组件选中的是 59.6 GiB 的存储，不是 Radxa ROCK 4D 的 16.0 MiB SPI NOR 闪存（UFS 模块，或者接错了板子？）。没有写入任何内容。');
+  });
+
+  it('puts no space after Chinese punctuation and none between Chinese words', () => {
+    const t = translator(MESSAGES, 'zh-CN'), speaker = { t, lang: 'zh-CN' as const, msg: (x: string) => x };
+    expect(say([{ key: 'cf.time.write', vars: { n: 10 } }, ' ', { key: 'cf.time.windows' }], speaker)).toBe('写入约 10 分钟。之后开发板自己安装，20 到 40 分钟。');
+    expect(t('cf.tick', { what: '板载存储（eMMC）' })).toBe('我知道板载存储（eMMC）上的内容会全部清除');
+    expect(t('cf.tick', { what: 'eMMC' })).toBe('我知道 eMMC 上的内容会全部清除');
+    expect(sentences('没有写入。', '请重试。')).toBe('没有写入。请重试。');
+    expect(sentences('Nothing was written.', 'Try again.')).toBe('Nothing was written. Try again.');
+    expect(boardNames('发布 TaishanPi 3M 的映像', 'zh-CN')).toBe('发布泰山派 3M (TaishanPi 3M) 的映像');
+    // In the texts themselves too.
+    expect(Object.entries(MESSAGES).filter(([, x]) => /[\u3001\u3002\uff01\uff0c\uff1a\uff1b\uff1f] +\S/.test(x['zh-CN'])).map(([k]) => k)).toEqual([]);
   });
 
   it('fills placeholders and translates known messages', () => {

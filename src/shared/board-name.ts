@@ -10,5 +10,6 @@ export function boardNames(text: string, lang: Lang): string {
     if (named.has(model)) return `泰山派 ${model}`;
     named.add(model);
     return `泰山派 ${model} (TaishanPi ${model})`;
-  });
+    // Chinese before the Chinese name: the space was for the Latin one.
+  }).replace(/([\u4e00-\u9fff\u3001-\u3011\uff01-\uff1f]) (?=泰山派 \d)/g, '$1');
 }

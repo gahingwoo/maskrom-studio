@@ -103,8 +103,8 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
           {kept && <Content component="p" className="muted">{t(board.spi ? 'backup.where.spinor' : 'backup.where', { path: kept })}</Content>}
           <ActionList>
             <ActionListGroup>
-              <ActionListItem><Button id="parts-go" variant="danger" isDisabled={!all} onClick={() => onAnswer(true, all, backup && plan.backup !== null)}>{t(`parts.go.${plan.kind}`, { target })}</Button></ActionListItem>
               <ActionListItem><Button id="parts-stop" variant="secondary" onClick={() => onAnswer(false, false, false)}>{t('cancel')}</Button></ActionListItem>
+              <ActionListItem><Button id="parts-go" variant="danger" isDisabled={!all} onClick={() => onAnswer(true, all, backup && plan.backup !== null)}>{t(`parts.go.${plan.kind}`, { target })}</Button></ActionListItem>
             </ActionListGroup>
           </ActionList>
         </Stack>
@@ -329,8 +329,8 @@ export function PartitionsView({ board, mode, onBusy, onClose }: {
           </Card>
           <ActionList>
             <ActionListGroup>
-              <ActionListItem><Button id="parts-again" variant="primary" onClick={() => readBoard()}>{t('run.again')}</Button></ActionListItem>
               <ActionListItem><Button id="parts-close" variant="secondary" onClick={onClose}>{t('run.backToSteps')}</Button></ActionListItem>
+              <ActionListItem><Button id="parts-again" variant="primary" onClick={() => readBoard()}>{t('run.again')}</Button></ActionListItem>
             </ActionListGroup>
           </ActionList>
         </>
@@ -437,8 +437,8 @@ export function PartitionsView({ board, mode, onBusy, onClose }: {
         <ModalHeader title={t('stop.title')} labelId="parts-stop-title" />
         <ModalBody>{t('stop.text')}</ModalBody>
         <ModalFooter>
-          <Button variant="danger" onClick={() => { setStopAsk(false); run.current?.cancel(busy?.writing ? storage : null); }}>{t('stop.go')}</Button>
           <Button variant="link" onClick={() => setStopAsk(false)}>{t('stop.stay')}</Button>
+          <Button variant="danger" onClick={() => { setStopAsk(false); run.current?.cancel(busy?.writing ? storage : null); }}>{t('stop.go')}</Button>
         </ModalFooter>
       </Modal>
     </Stack>

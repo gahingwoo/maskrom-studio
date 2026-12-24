@@ -1,6 +1,6 @@
 // Where it goes: the place (the board's eMMC, a card, a drive), and which
 // drive of this computer that is. A drive is never chosen for the person.
-import { Alert, Button, Card, CardBody, CardTitle, Content, FormGroup, List, ListItem, OrderType, Radio } from '@patternfly/react-core';
+import { Alert, Button, Card, CardBody, CardTitle, Content, FormGroup, List, ListItem, OrderType, Radio, Stack } from '@patternfly/react-core';
 import { sizeWords } from '../../shared/format';
 import type { Target } from '../../shared/targets';
 import { armbianKeepsFirmware, armbianTargets } from '../../woa/armbian-alone';
@@ -88,18 +88,18 @@ export function DrivesStep({ amount }: StepProps) {
         chosen={c.drive} onChoose={(drive) => change({ drive })} list={w.drives} need={f.driveMin} />}
     </>
   );
-  if (amount === 'full') return pickers;
+  if (amount === 'full') return <Controls>{pickers}</Controls>;
   return (
     <Card isPlain id="s-ready-drives">
       <CardTitle>{withHelp(t('s.ready.drives.title'), 'chosenPlace')}</CardTitle>
-      <CardBody>
+      <CardBody><Stack hasGutter>
         <List component="ol" type={OrderType.number}>
           {f.windowsToDrive && <ListItem>{t(`s.ready.drive.${c.dest}`)}</ListItem>}
           {(f.hybridSd || f.driveTask) && <ListItem>{t(f.factoryTask ? 's.ready.drive.card.factory' : 's.ready.drive.card')}</ListItem>}
           <ListItem>{t('s.ready.drive.pick')}</ListItem>
         </List>
         <Controls id="s-drives">{pickers}</Controls>
-      </CardBody>
+      </Stack></CardBody>
     </Card>
   );
 }

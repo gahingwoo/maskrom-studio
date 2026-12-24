@@ -97,6 +97,10 @@ Safer:
 
 Fixed:
 
+- The pages and dialogs have the same gaps everywhere, in small windows too:
+  no headings stuck to their text, no options, boxes or buttons that touch, no
+  second scroll bar beside a notice. The button that goes on is always the last
+  one.
 - The app from the Windows installer now updates itself. Before, it took itself
   for the zip and sent you to the release page.
 - Another board after the Windows file was chosen: the file is checked again

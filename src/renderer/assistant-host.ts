@@ -19,6 +19,7 @@ import { readyWords } from './ready-steps';
 import { inWords } from './steps/confirm';
 import type { JobView } from './use-job';
 import type { RunState } from './use-run';
+import { sentences } from '../shared/i18n';
 
 interface Around { J: JobView; R: RunState; t: T; facts: ConfirmFacts | null; tools: boolean; page: number; goTo(n: number): void; leave(): void; toSimple(): void }
 
@@ -53,7 +54,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     needsFile: c.task === 'windows' ? 'windows' : f.factoryTask ? 'factory' : null, chooseFile: () => { void (c.task === 'windows' ? J.windows : J.factory).choose(); },
     file: c.task === 'windows' && c.windows?.soc === f.board?.soc && c.windows ? { name: c.windows.fileName, token: c.windows.token, refuse: f.edition ? null : refusal(), ...(!f.edition && !c.windows.refuse && c.windows.editions[0]?.check.code === 'unsure' ? { code: 'WINDOWS_UNSURE' as const } : {}), ...(c.windows.named ? { named: { asked: c.windows.named.asked, token: c.windows.token } } : {}) }
       : f.factoryTask && c.factory ? { name: c.factory.fileName, refuse: c.factory.refuse ? say({ said: c.factory.refuse }) : null } : null,
-    steps: (id) => { const x = readyWords(t, id); return { steps: [...x.steps, ...(x.others.length ? [`${x.lead} ${x.others.join(' ')}`] : [])], cable: x.cable }; },
+    steps: (id) => { const x = readyWords(t, id); return { steps: [...x.steps, ...(x.others.length ? [x.others.reduce(sentences, x.lead)] : [])], cable: x.cable }; },
     notYet: (b, id) => (id === 'usb-drive' && w.releases && !driveOffered(b.id, w.releases.firmware?.features, w.usbDiskTest) ? t('ud.later') : null),
     pickBoard: J.pickBoard,
     // Windows alone, and the card or drive named anew: what was picked for another task does not count.

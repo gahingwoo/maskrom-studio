@@ -176,6 +176,9 @@ jobs:
       - name: Scrolling and text selection inside Electron at small window sizes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-scroll-e2e.mjs
+      - name: The layout of the pages and dialogs from the smallest window to a large one, both languages, inside Electron
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a node scripts/electron-layout-e2e.mjs
       - name: Language, keyboard and time zone pickers of the setup step inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-setup-pickers-e2e.mjs

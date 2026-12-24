@@ -52,7 +52,7 @@ export const USB_DRIVE_MESSAGES: Dict = {
   'ud.open.title': d('The board\'s storage is open ({size})', '板子的存储已打开（{size}）'),
   'ud.open.read': d('Read only: copy what you need. Changes are refused.', '只能读取：把需要的文件拷出来，不能改动。'),
   'ud.open.changes': d('Changes are allowed. What you delete is gone.', '允许修改。删除的文件无法找回。'),
-  'ud.see': d('What you see now', '你现在会看到'),
+  'ud.see': d('What you see now:', '你现在会看到：'),
   'ud.see.text@win32': d('New drives with their own letters in Explorer. For a part Windows cannot read, it asks to format the disk: click Cancel. Never format, and never "Initialize".',
     '资源管理器里出现新的盘符。遇到读不了的分区，Windows 会问是否格式化：点“取消”。不要格式化，也不要“初始化”。'),
   'ud.see.text@darwin': d('New drives in Finder. A Mac can only read the Windows part, and cannot open the Linux part. If it says that the disk is not readable, click Ignore. Never "Initialize" and never "Erase".',

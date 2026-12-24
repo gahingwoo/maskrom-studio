@@ -16,6 +16,7 @@ import { moveEntry, readBootOrder, windowsFirst, type BootEntry, type BootOrderR
 import { useI18n } from './i18n';
 import { parseVarStore, VarStoreError, type VarStore } from '../woa/uefi-vars';
 import { settingRows, valueProblem, type Locked, type SettingOption, type SettingRow, type SettingsRequest, type Text } from '../woa/uefi-settings';
+import { sentences } from '../shared/i18n';
 
 /** What the settings job read from the board (woa-worker.ts settings-read). */
 export interface SettingsRead { lba: number; area: Uint8Array; stamp: string | null; dt: string; problem: string | null; sameFirmware: boolean }
@@ -225,8 +226,8 @@ export function SettingsEditor({ options, why, read, release, onApply, onClose, 
             {ask.req.kind === 'edit' && ask.req.bootOrder && <Content component="p" className="muted">{t('uefi.boot.ask')}</Content>}
             <ActionList>
               <ActionListGroup>
-                <ActionListItem><Button id="uefi-write" variant="danger" onClick={() => onApply(ask.req)}>{t('uefi.write')}</Button></ActionListItem>
                 <ActionListItem><Button variant="secondary" onClick={() => setAsk(null)}>{t('back')}</Button></ActionListItem>
+                <ActionListItem><Button id="uefi-write" variant="danger" onClick={() => onApply(ask.req)}>{t('uefi.write')}</Button></ActionListItem>
               </ActionListGroup>
             </ActionList>
           </Stack>
@@ -242,7 +243,7 @@ export function SettingsEditor({ options, why, read, release, onApply, onClose, 
         <Stack hasGutter>
           <Content component="p">{t('uefi.read', { lba: read.lba, firmware: read.stamp ?? t('uefi.firmware.unknown'), dt: read.dt })}</Content>
           {read.problem === 'erased' && <Alert isInline variant="info" title={t('uefi.erased')} />}
-          {parsed.error && <Alert isInline variant="danger" title={t('uefi.bad.title')}>{msg(parsed.error)} {t('uefi.bad.text')}</Alert>}
+          {parsed.error && <Alert isInline variant="danger" title={t('uefi.bad.title')}>{sentences(msg(parsed.error), t('uefi.bad.text'))}</Alert>}
           {!options && <Alert isInline variant="warning" title={t('uefi.noList.title')}>{msg(why ?? '')}</Alert>}
           {options && !read.sameFirmware && (
             <Alert isInline variant="warning" title={t('uefi.other.title')}>

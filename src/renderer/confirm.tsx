@@ -102,8 +102,9 @@ export function ConfirmWindow({ facts, who, onGo, onStop }: {
         <Checkbox id="confirm-tick" label={facts.tick} isChecked={ticked} onChange={(_e, v) => setTicked(v)} />
         <div className="confirm-buttons">
           {/* isTrusted: a click made by a script in the page does not count. */}
-          <Button id="confirm-go" variant={facts.erases ? 'danger' : 'primary'} isDisabled={!ticked || !armed || going} onClick={(e) => { if (!e.nativeEvent.isTrusted || going) return; setGoing(true); onGo(); }}>{t('s.start')}</Button>
+          {/* As everywhere: what goes on is the last of the two. */}
           <Button id="confirm-stop" variant="secondary" onClick={onStop}>{t('cf.stop')}</Button>
+          <Button id="confirm-go" variant={facts.erases ? 'danger' : 'primary'} isDisabled={!ticked || !armed || going} onClick={(e) => { if (!e.nativeEvent.isTrusted || going) return; setGoing(true); onGo(); }}>{t('s.start')}</Button>
         </div>
       </ModalFooter>
     </Modal>

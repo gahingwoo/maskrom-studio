@@ -39,7 +39,7 @@ describe('the page "Boot log"', () => {
     await p.serial.lines({ lines: [{ n: 1, at: 0, text: 'U-Boot SPL' }, { n: 2, at: 0, text: '', mark: 'lost' }], tail: 'logi', stage: { stage: 'spl', text_en: 'en', text_zh: '正在查找固件', hint_zh: '等一会' } });
     const log = () => p.$('#serial-log')!.textContent!;
     expect(log()).toMatch(/U-Boot SPL[^]*连接中断[^]*logi$/);
-    expect(p.$('#serial-stage')!.textContent).toBe('开发板现在的位置： 正在查找固件等一会');
+    expect(p.$('#serial-stage')!.textContent).toBe('开发板现在的位置：正在查找固件等一会');
     expect(p.$('#serial-quiet')).toBeNull();
     await p.serial.lines({ heard: Date.now() - 45_000, stage: { stage: 'uboot-prompt', text_en: 'en', text_zh: '等待命令', hint_zh: '输入 boot' } });
     expect(p.$('#serial-stage')!.textContent).toMatch(/已有 45 s 没有新内容。[^]*本页面不能输入/);

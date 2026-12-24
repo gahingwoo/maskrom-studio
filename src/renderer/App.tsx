@@ -153,8 +153,8 @@ export function App() {
             <ModalHeader title={t('stop.title')} labelId="stop-title" />
             <ModalBody>{t('stop.text')}</ModalBody>
             <ModalFooter>
-              <Button variant="danger" onClick={() => { setStopAsk(false); R.cancel(); }}>{t('stop.go')}</Button>
               <Button variant="link" onClick={() => setStopAsk(false)}>{t('stop.stay')}</Button>
+              <Button variant="danger" onClick={() => { setStopAsk(false); R.cancel(); }}>{t('stop.go')}</Button>
             </ModalFooter>
           </Modal>
           <AboutModal open={about} onClose={() => setAbout(false)} />

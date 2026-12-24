@@ -6,7 +6,7 @@ import type { InstallAudit } from '../../woa/install-audit';
 import type { Question } from '../../job/confirm';
 import type { Text } from '../../job/say';
 import type { Row as JobRow } from '../../job/summary';
-import type { T } from '../../shared/i18n';
+import { between, type T } from '../../shared/i18n';
 import { ConfirmBody, Rows, type ConfirmFacts, type Row } from '../confirm';
 import { useI18n } from '../i18n';
 import { InstallSummary } from '../install-summary';
@@ -48,5 +48,5 @@ export function ConfirmStep({ amount }: StepProps) {
 /** What happens next, under everything else on the page. */
 export function StartNote() {
   const { j, say } = useJobView(), n = j.erased.note;
-  return n ? <Content component="p" id="review-erase"><strong>{say(n.title)}</strong> {say(n.text)}</Content> : null;
+  return n ? <Content component="p" id="review-erase"><strong>{say(n.title)}</strong>{between(say(n.title))}{say(n.text)}</Content> : null;
 }

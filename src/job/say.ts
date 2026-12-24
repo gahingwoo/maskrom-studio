@@ -3,7 +3,7 @@
 // the page, the assistant and a test can all read the same answer.
 
 import { boardNames } from '../shared/board-name';
-import type { Lang, T } from '../shared/i18n';
+import { between, type Lang, type T } from '../shared/i18n';
 
 export interface Msg {
   key: string;
@@ -41,7 +41,8 @@ const spaced = (z: string) => z.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $
 export function say(x: Text, s: Speaker): string {
   if (typeof x === 'string') return x;
   if (typeof x === 'number') return String(x);
-  if (Array.isArray(x)) return x.map((y) => say(y, s)).join('');
+  // A space between two sentences: Chinese punctuation has its own.
+  if (Array.isArray(x)) return x.reduce<string>((a, y) => a + (y === ' ' ? between(a) : say(y, s)), '');
   if ('said' in x) return s.msg(x.said);
   if ('name' in x) return s.lang === 'zh-CN' && x.name.zh !== null ? x.name.zh : x.name.en;
   if ('board' in x) return boardNames(x.board, s.lang);

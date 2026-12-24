@@ -21,6 +21,7 @@ import { Help, withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { errorOf, languagesOf, useJobView } from '../use-job';
 import { FactList, Hint, Looking, type StepProps } from './parts';
+import { between, sentences } from '../../shared/i18n';
 
 export function FileStep({ amount }: StepProps) {
   const { c, j: { facts: f } } = useJobView();
@@ -116,10 +117,10 @@ function WindowsShort() {
     <FormGroup fieldId="s-win" label={t('s.windows.label')} labelHelp={<Help id="windowsVersion" />}>
       <Flex><FlexItem><Button id="s-win" variant="secondary" onClick={() => { void file.choose(); }}>{t('s.windows.choose')}</Button></FlexItem></Flex>
       <FormHelperText><HelperText>
-        {file.error ?? bad ? <HelperTextItem variant="error">{t('s.windows.bad')} {file.error ?? bad}</HelperTextItem>
+        {file.error ?? bad ? <HelperTextItem variant="error">{sentences(t('s.windows.bad'), file.error ?? bad ?? '')}</HelperTextItem>
           : e ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: e.name, version: say(versionText(e)) })}</HelperTextItem>
             : <HelperTextItem>{t(b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
-        {tooBig && <HelperTextItem variant="error" id="s-win-too-big">{tooBig} {t('win.tooBig.text')}</HelperTextItem>}
+        {tooBig && <HelperTextItem variant="error" id="s-win-too-big">{sentences(tooBig, t('win.tooBig.text'))}</HelperTextItem>}
         {/* Only what the version lacks on the place that is written. */}
         {windowsNotes(b, f, [place]).map((x) => <HelperTextItem key={x.key} id="s-ver-note">{say(x)}</HelperTextItem>)}
       </HelperText></FormHelperText>
@@ -204,7 +205,7 @@ export function ArmbianCards({ chosen, onChoose }: { chosen: string | null; onCh
 export function ImageLine({ there }: { there: string | null }) {
   const { t } = useI18n();
   const { armbian, errorText } = useJobView(), e = errorOf(armbian.image);
-  if (e) return <HelperTextItem variant="error">{errorText(e)} <Button variant="link" isInline className="armbian-again" onClick={armbian.again}>{t('task.retry')}</Button></HelperTextItem>;
+  if (e) return <HelperTextItem variant="error">{errorText(e)}{between(errorText(e))}<Button variant="link" isInline className="armbian-again" onClick={armbian.again}>{t('task.retry')}</Button></HelperTextItem>;
   return armbian.image === 'looking' ? <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem> : there ? <HelperTextItem>{there}</HelperTextItem> : null;
 }
 
@@ -270,7 +271,7 @@ function FactoryFile({ amount }: StepProps) {
   const group = (
     <>
       {card ? <Alert isInline variant="info" id="factory-card-boot" title={t('sd.factory.title', { board: b.name })}>{t(`sd.factory.${b.id}`)}</Alert> : <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>}
-      <Content component="p">{t(`restore.factory.${b.id}`)}{' '}<Button variant="link" isInline component="a" href={lang === 'en' ? page?.en : page?.zh} target="_blank">{t('restore.factory.where')}</Button></Content>
+      <Content component="p">{t(`restore.factory.${b.id}`)}{between(t(`restore.factory.${b.id}`))}<Button variant="link" isInline component="a" href={lang === 'en' ? page?.en : page?.zh} target="_blank">{t('restore.factory.where')}</Button></Content>
       <Flex><FlexItem><Button variant="secondary" id="choose-factory" onClick={() => { void factory.choose(); }}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
       {factory.error && <Alert isInline variant="danger" title={factory.error} />}
       {x && <FactList label={t('restore.factory.choose')} rows={[
