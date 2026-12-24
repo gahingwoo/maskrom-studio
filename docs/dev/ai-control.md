@@ -150,6 +150,23 @@ questions until the switch is turned off and on.
 Every call is a line in `ai-control.log` beside the session file, shown in the
 app under "What it did", and part of a saved log.
 
+A line has the connection and the program's number, the time the call took,
+the beginning of a plan's id, a job's id, and the state and code an answer
+named: an answer that is no error can still say that a job failed. A request
+is a job with an id (`job_id`) from `request_start` on. The server looks at
+it every two seconds, whoever asks or does not, and writes down
+`(job requested)`, `(started by the person)` and `(job ended)`. How the last
+job of a program ended is kept by the program and not by the connection, so
+`get_progress` tells it after a lost connection too (`last_job`); `unknown`
+when the page no longer showed it. All of it is in memory and ends with the
+app. No name of a file, drive or board is in a line, and arguments pass the
+filter of a problem report.
+
+A launcher of another protocol than the app says `VERSION_MISMATCH` and asks
+nothing of the app. An assistant's launcher that made no call for three
+minutes gives its place up, unless a plan, a request, a job or the boot log
+hangs on its connection; its key lets it in again without a question.
+
 ## Text from outside
 
 File, release, partition and drive names, log lines and messages of tools come
@@ -180,6 +197,11 @@ The rules for an assistant are also a skill file, `resources/assistant/SKILL.md`
 shown on the page "AI assistant" to copy. It says the same as `ai/texts.json`.
 
 ## Error codes
+
+`APP_NOT_READY` is for an app that has no window yet and nothing else. A page
+that did not answer in 100 seconds is `PAGE_TIMEOUT`; an exception in the app
+or an answer too long to send is `INTERNAL_ERROR`, with the text in the app's
+log. The words for `state` are one table, `src/ai/states.ts`.
 
 A code keeps its name once released. Each has a meaning and next steps in
 English (`ai/texts.json`) and Chinese (`src/ai/codes.ts`). A message of the engine without a

@@ -822,7 +822,7 @@ export function useAssistant(host: Host) {
     const ai = api.ai;
     ai.state().then(setState).catch(() => {});
     const offs = [ai.onState(setState), ai.onRequest((n, req) => {
-      answerRef.current(req).catch((e: unknown) => no('APP_NOT_READY', asData('app', String((e as Error)?.message ?? e), 300))).then((a) => ai.reply(n, a));
+      answerRef.current(req).catch((e: unknown) => no('INTERNAL_ERROR', asData('app', String((e as Error)?.message ?? e), 300))).then((a) => ai.reply(n, a));
     })];
     return () => offs.forEach((f) => f());
   }, []);

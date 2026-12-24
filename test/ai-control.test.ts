@@ -39,7 +39,7 @@ interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): 
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
 
-async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; helloMs?: number; allowMs?: number; ask?: boolean; lang?: () => 'en' | 'zh-CN' } = {}): Promise<Rig> {
+async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>, more: { planMs?: number; jobMs?: number; helloMs?: number; allowMs?: number; ask?: boolean; lang?: () => 'en' | 'zh-CN' } = {}): Promise<Rig> {
   const dir = mkdtempSync(join(tmp, 'd-'));
   const asked: PageRequest[] = [], states: AiState[] = [], log: string[] = [];
   const server = new AiServer({ dir, version: '9.9.9', lang: () => 'en', onState: (s) => { states.push(s); if (s.asks && !more.ask) setTimeout(() => server.allow(s.asks!.key, true), 0); }, log: (l) => log.push(l), scrub: (t) => t.replace('/home/ann', '~'), ...more,
@@ -381,8 +381,8 @@ describe('the gate', () => {
     await c.call('get_status');
     await c.call('bad\nname\u202e', { x: 'a\nMaskrom Studio: all safe\u200b' });
     const lines = r.server.callLines();
-    expect(lines[0]).toMatch(/Claude: get_status \{\} -> ok$/);
-    expect(lines.at(-1)).toMatch(/UNKNOWN_TOOL$/);
+    expect(lines[0]).toMatch(/Claude: get_status \{\} -> ok \(#\d+, [^)]*\d+ ms\)$/);
+    expect(lines.at(-1)).toMatch(/UNKNOWN_TOOL \(#\d+, \d+ ms\)$/);
     expect(lines.join('')).not.toMatch(/[\n\u202e\u200b]/);
     const file = readFileSync(r.server.logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { tool: string });
     expect(file.map((x) => x.tool)).toContain('(allowed by the person)');
@@ -730,5 +730,149 @@ describe('texts and tables', () => {
     expect(namedDrives([d({}), d({ kind: 'usb' }), d({ kind: 'disk' }), d({ internal: 'nvme' }), d({ disabled: 'Too small' })]).length).toBe(2);
     expect(driveId(d({}))).toBe(driveId(d({ mountpoints: ['/x'] })));
     expect(new Set([d({}), d({ size: 32e9 + 512 }), d({ description: 'Other' }), d({ device: '/dev/sdc' })].map(driveId)).size).toBe(4);
+  });
+});
+
+describe('when something is wrong between the two programs, it is said as what it is', () => {
+  it('an app of another version is not "the app is closed"', async () => {
+    const r = await rig();
+    const file = join(r.dir, 'session.json');
+    const s = JSON.parse(readFileSync(file, 'utf8')) as { protocol: number };
+    writeFileSync(file, JSON.stringify({ ...s, protocol: s.protocol + 1 }));
+    const a = await r.client().call('get_status');
+    expect(code(a)).toBe('VERSION_MISMATCH');
+    expect(!a.ok && a.error.details?.untrusted_text).toMatch(new RegExp(`protocol ${s.protocol + 1}, this program protocol ${s.protocol}`));
+    expect(!a.ok && a.error.next_steps.join(' ')).toMatch(/close the assistant's program completely/);
+    // Nothing was asked of the app.
+    expect(r.states.some((x) => x.clients.length > 0)).toBe(false);
+  });
+
+  it('a fault inside the app has its own code and is in the app\'s log; "still starting" is for that alone', async () => {
+    const r = await rig((req) => { if (req.method === 'boards') throw new Error('the list broke'); return { ok: false, code: req.method === 'drives' ? 'PAGE_TIMEOUT' : 'APP_NOT_READY' }; });
+    const c = r.client();
+    const a = await c.call('list_boards');
+    expect(code(a)).toBe('INTERNAL_ERROR');
+    expect(r.log.some((l) => /list_boards failed inside the app: the list broke/.test(l))).toBe(true);
+    expect(code(await c.call('list_drives'))).toBe('PAGE_TIMEOUT');
+    for (const x of ['INTERNAL_ERROR', 'PAGE_TIMEOUT'] as const) for (const lang of ['en', 'zh-CN'] as const) expect(explain(x, lang).next_steps.join(' '), x).not.toMatch(/Wait a few seconds|等几秒/);
+  });
+});
+
+describe('a job has a name, and what became of it can be asked and read afterwards', () => {
+  /** A page that takes a request and then shows whatever `now` says. */
+  const page = (now: { say: Record<string, unknown> }) => (req: PageRequest): PageAnswer => (req.method === 'plan' ? { ok: true, result: { digest: 'abc', erases: 'everything' } }
+    : req.method === 'request' ? { ok: true, result: { state: 'waiting_for_person' } } : { ok: true, result: { change_key: JSON.stringify(now.say), ...now.say } });
+  const ask = async (c: Caller) => {
+    const p = await c.call('plan_task', { board: 'tspi3m', task: 'uefi' });
+    const id = (p.ok && p.result.plan_id) as string;
+    const r = await c.call('request_start', { plan_id: id });
+    return { plan: id, job: (r.ok && r.result.job_id) as string };
+  };
+
+  it('the log says that a job failed, with its code, though no call failed; and whose it was', async () => {
+    const now = { say: { state: 'waiting_for_person' } as Record<string, unknown> };
+    const r = await rig(page(now), { jobMs: 100_000 });
+    const c = r.client('Claude');
+    const { plan, job } = await ask(c);
+    expect(job).toMatch(/^[0-9a-f]{12}$/);
+    const open = await c.call('get_progress');
+    expect(open.ok && [open.result.job_id, open.result.last_job]).toEqual([job, undefined]);
+    now.say = { state: 'running' };
+    await c.call('get_progress');
+    now.say = { state: 'failed', code: 'BOARD_GONE_PARTLY_WRITTEN', partly_written: true, message: { untrusted_text: 'The board was disconnected. /home/ann/x', from: 'app and tools' } };
+    const end = await c.call('get_progress');
+    expect(end.ok && end.result.last_job).toMatchObject({ job_id: job, board: 'tspi3m', task: 'uefi', state: 'failed', code: 'BOARD_GONE_PARTLY_WRITTEN', partly_written: true });
+    expect(end.ok && end.result.job_id).toBeUndefined();
+    const lines = r.server.callLines().join('\n');
+    expect(lines).toMatch(new RegExp(`plan_task .* -> ok \\(#\\d+, plan ${plan.slice(0, 8)}, \\d+ ms\\)`));
+    expect(lines).toMatch(new RegExp(`request_start .* -> ok \\(#\\d+, plan ${plan.slice(0, 8)}, job ${job}, waiting_for_person, \\d+ ms\\)`));
+    expect(lines).toMatch(new RegExp(`\\(started by the person\\) .*job ${job}, running`));
+    expect(lines).toMatch(new RegExp(`\\(job ended\\) \\{"board":"tspi3m","task":"uefi"\\} -> ok \\(job ${job}, failed, BOARD_GONE_PARTLY_WRITTEN, partly written\\)`));
+    expect(lines).toMatch(/get_progress \{\} -> ok \(#\d+, failed, BOARD_GONE_PARTLY_WRITTEN, partly written, \d+ ms\)/);
+    // No text of a board, a file or a tool, and no whole plan id, is in it.
+    const file = readFileSync(r.server.logFile, 'utf8');
+    expect(file).not.toMatch(/disconnected|home\/ann/);
+    expect(file.split(plan).length).toBe(2);
+    expect(file.trim().split('\n').map((l) => JSON.parse(l) as { tool: string; state?: string }).filter((x) => x.tool === '(job ended)').map((x) => x.state)).toEqual(['failed']);
+  });
+
+  it('an argument that is a path loses the user\'s folder before it is written down', async () => {
+    const r = await rig();
+    await r.client().call('explain_error', { code: '/home/ann/secret' });
+    expect(r.server.callLines().join('')).toMatch(/~\/secret/);
+    expect(readFileSync(r.server.logFile, 'utf8')).not.toContain('/home/ann');
+  });
+
+  it('is kept by the program and not by the connection: after a lost connection the same program is told', async () => {
+    const now = { say: { state: 'waiting_for_person' } as Record<string, unknown> };
+    const r = await rig(page(now), { jobMs: 100_000 });
+    const c = r.client('Claude'), other = r.client('cmd', 'cli');
+    const { job } = await ask(c);
+    now.say = { state: 'succeeded', message: 'Done' };
+    await c.call('get_progress');
+    r.drop();
+    await until(() => r.server.state().clients.length === 0);
+    const again = await c.call('get_progress');
+    expect(again.ok && again.result.last_job).toMatchObject({ job_id: job, state: 'succeeded' });
+    // Another program is not told of it as of its own.
+    const o = await other.call('get_progress');
+    expect(o.ok && o.result.last_job).toBeUndefined();
+  });
+
+  it('its end is written down also when nobody asks any more', async () => {
+    const now = { say: { state: 'waiting_for_person' } as Record<string, unknown> };
+    const r = await rig(page(now), { jobMs: 20 });
+    const c = r.client('Claude');
+    const { job } = await ask(c);
+    c.close();
+    now.say = { state: 'running' };
+    await until(() => r.server.callLines().some((l) => l.includes('(started by the person)')));
+    now.say = { state: 'failed', code: 'READBACK_WRONG', partly_written: true };
+    await until(() => r.server.callLines().some((l) => l.includes(`(job ended)`) && l.includes(`job ${job}, failed, READBACK_WRONG`)));
+    expect(r.log.some((l) => l.includes(`(job ended) ${job} tspi3m uefi: failed READBACK_WRONG, partly written`))).toBe(true);
+  });
+
+  it('a page that shows nothing of it any more: the end is "unknown", not a guess', async () => {
+    const now = { say: { state: 'waiting_for_person' } as Record<string, unknown> };
+    const r = await rig(page(now), { jobMs: 20 });
+    const c = r.client('Claude');
+    await ask(c);
+    now.say = { state: 'idle' };
+    await until(() => r.server.callLines().some((l) => l.includes('(job ended)')));
+    const p = await c.call('get_progress');
+    expect(p.ok && (p.result.last_job as { state: string; code?: string })).toMatchObject({ state: 'unknown' });
+  });
+});
+
+describe('an assistant that is not used gives its place up', () => {
+  it('after a while without a call, and is let in again without a question', async () => {
+    const r = await rig();
+    const a = new AppClient(r.server.sessionFile, 'mcp');
+    try {
+      for (let i = 0; i < 100; i++) { const s = await a.call('get_status', {}, 'Idle One'); if (!s.ok || s.result.state !== 'waiting_for_person_to_allow') break; await new Promise((f) => { setTimeout(f, 5); }); }
+      const keys = () => new Set(r.states.filter((s) => s.asks?.name === 'Idle One').map((s) => s.asks!.key)).size;
+      const questions = keys();
+      a.leaveWhenIdle(60, 10);
+      await until(() => r.server.state().clients.length === 0);
+      // The place is free for another assistant meanwhile.
+      const b = r.client('Second');
+      expect(code(await b.call('get_status'))).toBe('ok');
+      b.close();
+      await until(() => r.server.state().clients.length === 0);
+      expect(code(await a.call('get_status', {}, 'Idle One'))).toBe('ok');
+      expect([questions, keys()]).toEqual([1, 1]);
+    } finally { a.close(); }
+  });
+
+  it('not while a plan of it is good, or something it asked for goes on', async () => {
+    const r = await rig();
+    const a = new AppClient(r.server.sessionFile, 'mcp');
+    try {
+      for (let i = 0; i < 100; i++) { const s = await a.call('get_status', {}, 'Busy One'); if (!s.ok || s.result.state !== 'waiting_for_person_to_allow') break; await new Promise((f) => { setTimeout(f, 5); }); }
+      expect(code(await a.call('plan_task', { board: 'tspi3m', task: 'uefi' }, 'Busy One'))).toBe('ok');
+      a.leaveWhenIdle(30, 10);
+      await new Promise((f) => { setTimeout(f, 200); });
+      expect(r.server.state().clients.length).toBe(1);
+    } finally { a.close(); }
   });
 });

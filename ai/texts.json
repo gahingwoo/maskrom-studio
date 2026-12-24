@@ -352,6 +352,27 @@
     "Wait a few seconds and try again. Do not bother the person with it."
    ]
   },
+  "VERSION_MISMATCH": {
+   "meaning": "This program and the running Maskrom Studio are of different versions and cannot talk to each other. Most likely the app was updated while this program kept running.",
+   "next_steps": [
+    "Ask the person to close the assistant's program completely and open it again: it then starts the program of the new version.",
+    "If that does not help: in Maskrom Studio, on the page AI assistant (Help menu), add the assistant again."
+   ]
+  },
+  "PAGE_TIMEOUT": {
+   "meaning": "The window of Maskrom Studio did not answer in time. This call wrote nothing.",
+   "next_steps": [
+    "Call get_progress once. If it fails in the same way, ask the person to look at the window of Maskrom Studio: a question may wait for an answer there; if the window does not react, they close the app and open it again.",
+    "Do not repeat the same call more than twice."
+   ]
+  },
+  "INTERNAL_ERROR": {
+   "meaning": "Something went wrong inside the app. That is a fault of the app, not of the person and not yours.",
+   "next_steps": [
+    "Repeat the same call once at most.",
+    "Tell the person so honestly, and that \"Report a problem\" in the app sends the log to the developers."
+   ]
+  },
   "ADVANCED_MODE": {
    "meaning": "The app is in 高级模式 (Advanced mode); you can only help in 简单模式 (Simple mode).",
    "next_steps": [

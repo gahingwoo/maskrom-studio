@@ -39,6 +39,7 @@ function openApp(): Promise<boolean | 'no-display'> {
   });
 }
 
+if (mcp) app.leaveWhenIdle();
 if (mcp) serveMcp(app, version, () => { app.close(); process.exitCode = 0; process.stdin.destroy(); });
 else {
   const stop = new AbortController();

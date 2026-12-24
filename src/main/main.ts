@@ -1636,7 +1636,7 @@ function askPage(req: PageRequest): Promise<PageAnswer> {
   if (!wc) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
   const n = aiNext++;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => done({ ok: false, code: 'APP_NOT_READY' }), 100_000);
+    const timer = setTimeout(() => { console.log(`assistant control: the page did not answer "${req.method}" in 100 s`); done({ ok: false, code: 'PAGE_TIMEOUT' }); }, 100_000);
     const done = (a: PageAnswer) => { clearTimeout(timer); aiAsked.delete(n); resolve(a); };
     aiAsked.set(n, done);
     wc.send('ai:request', { n, req });

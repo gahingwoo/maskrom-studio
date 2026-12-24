@@ -17,13 +17,13 @@ export const isCliCode = (x: unknown): x is CliCode => isErrorCode(x) || CLI_COD
 /** The exit code of a command that was not done, by what a script does next. Like the codes, these stay once released. */
 const EXITS: Array<[number, CliCode[]]> = [
   // The app is not reached, or does not let the command line in: open it, allow it.
-  [3, ['APP_NOT_REACHABLE', 'NOT_ALLOWED', 'TOO_MANY_CLIENTS', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'ADVANCED_MODE', 'NO_DISPLAY', 'CANNOT_OPEN_APP']],
+  [3, ['APP_NOT_REACHABLE', 'NOT_ALLOWED', 'TOO_MANY_CLIENTS', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'ADVANCED_MODE', 'NO_DISPLAY', 'CANNOT_OPEN_APP', 'VERSION_MISMATCH']],
   // The board: connect it.
   [4, ['NO_BOARD', 'SEVERAL_BOARDS', 'WRONG_BOARD', 'NO_DRIVER']],
   // The person did not agree. Nothing was written.
   [5, ['REFUSED_BY_PERSON', 'REQUEST_ENDED', 'CHOICE_KEPT', 'NOT_STARTED', 'NOT_ADMIN', 'SERIAL_REFUSED', 'SERIAL_READ_REFUSED', 'SERIAL_NOT_OPENED']],
   // The app does something else: wait and come again.
-  [6, ['APP_BUSY', 'APP_NOT_READY', 'TOO_MANY_CALLS', 'JOB_RUNNING', 'WRITE_GOES_ON']],
+  [6, ['APP_BUSY', 'APP_NOT_READY', 'TOO_MANY_CALLS', 'JOB_RUNNING', 'WRITE_GOES_ON', 'PAGE_TIMEOUT']],
   [124, ['TIMEOUT']], [130, ['INTERRUPTED']],
 ];
 export const exitOf = (code: CliCode): number => EXITS.find(([, all]) => all.includes(code))?.[0] ?? 1;
@@ -42,6 +42,9 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   BAD_ARGUMENTS: { say: ['The command was not right.', '命令写得不对。'], hint: ['See maskrom-studio help.', '请看 maskrom-studio help。'] },
   APP_BUSY: { say: ['The app is busy with something else.', '应用正忙于别的事情。'], hint: ['See what it is with "maskrom-studio status", wait for it with "maskrom-studio wait". A request of the command line can be taken back: maskrom-studio withdraw.', '用“maskrom-studio status”查看，用“maskrom-studio wait”等它结束。命令行提出的请求可以撤回：maskrom-studio withdraw。'] },
   APP_NOT_READY: { hint: ['Try again in a few seconds.', '过几秒再试。'] },
+  VERSION_MISMATCH: { say: ['This command and the running Maskrom Studio are of different versions.', '这个命令和正在运行的 Maskrom Studio 版本不同。'], hint: ['See both versions with "maskrom-studio doctor". Close the app and open the one this command belongs to, or turn "Command in the terminal" off and on in the app that runs.', '用“maskrom-studio doctor”查看两个版本。关闭应用后打开和这个命令同一版本的应用，或者在正在运行的应用里把“终端里的命令”关掉再打开。'] },
+  PAGE_TIMEOUT: { say: ['The window of Maskrom Studio did not answer in time. Nothing was written by this command.', 'Maskrom Studio 的窗口没有及时回答。这个命令没有写入任何内容。'], hint: ['Look at the window: a question may wait there. If it does not react, close the app and open it again.', '看一下窗口：可能有一个问题在等回答。窗口没有反应的话，关闭应用再打开。'] },
+  INTERNAL_ERROR: { say: ['Something went wrong inside the app.', '应用内部出了错。'], hint: ['Try once more. If it happens again, use "Report a problem" in the app.', '再试一次。如果又出现，请用应用里的“报告问题”。'] },
   ADVANCED_MODE: { say: ['The app is in Advanced mode; the command line works in Simple mode.', '应用处于高级模式，命令行在简单模式下工作。'], hint: ['Click Simple at the top of the window.', '点窗口顶部的“简单”。'] },
   UNKNOWN_BOARD: { hint: ['List the boards: maskrom-studio boards.', '列出开发板：maskrom-studio boards。'] },
   TASK_NOT_OFFERED: { hint: ['List its tasks: maskrom-studio boards BOARD.', '列出它的任务：maskrom-studio boards 开发板。'] },
