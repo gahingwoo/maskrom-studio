@@ -66,7 +66,7 @@ export interface Opened {
 }
 /** An Armbian image on this computer, as the main process describes it. */
 export const armbianFile = (file: string, named?: { asked: string; path: string; by: string }) => ({ id: `local:${file}`, branch: 'vendor', file, size: 4e8, version: '26.11.0', kernel: '6.1.172', distro: 'trixie', variant: 'minimal', signed: null, desktop: false, imageBytes: 2e9, minBytes: 3.1e9,
-  local: { checked: null, otherBoard: /4m/i.test(file) ? 'JLCLab (LCKFB) TaishanPi 4M' : null, partsProblem: null, ...(named ? { named } : {}) } });
+  local: { checked: null, otherBoard: /4m/i.test(file) ? 'JLCLab (LCKFB) TaishanPi 4M' : null, faults: { parts: null, card: null }, ...(named ? { named } : {}) } });
 export interface Options { platform?: 'win32' | 'darwin' | 'linux'; lang?: 'en' | 'zh-CN'; mode?: 'simple' | 'advanced'; api?: Partial<ImagerApi>; exe?: string; width?: number }
 
 export async function openPage(o: Options = {}): Promise<Opened> {

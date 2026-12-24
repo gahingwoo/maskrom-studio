@@ -5,13 +5,17 @@
 // 4 GiB), the layout for 64 GB, the U-Boot in the slot at 32 MiB, the default
 // system in the UEFI settings, the read-back and the restart; every byte of
 // it is then looked at on the simulated board. Then what must be refused: an
-// eMMC of 32 GB, and kept firmware that cannot start Armbian. CI runs it on
+// eMMC of 32 GB, and kept firmware that cannot start Armbian. Then the same with
+// Armbian images of this computer in place of the list: packed and with a name
+// of one's own on the 3M's eMMC, one with two partitions refused when it is
+// chosen, and packed onto the CM5-IO's SD card (a file stands for it). CI runs it on
 // Linux, shown as Windows, and on Windows itself. The folders have spaces and
 // Chinese characters in their names. No Rockusb driver and no board take part.
 //   npm run build && node scripts/electron-windows-dual-boot-e2e.mjs
 // ROOT_MIB: the size of Armbian's root file system (4608).
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import lzma from 'lzma-native';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +29,7 @@ const tmp = mkdtempSync(join(tmpdir(), '双系统 e2e '));
 const helper = join(tmp, 'helper.mjs');
 await build({ entryPoints: ['test/fake-rockusb-process.ts'], bundle: true, platform: 'node', format: 'esm', outfile: helper, logLevel: 'warning' });
 await build({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: `
-  export * from './test/edk2-fixture'; export * from './test/armbian-server';
+  export * from './test/edk2-fixture'; export * from './test/armbian-server'; export { fakeArmbian } from './test/armbian-fixture';
   export { parseVarStore } from './src/woa/uefi-vars';` }, bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'lib.mjs'), logLevel: 'warning' });
 const lib = await import(pathToFileURL(join(tmp, 'lib.mjs')).href);
 
@@ -61,7 +65,27 @@ writeFileSync(factoryEmmc, readFileSync('test/fixtures/tspi3m-emmc-head.bin'));
 const oldFirmwareEmmc = join(tmp, 'emmc-old.bin');
 writeFileSync(oldFirmwareEmmc, lib.edk2Image({ version: '0.4.1', boot: true }));
 
-const OPEN = JSON.stringify({ open: { 'windows-armbian': ['tspi3m'] }, closed: [] });
+// Images of this computer: smaller, everything in them known.
+const own = lib.bigImage(64 << 20);
+const ownBytes = Buffer.alloc(own.size);
+for (const f of own.filled) ownBytes.set(f.data, f.at);
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+const ownXz = (slug) => join(tmp, `Armbian_community_26.11.0-trunk.999_${slug}_trixie_vendor_6.1.172_minimal.img.xz`);
+for (const slug of ['Lckfb-taishanpi-3m', 'Armsom-cm5-io']) await lib.writeXz(own, ownXz(slug), lzma.createCompressor({ preset: 0 }));
+writeFileSync(`${ownXz('Armsom-cm5-io')}.sha`, `${sha(readFileSync(ownXz('Armsom-cm5-io')))}  x.img.xz\n`);
+const ownNamed = join(tmp, '自己编译 my build.img');
+writeFileSync(ownNamed, ownBytes);
+const twoParts = join(tmp, 'two partitions.img');
+writeFileSync(twoParts, lib.fakeArmbian({ parts: 2 }));
+// The CM5-IO's firmware, and a file for its SD card.
+const fwCm5 = lib.edk2Image({ dt: 'rk3576-armsom-cm5-io', version: '0.5.0', boot: true });
+fwCm5.set(new TextEncoder().encode('ArmbianOnce/1\0'), 64 * 512 + 0x2f0a0);
+const firmwareCm5 = join(tmp, 'CM5IO-emmc-edk2-0.5.0.img');
+writeFileSync(firmwareCm5, fwCm5);
+const card = join(tmp, 'card.bin');
+const reader = { device: '/dev/sdy', description: 'SD card reader', size: 32e9, mountpoints: [], kind: 'sd', internal: null, warning: null, disabled: null };
+
+const OPEN = JSON.stringify({ open: { 'windows-armbian': ['tspi3m', 'cm5io'], 'windows-emmc': ['cm5io'] }, closed: [] });
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const body = (page) => page.evaluate(() => document.body.innerText);
 const userData = join(tmp, '用户 data');
@@ -70,8 +94,9 @@ async function session(o, run) {
   const saved = join(tmp, 'after.bin');
   rmSync(saved, { force: true });
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
-    WOA_IMAGER_TEST_FIRMWARE: firmware, WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: 'win32',
+    WOA_IMAGER_TEST_FIRMWARE: o.firmware ?? firmware, WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: 'win32',
     WOA_IMAGER_TEST_FEATURES: featuresFile, WOA_IMAGER_TEST_ARMBIAN: JSON.stringify({ base: armbian.base, key: signature.key }), WOA_IMAGER_FAKE_GATE: o.gate,
+    ...(o.own ? { WOA_IMAGER_TEST_PICK_ARMBIAN: o.own } : {}), ...(o.card ? { WOA_IMAGER_TEST_CARD: card, WOA_IMAGER_FAKE_DRIVES: JSON.stringify([reader]) } : {}),
     WOA_IMAGER_ROCKUSB_HELPER: JSON.stringify([process.execPath, helper]),
     FAKE_ROCKUSB: JSON.stringify({ image: o.emmc ?? factoryEmmc, awayFor: 2, slowLoader: 1, savePages: saved, fillerFrom: 32 * 1024 * 1024, storages: { 1: o.bytes ?? 62008590336 } }),
     WOA_IMAGER_FAKE_PNP: JSON.stringify([{ productId: 0x350e, service: 'Rockusb' }]), XDG_CONFIG_HOME: join(tmp, 'config') };
@@ -92,7 +117,7 @@ async function session(o, run) {
 
 /** The pages up to the review, Armbian chosen beside Windows. */
 async function toReview(page, o = {}) {
-  await page.click('label[for="board-tspi3m"]');
+  await page.click(`label[for="board-${o.board ?? 'tspi3m'}"]`);
   await page.click(PRIMARY);
   await page.click('label[for="task-windows"]');
   await page.click(PRIMARY);
@@ -103,15 +128,22 @@ async function toReview(page, o = {}) {
   await page.click('label[for="first-oobe"]');
   if (o.keepFirmware) await page.click('label[for="fresh-on"]');
   await page.click('label[for="hybrid-on"]');
-  await page.click('label[for="hybrid-Trixie_vendor_minimal"]');
-  await page.waitForSelector('#hybrid-size');
-  await page.waitForFunction(() => /minimal\.img, /.test(document.body.textContent) || /minimal\.img\.xz/.test(document.body.textContent));
-  await page.fill('#hybrid-size', String(ARMBIAN_GB));
-  await page.click('label[for="hybrid-default-armbian"]');
+  if (o.own) {
+    await page.click('label[for="hybrid-local"]');
+    await page.click('#armbian-local-choose');
+    await page.waitForFunction(() => document.querySelector('dl[aria-label="Armbian image"], dl[aria-label="Armbian 映像"]') || document.querySelector('#armbian-local-error'), null, { timeout: 60000 });
+    if (o.stopAtImage) return;
+  } else {
+    await page.click('label[for="hybrid-Trixie_vendor_minimal"]');
+    await page.waitForFunction(() => /minimal\.img, /.test(document.body.textContent) || /minimal\.img\.xz/.test(document.body.textContent));
+  }
+  if (!o.card) { await page.waitForSelector('#hybrid-size'); await page.fill('#hybrid-size', String(ARMBIAN_GB)); }
+  await page.click(`label[for="hybrid-default-${o.card ? 'windows' : 'armbian'}"]`);
   await page.fill('#hybrid-timeout', '7');
   await page.click(PRIMARY);
   for (let i = 0; i < 4 && !(await page.$('#review-understood')); i++) { await page.click(PRIMARY); await page.waitForTimeout(300); }
   await page.waitForSelector('#review-understood');
+  if (o.card) await page.click('label[for="sd-/dev/sdy"]');
   await page.click('label[for="review-understood"]');
 }
 
@@ -130,6 +162,31 @@ async function runIt(page, end) {
   return { asked, log, text: await body(page), done: await page.locator('button:has-text("Done"), button:has-text("完成")').count() === 1 };
 }
 const downloads = () => armbian.asked.filter((x) => x.startsWith('GET https://dl.armbian.com/lckfb-taishanpi-3m/Trixie_vendor_minimal') && !/\.(sha|asc)$/.test(x) && !/ bytes=\d+-\d+$/.test(x));
+
+/** Every byte of the root file system: what the image has where it is filled, zeros everywhere else. */
+function rootOnBoard(saved, image) {
+  const { pages, at, parts } = keptStorage(saved), a = parts.find((p) => p.name === 'Armbian'), root = image.rootLba * 512;
+  let wrong = 0, filled = 0;
+  const expected = (from, n) => {
+    const out = Buffer.alloc(n);
+    for (const f of image.filled) {
+      const x = Math.max(from, f.at), y = Math.min(from + n, f.at + f.data.length);
+      if (x < y) out.set(f.data.subarray(x - f.at, y - f.at), x - from);
+    }
+    return out;
+  };
+  for (const [page, data] of pages) {
+    const from = page * 65536 - a.first * 512;
+    if (from < 0 || from >= image.rootBytes) continue;
+    filled++;
+    if (!data.equals(expected(root + from, 65536))) wrong++;
+  }
+  for (const f of image.filled) for (let o = 0; f.at >= root && f.at < root + image.rootBytes && o < f.data.length; o += 65536) {
+    const n = Math.min(65536, f.data.length - o);
+    if (!at(a.first + Math.floor((f.at - root + o) / 512), n).equals(Buffer.from(f.data.subarray(o, o + n)))) wrong++;
+  }
+  check(filled > (image.rootBytes > 256 << 20 ? 90 : 60) && wrong === 0, `Armbian's root file system is the image's, also past 4 GiB (${image.rootBytes} bytes, ${filled} blocks that are not empty, ${wrong} wrong)`);
+}
 
 try {
   // Closed, as in the release now: said on the page, and nothing is downloaded.
@@ -157,7 +214,7 @@ try {
   const d = downloads();
   check(d.length === 2 && / bytes=[1-9]\d*-$/.test(d[1]), `the download that broke off went on where it stopped (${d.map((x) => x.replace(/^\S+ \S+ ?/, '') || 'whole').join(', ')})`);
 
-  const { pages, at, parts } = keptStorage(saved);
+  const { at, parts } = keptStorage(saved);
   const by = Object.fromEntries(parts.map((p) => [p.name, p]));
   const sectors = 62008590336 / 512;
   check(at(1, 8).toString() === 'EFI PART' && parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA,Armbian', `the partitions: ${parts.map((p) => `${p.name} ${p.first} to ${p.last}`).join(', ')}`);
@@ -166,28 +223,7 @@ try {
   check(by['WOA-STAGE-DATA'].last < a.first && (by['WOA-STAGE-BOOT'].first - 131072) * 512 >= 32 * GiB, 'Windows has more than 32 GB before the staging partitions');
   check(at(sectors - 1, 8).toString() === 'EFI PART', 'the second partition table is in the last sector');
   check(at(65536, image.fit.length).equals(Buffer.from(image.fit)), 'Armbian\'s U-Boot is in the slot at 32 MiB, whole');
-  // Every byte of the root file system: what the image has where it is filled, zeros everywhere else.
-  const root = image.rootLba * 512;
-  let wrong = 0, filled = 0;
-  const expected = (from, n) => {
-    const out = Buffer.alloc(n);
-    for (const f of image.filled) {
-      const x = Math.max(from, f.at), y = Math.min(from + n, f.at + f.data.length);
-      if (x < y) out.set(f.data.subarray(x - f.at, y - f.at), x - from);
-    }
-    return out;
-  };
-  for (const [page, data] of pages) {
-    const from = page * 65536 - a.first * 512;
-    if (from < 0 || from >= image.rootBytes) continue;
-    filled++;
-    if (!data.equals(expected(root + from, 65536))) wrong++;
-  }
-  for (const f of image.filled) for (let o = 0; f.at >= root && f.at < root + image.rootBytes && o < f.data.length; o += 65536) {
-    const n = Math.min(65536, f.data.length - o);
-    if (!at(a.first + Math.floor((f.at - root + o) / 512), n).equals(Buffer.from(f.data.subarray(o, o + n)))) wrong++;
-  }
-  check(filled > 90 && wrong === 0, `Armbian's root file system is the image's, also past 4 GiB (${image.rootBytes} bytes, ${filled} blocks that are not empty, ${wrong} wrong)`);
+  rootOnBoard(saved, image);
   const vars = Object.fromEntries(lib.parseVarStore(new Uint8Array(at(43648, 0x30000))).live.map((v) => [v.name, v.data[0]]));
   check(vars.DefaultBootOs === 5 && vars.OsPickerTimeout === 7, `the UEFI settings: ${JSON.stringify(vars)}`);
   const ini = at(by['WOA-STAGE-DATA'].first, 64 << 20).toString('latin1');
@@ -216,6 +252,38 @@ try {
     check(!r.done && r.asked === '' && /cannot start Armbian from the eMMC/.test(r.text), 'firmware kept that cannot start Armbian: refused before the question');
     if (!/cannot start Armbian from the eMMC/.test(r.text)) console.log(r.text, r.log);
   });
+  // Images of this computer beside Windows on the 3M's eMMC: packed, and unpacked with a name of one's own.
+  for (const [what, file] of [['packed', ownXz('Lckfb-taishanpi-3m')], ['a name of one\'s own', ownNamed]]) {
+    const kept = await session({ gate: OPEN, own: file }, async (page) => {
+      await toReview(page, { own: file });
+      const r = await runIt(page, 1500000);
+      check(r.done && r.asked.includes(file.split(/[\\/]/).pop().replace(/\.xz$/, '')), `this computer's image, ${what}: Windows and Armbian are on the eMMC, and the question names the file`);
+      if (!r.done) console.log(r.text, r.log);
+    });
+    const s = keptStorage(kept);
+    check(s.parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA,Armbian', `${what}: the partitions of Windows and Armbian`);
+    check(s.at(65536, own.fit.length).equals(Buffer.from(own.fit)), `${what}: its U-Boot is in the firmware's slot, whole`);
+    rootOnBoard(kept, own);
+  }
+
+  // One with a separate boot partition: said when it is chosen, with what to do.
+  await session({ gate: OPEN, own: twoParts, lang: 'zh-CN' }, async (page) => {
+    await toReview(page, { own: twoParts, stopAtImage: true });
+    await page.waitForSelector('#armbian-parts');
+    const t = await body(page);
+    check(/有多个分区/.test(t) && /BOOTSIZE=0/.test(t) && await page.isDisabled(PRIMARY), 'two partitions: refused when it is chosen, with the reason and how to build it');
+  });
+
+  // The CM5-IO: Windows on the eMMC, this computer's image on the SD card, whole.
+  const cm5 = await session({ gate: OPEN, own: ownXz('Armsom-cm5-io'), firmware: firmwareCm5, card: true }, async (page) => {
+    await toReview(page, { board: 'cm5io', own: ownXz('Armsom-cm5-io'), card: true });
+    check(/matches the \.sha beside it/.test(await body(page)), 'CM5-IO: the last page says how the image was checked');
+    const r = await runIt(page, 1500000);
+    check(r.done, 'CM5-IO: Windows on the eMMC, Armbian on the card');
+    if (!r.done) console.log(r.text, r.log);
+  });
+  check(readFileSync(card).equals(ownBytes), `CM5-IO: the card holds every byte of the image (${ownBytes.length})`);
+  check(keptStorage(cm5).parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA', 'CM5-IO: only Windows is on the eMMC');
 } catch (e) {
   console.log(`FAIL: ${e.stack ?? e.message}`);
   failures++;

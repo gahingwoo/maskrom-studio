@@ -48,9 +48,9 @@ export function OptionsStep({ amount }: StepProps) {
 // --- Armbian beside Windows --------------------------------------------------------
 /** Why an image of this computer does not work this way, though another way may do. */
 function PartsProblem() {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   const { j: { facts: f } } = useJobView();
-  return f.armbianPartsProblem ? <Alert isInline variant="danger" id="armbian-parts" title={t(f.keep ? 'local.parts.keep' : 'local.parts.both')}>{msg(f.armbianPartsProblem)}</Alert> : null;
+  return f.armbianPartsProblem ? <Alert isInline variant="danger" id="armbian-parts" title={t(f.keep ? 'local.parts.keep' : 'local.parts.both')}>{sentences(t(`local.fault.${f.armbianPartsProblem}`), t('local.parts.or'))}</Alert> : null;
 }
 
 /** Which system starts by default: chosen by the person, none preselected (decided 2026-11-25). */

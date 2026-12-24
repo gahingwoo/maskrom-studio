@@ -40,7 +40,9 @@ export const MIN_ARMBIAN_BYTES = 4 * 1024 ** 3;
 /** A desktop needs more: the image plus about 4 GiB, as minimumDiskBytes for a whole disk. */
 export const MIN_ARMBIAN_DESKTOP_BYTES = 10 * 1024 ** 3;
 
-export class HybridError extends Error {}
+/** What an image lacks: its partition table, partitions, root partition, file system, a clean one, or U-Boot. */
+export type HybridFault = 'table' | 'partitions' | 'root' | 'fs' | 'dirty' | 'uboot';
+export class HybridError extends Error { constructor(what: string, readonly fault: HybridFault = 'root') { super(what); } }
 
 export interface ArmbianParts {
   /** The root partition's bytes in the image. */
@@ -72,17 +74,29 @@ export function fitLength(head: Uint8Array): number | string {
   return Math.max(base, ...Object.values(fit.images).map((i) => base + i.offset + i.size));
 }
 
+/** The sectors of Armbian's U-Boot FIT, which has to be over before the byte `end`; the firmware starts Armbian with it, from its slot or from a card. */
+export function armbianFit(image: ByteSource, end: number): number {
+  const head = image.read(ARMBIAN_FIT_LBA * SECTOR, Math.min(64 * 1024, end - ARMBIAN_FIT_LBA * SECTOR));
+  if (be32(head, 0) !== 0xd00dfeed) throw new HybridError('Armbian\'s image has no U-Boot FIT at sector 16384. It is not an image for a Rockchip board with mainline U-Boot.', 'uboot');
+  const len = fitLength(head);
+  if (typeof len === 'string') throw new HybridError(len, 'uboot');
+  const fitSectors = Math.ceil(len / SECTOR);
+  if (fitSectors > SLOT_SECTORS) throw new HybridError('Armbian\'s U-Boot FIT is larger than the firmware\'s slot (16 MiB).', 'uboot');
+  if (ARMBIAN_FIT_LBA + fitSectors > end / SECTOR) throw new HybridError('Armbian\'s U-Boot FIT runs into its root partition.', 'uboot');
+  return fitSectors;
+}
+
 /** Armbian's root partition and U-Boot FIT from its disk image, or why the image cannot be used. */
 export function readArmbianImage(image: ByteSource): ArmbianParts {
-  if (image.size < 34 * SECTOR || image.size % SECTOR) throw new HybridError('The Armbian image is not a disk image.');
+  if (image.size < 34 * SECTOR || image.size % SECTOR) throw new HybridError('The Armbian image is not a disk image.', 'table');
   let parts: GptPartition[];
   try {
     parts = parsePrimaryGpt(image.read(0, 34 * SECTOR)).partitions;
   } catch (e) {
-    throw new HybridError(`The Armbian image has no GPT partition table it can be read by: ${(e as Error).message}`);
+    throw new HybridError(`The Armbian image has no GPT partition table it can be read by: ${(e as Error).message}`, 'table');
   }
   if (parts.length !== 1) {
-    throw new HybridError(`The Armbian image has ${parts.length} partitions; only images with one root partition (no separate boot partition) can go next to Windows.`);
+    throw new HybridError(`The Armbian image has ${parts.length} partitions; only images with one root partition (no separate boot partition) can go next to Windows.`, 'partitions');
   }
   const p = parts[0];
   if (p.type !== TYPE_LINUX_ROOT_ARM64 && p.type !== TYPE_LINUX_FS) throw new HybridError('The Armbian image\'s partition is not a Linux root partition.');
@@ -91,17 +105,11 @@ export function readArmbianImage(image: ByteSource): ArmbianParts {
   if (offset + bytes > image.size) throw new HybridError('The Armbian image is shorter than its partition table says.');
   if (p.firstLba <= ARMBIAN_FIT_LBA) throw new HybridError('The Armbian image\'s root partition starts before its U-Boot.');
   const sb = image.read(offset + 1024, 1024);
-  if (le16(sb, 0x38) !== 0xef53) throw new HybridError('The Armbian image\'s root partition is not ext4.');
-  if ((le16(sb, 0x3a) & 1) !== 1) throw new HybridError('The Armbian image\'s file system was not cleanly unmounted.');
+  if (le16(sb, 0x38) !== 0xef53) throw new HybridError('The Armbian image\'s root partition is not ext4.', 'fs');
+  if ((le16(sb, 0x3a) & 1) !== 1) throw new HybridError('The Armbian image\'s file system was not cleanly unmounted.', 'dirty');
   const label = new TextDecoder().decode(sb.subarray(0x78, 0x88)).replace(/\0+$/, '');
 
-  const head = image.read(ARMBIAN_FIT_LBA * SECTOR, Math.min(64 * 1024, offset - ARMBIAN_FIT_LBA * SECTOR));
-  if (be32(head, 0) !== 0xd00dfeed) throw new HybridError('Armbian\'s image has no U-Boot FIT at sector 16384. It is not an image for a Rockchip board with mainline U-Boot.');
-  const len = fitLength(head);
-  if (typeof len === 'string') throw new HybridError(len);
-  const fitSectors = Math.ceil(len / SECTOR);
-  if (fitSectors > SLOT_SECTORS) throw new HybridError('Armbian\'s U-Boot FIT is larger than the firmware\'s slot (16 MiB).');
-  if (ARMBIAN_FIT_LBA + fitSectors > p.firstLba) throw new HybridError('Armbian\'s U-Boot FIT runs into its root partition.');
+  const fitSectors = armbianFit(image, offset);
   return {
     root: sliceSource(image, offset, bytes),
     fit: sliceSource(image, ARMBIAN_FIT_LBA * SECTOR, fitSectors * SECTOR),

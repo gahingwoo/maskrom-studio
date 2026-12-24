@@ -107,7 +107,7 @@ export function facts(c: Choices, w: World) {
   /** The image that is used is a file of this computer; and why the way it is to go does not work with it. */
   const usedImage = hybrid ? hybridImage : task === 'armbian' ? armbian : null;
   const localImage = usedImage?.local ? usedImage : null;
-  const armbianPartsProblem = keepEmmc || hybridEmmc ? localImage?.local?.partsProblem ?? null : null;
+  const armbianPartsProblem = keepEmmc || hybridEmmc ? localImage?.local?.faults.parts ?? null : keepSd || hybridSd ? localImage?.local?.faults.card ?? null : null;
   const bootValues = hybrid && c.hybridDefault ? bootEdits(c.hybridDefault, pickerTimeout, boot) : keep ? bootEdits('armbian', null, boot) : null;
   const wifiValues = task === 'windows' ? sdioWifiEdits(board?.id, options) : null;
   const settingsWritten = options && (bootValues || wifiValues) ? { ...(wifiValues ?? {}), ...(bootValues ?? {}) } : null;

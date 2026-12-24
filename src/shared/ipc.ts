@@ -7,6 +7,7 @@ import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
+import type { HybridFault } from '../woa/armbian-hybrid';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import type { Extent } from '../woa/udf';
 import type { SetupOptions } from '../woa/setup-files';
@@ -173,8 +174,8 @@ export interface LocalImage {
   checked: 'armbian' | 'signature' | 'sum' | null;
   /** Another board its name clearly names, or null. */
   otherBoard: string | null;
-  /** Why it cannot go beside Windows, nor be started by a UEFI firmware that stays; null when it can. */
-  partsProblem: string | null;
+  /** What it lacks to go beside Windows on one eMMC or to be started by a UEFI firmware that stays there, and to be started by it from a card. */
+  faults: { parts: HybridFault | null; card: HybridFault | null };
   /** Named by an assistant or the command line: `asked` as it was named, `path` the file it leads to. */
   named?: { asked: string; path: string; by: string };
 }

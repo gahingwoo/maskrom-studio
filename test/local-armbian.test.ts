@@ -9,7 +9,7 @@ import { choicesFor, facts, NOTHING_KNOWN, pickBoard, pickTask, setMode, start, 
 import { missing } from '../src/job/missing';
 import { ARMBIAN_RULE, isoFile } from '../src/main/iso-path';
 import { diskProblem, inspectLocalArmbian, localArmbianGone, shaFor, type LocalDeps } from '../src/main/local-armbian';
-import { MESSAGE_PATTERNS } from '../src/renderer/messages';
+import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
 import { translateMessage } from '../src/shared/i18n';
 import type { ArmbianChoice } from '../src/shared/ipc';
 import { otherBoardNamed, parseLocalArmbianName } from '../src/woa/armbian-restore';
@@ -59,7 +59,7 @@ describe('what the name of the file says', () => {
 describe('the file itself', () => {
   it('packed and unpacked: size, release, and that nothing tells its source', async () => {
     const a = await look(put(NAME, image)), b = await look(put(`${NAME}.xz`, await packed));
-    expect(a).toMatchObject({ xz: false, imageBytes: image.length, minBytes: image.length + 1024 ** 3, desktop: false, local: { checked: null, otherBoard: null, partsProblem: null } });
+    expect(a).toMatchObject({ xz: false, imageBytes: image.length, minBytes: image.length + 1024 ** 3, desktop: false, local: { checked: null, otherBoard: null, faults: { parts: null, card: null } } });
     expect(b).toMatchObject({ xz: true, imageBytes: image.length, size: (await packed).length, said: { kernel: '6.1.172' } });
   });
   it('refuses what is no disk image, or not all of one', async () => {
@@ -83,8 +83,12 @@ describe('the file itself', () => {
     expect(diskProblem(mbr, 1 << 20, 'x')).toMatch(/incomplete/);
   });
   it('says why an image cannot go beside Windows, though it can replace everything', async () => {
-    expect((await look(put('two.img', fakeArmbian({ parts: 2 })))).local.partsProblem).toMatch(/has 2 partitions/);
-    expect(zh((await look(put('boot.img', fakeArmbian({ fit: false })))).local.partsProblem!)).toMatch(/没有可用的主线 U-Boot/);
+    const of = async (o: Parameters<typeof fakeArmbian>[0]) => (await look(put('own.img', fakeArmbian(o)))).local.faults;
+    expect(await of({ parts: 2 }), 'a card can have two partitions').toEqual({ parts: 'partitions', card: null });
+    expect(await of({ fit: false })).toEqual({ parts: 'uboot', card: 'uboot' });
+    expect(await of({ magic: false })).toEqual({ parts: 'fs', card: null });
+    expect(await of({ clean: false })).toEqual({ parts: 'dirty', card: null });
+    for (const x of ['table', 'partitions', 'root', 'fs', 'dirty', 'uboot']) expect(MESSAGES[`local.fault.${x}`], x).toBeTruthy();
   });
   it('changed or gone after it was read', async () => {
     const path = put('mine.img', image), x = await look(path);
@@ -126,7 +130,7 @@ describe('where it comes from', () => {
 
 describe('the choice of it', () => {
   const file = (local: Partial<NonNullable<ArmbianChoice['local']>> = {}): ArmbianChoice => ({ id: 'local:1', branch: '', file: 'x.img', size: 1e9, version: '', kernel: '', distro: '', variant: '', signed: null, desktop: false, imageBytes: 1e9, minBytes: 2e9,
-    local: { checked: null, otherBoard: null, partsProblem: null, ...local } });
+    local: { checked: null, otherBoard: null, faults: { parts: null, card: null }, ...local } });
   const on = (x: ArmbianChoice): [Choices, World] => {
     const w = { ...NOTHING_KNOWN, images: { 'local:1': x } };
     return [{ ...pickTask(pickBoard(start('advanced'), w, 'tspi1m'), 'armbian'), armbian: 'local:1' }, w];
@@ -143,6 +147,19 @@ describe('the choice of it', () => {
     expect(ids(c, w)).toContain('armbian-other-board');
     expect(ids({ ...c, otherBoardOk: 'local:1' }, w)).toEqual(['tick']);
     expect(ids({ ...c, otherBoardOk: 'local:2' }, w), 'said of another file').toContain('armbian-other-board');
+  });
+  it('beside Windows: what it lacks stops there, and the smallest share follows its size', () => {
+    const both = (x: Partial<ArmbianChoice>, local = {}): [Choices, World] => {
+      const w = { ...NOTHING_KNOWN, images: { 'local:1': { ...file(local), ...x } } };
+      return [{ ...pickTask(pickBoard(start('advanced'), w, 'tspi3m'), 'windows'), withArmbian: true, hybridImage: 'local:1', hybridDefault: 'windows' }, w];
+    };
+    const [c, w] = both({ desktop: true, imageBytes: 14e9 });
+    expect(facts(c, w).armbianMin).toBe(15 * 1024 ** 3);
+    expect(ids({ ...c, armbianGb: '14' }, w)).toContain('hybrid-size');
+    expect(ids({ ...c, armbianGb: '16' }, w)).not.toContain('hybrid-size');
+    expect(ids(...both({}, { faults: { parts: 'partitions', card: null } }))).toContain('armbian-parts');
+    const [d, u] = both({}, { faults: { parts: 'partitions', card: null } });
+    expect(ids({ ...pickBoard(d, u, 'cm5io'), withArmbian: true, hybridImage: 'local:1' }, u), 'on a card two partitions are fine').not.toContain('armbian-parts');
   });
   it('goes when the person changes to Simple mode, and only then', () => {
     const [c] = on(file());

@@ -32,6 +32,15 @@ This erases every storage named in the table.
 On the TaishanPi 3M Armbian gets 24 GB. You can change **Armbian's share of the
 eMMC** before you start, not later.
 
+### With your own Armbian image
+
+In Advanced mode, choose **An image file on this computer** at the end of the
+Armbian images ([more](armbian.md#from-a-file-on-your-computer)). An image you
+built yourself needs the U-Boot Armbian uses for your board. For the TaishanPi
+3M it also needs one ext4 partition and a GPT table: build with `BOOTSIZE=0`,
+`UEFISIZE=0` and `IMAGE_PARTITION_TABLE=gpt`. The app copies the image as it is:
+the user name and other settings you enter are for Windows only.
+
 The app stops with nothing written if the firmware cannot start Armbian. Then
 [update the firmware](firmware.md#install-or-update) first.
 

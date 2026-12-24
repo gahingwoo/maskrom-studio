@@ -148,6 +148,9 @@ try {
   // Back in Simple mode the file does not count any more, and nothing uses it in silence.
   await page.click('#mode-toggle');
   await page.click('#mode-simple');
+  // It begins at the board, which stays chosen.
+  await page.waitForSelector('#s-boards');
+  await next();
   await page.waitForSelector('#s-armbian-local');
   t = await body();
   check(!t.includes(NAME) && /可以切换到高级模式/.test(t) && await off() === true, 'in Simple mode the file is not chosen any more, and the page names Advanced mode');

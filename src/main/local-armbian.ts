@@ -15,7 +15,7 @@ import { basename } from 'node:path';
 import { differsLater, markOf, type FileMark } from '../helper/file-mark';
 import { changedText } from '../shared/file-changed';
 import type { LocalImage } from '../shared/ipc';
-import { HybridError, readArmbianImage } from '../woa/armbian-hybrid';
+import { ARMBIAN_FIT_LBA, armbianFit, HybridError, readArmbianImage, type HybridFault } from '../woa/armbian-hybrid';
 import { ARMBIAN_RESTORE, isDesktop, minimumDiskBytes, otherBoardNamed, parseLocalArmbianName, xzUncompressedSize, type ArmbianFileName } from '../woa/armbian-restore';
 import { woaBoard, type BoardId } from '../woa/boards';
 import { parsePrimaryGpt, SECTOR } from '../woa/gpt';
@@ -78,11 +78,15 @@ export function diskProblem(head: Uint8Array, size: number, name: string): strin
 }
 
 class Later extends Error {}
-/** Why the image cannot go beside Windows or be started by the UEFI firmware, or null; also null when the start does not tell (the write looks again). */
-function partsProblem(head: Uint8Array, size: number): string | null {
+/**
+ * What the image lacks to go beside Windows on one eMMC, or to be started by a UEFI firmware that stays (`parts`), and
+ * to be started by it from a card, which only needs the U-Boot (`card`). Null for nothing, and when the start does not tell (the write looks again).
+ */
+function faults(head: Uint8Array, size: number): { parts: HybridFault | null; card: HybridFault | null } {
   const all = bytesSource(head);
   const source: ByteSource = { size, read: (at, n) => { if (at + n > head.length) throw new Later(); return all.read(at, n); } };
-  try { readArmbianImage(source); return null; } catch (e) { return e instanceof HybridError ? e.message : null; }
+  const of = (look: () => unknown) => { try { look(); return null; } catch (e) { return e instanceof HybridError ? e.fault : null; } };
+  return { parts: of(() => readArmbianImage(source)), card: of(() => armbianFit(source, Math.min(size, (ARMBIAN_FIT_LBA << 9) + (8 << 20)))) };
 }
 
 /** A file beside the image, when there is one: a file itself, no link, and small. */
@@ -179,7 +183,7 @@ export async function inspectLocalArmbian(path: string, board: BoardId, d: Local
     const other = otherBoardNamed(name, board);
     return {
       path, name, mark, xz: packed === 'xz', size, imageBytes, minBytes: minimumDiskBytes(imageBytes, desktop), desktop, said, signed,
-      local: { checked, otherBoard: other === null ? null : woaBoard(other)?.name ?? other, partsProblem: partsProblem(head, imageBytes) },
+      local: { checked, otherBoard: other === null ? null : woaBoard(other)?.name ?? other, faults: faults(head, imageBytes) },
     };
   } finally { closeSync(fd); }
 }
