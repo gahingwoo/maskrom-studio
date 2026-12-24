@@ -525,7 +525,7 @@ async function winpeFile(wc: WebContents, signal: AbortSignal, from: { img: Wind
     const soc = woaBoard(from.board)?.soc;
     if (!img || !soc) throw new Error('Choose the Windows image again. Nothing was written.');
     if (img.container !== 'iso') throw new Error('The board is started with the WinPE inside a Windows ISO, and a .wim or .esd file has none. Choose the ISO. Nothing was written.');
-    const changed = pickedProblem(img.path, img.mark);
+    const changed = await pickedProblem(img.path, img.mark);
     if (changed) throw new Error(changed);
     const kit = await winpeKit(wc, signal);
     const inside = from.ehci ? (await ehciFiles(wc, signal)).filter((f) => /\.(inf|sys|cat)$/i.test(f.path)).map((f) => ({ path: `woa-boot/usbehci/${f.path.split('/').pop()}`, data: f.data })) : [];
@@ -1623,8 +1623,9 @@ ipcMain.handle('woa:write-stick', (e, device: string, drive: DriveId | null, boa
     if (winpe?.kit) {
       const r = await dialog.showOpenDialog(win!, { title: 'Choose the Windows ISO the USB drive is made from', properties: ['openFile'], filters: [{ name: 'Windows ISO', extensions: ['iso'] }] });
       if (r.canceled || !r.filePaths[0]) return { ok: false, reason: 'Cancelled.' };
-      img = inspectWindowsImage(r.filePaths[0], woaBoard(board)?.soc);
-      const no = img.refuse ?? (img.editions.every((x) => x.refuse) ? img.editions[0].refuse : null);
+      const seen = await heavy('inspect', { path: r.filePaths[0], soc: woaBoard(board)?.soc ?? 'RK3576' });
+      img = seen;
+      const no = seen.refuse ?? (seen.editions.every((x) => x.refuse) ? seen.editions[0].refuse : null);
       if (no) return { ok: false, reason: `${no} Nothing was written.` };
     }
     const w = await winpeFile(wc, signal, { img, board });
