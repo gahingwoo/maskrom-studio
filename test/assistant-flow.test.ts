@@ -195,3 +195,65 @@ describe('an assistant and the person at the pages', () => {
     expect(p.calls.some(([n]) => n === 'hashWindows')).toBe(true);
   });
 });
+
+describe('an assistant and command lines at once', () => {
+  const card = { device: '/dev/sdy', description: 'SD card reader', size: 64e9, mountpoints: [], kind: 'sd', internal: false, disabled: null, warning: null };
+  const armbian = { id: 'Trixie_vendor_minimal', file: 'Armbian.img.xz', url: '', size: 3e8, distro: 'trixie', branch: 'vendor', variant: 'minimal', desktop: false, version: '26.11.1', kernel: '6.1.115', imageBytes: 2e9, minBytes: 4e9, date: null };
+  const MCP = { id: 1, name: 'Claude', role: 'mcp' }, CLI = { id: 2, name: 'command line', role: 'cli' }, CLI2 = { id: 3, name: 'command line', role: 'cli' };
+  const start = async () => {
+    const p = await page({ api: { listDrives: async () => ({ targets: [card], hidden: [] }) as never, listArmbian: async () => ({ offers: [armbian] }) as never, findArmbian: async () => armbian as never } });
+    await p.assistant.connect();
+    const drives = (await p.assistant.say({ method: 'drives' })).result.drives as Array<{ id: string }>;
+    const choice = { board: 'rock4d', task: 'armbian', drive: drives[0].id };
+    const say = (client: object, method: string, more = {}) => p.assistant.say({ method, client, ...more });
+    /** Plans and asks; the window for a card opens at once. */
+    const ask = async (client: object) => {
+      const r = await say(client, 'plan', { choice });
+      expect(r.result?.digest, JSON.stringify(r)).toBeTruthy();
+      return say(client, 'request', { choice, digest: r.result.digest });
+    };
+    return { p, say, ask, choice };
+  };
+
+  it('one request at a time; the command line takes back the command line\'s, never the assistant\'s', async () => {
+    const { p, say, ask, choice } = await start();
+    expect((await ask(CLI)).result.state).toBe('waiting_for_person');
+    await p.until(() => p.$('#confirm-window'), 'the window');
+    expect(await say(MCP, 'progress')).toMatchObject({ result: { state: 'waiting_for_person', yours: false } });
+    for (const who of [MCP, CLI2]) expect((await say(who, 'plan', { choice })).code).toBe('APP_BUSY');
+    expect((await say(MCP, 'withdraw')).code).toBe('APP_BUSY');
+    // Another client that ends changes nothing.
+    await say(MCP, 'dropped');
+    expect(p.$('#confirm-window')).toBeTruthy();
+    expect((await say(CLI2, 'withdraw')).result.withdrawn).toBe(true);
+    await p.until(() => !p.$('#confirm-window'), 'taken back');
+    expect((await ask(MCP)).ok).toBe(true);
+    await p.until(() => p.$('#confirm-window'), 'the window of the assistant');
+    expect((await say(CLI, 'withdraw')).code).toBe('APP_BUSY');
+    expect((await say(CLI, 'dropped')).ok).toBe(true);
+    expect(p.$('#confirm-window')).toBeTruthy();
+    await say(MCP, 'dropped');
+    await p.until(() => !p.$('#confirm-window'), 'gone with its client');
+  });
+
+  it('of two at the same moment one gets the window', async () => {
+    const { p, say, choice } = await start();
+    const { digest } = (await say(CLI, 'plan', { choice })).result;
+    const got = await Promise.all([CLI, CLI2, MCP].map((c) => say(c, 'request', { choice, digest })));
+    expect(got.map((r) => r.ok ? r.result.state : r.code).sort()).toEqual(['APP_BUSY', 'APP_BUSY', 'waiting_for_person']);
+    expect(p.doc.querySelectorAll('#confirm-window').length).toBe(1);
+  });
+
+  it('a client that waits is told its own end, though another one goes on at once', async () => {
+    const { p, say, ask, choice } = await start();
+    await ask(CLI);
+    await p.until(() => p.$('#confirm-window'), 'the window');
+    await p.click('#confirm-stop');
+    await say(MCP, 'plan', { choice });
+    await ask(MCP);
+    await p.until(() => p.$('#confirm-window'), 'the window of the assistant');
+    expect((await say(CLI, 'progress')).result).toMatchObject({ state: 'refused', code: 'REFUSED_BY_PERSON' });
+    expect((await say(CLI2, 'progress')).result).toMatchObject({ state: 'waiting_for_person', yours: false });
+    expect((await say(MCP, 'progress')).result).toMatchObject({ state: 'waiting_for_person', yours: true });
+  });
+});

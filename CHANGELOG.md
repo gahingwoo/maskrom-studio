@@ -9,8 +9,8 @@ New:
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
 - The same functions on the command line, with JSON answers:
-  `maskrom-studio status`, `boards`, `plan`, `download`, `progress`. A write
-  still needs your click in the app.
+  `maskrom-studio status`, `boards`, `plan`, `progress`, `doctor`. It works
+  beside an assistant. A write still needs your click in the app.
 - Repair a Windows on the board that no longer starts: save its logs, turn
   drivers off and on, go back to the driver before, add an SSH key:
   [Repair Windows](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/repair-windows.md).

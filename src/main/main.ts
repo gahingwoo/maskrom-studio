@@ -50,6 +50,7 @@ import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } fro
 import { serveUsbDisk } from './usb-disk';
 import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
 import { inVirtualMachine } from './virtual';
+import { Resources, THE_BOARD, WINDOW, type Lease } from './resources';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
@@ -133,6 +134,9 @@ const OWN_LINKS = /^https:\/\/(github\.com\/gahingwoo\/|flash\.gahingwoo\.com\/|
 const LINKS = { test: (url: string) => OWN_LINKS.test(url) || isWindowsSourceUrl(url) };
 
 let win: BrowserWindow | null = null;
+/** Who holds what (resources.ts). Whoever wants the board, a disk or a serial port asks here. */
+const resources = new Resources();
+/** The one job of exclusive(), for the person's cancel. */
 let job: AbortController | null = null;
 const pendingUsb = new Map<number, (id: string) => void>();
 
@@ -191,16 +195,26 @@ function createWindow() {
   win.loadURL(`${ORIGIN}/index.html`);
 }
 
-/** Run one job at a time; a second one is refused. */
-async function exclusive<T>(fn: (signal: AbortSignal) => Promise<T>, busy: T): Promise<T> {
-  if (job) return busy;
+/** Run one job at a time; a second one is refused. `disk`: the drive of this computer the job writes. */
+async function exclusive<T>(fn: (signal: AbortSignal) => Promise<T>, busy: T, disk?: string): Promise<T> {
+  const purpose = disk === undefined ? 'preparing files' : 'writing a drive';
+  const held: Lease[] = [];
+  for (const want of [{ kind: 'job', id: 'job' } as const, ...(disk === undefined ? [] : [{ kind: 'usbdisk', id: disk } as const])]) {
+    const r = resources.acquire({ ...want, owner: WINDOW, purpose });
+    if (!r.ok) { for (const h of held) h.release(); return busy; }
+    if (disk !== undefined) r.writing(true);
+    held.push(r);
+  }
   job = new AbortController();
   try {
     return await fn(job.signal);
   } finally {
     job = null;
+    for (const h of held) h.release();
   }
 }
+resources.on('change', (held) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('resources:changed', held); });
+ipcMain.handle('resources:list', () => resources.list());
 
 // --- releases ---------------------------------------------------------------
 
@@ -944,7 +958,7 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-}, { ok: false, reason: 'Another write is running.' }));
+}, { ok: false, reason: 'Another write is running.' }, req.device));
 
 ipcMain.handle('restore:prepare-armbian', (e, board: BoardId, id: string) => exclusive(async (signal) => {
   // Tests (unpackaged builds): an image of theirs instead of the download.
@@ -1362,7 +1376,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
   } finally {
     if (!keep) clearHostBuild(dir, { keepLog: !built });
   }
-}, { ok: false, reason: 'Another job is running.' }));
+}, { ok: false, reason: 'Another job is running.' }, req.target === 'emmc' ? undefined : req.device));
 
 // --- this board ------------------------------------------------------------------
 
@@ -1492,7 +1506,7 @@ ipcMain.handle('woa:write-board', (e, req: BoardJobRequest) => exclusive(async (
   }
   if (process.platform === 'darwin' && bj.kind === 'stage-disk') return withAudit(await driveJobMac(wc, signal, bj));
   return withAudit(await runJobFile(wc, signal, bj, total));
-}, { ok: false, reason: 'Another write is running.' }));
+}, { ok: false, reason: 'Another write is running.' }, req.device));
 
 // --- the fallback: the WinPE image on a USB drive ----------------------------------
 
@@ -1519,7 +1533,7 @@ ipcMain.handle('woa:write-stick', (e, device: string, drive: DriveId | null) => 
     if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
     return { ok: false, reason: String((err as Error).message ?? err) };
   }
-}, { ok: false, reason: 'Another write is running.' }));
+}, { ok: false, reason: 'Another write is running.' }, device));
 
 // --- reporting a problem -------------------------------------------------------------
 
@@ -1570,6 +1584,7 @@ const aiAsked = new Map<number, (a: PageAnswer) => void>();
 let aiNext = 1;
 /** Hands a call to the page, which has the choices and their checks. The page may wait for a list or a download. */
 function askPage(req: PageRequest): Promise<PageAnswer> {
+  if (req.method === 'dropped') resources.clientGone(req.client.id);
   const wc = aiPage();
   if (!wc) return Promise.resolve({ ok: false, code: 'APP_NOT_READY' });
   const n = aiNext++;
@@ -1644,21 +1659,32 @@ const rockusbCommand = (): HelperCommand => {
   if (fake) { const [exec, ...args] = JSON.parse(fake) as string[]; return { exec, args, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }; }
   return { exec: app.isPackaged ? join(process.resourcesPath, 'rockusb', 'rockusb-helper.exe') : join(appDir, 'build-res', 'rockusb', 'rockusb-helper.exe'), args: [] };
 };
+/** Longer than the helper of a stopped job needs to end (rockusb-helper.ts). */
+const ENDING_MS = 5000;
+/** The board for one worker, which may write at any time. The worker of a job that was stopped may still be closing its port: that is waited for, one that works is not touched. */
+async function holdBoard(kind: 'rockusb' | 'usbdisk', purpose: string): Promise<Lease | { ok: false; why: string }> {
+  const r = await resources.whenFree({ kind, id: THE_BOARD, owner: WINDOW, purpose }, ENDING_MS);
+  if (!r.ok) return { ok: false, why: `The board is in use by ${r.heldBy === WINDOW ? 'another job of this window' : r.heldBy} (${r.purpose}).` };
+  r.writing(true);
+  return r;
+}
 let rockusbRun: HelperRun | null = null;
 /** Whether the last loader asked for was given out: no helper starts for a job that is off. */
 let loaderGiven = false;
-ipcMain.on('maskrom:rockusb', (e) => {
+ipcMain.on('maskrom:rockusb', async (e) => {
   const port = e.ports[0];
   if (!port) return;
   if (!ROCKUSB || !(loaderGiven || ROCKUSB_TEST === 'dev') || new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
-  // The worker of a job that was stopped may still be closing its port.
-  rockusbRun?.stop();
+  const held = await holdBoard('rockusb', 'a job in MaskROM or Loader mode');
+  if (!held.ok) { port.postMessage({ gone: held.why }); port.close(); return; }
   rockusbRun = runRockusbHelper(rockusbCommand(), {
     post: (m) => port.postMessage(m),
     onMessage: (cb) => { port.on('message', (x) => cb(x.data)); port.start(); },
     onClose: (cb) => { port.on('close', cb); },
     close: () => port.close(),
   });
+  // Not before the helper has ended: until then it may have the board open.
+  void rockusbRun.ended.then(held.release);
 });
 app.on('will-quit', () => rockusbRun?.stop());
 
@@ -1667,15 +1693,21 @@ const USB_DISK_TEST = process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
 /** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
 const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
 let usbDiskRun: { stop(): void } | null = null;
-ipcMain.on('maskrom:usbdisk', (e) => {
+ipcMain.on('maskrom:usbdisk', async (e) => {
   const port = e.ports[0];
   if (!port) return;
   if (new URL(e.senderFrame?.url ?? 'about:blank').host !== 'local') { port.close(); return; }
-  usbDiskRun?.stop();
+  const held = await holdBoard('usbdisk', 'the storage of the board as a disk');
+  if (!held.ok) {
+    // Each request gets an answer; the way back is MaskROM (usbdisk/fallback.ts).
+    port.on('message', (x) => { if (!('close' in x.data)) port.postMessage({ failed: { cause: 'no-disk', detail: held.why } }); });
+    port.start();
+    return;
+  }
   usbDiskRun = serveUsbDisk({
     post: (m) => port.postMessage(m),
     onMessage: (cb) => { port.on('message', (x) => cb(x.data)); port.start(); },
-    onClose: (cb) => { port.on('close', cb); },
+    onClose: (cb) => { port.on('close', () => { cb(); held.release(); }); },
   }, {
     drives: async () => (FAKE_USB_DISK ? JSON.parse(readFileSync(FAKE_USB_DISK.drives, 'utf8')) as DriveInfo[] : withDiskFacts(await drivelist.list() as unknown as DriveInfo[])),
     helper: (device, description, bytes) => (FAKE_USB_DISK ? pipedDiskHelper(FAKE_USB_DISK.helper, { ...process.env, ELECTRON_RUN_AS_NODE: '1' })

@@ -15,9 +15,10 @@ const args = process.argv.slice(2);
 const mcp = args[0] === 'mcp';
 const lang = /^zh(?!.*(TW|HK|Hant))/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'zh-CN' as const : 'en' as const;
 const app = new AppClient(join(__dirname, 'session.json'), mcp ? 'mcp' : 'cli', lang);
-if (mcp) serveMcp(app, typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0', () => { app.close(); process.exitCode = 0; process.stdin.destroy(); });
+const version = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
+if (mcp) serveMcp(app, version, () => { app.close(); process.exitCode = 0; process.stdin.destroy(); });
 else {
-  runCli(args, app, { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, lang)
+  runCli(args, app, { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, lang, version)
     .then((code) => { process.exitCode = code; }, (e: unknown) => { process.stderr.write(`${String((e as Error)?.message ?? e)}\n`); process.exitCode = 1; })
     .finally(() => app.close());
 }

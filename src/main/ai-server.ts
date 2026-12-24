@@ -71,13 +71,13 @@ const MAX_WAITING = 16;
 const MAX_LOG_FILE = 1 << 20;
 /** So many programs may ask to be allowed in one run of the app. */
 const MAX_ASKS = 3;
-/** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
+/** So long a program that nobody has allowed keeps its place; its next call connects it again. */
 const ALLOW_MS = 120_000;
 
 /** A plan is good for so long after it was made, or after its files were there. */
 export const PLAN_MINUTES = 10;
 
-interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
+interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; /** It called and waits for the person's "Allow". */ waits: boolean; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -111,19 +111,29 @@ export class AiServer {
     this.o.log(`assistant control: ${this.asks.name} ${yes ? 'allowed' : 'refused'} by the person`);
     this.keep({ time: new Date().toISOString(), client: this.asks.name, tool: yes ? '(allowed by the person)' : '(refused by the person)', args: '', outcome: 'ok' });
     this.asks = null;
+    this.askNext();
     this.changed();
+  }
+
+  /** One question at a time: the next program that waits comes when the one on the screen is answered or over. */
+  private askNext(): void {
+    if (this.asks || !this.server) return;
+    const c = [...this.conns.values()].find((x) => x.waits && !x.socket.destroyed && !this.allowed.has(`${x.role}:${x.name}`));
+    if (c) this.asks = { key: `${c.role}:${c.name}`, name: c.name };
   }
 
   /** Null when the person allowed this program; else what it is told. */
   private notYet(c: Conn): ErrorCode | null {
     const key = `${c.role}:${c.name}`;
     const said = this.allowed.get(key);
-    if (said !== undefined) return said ? null : 'REFUSED_CLIENT';
+    if (said !== undefined) { c.waits = false; return said ? null : 'REFUSED_CLIENT'; }
     if (!this.askedKeys.has(key)) {
       if (this.askedKeys.size >= MAX_ASKS) return 'REQUESTS_OFF';
       this.askedKeys.add(key);
     }
-    if (this.asks?.key !== key) { this.asks = { key, name: c.name }; this.changed(); }
+    c.waits = true;
+    // Never another name under the person's hand: the question on the screen stays.
+    if (!this.asks) { this.askNext(); this.changed(); }
     return 'WAITING_FOR_ALLOW';
   }
 
@@ -209,6 +219,9 @@ export class AiServer {
       const { id, name, role } = conn;
       this.conns.delete(id);
       conn.queue.shift()?.();
+      // The question about a program that left stays for its next connection, unless another one waits.
+      const others = [...this.conns.values()];
+      if (this.asks?.key === `${role}:${name}` && !others.some((c) => `${c.role}:${c.name}` === this.asks?.key) && others.some((c) => c.waits)) { this.asks = null; this.askNext(); }
       this.o.log(`assistant control: ${name} disconnected`);
       void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
       this.changed();
@@ -228,7 +241,7 @@ export class AiServer {
     const h = parsed(line);
     const role = h?.role === 'mcp' || h?.role === 'cli' ? h.role : null;
     const good = !!this.token && !!role && sameText(h!.proof, proof(this.token, proofText(role, theirs, mine, this.address)));
-    const code: ErrorCode | null = !good ? 'NOT_ALLOWED' : this.conns.size >= MAX_CLIENTS ? 'TOO_MANY_CLIENTS' : null;
+    const code: ErrorCode | null = !good ? 'NOT_ALLOWED' : [...this.conns.values()].filter((c) => c.role === role).length >= MAX_CLIENTS[role!] ? 'TOO_MANY_CLIENTS' : null;
     if (code) {
       this.o.log(`assistant control: a connection was refused (${code})`);
       this.keep({ time: new Date().toISOString(), client: '?', tool: '(connect)', args: '', outcome: code });
@@ -236,12 +249,13 @@ export class AiServer {
       socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
       return null;
     }
-    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
+    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), used: new Set(), waits: false, open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
       const key = `${conn.role}:${conn.name}`;
       if (this.allowed.get(key)) return;
-      if (this.asks?.key === key) this.asks = null;
+      conn.waits = false;
+      if (this.asks?.key === key) { this.asks = null; this.askNext(); }
       this.o.log(`assistant control: ${conn.name} was not allowed in time`);
       socket.destroy();
     }, this.o.allowMs ?? ALLOW_MS);

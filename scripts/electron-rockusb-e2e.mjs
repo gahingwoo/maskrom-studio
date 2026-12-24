@@ -204,6 +204,54 @@ try {
     check(!r.result.ok && /^The board is in Loader mode, which is not available on Windows/.test(r.result.reason) && !r.lines.some((x) => /opened /.test(x)), 'where Loader mode is closed the board is not even opened');
   }, { MASKROM_STUDIO_ROCKUSB_TEST: '' });
 
+  // Two workers at once (main/resources.ts): the second one waits for one that closes, and never stops one that works.
+  await app(board, ROCKUSB, async (page) => {
+    const r = await page.evaluate(async () => {
+      await window.imager.getLoader('rk3576_spl_loader.bin');
+      const pause = (ms) => new Promise((f) => { setTimeout(f, ms); });
+      const open = (type) => {
+        const { port1, port2 } = new MessageChannel();
+        const got = [];
+        port1.onmessage = (e) => got.push(e.data);
+        window.postMessage({ type }, location.origin, [port2]);
+        const said = async (f) => { for (let i = 0; i < 100 && !got.some(f); i++) await pause(100); return got.some(f); };
+        return { port: port1, got, said, hello: async () => { port1.postMessage(new Uint8Array([0x48])); return said((m) => 'answer' in m); } };
+      };
+      const held = async () => (await window.imager.resources.list()).map((x) => `${x.kind} ${x.owner} ${x.writing}`).join();
+      const seen = [];
+      window.imager.resources.onChange((l) => seen.push(l.length));
+      const out = {};
+      const a = open('maskrom-rockusb');
+      out.first = await a.hello();
+      out.held = await held();
+      const b = open('maskrom-rockusb');
+      out.refused = await b.said((m) => /in use by another job/.test(m.gone ?? ''));
+      a.got.length = 0;
+      out.undisturbed = await a.hello();
+      const c = open('maskrom-rockusb');
+      await pause(500);
+      a.port.close();
+      out.next = await c.hello();
+      c.port.close();
+      const d = open('maskrom-usbdisk');
+      while (!/usbdisk/.test(await held())) await pause(50);
+      const e = open('maskrom-usbdisk');
+      e.port.postMessage({ look: { boardId: 'tspi3m' } });
+      out.diskRefused = await e.said((m) => /in use by another job/.test(m.failed?.detail ?? ''));
+      d.port.close();
+      for (let i = 0; i < 100 && await held(); i++) await pause(100);
+      out.free = await held();
+      out.told = seen.at(-1) === 0;
+      return out;
+    });
+    check(r.first && r.held === 'rockusb @window true', `the board is held by the window (${r.held})`);
+    check(r.refused && r.undisturbed, 'a second worker is told that the board is in use, and the first goes on');
+    check(r.next, 'one that waits gets the board when the first closes');
+    check(r.diskRefused, 'the same for the storage as a disk');
+    check(r.free === '' && r.told, 'nothing is held at the end, and the page was told');
+    check(await allEnded(), 'the helpers ended');
+  });
+
   for (const [pnp, words] of [[[{ productId: 0x350e, service: 'WinUSB' }], /on the WinUSB driver, not on Rockchip's Rockusb driver/], [[{ productId: 0x350e, service: '' }], /Windows has no driver for it/], [[], /No board in flashing mode yet/]]) {
     await app(board, pnp, async (page) => {
       await upgrade(page);
