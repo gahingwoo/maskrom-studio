@@ -72,3 +72,15 @@ describe('i18n', () => {
     expect(translateMessage('Something new.', MESSAGE_PATTERNS, 'zh-CN')).toBe('Something new.');
   });
 });
+
+describe('what happens after the install', () => {
+  it('says in both languages that Windows restarts once by itself after the first desktop, and not to unplug', () => {
+    for (const k of ['next.stage.3', 's.after.windows']) {
+      const en = translator(MESSAGES, 'en')(k), zh = translator(MESSAGES, 'zh-CN')(k);
+      expect(en, k).toMatch(/restarts once by itself/);
+      expect(en, k).toMatch(/[Dd]o not unplug while the screen is black or shows a turning circle/);
+      expect(zh, k).toMatch(/自动重启一次/);
+      expect(zh, k).toMatch(/屏幕黑着或显示转圈时，请不要断电/);
+    }
+  });
+});
