@@ -21,6 +21,13 @@
 //   Windows 10 builds of the drivers it needs (Ethernet, Wi-Fi), and only
 //   22631 and 26H2 (26300) have run on the board. 26H2 is taken there only: no RK3566 has run it.
 
+// - The build in the image's XML is that of the code base, not of the release:
+//   an enablement package inside the image makes 23H2 out of 22621, 20H2 to
+//   22H2 out of 19041, 25H2 and 26H2 out of 26100 (releaseOfImage). Read from
+//   Microsoft's own media: the 23H2 ARM64 ISO says 22621.2428, the Windows 10
+//   22H2 one 19041.2006, and the registry of the Windows inside says 22631
+//   and 19045, before its first start already.
+
 import { windowsOnNvme, type WindowsTarget, type WoaBoard } from '../woa/boards';
 
 /** The SoC of a board, as boards.ts names it. */
@@ -104,6 +111,41 @@ export function windowsVersion(build: number | null | undefined, soc: Soc = 'RK3
     ?? armv81Versions(soc).find((x) => x.build === build) ?? null;
 }
 
+/** The code bases that carry several releases, told apart by their enablement packages. */
+const ENABLED: Record<number, Record<string, number>> = {
+  19041: { '20H2': 19042, '21H1': 19043, '21H2': 19044, '22H2': 19045 },
+  22621: { '23H2': 22631 },
+  26100: {},
+};
+export const sharesBase = (build: number | null): boolean => build !== null && Object.hasOwn(ENABLED, build);
+
+/**
+ * The build an image is once installed. `packages`: the names in its
+ * \Windows\servicing\Packages (wim-files.ts), or null when they could not
+ * be read. The package named "...Enablement-Package" is what counts; the
+ * "...Enablement-Payload-Package" beside it is in every image of the base,
+ * and the number behind the build (22621.2428) is high in an updated 22H2
+ * too. `sure` is false when nothing tells the releases apart.
+ */
+export function releaseOfImage(build: number | null, packages: string[] | null): { build: number | null; sure: boolean } {
+  if (build === null || !sharesBase(build)) return { build, sure: true };
+  const own = (packages ?? []).filter((n) => n.includes(`~10.0.${build}.`));
+  const mums = own.filter((n) => /\.mum$/i.test(n)), cats = own.filter((n) => /\.cat$/i.test(n));
+  if (!mums.length) return { build, sure: false };
+  const known = (n: string): number | null => {
+    const h = /^Microsoft-Windows-(\d\dH\d)Enablement-Package~/i.exec(n);
+    const g = /^Microsoft-Windows-Ge-Client-Server-(\d{5})-Version-Enablement-Package~/i.exec(n);
+    return h ? ENABLED[build][h[1].toUpperCase()] ?? null : g && build === 26100 ? Number(g[1]) : null;
+  };
+  const found = mums.map(known).filter((x) => x !== null);
+  if (found.length) return { build: Math.max(...found), sure: true };
+  // An enablement package of another name, or one whose .mum is gone: it says something, but not what.
+  return { build, sure: ![...mums, ...cats].some((n) => /Enablement-Package~/i.test(n)) };
+}
+
+/** The oldest and newest release an image of this base can be, for a label. */
+export const UNSURE_RELEASES: Record<number, [string, string]> = { 19041: ['2004', '22H2'], 22621: ['22H2', '23H2'], 26100: ['24H2', '26H2'] };
+
 /** The newest build installed on this SoC; null when there is no limit (a SoC with ARMv8.1). */
 export function maxBuild(soc: Soc): number | null {
   return ARMV81_SOCS.includes(soc) ? null : NEWEST_BUILD;
@@ -112,6 +154,12 @@ export function maxBuild(soc: Soc): number | null {
 /** "Windows 10 22H2 (19045)". */
 export function versionLabel(x: WindowsVersion): string {
   return `${x.name} (${x.build})`;
+}
+
+/** The same for any build this app knows by name, on whatever SoC: "Windows 11 24H2 (26100)", else "Windows build 27000". */
+export function releaseLabel(build: number): string {
+  const x = [...WINDOWS_VERSIONS, ...ARMV81_VERSIONS, W26H2].find((y) => y.build === build);
+  return x ? versionLabel(x) : `Windows build ${build}`;
 }
 
 /** Which driver list a build takes: Windows 10 below 22000, as the driver package's install.cmd decides. */

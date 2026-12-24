@@ -30,6 +30,8 @@ function def(name: Name, title: string, readOnly: boolean, shape: Record<string,
 }
 const board: Shape = { type: 'string', enum: SIMPLE_BOARDS };
 const plan: Shape = { type: 'string', maxLength: 40 };
+/** The pages show_step opens (renderer/assistant-guide.tsx STEPS). The Confirm page is not one of them. */
+export const STEP_IDS = ['board', 'task', 'file', 'drive', 'connect'];
 
 export const TOOLS: Tool[] = [
   def('get_status', 'What the app is doing', true),
@@ -39,6 +41,8 @@ export const TOOLS: Tool[] = [
   def('list_drives', 'SD cards and USB drives that can be written', true),
   // It moves the pages of the app, so it is not announced as only reading.
   def('plan_task', 'Plan a task', false, { board, task: { type: 'string', enum: TASKS }, image: { type: 'string', maxLength: 80 }, drive: { type: 'string', maxLength: 40 } }, ['board', 'task']),
+  // Turns the page and marks a control; chooses, ticks and opens nothing.
+  def('show_step', 'Show the person where to click', false, { step: { type: 'string', enum: STEP_IDS } }, ['step']),
   def('download', 'Download what a plan needs', false, { plan_id: plan }, ['plan_id']),
   def('request_start', 'Ask the person to start the plan', false, { plan_id: plan }, ['plan_id']),
   def('withdraw_request', 'Take the request back', false),

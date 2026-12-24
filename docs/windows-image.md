@@ -44,6 +44,10 @@ The result is an ISO in the same folder, named like
 [Install Windows](windows.md#onto-the-emmc) with this ISO. The app reads it
 first and says if it does not fit your board.
 
+Other programs may call a 23H2 ISO "22621". The app looks inside the image and
+shows what you get: 23H2 (22631). If it cannot tell 22H2 from 23H2, the
+TaishanPi 4M needs another ISO; the other boards take both.
+
 ## Windows 10 22H2
 
 The same steps, from <https://uupdump.net/known.php?q=19045+arm64>: take the

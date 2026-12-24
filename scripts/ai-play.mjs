@@ -24,8 +24,8 @@ const BOARDS = {
 const other = (b) => b === 'tspi1m' || b === 'tspi4m';
 // The words of the app's pages (src/renderer/messages.ts, s.ready.*, s.what.*, s.erase.*), as get_connection_steps and list_boards give them.
 const STEPS = {
-  tspi3m: [['Unplug the board\'s power.', 'Connect the middle USB-C port, marked OTG+DP, to this computer.', 'Touch the two pads marked MSK together, with tweezers, as in the picture, and plug the power back in. Then let go.', 'If the board already starts our boot firmware, you can instead press F4 while it counts down.'],
-    ['拔掉开发板的电源。', '用数据线把中间那个标有 OTG+DP 的 USB-C 口接到这台电脑。', '用镊子把图中标有 MSK 的两个焊盘短接，同时插上电源，然后松开。', '如果开发板已经在运行我们的启动固件，也可以在启动倒计时时按 F4。']],
+  tspi3m: [['Unplug the board\'s power.', 'Connect the middle USB-C port, marked OTG+DP, to this computer.', 'Hold the RECOVERY key and plug the power back in. Count to three, then let go.', 'That works when our boot firmware 0.6.3 or later is on the board. With an older one, press F4 while it counts down.', 'With another system on the board, or none: touch the two pads marked MSK together with tweezers, as in the picture, while you plug the power in. Count to three, then let go.'],
+    ['拔掉开发板的电源。', '用数据线把中间那个标有 OTG+DP 的 USB-C 口接到这台电脑。', '按住 RECOVERY 键，插上电源，数到三再松开。', '这个办法需要板子上有我们的启动固件 0.6.3 或更新版本。固件较旧时，在启动倒计时按 F4。', '板子上是别的系统，或者是空的：用镊子把图中标有 MSK 的两个焊盘短接，同时插上电源，数到三再松开。']],
   cm5io: [['Unplug the board\'s power.', 'Hold down the MASKROM button.', 'Connect the board\'s USB-C port to this computer, then release the button.'], ['拔掉开发板的电源。', '按住 MASKROM 按键。', '用数据线把开发板的 USB-C 口接到这台电脑，然后松开按键。']],
   rock4d: [['Unplug the board from power.', 'Connect a USB-A to USB-A cable from the board\'s upper USB 3.0 USB-A port to this computer. The USB-C port only supplies power.', 'Hold the MaskROM button and plug in the power supply on USB-C.', 'Release the button.'],
     ['断开开发板电源。', '用一根两头都是 USB-A 的线，把开发板上方的 USB 3.0 USB-A 口接到这台电脑。USB-C 口只供电。', '按住 MaskROM 按键，把电源插到 USB-C 口。', '松开按键。']],

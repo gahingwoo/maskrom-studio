@@ -11,7 +11,7 @@ import texts from '../../ai/texts.json';
 interface Entry { zh: [string, string[]]; match?: RegExp }
 
 const CODES = {
-  APP_NOT_REACHABLE: { zh: ['Maskrom Studio 没有打开，或者没有打开助手开关。', ['请使用者打开 Maskrom Studio，并在“设置”里打开“允许 AI 助手协助”。']] },
+  APP_NOT_REACHABLE: { zh: ['Maskrom Studio 没有打开，或者没有打开助手开关。', ['请使用者打开 Maskrom Studio，点“帮助”里的“AI 助手”，打开“允许 AI 助手协助”。']] },
   NOT_ALLOWED: { zh: ['应用没有接受这个连接。', ['请使用者关闭助手程序后重新打开。']] },
   TOO_MANY_CALLS: { zh: ['短时间内调用太多。', ['等半分钟。用 get_progress 的 wait_seconds。']] },
   TOO_MANY_CLIENTS: { zh: ['已经连接了另一个助手，一次只能连接一个。', ['请使用者关闭另一个助手。']] },
@@ -19,7 +19,7 @@ const CODES = {
   REFUSED_CLIENT: { zh: ['使用者没有允许你使用这个应用。', ['尊重这个决定，不要再问，只用文字帮忙。']] },
   UNKNOWN_TOOL: { zh: ['没有这个功能，也没有任何功能可以开始写入。', ['请使用列出的功能。']] },
   BAD_ARGUMENTS: { zh: ['调用的方式不对，这是你的错误，不是使用者的。', ['看一下功能说明再调用一次，不用告诉使用者。']] },
-  APP_BUSY: { zh: ['有任务在运行，有窗口在等使用者，或者使用者刚刚在操作页面。', ['调用 get_progress。如果使用者改了主意，先调用 withdraw_request。如果什么都没有运行，问使用者是否操作完了，一分钟后再试。']] },
+  APP_BUSY: { zh: ['现在不能开始新的事情，原因在 details 里。', ['按 details 说的做，或者带 wait_seconds 调用 get_progress，它会在情况变化时返回。如果使用者改了主意，先调用 withdraw_request。']] },
   APP_NOT_READY: { zh: ['应用还在启动。', ['等几秒再试，不用打扰使用者。']] },
   ADVANCED_MODE: { zh: ['应用处于高级模式，你只能在简单模式下帮忙。', ['请使用者点窗口顶部的“简单”。']] },
   UNKNOWN_BOARD: { zh: ['应用不认识这块开发板。', ['问板子上印着什么，和 list_boards 对照。不在列表里就如实说这个应用做不了，不要拿相近的板子代替。']] },
@@ -33,10 +33,14 @@ const CODES = {
   FILE_NEEDED: { zh: ['需要使用者在应用里选择一个文件。', ['页面已经打开。告诉使用者点哪个按钮，然后重新调用 plan_task。']] },
   FILE_REFUSED: { zh: ['这个文件不适合这块开发板，没有设置可以改变这一点。', ['用一条消息说清：文件哪里不对（是给普通电脑的，或者太新）、需要哪一种、在哪个地址下载。']],
     match: /^(This ISO|The file is not a|The image is incomplete|This is one part of a split image|This update\.img|The update\.img|This firmware is for)/ },
+  WINDOWS_UNSURE: { zh: ['这块开发板需要 Windows 11 23H2 或更新版本。选的文件可能是 22H2，也可能是 23H2，应用无法分辨，所以不用它继续。文件没有坏。', ['用一句话说明，然后请使用者换一个 ISO：从计划里的地址下载 ARM64 版 23H2 或更新版本。选择文件的按钮还在页面上。']] },
   LISTS_NOT_LOADED: { zh: ['应用没能加载列表，通常是没有连上网络。', ['问浏览器能不能打开网页，然后再试。']],
     match: /^(GitHub answered|Armbian answered|Armbian's image index)/ },
   PLAN_BLOCKED: { zh: ['现在这样做不了，原因在计划的 blocked 里。', ['用一句日常的话说明原因，以及怎样可以解决。']] },
-  PLAN_UNKNOWN: { zh: ['这个计划太旧了，或者已经用过。', ['重新调用 plan_task。']] },
+  PLAN_UNKNOWN: { zh: ['没有这个编号的计划。', ['重新调用 plan_task。']] },
+  PLAN_TOO_OLD: { zh: ['这个计划超过 10 分钟，已经失效。文件不用重新下载。', ['重新调用 plan_task，内容相同就直接继续，不用再问一遍使用者。']] },
+  PLAN_USED: { zh: ['这个计划已经用过一次。每个计划只能提出一次请求。', ['先调用 get_progress 看请求的情况。要再提出请求，重新调用 plan_task。']] },
+  CHOICE_KEPT: { zh: ['使用者保留了自己在应用里的选择。details 或 chosen_now 里是现在的选择。', ['不要再为同一件事提出改变。问使用者想要哪一个，然后按现在的选择做计划，或请使用者自己在页面上改。']] },
   PLAN_CHANGED: { zh: ['计划做好之后情况有变化。', ['重新调用 plan_task，说明哪里不同。']],
     match: /was replaced or changed after it was checked/ },
   REFUSED_BY_PERSON: { zh: ['使用者点了“不开始”，没有写入任何内容。', ['问使用者想怎么做，不要自己再打开窗口。']],

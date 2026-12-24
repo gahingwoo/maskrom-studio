@@ -14,14 +14,14 @@ export interface TaskFacts {
   needs: Array<'windows_file' | 'factory_file' | 'drive'>;
 }
 
-/** The task as Simple mode does it, Windows alone; null when Simple mode does not have it for the board. */
-export function taskFacts(b: WoaBoard, task: SimpleTask): TaskFacts | null {
+/** The task as Simple mode does it, Windows alone; null when Simple mode does not have it for the board. `keeps`: the board's firmware can start Armbian, so it stays. */
+export function taskFacts(b: WoaBoard, task: SimpleTask, keeps = true): TaskFacts | null {
   if (!simpleTasks(b).includes(task)) return null;
   const target = simpleWindowsTarget(b);
   const to = armbianTargets(b)[0] ?? 'emmc';
   const toDrive = (task === 'armbian' && to === 'drive') || task === 'factory-card';
   const windowsToDrive = task === 'windows' && target !== 'emmc';
-  const keep = task === 'armbian' && armbianKeepOffered(b, to);
+  const keep = task === 'armbian' && keeps && armbianKeepOffered(b, to);
   return {
     fn: maskromFunction({ task, onBoard: false, toDrive, windowsToDrive, boardFirst: toDrive && keep, keep }),
     storage: toDrive || windowsToDrive ? 'drive' : b.firmwareStorage === 'spinor' ? 'spinor' : 'emmc',

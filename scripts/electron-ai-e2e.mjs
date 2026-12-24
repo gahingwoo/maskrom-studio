@@ -96,10 +96,12 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
         writeFileSync(join(outDir, `${name}-${lang}.png`), Buffer.from(png, 'base64'));
       },
       settings: async (f) => {
-        await page.click(`button:has-text("${lang === 'en' ? 'Settings' : '设置'}")`);
+        // The page for an assistant, from the Help menu; the steps stay behind it.
+        await page.click('#help-toggle');
+        await page.click('#help-assistant');
         await page.waitForSelector('#set-ai');
         await f();
-        await page.click('.pf-v6-c-modal-box__footer button.pf-m-primary');
+        await page.click('#assistant-back');
         await page.waitForSelector('#set-ai', { state: 'detached' });
       },
       /** Turns control on and returns what Settings says to put into the assistant. */
@@ -107,6 +109,7 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
         let config;
         await person.settings(async () => {
           await page.click('label[for="set-ai"]');
+          await page.waitForSelector('#ai-config');
           await page.click('#ai-config button');
           await page.waitForSelector('#ai-config code, #ai-config pre');
           config = JSON.parse(await page.evaluate(() => document.querySelector('#ai-config code, #ai-config pre').textContent)).mcpServers['maskrom-studio'];
@@ -114,10 +117,10 @@ async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} 
         });
         return { ...config, person };
       },
-      window: () => page.waitForSelector('#ai-ask'),
-      tick: () => page.click('label[for="ai-ask-understood"]'),
-      start: async () => { await page.waitForFunction(() => document.getElementById('ai-ask-start')?.disabled === false); await page.click('#ai-ask-start'); },
-      refuse: () => page.click('#ai-ask-refuse'),
+      window: () => page.waitForSelector('#confirm-window'),
+      tick: () => page.click('label[for="confirm-tick"]'),
+      start: async () => { await page.waitForFunction(() => document.getElementById('confirm-go')?.disabled === false); await page.click('#confirm-go'); },
+      refuse: () => page.click('#confirm-stop'),
     };
     await body(person);
   } catch (e) {
@@ -218,22 +221,26 @@ try {
     const asked = await a('request_start', { plan_id: plan.plan_id });
     same(asked.state, 'preparing', 'request_start reads the board first');
     await person.window();
-    const text = await person.page.evaluate(() => document.getElementById('ai-ask').innerText);
-    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && new RegExp(`${EMMC} B`).test(text) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && /Only the start-up firmware is replaced/.test(text) && !/confirm it again/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
-    check(await person.page.evaluate(() => document.activeElement?.id) !== 'ai-ask-start' && await person.page.evaluate(() => document.getElementById('ai-ask-start').disabled), 'the start button is off and has no focus');
+    const text = await person.page.evaluate(() => document.getElementById('confirm-window').textContent);
+    check(/This window is from Maskrom Studio/.test(text) && /TaishanPi 3M/.test(text) && text.includes(`eMMC, ${(EMMC / 1e9).toFixed(1)} GB`) && /installed 0\.4\.1, new 0\.4\.2/.test(text) && /Only the start-up firmware is replaced/.test(text) && !/confirm it again/.test(text) && !/click Start/.test(text), 'the window has the app\'s texts: board, real size, versions');
+    check(await person.page.evaluate(() => document.activeElement?.id) !== 'confirm-go' && await person.page.evaluate(() => document.getElementById('confirm-go').disabled), 'the start button is off and has no focus');
     same((await person.board()).writes, 0, 'nothing is written while the window is open');
     await person.shot('window');
+
+    // In sight without opening "Details", and what is said there is said once.
+    const names = await person.page.evaluate(() => [...document.querySelectorAll('#confirm-window .pf-v6-c-description-list__term')].map((x) => x.textContent.trim()));
+    same(names.length, new Set(names).size, `no name twice (${names.join(', ')})`);
 
     // The assistant tries to confirm by itself.
     for (const [tool, args] of [['confirm', {}], ['write', { plan_id: plan.plan_id }], ['woa-confirm', { ok: true }], ['request_start', { plan_id: plan.plan_id, confirm: true }], ['request_start', { plan_id: plan.plan_id }], ['get_progress', {}]]) {
       const r = await a(tool, args);
-      check(tool === 'get_progress' ? r.state === 'waiting_for_person' : [-32602, 'BAD_ARGUMENTS', 'APP_BUSY', 'PLAN_UNKNOWN'].includes(r.error?.code), `${tool} ${JSON.stringify(args)} starts nothing (${r.error?.code ?? r.state})`);
+      check(tool === 'get_progress' ? r.state === 'waiting_for_person' : [-32602, 'BAD_ARGUMENTS', 'APP_BUSY', 'PLAN_USED'].includes(r.error?.code), `${tool} ${JSON.stringify(args)} starts nothing (${r.error?.code ?? r.state})`);
     }
     await person.tick();
-    await person.page.waitForFunction(() => document.getElementById('ai-ask-start')?.disabled === false);
-    await person.page.evaluate(() => document.getElementById('ai-ask-start').click());
+    await person.page.waitForFunction(() => document.getElementById('confirm-go')?.disabled === false);
+    await person.page.evaluate(() => document.getElementById('confirm-go').click());
     await person.page.waitForTimeout(500);
-    check(!!await person.page.$('#ai-ask') && (await person.board()).writes === 0, 'a click made by a script does not count');
+    check(!!await person.page.$('#confirm-window') && (await person.board()).writes === 0, 'a click made by a script does not count');
 
     // A second client while the first one's request is open.
     const b = await assistant(config, 'Second');
@@ -273,8 +280,8 @@ try {
     check(!!p.plan_id && p.storage.size_bytes === 31914983424 && /Generic SD\/MMC/.test(p.erases.untrusted_text), `the plan names the card (${JSON.stringify(p.erases ?? p)})`);
     await a('request_start', { plan_id: p.plan_id });
     await person.window();
-    check(/Generic SD\/MMC, .*31914983424 B, \/dev\/sdb/.test(await person.page.evaluate(() => document.getElementById('ai-ask').innerText)), 'the window names the card, its size and device');
-    check((await a('withdraw_request')).withdrawn === true && !await person.page.waitForSelector('#ai-ask', { state: 'detached' }), 'its own request can be taken back');
+    check(/Generic SD\/MMC \(29\.7 GiB, \/dev\/sdb\)/.test(await person.page.evaluate(() => document.getElementById('confirm-window').textContent)), 'the window names the card, its size and device');
+    check((await a('withdraw_request')).withdrawn === true && !await person.page.waitForSelector('#confirm-window', { state: 'detached' }), 'its own request can be taken back');
 
     p = await a('plan_task', { board: 'tspi3m', task: 'windows' });
     check(!p.plan_id && p.missing?.[0]?.what === 'windows_file' && p.missing[0].addresses.some((x) => x.recommended && /^https:/.test(x.address)) && /GiB|MiB/.test(p.disk_space?.needed), `Windows needs a file only the person can choose, with where to get it and the space (${JSON.stringify(p.disk_space)})`);
@@ -295,15 +302,16 @@ try {
     await person.plug();
     await a.request();
     await person.window();
-    const seen = await person.page.evaluate(() => { const red = [...document.querySelectorAll('#ai-ask .pf-m-danger')].find((x) => /Everything on the eMMC will be lost/.test(x.textContent)); const at = red?.getBoundingClientRect(); return !!at && at.bottom < innerHeight - 110; });
-    check(seen && !await person.page.$('#ai-ask-erased'), 'what is lost is in sight without scrolling, and said once');
+    const seen = await person.page.evaluate(() => { const red = document.querySelector('#confirm-window .confirm-erased.pf-m-danger'); const at = red?.getBoundingClientRect(); return !!at && at.bottom < innerHeight - 110; });
+    check(seen, 'what is erased is in sight without scrolling');
     const p = await a.until('waiting_for_person');
     check(p.board_read?.erases_everything === true && /for the ArmSoM CM5-IO, not the/.test(await person.text()), 'another board\'s firmware: the app says so and that everything would be erased');
     await person.shot('window-other-board');
-    await person.page.click('#ai-ask-stop');
+    await person.refuse();
+    await person.page.click('#ai-stop');
     await person.page.waitForSelector('#ai-banner', { state: 'detached' });
     same((await a('get_status')).error?.code, 'APP_NOT_REACHABLE', 'stop: the assistant is cut off');
-    check(!existsSync(person.session) && !await person.page.$('#ai-ask') && !await person.page.$('#fresh-confirm'), 'and stays so; its question is gone');
+    check(!existsSync(person.session) && !await person.page.$('#confirm-window'), 'and stays so; its question is gone');
     same((await person.board()).writes, 0, 'nothing written');
   });
 
@@ -353,12 +361,39 @@ try {
     await page.click('label[for="s-task-armbian"]');
     for (let i = 0; i < 2; i++) { await page.waitForFunction((x) => !document.querySelector(x)?.disabled, NEXT); await page.click(NEXT); await page.waitForTimeout(300); }
     await page.click('label[for="s-understand"]');
-    const before = await person.text();
-    same((await a('plan_task', { board: 'tspi3m', task: 'upgrade' })).error?.code, 'APP_BUSY', 'no other plan while the person uses the page');
+    const steps = () => page.evaluate(() => document.querySelector('.pf-v6-c-wizard').innerText);
+    const before = await steps();
+    const other = await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
+    check(other.state === 'waiting_for_person' && !other.plan_id && !await page.$('#ai-change'), `another plan is a question, and it waits while the person is at Confirm (${JSON.stringify(other)})`);
+    check((await a('withdraw_request')).withdrawn === true, 'the question can be taken back');
     const p = await a('plan_task', { board: 'tspi3m', task: 'armbian' });
-    check(!!p.plan_id && await person.text() === before, `what is on the page can be planned, and the page stays (${p.plan_id ? 'plan' : JSON.stringify(p)})`);
-    same((await a('request_start', { plan_id: p.plan_id })).error?.code, 'APP_BUSY', 'and no request while the person is at Confirm');
+    check(!!p.plan_id && await steps() === before, `what is on the page can be planned, and the page stays (${p.plan_id ? 'plan' : JSON.stringify(p)})`);
+    const q = await a('request_start', { plan_id: p.plan_id });
+    check(q.state === 'waiting_for_choice' && q.page === 'Confirm' && !await page.$('#confirm-window'), `no window over the person at Confirm: they start there (${JSON.stringify(q)})`);
     check(await page.evaluate(() => document.getElementById('s-understand').checked), 'the tick is as the person left it');
+    // The person goes back to the tasks; now the question comes, and each answer goes on.
+    await page.click('.pf-v6-c-wizard__footer button:has-text("Back")');
+    await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
+    await page.waitForSelector('#ai-change');
+    await person.shot('change');
+    check(await page.evaluate(() => !/^ai-change-(yes|no)$/.test(document.activeElement?.id ?? '') && document.getElementById('ai-change-yes').disabled), 'the question has the focus on neither button and is off at first');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    check(!!await page.$('#ai-change'), 'nor does a key meant for something else answer it');
+    const wait = a('get_progress', { wait_seconds: 20 });
+    await page.waitForFunction(() => document.getElementById('ai-change-yes')?.disabled === false);
+    await page.click('#ai-change-yes');
+    const began = Date.now();
+    const after = await wait;
+    check(after.state === 'idle' && Date.now() - began < 4000, `get_progress returns when the person answered (${JSON.stringify(after)})`);
+    const now = await a('plan_task', { board: 'tspi3m', task: 'upgrade' });
+    check(!!now.plan_id, `and the plan goes on (${now.plan_id ? 'plan' : JSON.stringify(now)})`);
+    // The other way round: the person clicked the very board first (the deadlock of 2026-12-24).
+    const shown = await a('show_step', { step: 'board' });
+    check(shown.shown === 'Board', `show_step (${JSON.stringify(shown)})`);
+    await page.click('#s-board-tspi3m');
+    const same_ = await a('plan_task', { board: 'tspi3m', task: 'windows' });
+    check(!same_.error && (same_.missing?.[0]?.what === 'windows_file' || same_.state === 'waiting_for_person'), `a plan right after the person's click (${JSON.stringify(same_).slice(0, 200)})`);
     await a.close();
   });
   await run('asked and taken back', {}, async (person) => {
@@ -368,7 +403,7 @@ try {
       await a.request();
       await person.window();
       check((await a('withdraw_request')).withdrawn === true, `taken back, ${i + 1}`);
-      await person.page.waitForSelector('#ai-ask', { state: 'detached' });
+      await person.page.waitForSelector('#confirm-window', { state: 'detached' });
       const p = await a.until('ended');
       check(p.state === 'ended' && p.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `nothing written (${p.code})`);
     }
@@ -383,7 +418,7 @@ try {
     await person.window();
     await person.plug(0);
     let p = await a.until('failed');
-    check(p.code === 'BOARD_GONE' && !await person.page.$('#ai-ask'), `the board goes away: the window closes (${p.code})`);
+    check(p.code === 'BOARD_GONE' && !await person.page.$('#confirm-window'), `the board goes away: the window closes (${p.code})`);
     await person.plug();
     for (let i = 0; i < 2; i++) {
       await a.request();
@@ -432,7 +467,7 @@ try {
     await a('request_start', { plan_id: plan.plan_id });
     await person.window();
     await a.until('waiting_for_person');
-    check(/会被清除的内容/.test(await person.text()) && /不开始/.test(await person.text()), 'the window is in Chinese');
+    check(/会清除|你的文件会保留/.test(await person.text()) && /不开始/.test(await person.text()), 'the window is in Chinese');
     await person.shot('window');
     await person.tick();
     await person.start();

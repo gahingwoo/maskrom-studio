@@ -28,6 +28,8 @@
 
 用这个 ISO [安装 Windows](windows.md#装到-emmc)。应用会先读取它，不适合你的开发板时会说明。
 
+别的软件可能把 23H2 的 ISO 显示为“22621”。应用会查看映像内部，显示装好后的版本：23H2（22631）。如果分不清是 22H2 还是 23H2，泰山派 4M 需要换一个 ISO，其他开发板两个版本都能用。
+
 ## Windows 10 22H2
 
 步骤相同，从 <https://uupdump.net/known.php?q=19045+arm64> 开始：选最新的 **"Feature update to Windows 10, version 22H2 (19045.xxxx) arm64"**。推荐 Windows 11 23H2。

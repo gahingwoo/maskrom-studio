@@ -58,7 +58,10 @@ describe('boards (edk2-webflash data)', () => {
     const m = maskromSteps(b);
     expect(m.steps.join(' ')).toMatch(/GND and MSK.*micro HDMI/);
     expect(m.note).toMatch(/REC/);
-    expect(maskromSteps(woaBoard('tspi3m')!).steps).toEqual(woaBoard('tspi3m')!.webflash!.maskrom);
+// The TaishanPi 3M's own: the RECOVERY key first (edk2-rk3576 0.6.3), the pads for a board without that firmware.
+    expect(maskromSteps(woaBoard('tspi3m')!).steps.join(' ')).toMatch(/OTG\+DP.*RECOVERY.*count to three/);
+    expect(maskromSteps(woaBoard('tspi3m')!).note).toMatch(/0\.6\.3 or later.*MSK/);
+    expect(maskromSteps(woaBoard('cm5io')!).steps).toEqual(woaBoard('cm5io')!.webflash!.maskrom);
     // Never taken for the board the app runs on.
     expect(boardFromIds(['lckfb,tspi-rk3566', 'rockchip,rk3566'], null)).toBeNull();
   });

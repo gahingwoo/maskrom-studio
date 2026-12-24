@@ -16,7 +16,7 @@
 
 | 开发板 | 固件位置 | Windows 装到 | MaskROM | Windows 和 Armbian 同时装 |
 |---|---|---|---|---|
-| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 短接 MSK 焊盘，或在固件里按 F4 | 都装在 eMMC 上 |
+| JLCLab (LCKFB) TaishanPi 3M | eMMC | eMMC、SD 卡 | 按住 RECOVERY 键上电（固件 0.6.3 或更新版本），否则短接 MSK 焊盘 | 都装在 eMMC 上 |
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡 |
 | Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡 |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
@@ -44,7 +44,7 @@
 - [使用说明](docs/zh-CN/use.md)：每项功能的步骤
 - [故障排除](docs/zh-CN/troubleshooting.md)
 - [获取 Windows 11 23H2 ARM64 映像](docs/zh-CN/windows-image.md)
-- [应用访问哪些网站、保存什么](docs/network.md)（英文）
+- [应用访问哪些网站、保存什么](docs/zh-CN/network.md)
 - [AI 助手](docs/zh-CN/ai-assistant.md)：由助手一步一步带你操作
 - [截图](docs/screenshots.md)
 - 想改点什么？看[参与进来](CONTRIBUTING.zh-CN.md)，一个晚上就够

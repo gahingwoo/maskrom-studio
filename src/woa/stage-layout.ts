@@ -26,7 +26,7 @@
 // partitions and extends Windows over them. See docs/dev/design.md.
 
 import { FatVolume } from './fat32';
-import { maxBuild, versionIni } from '../shared/windows-version';
+import { maxBuild, releaseLabel, versionIni, windowsVersion } from '../shared/windows-version';
 import {
   buildGpt, findFirmwarePartition, parsePrimaryGpt, randomGuid, SECTOR, TYPE_BASIC_DATA,
   FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, type GptPartition, type GptTable,
@@ -193,6 +193,8 @@ export function planStage(o: StageInput): StagePlan {
   let removed: GptPartition[] = [];
   let table: ReturnType<typeof parsePrimaryGpt> | null = null;
   if (!o.board.windowsTargets.includes(target)) throw new StageError(targetRefusal(o.board, target));
+  // The page refuses such an image when it is chosen; here nothing gets past it, whatever the page thought it was for.
+  if (!windowsVersion(o.image.build, o.board.soc)) throw new StageError(`${releaseLabel(o.image.build)} is not installed on the ${o.board.name} (${o.board.soc}). Choose the Windows file for this board again. Nothing was written.`);
   // Windows onto the board's NVMe drive: the disk written here is the SD card WinPE starts from.
   const viaSd = target === 'board-nvme';
   if (viaSd && !o.board.boardNvme) throw new StageError(`The app does not know the NVMe slot of the ${o.board.name}. Nothing was written.`);

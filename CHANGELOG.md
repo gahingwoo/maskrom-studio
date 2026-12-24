@@ -8,6 +8,12 @@ New:
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- Question marks explain the words a beginner may not know, and the new Help
+  menu leads to the guide, a report and the AI assistant.
+- One question before every write, short and complete at any window size: the
+  board, what is erased, what is installed and how long it takes.
+- TaishanPi 3M: with our firmware 0.6.3 or later, hold the RECOVERY key while
+  you power on instead of touching the pads.
 - Partitions (Advanced mode, "Rockchip tools"): see the partition table of a
   board, back up, write or erase one partition or a range of sectors, and save
   or import the table. Linux and macOS.
@@ -44,6 +50,15 @@ Safer:
 
 Fixed:
 
+- Another board after the Windows file was chosen: the file is checked again
+  for that board. Before, a file its chip cannot run could be written.
+- A card that is too small for the image you choose later is not kept.
+- After most of a write could not be read back, the page says so instead of
+  only "done". That is normal for a board over USB: its loader allows it only
+  for the first 32 MiB.
+- Microsoft's Windows 11 23H2 ARM64 ISO was taken for 22H2 and refused on the
+  TaishanPi 4M. The app now looks inside the image for the version you get;
+  Windows 10 22H2 ISOs are named correctly too.
 - TaishanPi 1M: Windows did not start with the board's default settings. The
   install now turns on ACPI and sets the CPU clock to 1416 MHz, which needs no
   fan. A clock you chose stays.

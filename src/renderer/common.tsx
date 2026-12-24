@@ -1,17 +1,18 @@
 // Pieces of the page that came from Roxora Imager's App.tsx unchanged but
 // for the names: the shell, step layout, copy blocks, the driver note, and
 // the update and settings dialogs. Offer changes here back to Roxora Imager.
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Alert, Button, Checkbox, CodeBlock, CodeBlockAction, CodeBlockCode, Content, DescriptionList,
-  DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection, Flex, FlexItem, Form,
+  DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, ExpandableSection, Flex, FlexItem, Form,
   FormGroup, FormHelperText, FormSection, HelperText, HelperTextItem, List, ListItem, OrderType, Masthead, Menu, MenuContent, MenuItem, MenuList, MastheadBrand, MastheadContent, MastheadLogo, MastheadMain, Modal, ModalBody, ModalFooter,
   MenuToggle, ModalHeader, Page, Progress, Select, SelectList, SelectOption, ProgressMeasureLocation, Spinner, Stack, StackItem, Switch, Title, ToggleGroup,
   ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
 } from '@patternfly/react-core';
 import { CogIcon } from '@patternfly/react-icons/dist/esm/icons/cog-icon';
 import { GlobeIcon } from '@patternfly/react-icons/dist/esm/icons/globe-icon';
+import { QuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/question-circle-icon';
 import { SlidersHIcon } from '@patternfly/react-icons/dist/esm/icons/sliders-h-icon';
 import { TimesIcon } from '@patternfly/react-icons/dist/esm/icons/times-icon';
 import { formatBytes } from '../shared/format';
@@ -20,6 +21,7 @@ import type { CacheInfo } from '../main/cache';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import type { Theme } from './theme';
+import { AssistantPageContext, Help, Para } from './help';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
 import { WOA_BOARDS } from '../woa/boards';
@@ -34,8 +36,8 @@ export const api = window.imager;
  * a masthead, then one wizard that fills the rest of the window, its step
  * nav running the full height and its footer pinned to the bottom.
  */
-export function Shell({ children, onSettings, mode, onMode }: {
-  children: React.ReactNode; onSettings: () => void;
+export function Shell({ children, onSettings, mode, onMode, onAbout }: {
+  children: React.ReactNode; onSettings: () => void; onAbout: () => void;
   /** Simple or Advanced, shown at md and wider; narrower, Settings has it. */
   mode?: UiMode | null; onMode?: (m: UiMode) => void;
 }) {
@@ -66,6 +68,7 @@ export function Shell({ children, onSettings, mode, onMode }: {
                   <span lang={lang}>{LANG_NAMES[lang]}</span>
                 </Button>
               </ToolbarItem>
+              <ToolbarItem><HelpMenu onAbout={onAbout} /></ToolbarItem>
               <ToolbarItem>
                 <Button variant="plain" icon={<CogIcon />} onClick={onSettings}>{t('settings')}</Button>
               </ToolbarItem>
@@ -80,6 +83,26 @@ export function Shell({ children, onSettings, mode, onMode }: {
       {children}
       {langOpen && <LangModal onClose={() => setLangOpen(false)} />}
     </Page>
+  );
+}
+
+/** The Help menu, as Cockpit has it in its masthead: the assistant's page, the guide, a report, About. */
+function HelpMenu({ onAbout }: { onAbout: () => void }) {
+  const { t, lang } = useI18n();
+  const [open, setOpen] = useState(false);
+  const assistant = useContext(AssistantPageContext);
+  const docs = `https://github.com/gahingwoo/maskrom-studio/blob/main/docs/${lang === 'en' ? '' : 'zh-CN/'}`;
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen} onSelect={() => setOpen(false)} popperProps={{ position: 'end' }}
+      toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
+      <DropdownList>
+        {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
+        <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
+        <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
+        <DropdownItem id="help-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.open')}</DropdownItem>
+        <DropdownItem id="help-about" onClick={onAbout}>{t('about.open')}</DropdownItem>
+      </DropdownList>
+    </Dropdown>
   );
 }
 
@@ -123,7 +146,7 @@ export function StepPage({ title, lead, notices, children }: {
     <Stack hasGutter className="step">
       <StackItem>
         <Title headingLevel="h2">{title}</Title>
-        {lead && <Content component="p" className="step-lead">{lead}</Content>}
+        {lead && <Para className="step-lead">{lead}</Para>}
       </StackItem>
       {notices}
       {children}
@@ -152,18 +175,31 @@ export function RockusbTestNote() {
   return api.rockusb?.test ? <Alert isInline variant="info" className="maskrom-test" title={t('maskrom.test')}>{t('maskrom.test.text')}</Alert> : null;
 }
 
+/** Linux: installed as a package, which has the USB rule, or run as an AppImage; null when it cannot be told (a build from source). */
+function useLinuxKind(): 'package' | 'appimage' | null {
+  const [kind, setKind] = useState<'package' | 'appimage' | null>(null);
+  useEffect(() => {
+    if (api.platform !== 'linux') return;
+    // What an assistant would start is this copy of the app: packages install to /opt (packaging/nfpm.yaml).
+    api.ai?.state().then(({ launcher }) => setKind(launcher.command.startsWith('/opt/maskrom-studio/') ? 'package' : /\.AppImage$/i.test(launcher.command) ? 'appimage' : null)).catch(() => {});
+  }, []);
+  return kind;
+}
+
+/** What this computer needs before it can use a board over USB. */
 export function DriversNote() {
   const { t } = useI18n();
+  const kind = useLinuxKind();
+  if (api.platform === 'linux' && kind === 'package') return <Content component="p">{t('drivers.linux.package')}</Content>;
   if (api.platform === 'linux') {
     return (
       <>
-        <Content component="p">{t('drivers.linux')}</Content>
+        <Para>{t(kind === 'appimage' ? 'drivers.linux.appimage' : 'drivers.linux')} <Help id="usbDriver" /></Para>
         <CopyBlock text={'echo \'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", TAG+="uaccess"\' | sudo tee /etc/udev/rules.d/70-maskrom-studio.rules\nsudo udevadm control --reload-rules && sudo udevadm trigger'} />
       </>
     );
   }
-  if (api.platform === 'win32') return <Content component="p">{t('noboard.windows')}</Content>;
-  return <Content component="p">{t('drivers.mac')}</Content>;
+  return <Para>{t('drivers.note')} <Help id="usbDriver" /></Para>;
 }
 
 /** Copy text: through the main process in the desktop app (the page has no clipboard permission), else the browser's clipboard. */
@@ -303,7 +339,7 @@ function checkWords(c: UpdateCheck, t: T): string {
 
 type AppSettings = { updateCheck: boolean; appChannel: Channel; firmwareChannel: Channel; resetAfterMaskrom: boolean };
 
-export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdate, writing, onAbout, onFirmwareChannel, mode, onMode, assistant }: {
+export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdate, writing, onAbout, onFirmwareChannel, mode, onMode, onAssistant }: {
   mode?: UiMode | null; onMode?: (m: UiMode) => void;
   /** The firmware tier changed: the releases are read again. */
   onFirmwareChannel?: () => void;
@@ -315,8 +351,8 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
   /** The user wants it. */
   onUpdate: () => void;
   writing: boolean;
-  /** The section for AI assistants (assistant.tsx). */
-  assistant?: React.ReactNode;
+  /** Opens the page for an AI assistant (assistant-page.tsx). */
+  onAssistant?: () => void;
 }) {
   const { t, lang, setLang, msg } = useI18n();
   const [s, setS] = useState<AppSettings | null>(null);
@@ -326,7 +362,8 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
   const [clearAsk, setClearAsk] = useState(false);
   const [alsoNv, setAlsoNv] = useState(false);
   const [cleared, setCleared] = useState<string | null>(null);
-  useEffect(() => { if (open) { api.getSettings().then(setS); setCheck(null); setCleared(null); api.cacheInfo().then(setCache); } }, [open]);
+  const [aiOn, setAiOn] = useState(false);
+  useEffect(() => { if (open) { api.ai?.state().then((x) => setAiOn(x.on)).catch(() => {}); api.getSettings().then(setS); setCheck(null); setCleared(null); api.cacheInfo().then(setCache); } }, [open]);
   const cacheBytes = cache ? cache.images.bytes + cache.loaders.bytes : 0;
   const doClear = async () => {
     const r = await api.clearCache({ nvdata: alsoNv });
@@ -366,7 +403,7 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
                 <Switch id="set-update" label={t('settings.updateCheck')} isChecked={s.updateCheck}
                   onChange={(_e, v) => { set({ updateCheck: v }); }} />
               </FormGroup>
-              <FormGroup fieldId="app-channel" label={t('settings.tier')} role="group">
+              <FormGroup fieldId="app-channel" label={t('settings.tier')} labelHelp={<Help id="tier" />} role="group">
                 <ChannelPicker id="app-channel" label={t('settings.tier')} value={s.appChannel}
                   onChange={(c) => { set({ appChannel: c }).then(checkNow); }} />
               </FormGroup>
@@ -384,7 +421,7 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
             </FormSection>
             {/* Simple mode always uses the stable releases (App.tsx toSimple). */}
             {mode !== 'simple' && <FormSection title={t('settings.fwChannel')} titleElement="h3">
-              <FormGroup fieldId="fw-channel" label={t('settings.tier')} role="group">
+              <FormGroup fieldId="fw-channel" label={t('settings.tier')} labelHelp={<Help id="tier" />} role="group">
                 <ChannelPicker id="fw-channel" label={t('settings.tier')} value={s.firmwareChannel} help={t('settings.fwChannel.help')}
                   onChange={(c) => { set({ firmwareChannel: c }).then(() => onFirmwareChannel?.()); }} />
               </FormGroup>
@@ -395,7 +432,14 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
                   onChange={(_e, v) => { set({ resetAfterMaskrom: v }); }} />
               </FormGroup>
             </FormSection>
-            {assistant}
+            {onAssistant && (
+              <FormSection title={t('ai.settings')} titleElement="h3">
+                <FormGroup fieldId="open-assistant">
+                  <Content component="p">{t('aip.settings', { state: t(aiOn ? 'aip.settings.on' : 'aip.settings.off') })}</Content>
+                  <Button id="open-assistant" variant="link" isInline onClick={onAssistant}>{t('aip.settings.open')}</Button>
+                </FormGroup>
+              </FormSection>
+            )}
             <FormSection title={t('cache.label')} titleElement="h3">
               <FormGroup fieldId="clear-cache">
                 <Content component="p">{cache ? t('cache.size', { size: formatBytes(cacheBytes), files: cache.images.files + cache.loaders.files }) : t('cache.looking')}</Content>
@@ -507,7 +551,7 @@ export function AboutModal({ open, onClose }: { open: boolean; onClose: () => vo
   const rows: Array<[string, React.ReactNode]> = [
     [t('about.version'), t('about.version.value', { version: api.version, commit: BUILD.commit, date: BUILD.date })],
     [t('about.design'), `PatternFly ${BUILD.patternfly}`],
-    [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/network.md`, t('about.details'))}</>],
+    [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/${lang === 'en' ? '' : 'zh-CN/'}network.md`, t('about.network.list'))}</>],
     [t('about.kept'), <span className="selectable">{t('about.kept.value', { path: api.dataDir })}</span>],
     [t('about.images'), t('about.images.value')],
     [t('about.boards'), WOA_BOARDS.map((b) => b.name).join(lang === 'en' ? ', ' : '、')],

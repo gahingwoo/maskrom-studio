@@ -1,24 +1,31 @@
 # What Maskrom Studio contacts, and what it keeps
 
-No analytics, no telemetry. Links to Windows sources and board makers' pages
-open in your browser.
+[简体中文](zh-CN/network.md)
 
-## Network
+Maskrom Studio collects no statistics and has no telemetry. It connects to the
+sites below and to no others.
 
-| Host | When | What |
+## Sites
+
+| Site | When | What for |
 |---|---|---|
-| github.com, the `catalog` release of gahingwoo/maskrom-studio | at start | catalog.json: the release lists below and their small files in one, made every hour; without it GitHub is asked itself |
-| GitHub API and release downloads | at start | the releases of gahingwoo/edk2-rk3576 (firmware) and gahingwoo/woa-rockchip (WinPE, RK3576 tools); files are downloaded only when a write needs them, checked against the release's SHA-256 |
-| raw.githubusercontent.com | at start | each woa-rockchip release's `tools/rk3576-drivers/drivers.tsv` (a few KB), to tell whether its driver package has Windows 10 drivers |
-| raw.githubusercontent.com | first MaskROM use | the loader pieces from rockchip-linux/rkbin at a pinned commit, checked against pinned SHA-256 values, then kept |
-| raw.githubusercontent.com (armbian/firmware), gitlab.com (linux-firmware) | Windows chosen | the Wi-Fi, Bluetooth and GPU firmware files of the board at a pinned commit, checked against pinned SHA-256 values; one that cannot be downloaded is fetched by Windows at its first start |
-| github.armbian.com | Armbian chosen | Armbian's image index (armbian-images.json, about 5 MB) |
-| dl.armbian.com and its mirror | Armbian chosen | the image's .sha and .asc, its last 64 KiB (decompressed size), then the image, checked against both |
-| github.com/PowerShell/Win32-OpenSSH | SSH server chosen | the pinned OpenSSH-ARM64.zip |
-| dl.google.com | Chrome chosen (in the recommended trimming) | Google's arm64 enterprise MSI |
-| GitHub | once a day, if update checks are on | the releases of gahingwoo/maskrom-studio |
+| github.com | At start, once a day for a new version of the app, and when a job needs a file | The release lists (one file, made every hour), the firmware, the Windows tools and drivers, app updates. Also OpenSSH, Charsiu Desktop and a USB driver, if the install has them |
+| api.github.com | When that one file cannot be read, and for app updates | The same release lists, asked one by one |
+| raw.githubusercontent.com | First write over USB; Windows chosen | Rockchip's loader; the list of drivers; Wi-Fi and Bluetooth firmware for the board |
+| gitlab.com | Windows chosen, on boards whose devices need it | Firmware files of the linux-firmware project |
+| github.armbian.com | Armbian chosen | The list of Armbian images |
+| dl.armbian.com | Armbian chosen | The image, its checksum and its signature |
+| dl.google.com | Chrome chosen (part of the recommended clean-up of Windows) | The Chrome installer |
 
-Downloads use https only. A file is taken only from the release that lists it.
+github.com and dl.armbian.com pass a download on to their own servers or
+mirrors. Every download uses https. Files are checked against a checksum
+before they are used.
+
+Links (where to get Windows, makers' pages, a problem report) open in your
+browser. A problem report is sent only when you send it there.
+
+With the AI assistant on, what the assistant reads goes to the company that
+provides it: [AI assistant](ai-assistant.md#what-it-reads).
 
 ## Tiers: Stable, Prerelease, CI
 
@@ -43,8 +50,7 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
 - `loaders/`: the MaskROM loader built from rkbin.
 - `ai/`, once the [AI assistant](ai-assistant.md) was turned on: what connects
   the assistant to the app, on this computer only. No network port is opened.
-  When an assistant asks for the state, the app checks that the address of its
-  release lists answers.
+  When an assistant asks for the state, the app checks that github.com answers.
 
 **Settings**, **Clear cache** deletes `images/` and `loaders/`. The copies in
 `nvdata-backups/` stay unless you tick their box.
