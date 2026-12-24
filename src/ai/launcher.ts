@@ -10,13 +10,14 @@ import { join } from 'node:path';
 import { AppClient } from './client';
 import { runCli } from './cli';
 import { serveMcp } from './mcp';
+import { sessionFile } from './session-file';
 
 declare const __APP_VERSION__: string;
 
 const args = process.argv.slice(2);
 const mcp = args[0] === 'mcp' && args.length === 1;
 const lang = /^zh(?!.*(TW|HK|Hant))/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'zh-CN' as const : 'en' as const;
-const app = new AppClient(join(__dirname, 'session.json'), mcp ? 'mcp' : 'cli', lang);
+const app = new AppClient(sessionFile(__dirname), mcp ? 'mcp' : 'cli', lang);
 const version = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 
 /** The app this runs on: an AppImage by its file, on macOS its bundle, so that the window comes to the front. */

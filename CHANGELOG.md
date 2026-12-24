@@ -16,6 +16,8 @@ New:
   looks, plans, asks and waits, with tables or JSON. You start the write in
   the app:
   [Command line](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/command-line.md).
+- After an installation, type `maskrom-studio status` in a terminal. On a Mac
+  and for the AppImage a button on the page "AI assistant" installs the command.
 - Repair a Windows on the board that no longer starts: save its logs, turn
   drivers off and on, go back to the driver before, add an SSH key:
   [Repair Windows](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/repair-windows.md).
@@ -77,6 +79,8 @@ Safer:
 
 Fixed:
 
+- The app from the Windows installer now updates itself. Before, it took itself
+  for the zip and sent you to the release page.
 - Another board after the Windows file was chosen: the file is checked again
   for that board. Before, a file its chip cannot run could be written.
 - A card that is too small for the image you choose later is not kept.

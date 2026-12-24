@@ -21,7 +21,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   APT_COMMAND, APT_PACKAGE, aptRepoCarries, assetSha256, brewCaskName, brewCommand, checkDue, installKind, judgeChannel,
-  pickAsset, releasesFor,
+  pickAsset, releasesFor, WINDOWS_UNINSTALLER,
   type AppRelease, type InstallKind, type ReleaseAsset, type UpdateCheck, type UpdateResult,
 } from '../shared/update';
 import { loadSettings, saveSettings } from './settings';
@@ -73,7 +73,7 @@ function detectInstall(): { kind: InstallKind; arch: string } {
   const kind = installKind({
     platform, packaged: app.isPackaged, appImage: process.env.APPIMAGE,
     brew: platform === 'darwin' && (brewCask = brewCaskName(exe.replace(/\/Contents\/MacOS\/[^/]+$/, ''), { realpath: realpathSync, readdir: readdirSync })) !== null,
-    nsis: platform === 'win32' && existsSync(join(dirname(exe), 'Uninstall Maskrom Studio.exe')),
+    nsis: platform === 'win32' && existsSync(join(dirname(exe), WINDOWS_UNINSTALLER)),
     dpkg,
     rpm: platform === 'linux' && !process.env.APPIMAGE && owns('rpm', ['-qf', exe]),
     // A .deb that apt can get again from a repository: Roxora's packages on
@@ -84,6 +84,9 @@ function detectInstall(): { kind: InstallKind; arch: string } {
   install = { kind, arch: app.runningUnderARM64Translation ? 'arm64' : process.arch };
   return install;
 }
+
+/** For the command line (cli-install.ts). */
+export const installedKind = (): InstallKind => detectInstall().kind;
 
 // Unpackaged builds only, for the screenshots: a made-up answer, no network.
 const FAKE = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_UPDATE : undefined;

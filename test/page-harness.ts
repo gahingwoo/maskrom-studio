@@ -85,7 +85,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     listDrives: async () => ({ targets: [], hidden: [] }), checkUpdate: async () => null, boardHere: async () => ({ rk3576: false, boardId: null, boardName: null, compatible: [], smbiosProduct: null, emmc: null, emmcRefusal: null, mtd: [], noMtdHelp: '' }), maskromPnp: async () => [], servedProblem: async () => null,
     settingsSchema: async () => ({ tag: null, section: null, firmwareVersion: null }) as never,
     listArmbian: async () => ({ offers: [] }), cacheInfo: async () => ({ images: { dir: '~/data/images', bytes: 5e8, files: 2, names: ['a'] }, loaders: { dir: '', bytes: 0, files: 0, names: [] }, nvdata: { dir: '~/data/nvdata-backups', bytes: 0, files: 0, names: [] } }),
-    onProgress: off, onUsbChoice: off,
+    onProgress: off, onUsbChoice: off, commandLine: { state: async () => null, set: async () => ({ now: null, error: null }) },
     ai: { computer: async () => ({ words: 'Linux arm64', windowsOnArm: false, freeBytes: 5e10, online: true }), state: async () => ai,
       set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
       clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true } as never,

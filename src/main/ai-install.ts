@@ -29,10 +29,11 @@ export function cliScript({ dir, exe, platform }: Omit<InstallOptions, 'source'>
   const js = join(dir, 'launcher.js');
   if (platform === 'win32') return /["%\r\n]/.test(exe + js) ? null : `@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\nset NODE_OPTIONS=\r\n"${exe}" "${js}" %*\r\n`;
   const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-  return `#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(js)} "$@"\n`;
+  // Without arguments it opens the window, as the command of every package does.
+  return `#!/bin/sh\nunset ELECTRON_RUN_AS_NODE\n[ $# -gt 0 ] || exec ${q(exe)}\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(js)} "$@"\n`;
 }
 
-/** Copies the launcher of this version there; every start with control on does it again. */
+/** Copies the launcher of this version there; every start with control on, or with a link to it on the PATH, does it again. */
 export function installLauncher(o: InstallOptions): LauncherInfo {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   copyFileSync(o.source, join(o.dir, 'launcher.js'));

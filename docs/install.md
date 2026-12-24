@@ -77,6 +77,24 @@ Or let this script pick the package and install it:
 curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/install.sh | sh
 ```
 
+## Command line
+
+After you installed the app, open a new terminal and type:
+
+```sh
+maskrom-studio status
+```
+
+- Windows installer, `.deb`, `.rpm`, Homebrew: nothing else to do.
+- macOS from the DMG, and AppImage: open **Help**, **AI assistant** and click
+  **Install command line tool**.
+- Windows zip: the same page shows the full path to use.
+
+What it can do: [Command line](command-line.md).
+
+The same page removes the command again. Do that before you delete the app from
+a DMG or the AppImage.
+
 ## Updates
 
 The app looks for a new version once a day. Click **Update**, then **Download

@@ -95,6 +95,7 @@ const api: ImagerApi = {
     onState: (cb) => on<SerialState>('serial:changed', cb),
     onLines: (cb) => on<Lines>('serial:lines', cb),
   },
+  commandLine: { state: () => ipcRenderer.invoke('cli:state'), set: (v) => ipcRenderer.invoke('cli:set', v === true) },
   ai: {
     state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,
     set: (v) => ipcRenderer.invoke('ai:set', v === true),

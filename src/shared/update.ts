@@ -119,6 +119,9 @@ export interface InstallFacts {
   aptRepo?: boolean;
 }
 
+/** What the Windows installer leaves beside the app: electron-builder names it after executableName, not after the product. */
+export const WINDOWS_UNINSTALLER = 'Uninstall maskrom-studio.exe';
+
 export function installKind(f: InstallFacts): InstallKind {
   if (!f.packaged) return 'none';
   if (f.platform === 'darwin') return f.brew ? 'brew' : 'dmg';

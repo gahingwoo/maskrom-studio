@@ -591,7 +591,7 @@ describe('the launcher, as an assistant starts it', () => {
     expect(cliScript(win)).toContain('" %*');
     expect(cliScript({ ...win, exe: 'C:\\100%\\x.exe' })).toBeNull();
     const lin = { dir: "/home/o'neil/$(x)/ai", exe: '/tmp/Maskrom Studio.AppImage', platform: 'linux' };
-    expect(cliScript(lin)).toBe(`#!/bin/sh\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '${join(lin.dir, 'launcher.js').replace("'", "'\\''")}' "$@"\n`);
+    expect(cliScript(lin)).toBe(`#!/bin/sh\nunset ELECTRON_RUN_AS_NODE\n[ $# -gt 0 ] || exec '/tmp/Maskrom Studio.AppImage'\nNODE_OPTIONS= ELECTRON_RUN_AS_NODE=1 exec '/tmp/Maskrom Studio.AppImage' '${join(lin.dir, 'launcher.js').replace("'", "'\\''")}' "$@"\n`);
     expect(launcherInfo(lin)).toMatchObject({ command: '/tmp/Maskrom Studio.AppImage', env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } });
     expect(JSON.stringify(launcherInfo(lin))).not.toMatch(/token/);
   });

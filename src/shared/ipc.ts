@@ -272,6 +272,27 @@ export interface AiApi {
   setLang(lang: string): void;
 }
 
+/** The command "maskrom-studio" in a terminal (main/cli-install.ts). */
+export interface CommandLine {
+  /** How this copy of the app is installed, as far as the command cares. */
+  way: 'windows' | 'portable' | 'mac' | 'brew' | 'package' | 'appimage';
+  /** `new-terminal`: installed, but the folder is not on the PATH this app was started with. */
+  state: 'installed' | 'new-terminal' | 'off';
+  /** The script itself: works by its full path, installed or not. */
+  path: string;
+  /** What the button makes or removes: the entry in the PATH, or the link. Null when there is no button. */
+  place: string | null;
+  /** The first command, ready to copy. */
+  first: string;
+  /** Why the button cannot do it: something else has the name, or the app is not in its final place. */
+  stop: 'taken' | 'move' | null;
+}
+export interface CommandLineApi {
+  state(): Promise<CommandLine | null>;
+  /** The person's click on Install or Remove. `error`: `cancelled`, or the system's own words. */
+  set(on: boolean): Promise<{ now: CommandLine | null; error: string | null }>;
+}
+
 /** The boot log (main/serial.ts). It reads; there is nothing here that sends. open() and close() are the person's clicks. */
 export interface SerialApi {
   get(): Promise<{ state: SerialState; log: Lines }>;
@@ -401,6 +422,7 @@ export interface ImagerApi {
   openExternal(url: string): Promise<void>;
   setTheme(theme: 'light' | 'dark'): void;
   ai?: AiApi;
+  commandLine?: CommandLineApi;
   serial?: SerialApi;
   /** Who holds the serial port, the board, a disk and the app's job (main/resources.ts). */
   resources?: { list(): Promise<Held[]>; onChange(cb: (held: Held[]) => void): () => void };

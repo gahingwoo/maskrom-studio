@@ -1,0 +1,42 @@
+// The card "Command line" on the page for an AI assistant: is the command "maskrom-studio" there, a button to
+// install or remove it, and the first command to copy (main/cli-install.ts does it, only after a click here).
+import { useEffect, useState } from 'react';
+import { Button, Content, FormHelperText, FormSection, HelperText, HelperTextItem, Stack } from '@patternfly/react-core';
+import type { CommandLine } from '../shared/ipc';
+import { api, CopyBlock } from './common';
+import { useI18n } from './i18n';
+
+export function CommandLineCard() {
+  const { t } = useI18n();
+  const [now, setNow] = useState<CommandLine | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.commandLine?.state().then(setNow).catch(() => {}); }, []);
+  if (!now) return null;
+  const on = now.state !== 'off';
+  const set = async () => {
+    setBusy(true); setError(null);
+    try {
+      const r = await api.commandLine!.set(!on);
+      if (r.now) setNow(r.now);
+      setError(!r.error ? null : r.error === 'cancelled' ? t('cli.cancelled') : t('cli.failed', { why: r.error }));
+    } catch (e) { setError(t('cli.failed', { why: (e as Error).message })); } finally { setBusy(false); }
+  };
+  const help = now.stop ? t(`cli.stop.${now.stop}`, { place: now.place ?? '' })
+    : now.way === 'portable' || now.way === 'package' || now.way === 'brew' ? t(`cli.${now.way}`)
+    : !now.place ? t('cli.machine') : on ? t('cli.remove.help', { place: now.place }) : t(`cli.install.help.${now.way}`, { place: now.place });
+  return (
+    <FormSection title={t('cli.title')} titleElement="h3" id="command-line">
+      <Content component="p">{t('cli.lead')}</Content>
+      <Content component="p" id="cli-state" role="status">{t(now.way === 'portable' ? 'cli.state.portable' : `cli.state.${now.state}`)}</Content>
+      <Stack hasGutter>
+        <CopyBlock text={now.first} />
+        <Content component="p">{t('cli.first')}</Content>
+      </Stack>
+      <div>
+        {now.place && <Button id="cli-set" variant="secondary" isDisabled={busy || !!now.stop} isLoading={busy} onClick={() => { void set(); }}>{t(on ? 'cli.remove' : 'cli.install')}</Button>}
+        <FormHelperText><HelperText><HelperTextItem id="cli-help" variant={error ? 'error' : 'default'}>{error ?? help}</HelperTextItem></HelperText></FormHelperText>
+      </div>
+    </FormSection>
+  );
+}
