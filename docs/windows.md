@@ -126,5 +126,6 @@ Advanced mode has more:
 - The folder **Rockchip Tools** has
   **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.
 - TaishanPi 3M: do not press the RECOVERY key after Windows has started. It is
-  the power button of Windows, and a short press shuts Windows down.
+  the power button of Windows, and with older firmware a short press shuts
+  Windows down.
   [More](no-start.md#4-the-board-switched-off).

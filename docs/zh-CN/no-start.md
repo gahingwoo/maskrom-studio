@@ -50,7 +50,7 @@
 
 ## 4. 板子自己关机了
 
-泰山派 3M 的 RECOVERY 键在 Windows 里是电源键，短按就会关机。进入 Windows 后不要再按它。重新上电即可。
+泰山派 3M 的 RECOVERY 键在 Windows 里是电源键，旧固件下短按就会关机，新固件要按住 2 秒。进入 Windows 后不要再按它。重新上电即可。
 
 ## 5. Windows 自己重启
 

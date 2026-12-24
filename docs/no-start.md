@@ -50,7 +50,7 @@ The screen is white, or black with only the mouse pointer, and nothing changes f
 
 ## 4. The board switched off
 
-On the TaishanPi 3M the RECOVERY key is the power button of Windows. A short press shuts Windows down. Do not press it after Windows has started. Power the board again.
+On the TaishanPi 3M the RECOVERY key is the power button of Windows. With older firmware a short press shuts Windows down; newer firmware wants the key held for 2 seconds. Do not press it after Windows has started. Power the board again.
 
 ## 5. Windows restarts by itself
 
