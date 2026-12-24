@@ -532,6 +532,11 @@ jobs:
       # Armbian's image is 4.5 GiB unpacked here, about what a real one is.
       - name: Windows and Armbian on one eMMC, from the download to the restart, 32 GB refused, on Windows itself
         run: node scripts/electron-windows-dual-boot-e2e.mjs
+        env: { EVIDENCE: dual-boot-evidence }
+      # What the pretend board took and how it ended, what is on its storage, and the app's log.
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: dual-boot-evidence, path: dual-boot-evidence, if-no-files-found: ignore }
       - name: Unit tests of the image reader, the layout, the Rockusb way and the job model, on Windows itself
         run: npx vitest run test/rockusb.test.ts test/rockusb-factory.test.ts test/rockusb-helper.test.ts test/windows-version.test.ts test/woa-formats.test.ts test/stage-layout.test.ts test/exfat.test.ts test/maskrom-host.test.ts test/drive-id.test.ts test/files.test.ts test/release-download.test.ts test/armbian-hybrid.test.ts test/setup-restarts.test.ts test/loader-mode.test.ts test/one-core
 

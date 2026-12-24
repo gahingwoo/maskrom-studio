@@ -17,11 +17,11 @@ import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import lzma from 'lzma-native';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { keptStorage } from './lib/kept-storage.mjs';
+import { boardGone, boardLog, keptStorage, rangeMap } from './lib/kept-storage.mjs';
 
 const GiB = 1024 ** 3;
 const ARMBIAN_GB = 24;
@@ -89,16 +89,21 @@ const OPEN = JSON.stringify({ open: { 'windows-armbian': ['tspi3m', 'cm5io'], 'w
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const body = (page) => page.evaluate(() => document.body.innerText);
 const userData = join(tmp, '用户 data');
+// EVIDENCE: a folder that gets, for every session, what the board took, how it ended, a map of its storage and the app's log.
+const evidence = process.env.EVIDENCE ? resolve(process.env.EVIDENCE) : null;
+if (evidence) mkdirSync(evidence, { recursive: true });
+let sessions = 0, appLog = '';
 
 async function session(o, run) {
-  const saved = join(tmp, 'after.bin');
-  rmSync(saved, { force: true });
+  const saved = join(tmp, 'after.bin'), log = join(tmp, 'board.jsonl'), n = ++sessions;
+  for (const f of [saved, log]) rmSync(f, { force: true });
+  appLog = '';
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
     WOA_IMAGER_TEST_FIRMWARE: o.firmware ?? firmware, WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_PICK: iso, WOA_IMAGER_SHOW_PLATFORM: 'win32',
     WOA_IMAGER_TEST_FEATURES: featuresFile, WOA_IMAGER_TEST_ARMBIAN: JSON.stringify({ base: armbian.base, key: signature.key }), WOA_IMAGER_FAKE_GATE: o.gate,
     ...(o.own ? { WOA_IMAGER_TEST_PICK_ARMBIAN: o.own } : {}), ...(o.card ? { WOA_IMAGER_TEST_CARD: card, WOA_IMAGER_FAKE_DRIVES: JSON.stringify([reader]) } : {}),
     WOA_IMAGER_ROCKUSB_HELPER: JSON.stringify([process.execPath, helper]),
-    FAKE_ROCKUSB: JSON.stringify({ image: o.emmc ?? factoryEmmc, awayFor: 2, slowLoader: 1, savePages: saved, fillerFrom: 32 * 1024 * 1024, storages: { 1: o.bytes ?? 62008590336 } }),
+    FAKE_ROCKUSB: JSON.stringify({ image: o.emmc ?? factoryEmmc, awayFor: 2, slowLoader: 1, savePages: saved, log, fillerFrom: 32 * 1024 * 1024, storages: { 1: o.bytes ?? 62008590336 } }),
     WOA_IMAGER_FAKE_PNP: JSON.stringify([{ productId: 0x350e, service: 'Rockusb' }]), XDG_CONFIG_HOME: join(tmp, 'config') };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], env });
@@ -111,7 +116,18 @@ async function session(o, run) {
   } catch (e) {
     console.log(await body(page).catch(() => ''));
     throw e;
-  } finally { await app.close(); }
+  } finally {
+    await app.close();
+    // The board saves its storage as it ends, after the app: nothing is looked at before it has gone.
+    const g = await boardGone(log, saved);
+    note(`board ${n}: ${g.pid === null ? 'none was started' : `exit code ${g.code}, ${g.waited} ms after the app; its file had ${g.early.size} of ${g.size} bytes when the app was closed (${g.early.running ? 'still running' : 'gone'}, last: ${JSON.stringify(g.early.last)})`}`);
+    if (g.pid !== null) check(g.code === 0, `board ${n}: it ended by itself, with everything saved`);
+    if (evidence) {
+      if (existsSync(log)) copyFileSync(log, join(evidence, `board-${n}.jsonl`));
+      writeFileSync(join(evidence, `map-${n}.txt`), `${JSON.stringify(g)}\n${rangeMap(log, saved)}\n`);
+      writeFileSync(join(evidence, `app-${n}.log`), appLog);
+    }
+  }
   return saved;
 }
 
@@ -158,7 +174,7 @@ async function runIt(page, end) {
   await page.waitForSelector('button:has-text("Done"), button:has-text("完成"), button:has-text("Try again"), button:has-text("重试")', { timeout: end });
   note('the run ended');
   await page.click('.log button').catch(() => {});
-  const log = await page.evaluate(() => document.querySelector('.log')?.textContent ?? '');
+  const log = appLog = await page.evaluate(() => document.querySelector('.log')?.textContent ?? '');
   return { asked, log, text: await body(page), done: await page.locator('button:has-text("Done"), button:has-text("完成")').count() === 1 };
 }
 const downloads = () => armbian.asked.filter((x) => x.startsWith('GET https://dl.armbian.com/lckfb-taishanpi-3m/Trixie_vendor_minimal') && !/\.(sha|asc)$/.test(x) && !/ bytes=\d+-\d+$/.test(x));
@@ -215,6 +231,10 @@ try {
   });
   const d = downloads();
   check(d.length === 2 && / bytes=[1-9]\d*-$/.test(d[1]), `the download that broke off went on where it stopped (${d.map((x) => x.replace(/^\S+ \S+ ?/, '') || 'whole').join(', ')})`);
+
+  // What the app says it wrote, and what the board took.
+  const took = boardLog(join(tmp, 'board.jsonl')).filter((x) => x.wrote).map((x) => x.wrote), said = [...appLog.matchAll(/Write: ([\d.]+) MB in/g)].reduce((s, m) => s + Number(m[1]), 0), bytes = took.reduce((s, w) => s + w.bytes, 0);
+  check(Math.abs(bytes / 1e6 - said) < 1, `the board took what the app sent (${bytes} bytes in ${took.reduce((s, w) => s + w.commands, 0)} commands; the app says ${said.toFixed(1)} MB)`);
 
   const { at, parts } = keptStorage(saved);
   const by = Object.fromEntries(parts.map((p) => [p.name, p]));
