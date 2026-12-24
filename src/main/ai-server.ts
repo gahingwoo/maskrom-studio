@@ -14,6 +14,7 @@ import type { Lang } from '../shared/i18n';
 import { explain, isErrorCode, type ErrorCode } from '../ai/codes';
 import { proof, sameText } from '../ai/client';
 import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
+import { ENDS, isState } from '../ai/states';
 import { argumentProblem, tool } from '../ai/tools';
 
 /**
@@ -32,7 +33,15 @@ export type PageRequest =
   | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
 export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
 
-export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string }
+/**
+ * One call, or one thing that happened to a job, as the log keeps it. `conn` and `program` tell two programs of one
+ * name apart; `plan` is the beginning of a plan's id, `job` a job's id; `state`, `code` and `partly` are what an
+ * answer said of a request or job, for an answer that is not an error can still say "failed". No text of a file, a
+ * drive or a board is in it, and the arguments go through the same filter as a problem report.
+ */
+export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string; conn?: number; program?: number; ms?: number; plan?: string; job?: string; state?: string; code?: string; partly?: boolean }
+/** A request for a write, from request_start to its end; `state` is a word of ai/states.ts, or "unknown" when the page no longer showed how it ended. */
+export interface JobNote { job_id: string; board: string; task: string; state: string; code?: string; partly_written?: boolean; started_at: string; ended_at?: string }
 /** `asks`: a program that waits for "Allow"; `key` goes back with the answer. */
 /** `again`: a program of this name was allowed before; this one is another, or was started anew. */
 export interface AiState { on: boolean; asks: { key: string; name: string; again?: true } | null; clients: Client[]; calls: CallRecord[] }
@@ -53,6 +62,8 @@ export interface AiServerOptions {
   /** For the tests: milliseconds. */
   helloMs?: number;
   planMs?: number;
+  /** How often the app looks how a requested job goes, whoever asks or does not. */
+  jobMs?: number;
   allowMs?: number;
 }
 
@@ -116,6 +127,13 @@ export class AiServer {
   private readonly waited = new Set<string>();
   private questions = 0;
   private asks: (NonNullable<AiState['asks']> & { conn: number }) | null = null;
+  /**
+   * The one request that is open or runs (rule 7), and how the last one of each program ended: kept here and not by
+   * the connection, so that a program that connects again, or the next command, can ask what became of it. The
+   * command line is one program (0). Gone when the app ends or control is turned off.
+   */
+  private job: { note: JobNote; owner: Client; key: number; timer: ReturnType<typeof setInterval>; looking: boolean; idle: number } | null = null;
+  private readonly lastJobs = new Map<number, JobNote>();
 
   constructor(private readonly o: AiServerOptions) {}
 
@@ -126,7 +144,12 @@ export class AiServer {
     return { on: !!this.server, asks, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
   }
   /** The calls since the app started, for the saved log. */
-  callLines(): string[] { return this.calls.map((c) => `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}`); }
+  callLines(): string[] {
+    return this.calls.map((c) => {
+      const more = [c.conn !== undefined ? `#${c.conn}` : '', c.plan ? `plan ${c.plan}` : '', c.job ? `job ${c.job}` : '', c.state ?? '', c.code ?? '', c.partly ? 'partly written' : '', c.ms !== undefined ? `${c.ms} ms` : ''].filter(Boolean).join(', ');
+      return `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}${more ? ` (${more})` : ''}`;
+    });
+  }
 
   /** The person's click on Allow or Refuse, for the program the page showed. */
   allow(key: unknown, yes: boolean): void {
@@ -229,6 +252,8 @@ export class AiServer {
     this.waited.clear();
     this.questions = 0;
     this.asks = null;
+    if (this.job) this.jobOver({ state: 'unknown' });
+    this.lastJobs.clear();
     server.close();
     for (const s of this.waiting) s.destroy();
     for (const c of [...this.conns.values()]) c.socket.destroy();
@@ -338,7 +363,8 @@ export class AiServer {
     if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.id)) { c.socket.destroy(); return; }
     const id = m.id as number;
     let r: PageAnswer;
-    const now = Math.floor(Date.now() / 60_000);
+    const began = Date.now();
+    const now = Math.floor(began / 60_000);
     if (c.minute !== now) { c.minute = now; c.count = 0; }
     // What it calls itself, with its first call; it does not change under an open window.
     if (c.name === '?' && typeof m.client === 'string') { c.name = clientName(m.client); this.changed(); }
@@ -353,18 +379,22 @@ export class AiServer {
       if (c.socket.destroyed) { c.queue.shift()?.(); return; }
       c.open++;
       try { r = await this.run(c, m.tool, m.args ?? {}); } catch (e) {
-        r = { ok: false, code: 'APP_NOT_READY', details: asData('app', String((e as Error)?.message ?? e), 300) };
+        // A fault of ours: the text goes to the app's log too, for the caller may not keep it.
+        const text = cleanText((this.o.scrub ?? ((x: string) => x))(String((e as Error)?.message ?? e)), 300).replace(/\n/g, ' ');
+        this.o.log(`assistant control: ${String(m.tool).slice(0, 40)} failed inside the app: ${text}`);
+        r = { ok: false, code: 'INTERNAL_ERROR', details: asData('app', text, 300) };
       } finally { c.open--; c.queue.shift()?.(); }
     }
     r = sealed(r, this.o.scrub ?? ((s) => s)) as PageAnswer;
-    this.record(c, m, r);
+    this.record(c, m, r, Date.now() - began);
     if (c.socket.destroyed) return;
     let answer: Answer = r.ok ? { id, ok: true, result: r.result } : { id, ok: false, error: { ...explain(r.code, this.o.lang()), ...(r.details ? { details: r.details } : {}) } };
     const pass = c.tell && c.pass ? { pass: c.pass } : {};
     c.tell = false;
     let text = JSON.stringify({ ...answer, ...pass });
     if (text.length > MAX_ANSWER) {
-      answer = { id, ok: false, error: { ...explain('APP_NOT_READY', this.o.lang()), details: asData('app', 'The answer is too long.') } };
+      answer = { id, ok: false, error: { ...explain('INTERNAL_ERROR', this.o.lang()), details: asData('app', 'The answer is too long.') } };
+      this.o.log(`assistant control: the answer to ${String(m.tool).slice(0, 40)} was too long (${text.length})`);
       text = JSON.stringify({ ...answer, ...pass });
     }
     c.socket.write(`${text}\n`);
@@ -386,12 +416,19 @@ export class AiServer {
     return this.run(c, name, name === 'get_progress' ? {} : args);
   }
 
-  private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {
+  private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer, ms: number) {
     const one = (x: unknown, max: number) => cleanText(typeof x === 'string' ? x : JSON.stringify(x) ?? '', max).replace(/\n/g, ' ');
-    const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one(m.args ?? {}, 200), outcome: r.ok ? 'ok' : r.code };
+    const word = (x: unknown) => (typeof x === 'string' && /^[A-Za-z_]{1,40}$/.test(x) ? x : undefined);
+    const said: Record<string, unknown> = r.ok ? r.result : {};
+    const id = (x: unknown) => (typeof x === 'string' && /^[0-9a-f]{8,}$/.test(x) ? x.slice(0, 8) : undefined);
+    const program = this.clientOf(c).program;
+    // An argument may be a path or a name: the user's name and folder go out of it as out of a report.
+    const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one((this.o.scrub ?? ((x: string) => x))(one(m.args ?? {}, 1000)), 200), outcome: r.ok ? 'ok' : r.code, conn: c.id, ...(program === undefined ? {} : { program }), ms,
+      ...(id(said.plan_id) ?? id((m.args as { plan_id?: unknown } | undefined)?.plan_id) ? { plan: id(said.plan_id) ?? id((m.args as { plan_id?: unknown }).plan_id) } : {}),
+      ...(typeof said.job_id === 'string' ? { job: said.job_id } : {}), ...(word(said.state) ? { state: word(said.state) } : {}), ...(word(said.code) ? { code: word(said.code) } : {}), ...(said.partly_written === true ? { partly: true } : {}) };
     // A wait for progress or for new text repeats for as long as it takes: only its last one is kept.
     const last = this.calls[this.calls.length - 1];
-    if ((rec.tool === 'get_progress' || rec.tool === 'read_serial') && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
+    if ((rec.tool === 'get_progress' || rec.tool === 'read_serial') && last?.tool === rec.tool && last.client === rec.client && last.conn === rec.conn && last.outcome === rec.outcome && last.state === rec.state && last.code === rec.code) this.calls.pop();
     else this.keep(rec);
     this.calls.push(rec);
     if (this.calls.length > KEEP_CALLS) this.calls = this.calls.slice(-KEEP_CALLS);
@@ -434,6 +471,8 @@ export class AiServer {
         const r = await this.o.page({ method: 'request', client, choice: p.choice, digest: p.digest });
         // Used once: whatever comes of it, another request needs another plan.
         if (r.ok) { c.plans.delete(a.plan_id); c.used.add(a.plan_id); if (c.used.size > 50) c.used.delete(c.used.values().next().value!); }
+        // The window is there, or the board is being read for it: from here on it is a job with a name.
+        if (r.ok && (r.result.state === 'waiting_for_person' || r.result.state === 'preparing')) return { ok: true, result: { job_id: this.jobBegins(c, client, p.choice, r.result.state), ...r.result } };
         return r;
       }
       case 'list_ports': case 'request_port': case 'read_serial': case 'release_port':
@@ -450,6 +489,66 @@ export class AiServer {
     return Date.now() - p.at < (this.o.planMs ?? PLAN_MINUTES * 60_000) ? p : 'PLAN_TOO_OLD';
   }
 
+  /** A program's own number, the same when it connects again; one that was never allowed has none and its connection stands for it. */
+  private keyOf(client: Client): number { return client.program ?? -client.id; }
+
+  private jobBegins(c: Conn, client: Client, choice: Choice, state: string): string {
+    if (this.job) this.jobOver({ state: 'unknown' });
+    const note: JobNote = { job_id: randomBytes(6).toString('hex'), board: String(choice.board), task: String(choice.task), state, started_at: new Date().toISOString() };
+    const timer = setInterval(() => { void this.jobLook(); }, this.o.jobMs ?? 2000);
+    timer.unref?.();
+    this.job = { note, owner: client, key: this.keyOf(client), timer, looking: false, idle: 0 };
+    this.jobLine(c.name, '(job requested)', note);
+    return note.job_id;
+  }
+
+  /** Asks the page how the job goes, also when no program does: its end is written down whoever is still there. */
+  private async jobLook(): Promise<void> {
+    const j = this.job;
+    if (!j || j.looking) return;
+    j.looking = true;
+    try {
+      const r = await this.o.page({ method: 'progress', client: j.owner });
+      if (r.ok) this.jobSeen(r.result);
+    } catch { /* the next look */ } finally { j.looking = false; }
+  }
+
+  /** What the page says now, of the job that is open. A click of the person shows as the step from waiting to running, or as "refused". */
+  private jobSeen(said: Record<string, unknown>): void {
+    const j = this.job;
+    const state = said.state;
+    if (!j || typeof state !== 'string' || !isState(state)) return;
+    if (ENDS.includes(state)) { this.jobOver({ state, ...(isErrorCode(said.code) ? { code: said.code } : {}), ...(typeof said.partly_written === 'boolean' ? { partly_written: said.partly_written } : {}) }); return; }
+    // The page shows nothing of it any more (it was loaded anew, or the person went on): how it ended is not known here.
+    // Twice: between two pages there is a moment with nothing on them.
+    if (state === 'idle') { if (++j.idle >= 2) this.jobOver({ state: 'unknown' }); return; }
+    j.idle = 0;
+    if (state === j.note.state) return;
+    const was = j.note.state;
+    j.note.state = state;
+    // The window was there and the job runs: that was the person's click, nothing else leads from the one to the other.
+    if (state === 'running' && was === 'waiting_for_person') this.jobLine(j.owner.name, '(started by the person)', j.note);
+  }
+
+  private jobOver(end: { state: string; code?: string; partly_written?: boolean }): void {
+    const j = this.job;
+    if (!j) return;
+    clearInterval(j.timer);
+    this.job = null;
+    Object.assign(j.note, end, { ended_at: new Date().toISOString() });
+    this.lastJobs.set(j.key, j.note);
+    if (this.lastJobs.size > 20) this.lastJobs.delete(this.lastJobs.keys().next().value!);
+    this.jobLine(j.owner.name, '(job ended)', j.note);
+  }
+
+  private jobLine(client: string, what: string, n: JobNote): void {
+    const rec: CallRecord = { time: new Date().toISOString(), client, tool: what, args: JSON.stringify({ board: n.board, task: n.task }), outcome: 'ok', job: n.job_id, state: n.state, ...(n.code ? { code: n.code } : {}), ...(n.partly_written ? { partly: true } : {}) };
+    this.o.log(`assistant control: ${what} ${n.job_id} ${n.board} ${n.task}: ${n.state}${n.code ? ` ${n.code}` : ''}${n.partly_written ? ', partly written' : ''}`);
+    this.keep(rec);
+    this.calls.push(rec);
+    this.changed();
+  }
+
   /** The page's answer, at once, or when its state is another one than now, or after `seconds`. */
   private async progress(c: Conn, client: Client, seconds: number): Promise<PageAnswer> {
     const end = Date.now() + seconds * 1000;
@@ -461,7 +560,12 @@ export class AiServer {
       // The time begins when the files are there: a slow connection does not use up the plan.
       if (result.state === 'downloading' && result.yours) for (const p of c.plans.values()) p.at = Date.now();
       if (i === 0) first = key;
-      if (key !== first || Date.now() >= end || c.socket.destroyed) return { ok: true, result };
+      if (key !== first || Date.now() >= end || c.socket.destroyed) {
+        // Another program may be shown the end of its own earlier work: only the owner's view tells of this job.
+        if (this.job && this.keyOf(client) === this.job.key) this.jobSeen(result);
+        const last = this.lastJobs.get(this.keyOf(client));
+        return { ok: true, result: { ...result, ...(this.job ? { job_id: this.job.note.job_id } : {}), ...(last ? { last_job: { ...last } } : {}) } };
+      }
       await new Promise((res) => { setTimeout(res, 400); });
     }
   }

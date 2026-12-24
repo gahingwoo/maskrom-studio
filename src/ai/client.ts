@@ -7,7 +7,12 @@ import { connect, type Socket } from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 import { explain, type ErrorCode } from './codes';
 import { LANGS, type Lang } from '../shared/i18n';
-import { lineReader, MAX_ANSWER, NONCE, PROTOCOL, proofText, type Answer, type Challenge, type Failure, type LoginAnswer, type Role, type SessionFile } from './protocol';
+import { ENDS, goesOn, type State } from './states';
+import { asData, lineReader, MAX_ANSWER, NONCE, PROTOCOL, proofText, type Answer, type Challenge, type Failure, type LoginAnswer, type Role, type SessionFile } from './protocol';
+
+/** So long an assistant's program keeps its place without a call, and so long after an answer that left something open. */
+const IDLE_MS = 3 * 60_000;
+const HOLD_MS = 12 * 60_000;
 
 export type Reply = { ok: true; result: Record<string, unknown> } | { ok: false; error: Failure };
 
@@ -25,6 +30,14 @@ export class AppClient {
   private spoken: Lang | null = null;
   /** What the app gave when the person allowed this program: shown again when the connection was lost. Never written down. */
   private pass: string | null = null;
+  /** When it last called, and until when it has something open in the app that ends with its connection. */
+  private lastCall = 0;
+  private holds = 0;
+  /** A plan is good for ten minutes whatever is asked meanwhile, and it is the connection's. */
+  private planHolds = 0;
+  private idle: ReturnType<typeof setInterval> | null = null;
+  /** The protocol of an app this program cannot talk to. */
+  private other = 0;
 
   constructor(private readonly sessionFile: string, private readonly role: Role, private readonly lang: Lang = 'en') {}
 
@@ -50,16 +63,43 @@ export class AppClient {
 
   async call(tool: string, args: unknown = {}, client?: string): Promise<Reply> {
     const bad = await this.ready();
-    if (bad) return { ok: false, error: explain(bad, this.lang) };
+    if (bad) return { ok: false, error: { ...explain(bad, this.lang), ...(bad === 'VERSION_MISMATCH' ? { details: asData('launcher', `The app speaks protocol ${this.other}, this program protocol ${PROTOCOL}.`, 100) } : {}) } };
     const id = this.nextId++;
-    return new Promise((resolve) => {
+    this.lastCall = Date.now();
+    return new Promise((done) => {
+      const resolve = (r: Reply) => { this.lastCall = Date.now(); this.noteHold(tool, r); done(r); };
       this.pending.set(id, resolve);
       if (!this.socket) { this.ended(); return; }
       this.socket.write(`${JSON.stringify({ id, tool, args, ...(client ? { client } : {}) })}\n`);
     });
   }
 
-  close(): void { this.socket?.destroy(); this.ended(); }
+  close(): void { if (this.idle) clearInterval(this.idle); this.idle = null; this.socket?.destroy(); this.ended(); }
+
+  /**
+   * An assistant's program runs for as long as the assistant is open, used or not, and there is one place for
+   * assistants: after `ms` without a call it gives the place up, unless a plan, a request, a job or the boot log
+   * hangs on the connection. The key of the person's "Allow" stays in memory, so the next call is let in again
+   * without a question.
+   */
+  leaveWhenIdle(ms = IDLE_MS, every = 30_000): void {
+    if (this.idle) clearInterval(this.idle);
+    this.idle = setInterval(() => {
+      const now = Date.now();
+      if (this.socket && this.pending.size === 0 && now - this.lastCall >= ms && now >= this.holds && now >= this.planHolds) { this.socket.destroy(); this.ended(); }
+    }, every);
+    this.idle.unref?.();
+  }
+
+  /** What an answer leaves open on this connection, and for how long at most. */
+  private noteHold(tool: string, r: Reply): void {
+    const now = Date.now();
+    const state = r.ok ? r.result.state : undefined;
+    if (r.ok && typeof r.result.plan_id === 'string') this.planHolds = now + HOLD_MS;
+    const open = goesOn(state) || state === 'waiting_for_person_to_allow' || (!r.ok && r.error.code === 'WAITING_FOR_ALLOW') || /^(request_port|read_serial)$/.test(tool);
+    if (open) this.holds = Math.max(this.holds, now + HOLD_MS);
+    else if (r.ok && (state === 'idle' || ENDS.includes(state as State))) this.holds = 0;
+  }
 
   private ended() {
     this.socket = null;
@@ -72,6 +112,8 @@ export class AppClient {
     return new Promise((resolve) => {
       let s: SessionFile;
       try { s = JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile; } catch { resolve('APP_NOT_REACHABLE'); return; }
+      // An app of another version: said as that, not as an app that is closed. The file is this user's own (rule 13 holds: nothing is asked of the app).
+      if (s.protocol !== PROTOCOL) { this.other = Number.isSafeInteger(s.protocol) ? s.protocol : 0; resolve('VERSION_MISMATCH'); return; }
       const socket = connect({ path: s.address });
       const nonce = randomBytes(16).toString('hex');
       let step: 'hello' | 'login' | 'in' = 'hello';

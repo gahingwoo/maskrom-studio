@@ -5,14 +5,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stateWord } from '../src/ai/cli-text';
-import { BOARD_STATES, ENDS, goesOn, RUNS, STATES, WAITS } from '../src/ai/states';
+import { BOARD_STATES, ENDS, goesOn, JOB_UNKNOWN, OTHER_STATES, RUNS, STATES, WAITS } from '../src/ai/states';
 
 const src = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 
 describe('the states an assistant and the command line are told', () => {
   it('the page and the app give only the ones in the table', () => {
     // "kept" is the page's own note that the person kept their choice; it goes out as idle with a code.
-    const known = new Set<string>([...STATES, ...BOARD_STATES, 'kept']);
+    const known = new Set<string>([...STATES, ...BOARD_STATES, ...OTHER_STATES, JOB_UNKNOWN, 'kept']);
     for (const f of ['src/renderer/assistant.tsx', 'src/main/ai-server.ts']) {
       const used = [...src(f).matchAll(/\bstate: '([a-z_]+)'/g)].map((m) => m[1]);
       expect(used.length, f).toBeGreaterThan(0);
@@ -29,6 +29,6 @@ describe('the states an assistant and the command line are told', () => {
   it('a word of a newer app is not the end of a job', () => {
     expect(goesOn('writing_over_usb_disk')).toBe(true);
     for (const s of [...WAITS, ...RUNS]) expect(goesOn(s), s).toBe(true);
-    for (const s of [...ENDS, 'idle', 'waiting_for_person_to_allow', undefined, 7]) expect(goesOn(s), String(s)).toBe(false);
+    for (const s of [...ENDS, ...OTHER_STATES, JOB_UNKNOWN, 'idle', 'waiting_for_person_to_allow', undefined, 7]) expect(goesOn(s), String(s)).toBe(false);
   });
 });

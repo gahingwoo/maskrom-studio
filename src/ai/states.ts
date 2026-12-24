@@ -20,7 +20,12 @@ export const ENDS: readonly State[] = ['succeeded', 'refused', 'ended', 'failed'
 
 export const isState = (x: unknown): x is State => typeof x === 'string' && (STATES as readonly string[]).includes(x);
 /** Something goes on that a caller can wait for. A word this version does not know counts: a newer app is not "over". */
-export const goesOn = (x: unknown): boolean => (typeof x === 'string' && !isState(x)) || WAITS.includes(x as State) || RUNS.includes(x as State);
+export const goesOn = (x: unknown): boolean => (typeof x === 'string' && !isState(x) && x !== 'unknown' && !['ready', 'missing', 'blocked', 'shown', 'answered', 'closed', 'hidden'].includes(x)) || WAITS.includes(x as State) || RUNS.includes(x as State);
 
 /** What is on USB (`connected.state`); `not_needed`: the task writes a card or drive of this computer. */
 export const BOARD_STATES = ['none', 'several', 'unknown_chip', 'no_driver', 'wrong_driver', 'other_chip', 'ready', 'not_needed'] as const;
+
+/** How a job ended when the page no longer showed it (`last_job.state`, main/ai-server.ts): said so, not guessed. */
+export const JOB_UNKNOWN = 'unknown';
+/** `state` in the answers of other functions than get_status and get_progress: a plan's, a message's. They are in none of the groups, and nothing waits on them. */
+export const OTHER_STATES = ['ready', 'missing', 'blocked', 'shown', 'answered', 'closed', 'hidden'] as const;
