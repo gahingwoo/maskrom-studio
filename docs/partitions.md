@@ -2,6 +2,8 @@
 
 [简体中文](zh-CN/partitions.md)
 
+Not in the released app (0.4.1).
+
 For people who know which partition they want to change. Linux and macOS.
 
 ## Open the page

@@ -76,6 +76,14 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | | RK3576 开发板：固件早于 0.6.0 | [更新固件](firmware.md#安装或更新) |
 | 没有“Armbian (U-Boot)” | 上电时固件没有找到 Armbian | 先插好 Armbian 卡，再上电 |
 
+## Windows 白屏、黑屏或蓝色界面
+
+| 现象 | 原因 | 怎么办 |
+|---|---|---|
+| Windows 首次设置停在白屏或黑屏 | 驱动包 0.8.0 和 0.8.1 的问题 | [具体步骤](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/troubleshooting.zh-CN.md#初始设置停在白屏)，不用重装 |
+| Windows 进了蓝色的恢复界面 | Windows 连续几次启动失败 | [怎么办](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/troubleshooting.zh-CN.md#蓝色的恢复界面) |
+| 怎么更新驱动 | | [更新驱动](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/INSTALL.zh-CN.md#更新驱动) |
+
 ## Windows 的网络、Wi-Fi 和蓝牙
 
 | 现象 | 原因 | 怎么办 |

@@ -30,9 +30,9 @@
 - 一块板上装 [Windows 和 Armbian](docs/zh-CN/windows-and-armbian.md)。
 - 把 [Armbian](docs/zh-CN/armbian.md) 装到 eMMC、SD 卡或 U 盘。
 - [UEFI 固件](docs/zh-CN/firmware.md)：安装、更新、修改设置。
-- 把[出厂系统](docs/zh-CN/factory.md)写回 eMMC，或做成 SD 卡。
-- [分区](docs/zh-CN/partitions.md)：备份、写入、清除。
-- [AI 助手](docs/zh-CN/ai-assistant.md)可以带你操作。
+- 把[出厂系统](docs/zh-CN/factory.md)写回 eMMC。
+
+已发布的应用是 0.4.1。它还没有这些功能：把出厂系统做成 SD 卡、[分区](docs/zh-CN/partitions.md)、[AI 助手](docs/zh-CN/ai-assistant.md)和 Loader 模式。
 
 写入的内容都会读回检查，前提是开发板能读出那个位置。哪些功能要用 Linux 或 macOS：[Windows 上能用什么](docs/zh-CN/install.md#windows-上能用什么)。
 

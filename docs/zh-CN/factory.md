@@ -18,6 +18,8 @@ TaishanPi 1M 和 4M，或者用 Windows 电脑时，请用瑞芯微的 RKDevTool
 
 ## 从 SD 卡启动
 
+已发布的应用（0.4.1）里还没有这项功能。
+
 适用于 TaishanPi 1M、TaishanPi 4M 和 CM5-IO，Linux、macOS 和 Windows 电脑都可以。会清除这张卡。不动 eMMC，也不需要 MaskROM 模式。
 
 1. 把卡插到电脑上。

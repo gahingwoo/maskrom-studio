@@ -34,9 +34,11 @@ Linux.
 - [Windows and Armbian](docs/windows-and-armbian.md) on one board.
 - [Armbian](docs/armbian.md) on the eMMC, an SD card or a USB drive.
 - [UEFI firmware](docs/firmware.md): install, update and change its settings.
-- [The factory system](docs/factory.md) back on the eMMC, or on an SD card.
-- [Partitions](docs/partitions.md): back up, write and erase.
-- [An AI assistant](docs/ai-assistant.md) can guide you.
+- [The factory system](docs/factory.md) back on the eMMC.
+
+The released app is 0.4.1. Not in it: the factory system on an SD card,
+[partitions](docs/partitions.md), the [AI assistant](docs/ai-assistant.md) and
+Loader mode.
 
 Everything written is read back, as far as the board can be read. What needs
 Linux or macOS: [what works on Windows](docs/install.md#what-works-on-windows).

@@ -90,6 +90,8 @@ The board is not found? See [troubleshooting](troubleshooting.md#the-board-is-no
 
 ### Loader mode
 
+Not in the released app (0.4.1).
+
 On Linux and macOS, a board with the factory system can also be in Rockchip's
 Loader mode: hold REC while it starts, or run `reboot loader` on it. The app
 finds it and switches it to MaskROM mode when needed. If the switch fails, use

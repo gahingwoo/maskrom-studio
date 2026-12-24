@@ -77,6 +77,8 @@
 
 ### Loader 模式
 
+已发布的应用（0.4.1）里还没有这项功能。
+
 在 Linux 和 macOS 上，装着出厂系统的开发板也可以用瑞芯微的 Loader 模式：开机时按住 REC，或在板上运行 `reboot loader`。应用能识别它，需要时会自动切换到 MaskROM 模式。切换不成功时，请按上面的步骤操作。
 
 <!-- generated:usb-disk-use -->

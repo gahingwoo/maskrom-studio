@@ -79,6 +79,14 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | | RK3576 boards: firmware before 0.6.0 | [Update the firmware](firmware.md#install-or-update) |
 | "Armbian (U-Boot)" is missing | The firmware did not find Armbian at power-on | Put the Armbian card in before you switch the board on |
 
+## Windows: white, black or blue screen
+
+| Sign | Cause | What to do |
+|---|---|---|
+| Windows setup stays white or black | Driver packages 0.8.0 and 0.8.1 | [The steps](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/troubleshooting.md#white-page-in-the-first-setup). No new installation is needed |
+| Windows shows a blue recovery screen | Windows could not start several times | [What to do](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/troubleshooting.md#blue-recovery-screen) |
+| How to update the drivers | | [Updating the drivers](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/INSTALL.md#updating-the-drivers) |
+
 ## Windows: network, Wi-Fi, Bluetooth
 
 | Sign | Cause | What to do |

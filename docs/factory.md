@@ -24,6 +24,8 @@ LCKFB explains it for the
 
 ## Start it from an SD card
 
+Not in the released app (0.4.1).
+
 TaishanPi 1M, TaishanPi 4M and CM5-IO, from Linux, macOS or Windows. This
 erases the card. The eMMC is not touched, and no MaskROM mode is needed.
 

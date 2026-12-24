@@ -2,6 +2,8 @@
 
 [简体中文](zh-CN/ai-assistant.md)
 
+Not in the released app (0.4.1).
+
 An AI assistant on your computer can guide you: which cable, which button, what
 an error means. It prepares the job in Maskrom Studio. You start it.
 
