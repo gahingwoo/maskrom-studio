@@ -260,7 +260,7 @@ describe('the app\'s write flow over it', () => {
   it('names an unplugged board, with the Windows error in the log', async () => {
     const { runner, log } = setup({ unplugAfter: 5 });
     const r = await writeRegions(runner, job(), hooks(log));
-    expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected.' });
+    expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected. The eMMC is only partly written: run the same write again.' });
     expect(log.join('\n')).toMatch(/stopped at sector 640 \(65536 bytes asked\), 327680 of 3146240 bytes done before it/);
     expect(log.join('\n')).toMatch(/wl failed: send the data: Windows error 433 \(no such device\), 4096 bytes transferred/);
   });
@@ -373,7 +373,7 @@ describe('what counts as success', () => {
   it('unplugged in the first region: the storage may be only partly written', async () => {
     const { runner, log } = setup({ unplugAfter: 1 });
     const r = outcome(await writeRegions(runner, job(), hooks(log)), 'eMMC', runner, true);
-    expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected.', partly: 'eMMC', written: 0 });
+    expect(r).toMatchObject({ ok: false, reason: 'The board was disconnected. The eMMC is only partly written: run the same write again.', partly: 'eMMC', written: 0 });
   });
   it('a sparse partition is compared unpacked', async () => {
     const image = bytesSource(synthSparse(0xdd));

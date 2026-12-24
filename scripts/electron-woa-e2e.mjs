@@ -63,6 +63,8 @@ try {
     const o = location.origin;
     const result = await new Promise((resolve) => {
       w.onerror = (e) => resolve({ workerError: String(e.message ?? e.type) });
+      // A job that never ends is a failure with what it said so far, not a hang.
+      setTimeout(() => resolve({ timeout: true, stages: [...stages] }), 240000);
       w.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'stage') stages.push(m.stage);
@@ -73,13 +75,15 @@ try {
       };
       w.postMessage({ type: 'woa-start', moduleUrl: `${o}/wasm/rkdeveloptool.js`, wasmUrl: `${o}/wasm/rkdeveloptool.wasm`, loaderUrl: loader.url,
         reconnectTimeout: 8000,
-        job: { kind: 'stage', boardId: 'tspi3m', appVersion: 'e2e', spotCheck: true, resetAfter: true,
+        job: { kind: 'stage', boardId: 'tspi3m', appVersion: 'e2e', spotCheck: true, resetAfter: true, extras: [],
           winpe: { url: `${o}/file/test`, size: winpeSize },
           image: { url: `${o}/file/xz`, size: win.fileSize, extents: win.extents, name: win.imageName, imageSize: win.imageSize,
             sha256: null, index: 1, edition: 'Windows 11 Pro', build: 22631 },
           fresh: { image: { url: `${o}/file/fw`, size: 32 * 1024 * 1024 }, keepSettings: true } } });
     });
+    // After a job that failed there are no staged partitions to tell of, and no answer.
     const dump = await new Promise((resolve) => {
+      setTimeout(() => resolve(null), 30000);
       w.onmessage = (e) => { if (e.data.type === 'dump') resolve(e.data); };
       w.postMessage({ type: 'dump' });
     });

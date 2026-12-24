@@ -15,6 +15,7 @@
 // that does not match is reported, not taken as a failed write).
 
 import { parseFlashSize, parseList, SECTOR, type Runner } from '../maskrom/sequence';
+import type { WatchedRunner } from '../maskrom/checked-runner';
 import type { ByteSink } from '../maskrom/rkcore';
 import type { ByteSource } from './pieces';
 import type { Region } from './stage-layout';
@@ -138,6 +139,8 @@ function samplesOf(r: Region): Array<{ off: number; len: number }> {
 
 export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks): Promise<RegionResult> {
   let written = 0;
+  /** Something was sent to the storage; `written` counts whole regions only. A block taken for sending counts: whether it arrived is not known. */
+  let begun = false;
   /** The board has left the USB bus: a read that failed says nothing about what is on the storage then. */
   const gone = async () => { try { return parseList((await r.run(['ld'])).lines) === 'none'; } catch { return true; } };
   const step = async (args: string[], what: string) => {
@@ -243,6 +246,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
     for (const b of job.before ?? []) {
       const paths = b.files.map((f) => r.writeFile(f.name, f.data));
       await step(b.args(paths), b.what);
+      begun = true;
     }
 
     hooks.stage('write');
@@ -255,6 +259,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
         size: g.source.size,
         read(position, length) {
           const b = g.source.read(position, length);
+          begun = true;
           if (position + length > far) {
             far = position + length;
             hooks.progress(base + far, total);
@@ -322,7 +327,9 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
     return { ok: true, capacity, written, checks, summary };
   } catch (e) {
     if (e instanceof Stop) {
-      const partly = written > 0 ? ` The ${job.storage?.label ?? 'eMMC'} is only partly written: run the same write again.` : '';
+      // A runner that looks at the board once more before the first write knows whether that write was sent.
+      const sent = begun && ((r as Partial<WatchedRunner>).wrote?.() ?? true);
+      const partly = sent ? ` The ${job.storage?.label ?? 'eMMC'} is only partly written: run the same write again.` : '';
       // A command that failed because the board went away (cable pulled, board reset) says so.
       if (e.message !== 'Cancelled.' && !hooks.cancelled()) {
         if (await gone()) return { ok: false, reason: `${BOARD_GONE}${partly}`, detail: e.message, written };
