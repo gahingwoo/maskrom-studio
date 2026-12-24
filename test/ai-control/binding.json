@@ -50,7 +50,7 @@
       "#help-toggle",
       "#help-assistant",
       "label[for=\"set-ai\"]",
-      "#assistant-back"
+      "#settings-back"
     ],
     "windows": [
       "#s-board-tspi3m",
@@ -63,7 +63,7 @@
       "#help-toggle",
       "#help-assistant",
       "label[for=\"set-ai\"]",
-      "#assistant-back"
+      "#settings-back"
     ],
     "switch": "#set-ai",
     "switchLabel": "label[for=\"set-ai\"]",
