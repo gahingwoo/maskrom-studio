@@ -233,6 +233,13 @@ if ($Console) {
   exit 0
 }
 
+function MessageBoxStyle {
+  Add-Type -AssemblyName System.Windows.Forms
+  # Current buttons, and not stretched as a picture above 100% scaling: before the first window.
+  try { (Add-Type -Name Dpi -Namespace Woa -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();')::SetProcessDPIAware() | Out-Null } catch {}
+  [System.Windows.Forms.Application]::EnableVisualStyles()
+}
+
 # Nothing to act on: the report goes to the user's app data folder, and on the first run nothing is shown.
 if ($problems.Count -eq 0) {
   try {
@@ -241,7 +248,7 @@ if ($problems.Count -eq 0) {
     Set-Content -Path (Join-Path $dir 'RK3576-selftest.txt') -Value $report -Encoding UTF8
   } catch {}
   if ($Now) {
-    Add-Type -AssemblyName System.Windows.Forms
+    MessageBoxStyle
     [System.Windows.Forms.MessageBox]::Show((T 'All checks passed.' '全部检查通过。') + $nl + $nl + $report, $title, 'OK', 'Information') | Out-Null
   }
   return
@@ -256,7 +263,7 @@ $body = if ($Now) { $report } else { $list }
 $text = (T 'The self-test found something that may need a look:' '自检发现以下可能需要检查的地方：') + $nl + $nl + $body + $nl + $nl +
   (T 'The other checks passed. The full report is on the desktop (RK3576-selftest.txt).' '其他检查都通过了。完整报告在桌面上（RK3576-selftest.txt）。') + $nl + $nl +
   (T 'Open a prefilled report on GitHub? Nothing is sent until you submit it there.' '要在 GitHub 上打开预先填好的问题报告吗？在那里提交之前不会发送任何内容。')
-Add-Type -AssemblyName System.Windows.Forms
+MessageBoxStyle
 $r = [System.Windows.Forms.MessageBox]::Show($text, $title, 'YesNo', 'Information')
 if ($r -eq 'Yes') {
   $issue = $report
