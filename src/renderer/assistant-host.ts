@@ -2,6 +2,7 @@
 // made from the one job: the same choices, the same answers.
 import { facts, NOTHING_KNOWN, pickBoard, pickTask, start, type Task } from '../job';
 import { erasedShort, firmwareText } from '../job/erased';
+import { BOTH, pageTask } from '../ai/protocol';
 import type { T } from '../shared/i18n';
 import { armbianKeepOffered, armbianTargets } from '../woa/armbian-alone';
 import { simpleOffers } from '../woa/armbian-restore';
@@ -33,9 +34,17 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     ready: !why || j.missing.every((x) => ['tick', 'disk', 'drive', 'sd-drive'].includes(x.id)), why: c.task === 'upgrade' && upgrade.error ? upgrade.error : why ? say(why.say) : null, listMissing: j.missing.some((x) => x.id === 'lists'),
     loading: !w.releases || J.lists.loading || (f.listFrom !== null && J.drives.list === null) || (!!c.board && w.settings === null)
       || (c.task === 'armbian' && (J.armbian.offers === null || J.armbian.offers === 'looking' || J.armbian.image === 'looking' || (w.offers.length > 0 && !J.armbian.image)))
+      || (f.hybrid && (J.armbian.offers === null || J.armbian.offers === 'looking' || J.armbian.image === 'looking' || (w.offers.length > 0 && !f.hybridImage)))
       || (c.task === 'upgrade' && (upgrade.loading || (!c.upgrade && !upgrade.error && !!f.firmware))),
-    shows: (x) => c.board === x.board && c.task === x.task && !c.withArmbian && !(c.task === 'upgrade' && upgrade.error) && (x.task !== 'armbian' || (c.armbianBoot === 'keep' && (x.image === undefined || x.image === c.armbian))),
+    shows: (x) => c.board === x.board && c.task === pageTask(x.task) && c.withArmbian === (x.task === BOTH) && (x.task !== BOTH || x.image === undefined || x.image === c.hybridImage) && !(c.task === 'upgrade' && upgrade.error) && (x.task !== 'armbian' || (c.armbianBoot === 'keep' && (x.image === undefined || x.image === c.armbian))),
     choice: { board: c.board, task: c.task, both: c.withArmbian && c.task === 'windows', replace: c.armbianBoot === 'replace', image: c.armbian },
+    // "Windows and Armbian", as the radio on the page chooses it; the system that starts first is chosen anew.
+    both: { possible: f.hybridPossible, on: f.hybrid, image: c.hybridImage, why: f.hybridNoFirmware && f.board ? t('hybrid.noFirmware', { board: f.board.name, tag: f.firmwareTag }) : null },
+    pickBoth: (image) => {
+      if (!f.board) return;
+      const dest = simpleWindowsTarget(f.board, true) ?? 'emmc';
+      J.change({ withArmbian: true, hybridImage: image ?? best ?? null, hybridDefault: null, sdDrive: null, dest, ...(c.dest === dest ? {} : { disk: null }) });
+    },
     rows: inWords(j.summary.short.filter(([k]) => (k as { key: string }).key !== 's.confirm.erased'), say).map(([k, v]) => [k, String(v)]), erases: say(j.erased.short),
     drive: f.windowsToDrive ? { min: f.driveMin!, chosen: c.disk } : f.driveTask ? { min: f.listFrom!, chosen: c.drive } : null, minDrive: c.task === 'factory-card' ? c.factory?.cardBytes ?? null : null,
     aside: run?.drive && !run.result ? { free: true, waits: run.drive.state !== 'wait', text: t(run.drive.state === 'wait' ? 'ud.wait' : run.drive.state === 'open' ? 'ud.person' : 'ud.gone') } : run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,

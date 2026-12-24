@@ -6,6 +6,8 @@
 import texts from '../../ai/texts.json';
 
 export const GUIDE: string = texts.instructions;
+/** The longer rules: how to talk and the way to a finished board. Given with an assistant's first get_status, because some clients cut the instructions. */
+export const GUIDE_MORE: string = texts.guide;
 export const HINTS = texts.hints;
 
 export const PROMPT = {

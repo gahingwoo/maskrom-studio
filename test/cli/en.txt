@@ -437,7 +437,7 @@ Did you mean "boards"?
 $ maskrom-studio plan tspi3m
 --- stderr
 Wrong use: TASK is missing.
-One of: windows, armbian, upgrade, uefi, uefi-keep, factory, factory-card, usb-drive
+One of: windows, armbian, windows-armbian, upgrade, uefi, uefi-keep, factory, factory-card, usb-drive
 --- exit 2
 
 $ maskrom-studio plan tspi9 windows

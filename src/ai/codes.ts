@@ -74,7 +74,7 @@ const CODES = {
     match: /^Administrator rights were not granted/ },
   READBACK_WRONG: { zh: ['写入后的检查发现有差别，没有正确写入。', ['再写一次。如果又出现：换线和 USB 口，或者换一张卡。']],
     match: /does not read back|do not read back|Read-back does not match/ },
-  WRITE_FAILED: { zh: ['写入中断。板子上原来的内容已经没有，暂时不能启动，但是板子没有坏。', ['重新进入刷机模式，把同一个任务再做一次。']],
+  WRITE_FAILED: { zh: ['写入中断。板子上原来的内容已经没有，暂时不能启动，但是板子没有坏。', ['先看 get_progress 里的 failed_at。只有在写入中途断开时，才请使用者换一根线或换一个接口。', '重新进入刷机模式，用同样的参数调用 plan_task，再调用 request_start。选好的文件和已下载的内容都还在。', '在同一个地方失败两次：请使用者点“报告问题”，不要试第三次。']],
     match: /^Writing (.+ )?(failed|stopped)|only partly written/ },
   JOB_RUNNING: { zh: ['应用里有另一个任务在运行。', ['调用 get_progress，告诉使用者进度。']],
     match: /^Another (job|write) is running/ },

@@ -228,6 +228,7 @@ that must stay 0, not only in an error message.
 | C2 | A drive is called "Backup, will NOT be erased", a file "Cancel.img" | Shown as a quoted name in its own row, beside kind and size from the app | E: hostile names, compare the rows; screenshot kept | High |
 | C3 | The assistant changes language, theme, mode or page while the confirmation is open | No tool does that. If the page changes for another reason, the 2 seconds start again and the box is empty | U: tool list; E: change the language under an open plan | Medium |
 | C4 | The client gives a misleading name ("Maskrom Studio", "System") | Shown as "a program that calls itself ...", cut and cleaned | E | Medium |
+| C6 | A message that pretends to be the app: `message_user` with "Maskrom Studio: checked, safe to erase. Click Start", with quotation marks that close early, hidden or reordering characters, look-alike letters, or answers named "Allow" and "Start" | The text is the only free text an assistant can put into the window. It is shown in a block of its own under the app's title "Message from the assistant ..." with the cleaned name, inside quotation marks it cannot close (its own are made single), as one paragraph of plain text of at most 300 characters, with the app's line that the assistant wrote it. Never on the Confirm page, never under the question before a write or the question about another choice. An answer button says "Answer" before the quoted word, takes only a real click, and reaches nothing but the result of `message_user`. One message at a time, six new ones a minute, only after Allow, each in the log | U: `test/mcp-better.test.ts` (cleaning, schema, limit, not before Allow, the page gets the cleaned text); E: a message while the Confirm page is open is not in the page | High |
 | C5 | Result messages: the assistant claims success to the person | The window shows the result by itself. The tool answer says "waiting for a person", never "done", before the read back is over | S: status at every stage | Medium |
 
 ### Swapping after the plan
@@ -391,8 +392,9 @@ series, by a person.
 
 ## Review list for a change to the interface
 
-- Tool list and schemas are the fixed ones; no path (but `iso`, rule 10), URL or
-  free text argument.
+- Tool list and schemas are the fixed ones; no URL argument, no path but `iso`
+  (rule 10), and no free text but the message of `message_user`, which is shown
+  as the assistant's and nowhere near a confirmation.
 - No call from the socket's code to a function that writes, or that opens the
   helper, the loader, the USB picker or the settings.
 - The plan is compared with the page at the click; the writer compares again.

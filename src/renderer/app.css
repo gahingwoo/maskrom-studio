@@ -189,3 +189,4 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 
 /* The one control an assistant's work waits for (assistant-guide.tsx). */
 [data-assistant-mark] { outline: 2px solid var(--pf-t--global--focus-ring--color--default); outline-offset: var(--pf-t--global--spacer--sm); border-radius: var(--pf-t--global--border--radius--small); }
+.ai-message-text { margin: 0 0 var(--pf-t--global--spacer--sm); overflow-wrap: anywhere; border-inline-start: 3px solid var(--pf-t--global--border--color--default); padding-inline-start: var(--pf-t--global--spacer--sm); }

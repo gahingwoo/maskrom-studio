@@ -4,12 +4,14 @@
 // only opens the app's own window. A new function that could do more than
 // read needs the design page changed first (docs/dev/ai-control.md).
 import texts from '../../ai/texts.json';
-import { SIMPLE_BOARDS, type SimpleTask } from '../woa/simple-mode';
-import { MAX_LOG_LINES, MAX_WAIT_SECONDS } from './protocol';
+import { SIMPLE_BOARDS } from '../woa/simple-mode';
+import { MAX_ANSWER_CHARS, MAX_ANSWERS, MAX_LOG_LINES, MAX_MESSAGE_CHARS, MAX_WAIT_SECONDS, type AssistantTask } from './protocol';
 
-export const TASKS: SimpleTask[] = ['windows', 'armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card', 'usb-drive'];
+/** Simple mode's tasks, and Windows with Armbian beside it (BOTH), which the pages have as a choice under Windows. */
+export const TASKS: AssistantTask[] = ['windows', 'armbian', 'windows-armbian', 'upgrade', 'uefi', 'uefi-keep', 'factory', 'factory-card', 'usb-drive'];
 
-type Prop = { type: 'string'; description: string; enum?: string[]; maxLength?: number } | { type: 'integer'; description: string; minimum: number; maximum: number };
+type Prop = { type: 'string'; description: string; enum?: string[]; maxLength?: number } | { type: 'integer'; description: string; minimum: number; maximum: number }
+  | { type: 'array'; description: string; items: { type: 'string'; maxLength: number }; maxItems: number };
 export interface Tool {
   name: string;
   title: string;
@@ -30,8 +32,8 @@ function def(name: Name, title: string, readOnly: boolean, shape: Record<string,
 }
 const board: Shape = { type: 'string', enum: SIMPLE_BOARDS };
 const plan: Shape = { type: 'string', maxLength: 40 };
-/** The pages show_step opens (renderer/assistant-guide.tsx STEPS). The Confirm page is not one of them. */
-export const STEP_IDS = ['board', 'task', 'file', 'drive', 'connect'];
+/** The pages show_step opens (renderer/assistant-guide.tsx STEPS), and `repair`, which it only names: that page is opened by the person. The Confirm page is not one of them. */
+export const STEP_IDS = ['board', 'task', 'file', 'drive', 'connect', 'repair'];
 
 export const TOOLS: Tool[] = [
   def('get_status', 'What the app is doing', true),
@@ -53,6 +55,8 @@ export const TOOLS: Tool[] = [
   def('request_port', 'Ask the person to open a serial port', false, { port: { type: 'string', maxLength: 40 }, speed: { type: 'integer', minimum: 1200, maximum: 4_000_000 } }),
   def('read_serial', 'The boot log from the serial port', true, { since: { type: 'integer', minimum: 0, maximum: 1_000_000_000 }, lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES }, wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
   def('release_port', 'End the request for the serial port', false),
+  // A short text in the app's window, shown as the assistant's own words (renderer/assistant-guide.tsx AssistantMessage). Its buttons answer the assistant and do nothing else.
+  def('message_user', 'Write a short message to the person in the app', false, { text: { type: 'string', maxLength: MAX_MESSAGE_CHARS }, answers: { type: 'array', items: { type: 'string', maxLength: MAX_ANSWER_CHARS }, maxItems: MAX_ANSWERS }, wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }, ['text']),
   def('explain_error', 'What a code means', true, { code: { type: 'string', maxLength: 40 } }, ['code']),
 ];
 
@@ -72,6 +76,8 @@ export function argumentProblem(x: Tool, args: unknown): string | null {
     if (v === undefined) continue;
     if (p.type === 'integer') {
       if (!Number.isInteger(v) || (v as number) < p.minimum || (v as number) > p.maximum) return `${k} is not a whole number from ${p.minimum} to ${p.maximum}`;
+    } else if (p.type === 'array') {
+      if (!Array.isArray(v) || v.length > p.maxItems || v.some((x) => typeof x !== 'string' || !x.trim() || x.length > p.items.maxLength)) return `${k} is not a list of at most ${p.maxItems} texts of at most ${p.items.maxLength} characters`;
     } else if (typeof v !== 'string' || v.length > (p.maxLength ?? 40) || (p.enum && !p.enum.includes(v))) return `${k} is not one of the values it can have`;
   }
   return null;

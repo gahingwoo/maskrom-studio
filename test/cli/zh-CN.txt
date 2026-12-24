@@ -437,7 +437,7 @@ $ maskrom-studio bords
 $ maskrom-studio plan tspi3m
 --- stderr
 用法不对: 缺少 TASK。
-可以是：windows, armbian, upgrade, uefi, uefi-keep, factory, factory-card, usb-drive
+可以是：windows, armbian, windows-armbian, upgrade, uefi, uefi-keep, factory, factory-card, usb-drive
 --- exit 2
 
 $ maskrom-studio plan tspi9 windows
