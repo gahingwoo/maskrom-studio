@@ -75,7 +75,7 @@ and MAC addresses, serial numbers.
 
 ### The boot log of a board
 
-The assistant can read the boot log only after you allow that too. It then gets
+The assistant can read the [boot log](boot-log.md) only after you allow that too. It then gets
 the lines the board printed, without what is listed above. Setup programs that
 fill the whole screen are left out. It cannot type anything to the board.
 
@@ -89,9 +89,6 @@ If your assistant takes skills, open **Rules for your assistant** on the page
 **AI assistant**, copy the text and save it as `SKILL.md` where the assistant
 keeps its skills. It is not needed: the assistant gets the main rules when it
 connects.
-
-The [boot log](boot-log.md) of the board has a question of its own: the
-assistant reads it only after you click **Let it read**.
 
 ## Add it by hand
 
