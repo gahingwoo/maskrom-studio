@@ -1,4 +1,4 @@
-// From gahingwoo/edk2-webflash src/boards.js at babebf3 (GPL-2.0), unchanged below this line.
+// From gahingwoo/edk2-webflash src/boards.js at babebf3 (GPL-2.0-or-later), unchanged below this line.
 // What this page can write on each board.
 //
 // Every write is "rkdeveloptool wl <lba> <file>" through the loader in

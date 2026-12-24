@@ -1,4 +1,4 @@
-// From roxora-os/edk2-webflash src/image-source.js at 0955b20 (GPL-2.0), unchanged below this line.
+// From roxora-os/edk2-webflash src/image-source.js at 0955b20 (GPL-2.0-or-later), unchanged below this line.
 /**
  * Turning a picked file into the bytes that go to storage.
  *

@@ -281,7 +281,7 @@ export const MESSAGES: Dict = {
   'about.pictures': d('Desktop pictures', '桌面图片'),
   'about.pictures.value': d('GNOME by the Debian Project, KDE Plasma by KDE; both GPL, from Wikimedia Commons', 'GNOME 图片来自 Debian 项目，KDE Plasma 图片来自 KDE；均为 GPL，取自 Wikimedia Commons'),
   'about.licence': d('Licence', '许可证'),
-  'about.licence.value': d('GPL-2.0-only, rkdeveloptool inside it too', 'GPL-2.0-only，内置的 rkdeveloptool 也是'),
+  'about.licence.value': d('GPL-2.0-or-later, rkdeveloptool inside it too', 'GPL-2.0-or-later，内置的 rkdeveloptool 也是'),
   'about.madeBy': d('Made by', '作者'),
   'about.source': d('Source', '源代码'),
   'about.basedOn': d('Based on', '基于'),

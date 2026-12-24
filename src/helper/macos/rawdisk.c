@@ -52,7 +52,7 @@
  * gahingwoo/edk2-extras), read through the same descriptor, and never into a
  * region that answer protects or past the end.
  *
- * Written for Maskrom Studio; GPL-2.0-only like the rest of it.
+ * Written for Maskrom Studio; GPL-2.0-or-later like the rest of it.
  */
 
 #include <Security/Authorization.h>

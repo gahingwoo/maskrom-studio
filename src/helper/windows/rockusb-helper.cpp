@@ -1,6 +1,6 @@
 // Maskrom Studio's USB helper for Windows: carries single requests from the
 // app to a Rockchip board (rockusb-core.h, with the sources it comes from).
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-or-later
 //
 // It takes no arguments and starts nothing. Requests come on stdin and
 // answers go to stdout, each with its length in front (src/rockusb/frames.ts).

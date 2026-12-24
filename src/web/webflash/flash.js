@@ -1,4 +1,4 @@
-// From gahingwoo/edk2-webflash src/flash.js at babebf3 (GPL-2.0), unchanged below this line.
+// From gahingwoo/edk2-webflash src/flash.js at babebf3 (GPL-2.0-or-later), unchanged below this line.
 // The write sequence, apart from the page: everything it touches is passed in,
 // so tests/flash.test.html can run it against fakes.
 //
