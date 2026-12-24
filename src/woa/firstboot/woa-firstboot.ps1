@@ -26,6 +26,9 @@
 #                   repairing a board: make sure the task and the Run value
 #                   exist, start the task, and start the per-user steps when
 #                   this is a desktop session. Returns at once.
+#   -Phase Window   the small window that says which step runs and, at the end,
+#                   what was installed; started by -Phase User, -From is the
+#                   process id of that one
 #   -Phase Status   print every step's state
 #
 # When everything is finished the task and the Run value remove themselves.
@@ -38,7 +41,7 @@
 # PowerShell 5.1, ASCII only (no BOM needed).
 
 param(
-    [ValidateSet('Machine', 'User', 'Kick', 'Status')]
+    [ValidateSet('Machine', 'User', 'Kick', 'Window', 'Status')]
     [string]$Phase = 'Status',
     [string]$From = 'manual'
 )
@@ -56,7 +59,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 5
+$FbVersion = 6
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -71,6 +74,9 @@ $OwnerFile = Join-Path $DataDir 'firstboot-user.txt'
 # Windows and the drivers have not read it yet. The value FirmwareRestart under $MachineKey
 # records the one restart this script ever asks for.
 $PendingKey = 'HKLM\SOFTWARE\Maskrom Studio\FirmwareRestartPending'
+# What the install wrote so that Windows setup does not look for updates (oobe-updates.ts): one value
+# "<key under HKLM\SOFTWARE>|<value name>" with the same data for each, until it is taken back out.
+$OobeSetKey = "$MachineKey\oobe-updates\Set"
 $MaxAttempts = 3
 # The firmware downloads: a network that resolves names but does not reach the servers (a sign-in page,
 # a filter) used up three attempts within the first starts, and the Wi-Fi, Bluetooth or GPU firmware
@@ -289,6 +295,48 @@ function Get-MachineStepNames {
 
 function Test-UserSignedIn { return [bool](Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction SilentlyContinue) }
 
+# Somebody is at the desktop and Windows setup is over: its desktop has been up for a minute with no setup
+# page (CloudExperienceHost, a WWAHost process) behind it, or for ten minutes, whatever else runs.
+# defaultuser0 is the account the setup pages run in.
+function Test-SetupLeftBehind {
+    if (Test-SetupRunning) { return $false }
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction SilentlyContinue)) {
+        $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner -ErrorAction SilentlyContinue
+        if (-not $o -or -not $o.User -or $o.User -like 'defaultuser*') { continue }
+        $age = ((Get-Date) - $p.CreationDate).TotalSeconds
+        if ($age -ge 600) { return $true }
+        if ($age -ge 60 -and -not (Get-Process -Name WWAHost -ErrorAction SilentlyContinue)) { return $true }
+    }
+    return $false
+}
+
+function Get-OobeSetValues {
+    $k = Open-Reg $OobeSetKey
+    if (-not $k) { return @() }
+    try { return @($k.GetValueNames() | Where-Object { $_ -match '^[^|]+\|[^|]+$' }) } finally { $k.Close() }
+}
+
+# Takes the values out again: one that has other data by now is somebody else's and stays. The policy keys
+# go too when nothing is left in them.
+function Remove-OobeSetValues {
+    $n = 0
+    foreach ($id in @(Get-OobeSetValues)) {
+        $key, $name = $id -split '\|', 2
+        $path = "HKLM\SOFTWARE\$key"
+        $now = Get-RegValue $path $name
+        if ($null -ne $now -and "$now" -eq "$(Get-RegValue $OobeSetKey $id)") { Remove-RegValue $path $name; $n++ }
+        if ($null -eq (Get-RegValue $path $name) -or "$now" -ne "$(Get-RegValue $OobeSetKey $id)") { Remove-RegValue $OobeSetKey $id }
+        if ($key -match '\\TestHooks$|^Policies\\') {
+            $k = Open-Reg $path
+            if ($k) {
+                try { $empty = ($k.ValueCount -eq 0 -and $k.SubKeyCount -eq 0) } finally { $k.Close() }
+                if ($empty) { Remove-RegKey $path }
+            }
+        }
+    }
+    return $n
+}
+
 function Test-UninstallEntry([string]$Pattern) {
     foreach ($r in @('HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
         $k = Open-Reg $r
@@ -310,6 +358,21 @@ function Test-UninstallEntry([string]$Pattern) {
 # ---------------------------------------------------------------------------
 
 $MachineSteps = [ordered]@{
+    # Windows setup did not look for updates (oobe-updates.ts); on the desktop Windows Update has its own
+    # settings again. First, so that nothing else holds it up; Invoke-Machine comes back to it.
+    'oobe-updates' = @{
+        Timeout = 60
+        Always = $true
+        Max = 30
+        Needs = { @(Get-OobeSetValues).Count -gt 0 }
+        Ready = { if (Test-SetupLeftBehind) { $null } else { 'Windows setup, or nobody at the desktop yet' } }
+        Check = { (Test-RegKey $OobeSetKey) -and @(Get-OobeSetValues).Count -eq 0 }
+        Act = {
+            $n = Remove-OobeSetValues
+            $script:ActOk = $true
+            "Windows Update on its own settings again: $n values taken out"
+        }
+    }
     # A Windows host build for the eMMC is made in a virtual disk the size of the eMMC the board
     # usually has; on a bigger eMMC (64 or 128 GB) the space after Windows is free, and Windows
     # grows over it here. Done when less than 1 GB is left to grow into.
@@ -485,8 +548,11 @@ function Invoke-Steps($Steps, [string]$Root, [string[]]$Only) {
         $n = $s.Attempts + 1
         Log "  $name : attempt $n"
         $script:ActOk = $false
+        # For the window (-Phase Window).
+        try { Set-RegValue $Root 'Running' $name } catch { }
         if ($st.Act) { $detail = [string](& $st.Act | Select-Object -Last 1) } else { $detail = Invoke-CmdStep $name $st.Timeout }
         if ($hasCheck) { $ok = [bool](& $st.Check) } else { $ok = $script:ActOk }
+        try { Remove-RegValue $Root 'Running' } catch { }
         if ($ok) { Set-StepState $Root $name 'done' $n $detail; continue }
         if ($n -ge $max) { Set-StepState $Root $name 'gave-up' $n $detail } else { Set-StepState $Root $name 'failed' $n $detail; $allFinal = $false }
     }
@@ -627,8 +693,166 @@ function Invoke-FirmwareRestart {
 }
 
 # ---------------------------------------------------------------------------
+# The window: one small one at the bottom right, over nothing and asking nothing
+# ---------------------------------------------------------------------------
+
+# English, and Chinese as \u escapes: this file is ASCII.
+$Words = @{
+    title = @('Maskrom Studio', 'Maskrom Studio')
+    head = @('Finishing the setup (about 2 minutes)', '\u6b63\u5728\u5b8c\u6210\u6700\u540e\u7684\u8bbe\u7f6e\uff08\u7ea6 2 \u5206\u949f\uff09')
+    slow = @('Finishing the setup (this takes a little longer)', '\u6b63\u5728\u5b8c\u6210\u6700\u540e\u7684\u8bbe\u7f6e\uff08\u8fd8\u9700\u8981\u4e00\u4f1a\u513f\uff09')
+    now = @('Now: {0}', '\u6b63\u5728\u8fdb\u884c\uff1a{0}')
+    left = @('Then: {0}', '\u63a5\u4e0b\u6765\uff1a{0}')
+    use = @('You can use Windows meanwhile.', '\u8fd9\u671f\u95f4\u53ef\u4ee5\u7167\u5e38\u4f7f\u7528 Windows\u3002')
+    done = @('The setup is finished.', '\u8bbe\u7f6e\u5df2\u5b8c\u6210\u3002')
+    installed = @('Installed: {0}.', '\u5df2\u5b89\u88c5\uff1a{0}\u3002')
+    waiting = @('Goes on as soon as there is a network: {0}.', '\u8fde\u4e0a\u7f51\u7edc\u540e\u4f1a\u7ee7\u7eed\uff1a{0}\u3002')
+    failed = @('Did not work: {0}. Log: {1}', '\u6ca1\u6709\u6210\u529f\uff1a{0}\u3002\u65e5\u5fd7\uff1a{1}')
+    again = @('It is tried again at the next start.', '\u4e0b\u6b21\u542f\u52a8\u65f6\u4f1a\u518d\u8bd5\u3002')
+    more = @('Still running in the background: {0}.', '\u4ecd\u5728\u540e\u53f0\u8fdb\u884c\uff1a{0}\u3002')
+    close = @('Close', '\u5173\u95ed')
+    sep = @(', ', '\u3001')
+    system = @('Windows settings', 'Windows \u8bbe\u7f6e')
+}
+# What a step is called, and where to find what it installed.
+$StepWords = @{
+    'charsiu-desktop' = @('Charsiu Desktop', 'Charsiu Desktop')
+    'selftest' = @('self-test (it has its own window)', '\u81ea\u68c0\uff08\u7ed3\u679c\u53e6\u5916\u663e\u793a\uff09')
+    'chrome' = @('Google Chrome', 'Google Chrome')
+    'rk3576-tools' = @('RK3576 tools', 'RK3576 \u5de5\u5177')
+    'wifi-firmware' = @('Wi-Fi and Bluetooth firmware', 'Wi-Fi \u548c\u84dd\u7259\u56fa\u4ef6')
+    'driver-firmware' = @('driver firmware', '\u9a71\u52a8\u56fa\u4ef6')
+    'ssh' = @('SSH', 'SSH')
+}
+$StepPlaces = @{
+    'charsiu-desktop' = @('Charsiu Desktop (Start menu)', 'Charsiu Desktop\uff08\u5f00\u59cb\u83dc\u5355\uff09')
+    'chrome' = @('Google Chrome (Start menu)', 'Google Chrome\uff08\u5f00\u59cb\u83dc\u5355\uff09')
+    'rk3576-tools' = @('RK3576 tools (Start menu)', 'RK3576 \u5de5\u5177\uff08\u5f00\u59cb\u83dc\u5355\uff09')
+}
+$Lang = if ((Get-Culture).Name -like 'zh*') { 1 } else { 0 }
+function Say([string]$Key) { return [regex]::Unescape($Words[$Key][$Lang]) }
+function Get-StepWord([string]$Name) { if ($StepWords[$Name]) { [regex]::Unescape($StepWords[$Name][$Lang]) } else { Say 'system' } }
+function Get-StepPlace([string]$Name) { if ($StepPlaces[$Name]) { [regex]::Unescape($StepPlaces[$Name][$Lang]) } }
+
+# What the window says now, from the steps' states. $UserRuns: the per-user steps are not through yet.
+# A machine step that waits is not waited for; one nobody has started is, for 3 minutes.
+function Get-StepView([bool]$UserRuns, [int]$Seconds) {
+    $steps = @()
+    foreach ($n in @($UserSteps.Keys)) { if (& $UserSteps[$n].Needs) { $steps += @{ Name = $n; State = (Get-StepState $UserKey $n).State; User = $true } } }
+    foreach ($n in @(Get-MachineStepNames)) { $steps += @{ Name = $n; State = (Get-StepState $MachineKey $n).State; User = $false } }
+    $running = @(@((Get-RegValue $UserKey 'Running'), (Get-RegValue $MachineKey 'Running')) | Where-Object { $_ })
+    $open = @($steps | Where-Object { $running -notcontains $_.Name -and $(if ($_.User) { $UserRuns -and -not (Test-Final $_.State) } else { -not $_.State -and $Seconds -lt 180 }) })
+    $names = { param($l) (@($l | ForEach-Object { Get-StepWord $_ } | Select-Object -Unique)) -join (Say 'sep') }
+    $net = @($steps | Where-Object { $_.State -eq 'waiting' -and $_.Name -like '*-firmware' } | ForEach-Object { $_.Name })
+    $bad = @($steps | Where-Object { $_.State -in 'failed', 'gave-up' -and $running -notcontains $_.Name } | ForEach-Object { $_.Name })
+    $over = -not $UserRuns -and $running.Count -eq 0 -and $open.Count -eq 0
+    $lines = @()
+    if (-not $over -and $Seconds -lt 1800) {
+        if ($running.Count) { $lines += (Say 'now') -f (& $names $running) }
+        if ($open.Count) { $lines += (Say 'left') -f (& $names @($open | ForEach-Object { $_.Name })) }
+        $lines += (Say 'use')
+        return [pscustomobject]@{ Over = $false; Head = (Say $(if ($Seconds -lt 240) { 'head' } else { 'slow' })); Lines = $lines; Failed = $bad }
+    }
+    $in = @($steps | Where-Object { $_.State -eq 'done' } | ForEach-Object { Get-StepPlace $_.Name } | Where-Object { $_ })
+    if ($in.Count) { $lines += (Say 'installed') -f ($in -join (Say 'sep')) }
+    if ($running.Count) { $lines += (Say 'more') -f (& $names $running) }
+    if ($net.Count) { $lines += (Say 'waiting') -f (& $names $net) }
+    if ($bad.Count) {
+        # A user's steps log where that user may write (Log).
+        $logs = @($steps | Where-Object { $bad -contains $_.Name } | ForEach-Object { if ($_.User) { $UserLog } else { $MainLog } } | Select-Object -Unique)
+        $lines += (Say 'failed') -f (& $names $bad), ($logs -join (Say 'sep'))
+        if (@($steps | Where-Object { $_.State -eq 'failed' }).Count) { $lines += (Say 'again') }
+    }
+    return [pscustomobject]@{ Over = $true; Head = (Say 'done'); Lines = $lines; Failed = $bad }
+}
+
+function Start-StepWindow {
+    if (-not (@($UserSteps.Keys) | Where-Object { (& $UserSteps[$_].Needs) -and -not (Test-Final (Get-StepState $UserKey $_).State) })) { return }
+    try {
+        Start-Process -FilePath $Native.ps -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Phase Window -From $PID" -WindowStyle Hidden -ErrorAction Stop
+    } catch { Log "window not shown: $($_.Exception.Message)" }
+}
+
+# Never in the way of the steps: its own process, and an error here only ends the window.
+function Show-StepWindow {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $kind = 'System.Windows.Forms.Form'
+        try {
+            # A form that does not take the keyboard from what the person is typing in.
+            Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition 'public class WoaQuietForm : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } }'
+            $kind = 'WoaQuietForm'
+        } catch { }
+        [System.Windows.Forms.Application]::EnableVisualStyles()
+        $f = New-Object $kind
+        $g = $f.CreateGraphics(); $z = $g.DpiX / 96; $g.Dispose()
+        $w = [int](400 * $z); $pad = [int](14 * $z)
+        $f.Text = (Say 'title')
+        $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false; $f.StartPosition = 'Manual'
+        $f.BackColor = [System.Drawing.SystemColors]::Window
+        $f.Font = [System.Drawing.SystemFonts]::MessageBoxFont
+        $head = New-Object System.Windows.Forms.Label
+        $head.Font = New-Object System.Drawing.Font($f.Font, [System.Drawing.FontStyle]::Bold)
+        $body = New-Object System.Windows.Forms.Label
+        $bar = New-Object System.Windows.Forms.ProgressBar
+        $bar.Style = 'Marquee'
+        $ok = New-Object System.Windows.Forms.Button
+        $ok.Text = (Say 'close'); $ok.AutoSize = $true; $ok.Visible = $false
+        $ok.Add_Click({ $f.Close() })
+        foreach ($l in @($head, $body)) { $l.AutoSize = $true; $l.MaximumSize = New-Object System.Drawing.Size(($w - 2 * $pad), 0); $l.Left = $pad }
+        $f.Controls.AddRange(@($head, $body, $bar, $ok))
+        $t0 = Get-Date
+        $script:OverAt = $null
+        $show = {
+            $runs = [bool]($From -match '^\d+$' -and (Get-Process -Id ([int]$From) -ErrorAction SilentlyContinue))
+            $v = Get-StepView $runs ([int]((Get-Date) - $t0).TotalSeconds)
+            $head.Text = $v.Head
+            $body.Text = $v.Lines -join "`r`n"
+            $head.Top = $pad
+            $body.Top = $head.Bottom + [int](8 * $z)
+            $y = $body.Bottom + [int](12 * $z)
+            $bar.Visible = -not $v.Over; $ok.Visible = $v.Over
+            if ($v.Over) { $ok.Left = $w - $pad - $ok.Width; $ok.Top = $y; $y = $ok.Bottom }
+            else { $bar.SetBounds($pad, $y, ($w - 2 * $pad), [int](6 * $z)); $y = $bar.Bottom }
+            $f.ClientSize = New-Object System.Drawing.Size($w, ($y + $pad))
+            $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            $f.Location = New-Object System.Drawing.Point(($a.Right - $f.Width - $pad), ($a.Bottom - $f.Height - $pad))
+            if ($v.Over) {
+                # The last word: it stays for two minutes, or until it is closed when something did not work.
+                if (-not $script:OverAt) { $script:OverAt = Get-Date; Log "window: $($v.Lines.Count) lines at the end, not working: $(if ($v.Failed.Count) { $v.Failed -join ', ' } else { 'nothing' })" }
+                if ($v.Failed.Count -or ((Get-Date) - $script:OverAt).TotalSeconds -lt 120) { return }
+                $f.Close()
+            }
+        }
+        & $show
+        $timer = New-Object System.Windows.Forms.Timer
+        $timer.Interval = 2000
+        $timer.Add_Tick({ try { & $show } catch { $timer.Stop(); $f.Close() } })
+        # Started hidden: Windows hides the first window of such a process, whatever it asks for.
+        $f.Add_Shown({ $f.Hide(); $f.Show(); $timer.Start() })
+        [System.Windows.Forms.Application]::Run($f)
+    } catch { Log "window: $($_.Exception.Message)" }
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # Phases
 # ---------------------------------------------------------------------------
+
+# Somebody has signed in and the desktop is not up yet, or only just: the task starts 30 s after the
+# sign-in, and a step that waits for the desktop would otherwise wait until the next one. Never while the
+# setup pages run (their account is defaultuser0), and at most 12 minutes.
+function Wait-Desktop {
+    if ($From -eq 'SetupComplete') { return $false }
+    if ((Get-StepState $MachineKey 'oobe-updates').State -ne 'waiting') { return $false }
+    for ($i = 0; $i -lt 72; $i++) {
+        $u = [string](Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+        if (-not $u -or $u -like '*\defaultuser*') { return $false }
+        if (Test-SetupLeftBehind) { return $true }
+        Start-Sleep -Seconds 10
+    }
+    return $false
+}
 
 function Invoke-Machine {
     if (-not (Test-Elevated)) { Log 'the machine steps need SYSTEM or an administrator'; return 1 }
@@ -637,7 +861,14 @@ function Invoke-Machine {
     if (-not $got) { Log 'already running'; return 0 }
     try {
         Log "woa-firstboot $FbVersion, machine steps (WOW64: $Wow)"
+        # Left by a power cut in the middle of a step.
+        Remove-RegValue $MachineKey 'Running'
         $done = Invoke-Steps $MachineSteps $MachineKey (Get-MachineStepNames)
+        if (-not $done -and (Wait-Desktop)) {
+            # Only what waited for the desktop: a step that failed has its next try at the next start.
+            [void](Invoke-Steps $MachineSteps $MachineKey @(Get-MachineStepNames | Where-Object { $_ -in 'oobe-updates', 'autologon' }))
+            $done = @(Get-MachineStepNames | Where-Object { -not (Test-Final (Get-StepState $MachineKey $_).State) }).Count -eq 0
+        }
         Invoke-FirmwareRestart
         # Until the restart the task stays: it finishes up at the next start.
         if (Test-RegKey $PendingKey) { $done = $false }
@@ -675,6 +906,8 @@ function Invoke-User {
             try { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null; Set-Content -LiteralPath $OwnerFile -Value "$sid pending" -Encoding ascii -ErrorAction Stop } catch { Log "first-user file not written: $($_.Exception.Message)" }
         }
         Log "woa-firstboot $FbVersion, steps for $env:USERNAME"
+        try { Remove-RegValue $UserKey 'Running' } catch { }
+        Start-StepWindow
         $done = Invoke-Steps $UserSteps $UserKey @()
         if ($done) {
             try { Set-Content -LiteralPath $OwnerFile -Value "$sid done" -Encoding ascii -ErrorAction Stop } catch { }
@@ -725,6 +958,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         'Machine' { $rc = Invoke-Machine }
         'User' { $rc = Invoke-User }
         'Kick' { $rc = Invoke-Kick }
+        'Window' { $rc = Show-StepWindow }
         default { Show-Status; $rc = 0 }
     }
     exit ([int]($rc | Select-Object -Last 1))

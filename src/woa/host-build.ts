@@ -17,6 +17,7 @@ import { anyTrim, trimCmd } from './trim';
 import { SELFTEST_FILE, selfTestScript } from './selftest';
 import { desktopScripts } from './desktop-tools';
 import { BROWSER_GPU_FILE, browserGpuScript } from './browser-gpu';
+import { OOBE_UPDATES_FILE, oobeUpdatesCmd } from './oobe-updates';
 import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
 
 export interface HostBuildInput {
@@ -89,6 +90,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     ...(o.setup.browserGpu !== false ? [{ path: BROWSER_GPU_FILE, data: crlf(browserGpuScript()) }] : []),
     ...(o.setup.charsiuDesktop ? charsiuGenerated(o.extras).map((f) => ({ path: f.name, data: crlf(f.text) })) : []),
     ...(certs.length ? [{ path: 'woa-certs.cmd', data: crlf(certsCmd(certs)) }] : []),
+    ...(o.setup.skipOobeUpdates !== false ? [{ path: OOBE_UPDATES_FILE, data: crlf(oobeUpdatesCmd()) }] : []),
     { path: 'unattend.xml', data: crlf(answerFile(o.setup)) },
     ...(o.setup.skipSetup?.autoLogonAlways ? [{ path: AUTOLOGON_FILE, data: crlf(autoLogonScript(o.setup.skipSetup)) }] : []),
     ...(anyTrim(o.setup.trim) ? [{ path: 'woa-trim.cmd', data: crlf(trimCmd(o.setup.trim!)) }] : []),

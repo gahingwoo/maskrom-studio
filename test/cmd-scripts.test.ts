@@ -5,6 +5,7 @@
 // run for real in CI's "install script with real DISM" jobs, which take minutes;
 // this takes milliseconds and names the line.
 //   npx vitest run test/cmd-scripts.test.ts
+import { oobeUpdatesCmd } from '../src/woa/oobe-updates';
 import { describe, expect, it } from 'vitest';
 import { CONFIGURE, HOST_BUILD, INSTALL, LAUNCHER } from '../src/woa/stage-scripts';
 import { setupComplete } from '../src/woa/setup-files';
@@ -15,6 +16,7 @@ const SCRIPTS: Record<string, string> = {
   'LAUNCHER (woa-debug\\collect.cmd)': LAUNCHER,
   'INSTALL (woa-stage.cmd)': INSTALL,
   'HOST_BUILD (host-build.cmd)': HOST_BUILD,
+  'woa-oobe-updates.cmd': oobeUpdatesCmd(new Date('2026-12-24T00:00:00Z')),
   'SetupComplete.cmd with every step': setupComplete({ skipSetup: null, ssh: true, sshKey: '', growWindows: true, charsiuDesktop: true, trim: ALL_TRIM }),
   'SetupComplete.cmd with no step': setupComplete({ skipSetup: null, ssh: false, sshKey: '' }),
   'woa-trim.cmd, everything': trimCmd(ALL_TRIM),

@@ -253,6 +253,16 @@ Chosen on the Windows setup page:
 - **More drivers.** A user folder is staged under `extra-drivers\` and
   added with `dism /Add-Driver /Recurse /ForceUnsigned`; its certificates
   are trusted as above.
+- **Updates during Windows setup.** Off unless `skipOobeUpdates: false`
+  (`src/woa/oobe-updates.ts`, which says what each value does and how that is
+  known). `woa-oobe-updates.cmd` writes them into the offline SOFTWARE hive
+  and notes each one; the `oobe-updates` step of `woa-firstboot.ps1` takes them
+  out once somebody is at the desktop. The page "Checking for updates" has no
+  documented switch: its search is given one second instead of 240. The update
+  at the end of OOBE has the policy `AllowOOBEUpdates`, and for older images a
+  pause of quality updates, which Windows ends by itself after 35 days.
+- **The window at the first sign-in.** `woa-firstboot.ps1 -Phase Window`, a
+  process of its own that only reads the steps' states.
 - **First start.** "Windows setup (OOBE)" keeps Windows' setup (BypassNRO
   lets it finish offline). "Skip setup" writes `\Windows\Panther\unattend.xml`
   with an oobeSystem pass: HideEULAPage, HideLocalAccountScreen,
