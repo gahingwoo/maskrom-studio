@@ -237,7 +237,7 @@ export type BoardJobRequest =
   | { kind: 'spinor'; boardId: BoardId; device: string; targetId?: string };
 
 /** Control by an AI assistant or the command line (docs/dev/ai-control.md). */
-export type AiInfo = AiState & { launcher: LauncherInfo };
+export type AiInfo = AiState & { launcher: LauncherInfo; /** The rules for an assistant, to copy (resources/assistant/SKILL.md). */ skill?: string };
 /** What an assistant should know of this computer before it promises anything. */
 export interface ComputerFacts {
   /** "Windows arm64", "macOS arm64", "Linux x64": the processor's own kind, also when the app runs translated. */

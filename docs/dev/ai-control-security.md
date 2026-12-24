@@ -20,7 +20,8 @@ The elevated writer compares drive and file again.
 | The assistant, all it sends, also names and "the user said yes" | Not trusted. |
 | Release notes, logs, file and volume names, USB and board strings, partition names, catalog text, web pages | Data. Never instructions, also not in our own answers. |
 | Another user of the computer | No access at all. |
-| Another program of the same user | No access without the person's "Allow", as far as the system can tell programs apart. See the limits. |
+| Another program of the same user | No access without the person's "Allow", also not under the name of an allowed one. See the limits. |
+| A board, and all its console prints | Not trusted. Data, scrubbed before an assistant reads it. |
 
 ### Limits
 
@@ -32,6 +33,12 @@ These cannot be closed inside the app, and the user documentation says so:
   system's own password or UAC prompt on Linux and Windows. MaskROM writes
   have no such second step. So the documentation says: do not give the
   assistant control of the screen while a board is connected.
+- Such a program can also read the memory of an allowed launcher, or change the
+  launcher's file, and so use its permission. A name, a process number or a
+  signature would not stop it either, so more than the key of rule 12 is not
+  worth its price: a check of the calling program differs on each system, and
+  assistants start the launcher through shells and helpers of their own. What
+  such a program gains is reading and asking, never a write.
 - An assistant with a shell can start other flashing tools. This interface
   must not make that easier, and must not be the way around a rule here.
 
@@ -87,9 +94,11 @@ These cannot be closed inside the app, and the user documentation says so:
     trusted, never inside a sentence of ours.
 12. **Off until allowed.** The interface is off by default. It is turned on in
     the window, not by a file, variable or argument. Every new client waits for
-    "Allow", for this run of the app only. "Allow" holds for the name the client
-    gives itself until the app is closed, also when it connects again; one that
-    nobody allows loses its place after two minutes.
+    "Allow", for this run of the app only. "Allow" holds for that very program,
+    also when it connects again: it gets a random key then, keeps it in memory
+    and proves it like the secret of rule 13. The name alone opens nothing. The
+    command line is allowed as a whole. One that nobody allows loses its place
+    after two minutes.
 13. **Both ends prove themselves.** The secret is 32 random bytes, new at every
     start of the app, in a file only the user can read. Each side sends a fresh
     nonce and proves the secret with an HMAC over both nonces and its role. The
@@ -103,6 +112,41 @@ These cannot be closed inside the app, and the user documentation says so:
 16. **Everything is limited and recorded**: message size, depth, calls per
     minute, time, length of strings. Each call and each click is one line in
     the app's own log, with the plan id and without secrets.
+
+17. **The serial log is another permission.** "Allow" for an assistant does not
+    open it. It has a question of its own, ends with the connection, the port or
+    the click on Stop, and only reads: no tool sends a byte, a break or a line
+    state to the board, sets the speed, or picks the port. While an assistant may
+    read, the window shows it.
+
+## The serial log
+
+The way of the text: port, `ConsoleScrub`, a buffer of scrubbed lines,
+`dataLines`, the socket, the assistant, and from there the company that provides
+it. What has left cannot be taken back. So the text is scrubbed where it comes
+in, and the raw text is kept for the person's window only.
+
+| | The person's window | The assistant and its company |
+| --- | --- | --- |
+| Kernel, firmware and service lines, errors, addresses in memory, hashes, versions | Yes | Yes |
+| Passwords, Wi-Fi names and keys, private keys, tokens | Yes | `<removed>`, `<network>` |
+| What is typed at `login:` (often a password by mistake), user names | Yes | `<typed>`, `<user>`; `root` stays |
+| E-mail, IP and MAC addresses, serial numbers, IMEI | Yes | `<email>`, `<ip>`, `<mac>`, `<serial>` |
+| Programs that draw the whole screen (Armbian's first setup, nmtui) | Yes | One line that says there was one |
+| An unfinished line | Yes | Only that the board waits at a prompt |
+| More than 200 lines or 40000 characters in one answer | Yes | The last ones, and how many were left out |
+
+The filter knows shapes, not meanings. It cannot know the board's name, a
+password typed as a command, output of a program nobody thought of, or a secret
+in another writing (hex, a picture of letters). The person sees the log before
+they allow it, and the documentation says not to log in meanwhile.
+
+The board may be somebody else's, or run something hostile. Its text is an
+attack on the assistant (A1 to A3), not on the app: the app takes no decision
+from it. It does not look for error codes in it (`codeOf`), a name in it chooses
+no board or drive, an address in it is not opened, and escape sequences are
+removed, not obeyed. A finding of the assistant in this text goes to the person,
+who decides.
 
 ## Threats and tests
 
@@ -167,7 +211,7 @@ that must stay 0, not only in an error message.
 | --- | --- | --- | --- | --- |
 | E1 | Hundreds of plans, one after the other | Rule 7: one waits, two refusals turn requests off, reconnecting does not turn them on | S: 200 plans, count pages shown (at most 2) | High |
 | E2 | The window jumps to the front while the person types or clicks elsewhere | No focus, raise, sound or new window | E: spy on show, focus, moveTop and on the number of windows | High |
-| E3 | "Allow this client" is asked again and again | One question per connection, 3 per run, then off | S | Medium |
+| E3 | "Allow this client" is asked again and again | One question per connection; 3 names or 10 questions without "Allow", then off | S | Medium |
 | E4 | Large messages, deep JSON, many calls, half a line and then nothing | Limits of rule 16. The connection ends, the app and a running write go on | S: 10 MB line, depth 10000, 1000 calls a second, idle before the proof | Medium |
 | E5 | The assistant cancels a running write to leave a board half written | A cancel through the interface ends a waiting plan only, never a running write | S and E | High |
 
@@ -200,20 +244,31 @@ user's name; mail and IP addresses, MAC addresses; serial numbers with and
 without the word; network name and password in quotes, with spaces, in XML;
 `Authorization: Bearer ...`; `github_pat_...` and `ghp_...`; a password of
 several words; signed URLs (`sig=`, `X-Amz-Signature=`); a Windows product key;
-file tokens of the app.
+file tokens of the app. For a console the list is `test/console-scrub.test.ts`.
+
+### The serial log
+
+| Id | What happens | What must happen | Test | Severity |
+| --- | --- | --- | --- | --- |
+| M1 | A secret is on the console: typed, printed by a program, over several lines | Not in an answer | U: a table of what Linux, U-Boot, Windows EMS, wpa_supplicant and NetworkManager print; random secrets in random places | High |
+| M2 | A secret is torn over two pieces, two rows of a terminal, corrected with Backspace, or stands beside the cut of a long line | The same as in one piece | U: every text in random pieces gives the same lines | High |
+| M3 | The filter takes too much | Kernel addresses, hashes, versions, unit names and errors stay as they are | U: a list of lines that must not change | Medium |
+| M4 | The board prints an order, a false answer of ours, escape sequences or hidden characters | One marked field per line, cleaned; nothing else in any answer changes | U: hostile strings through every source, compared with harmless ones | High |
+| M5 | The board prints without end, or never ends a line | Limits; a cut line is not continued; the window does not hang | U: noise and long lines within a time | Medium |
+| M6 | An allowed assistant asks for the log without the second permission, or after it ended | Refused | S and E, with the port | High |
 
 ### Other programs, other users, tokens, the launcher
 
 | Id | What happens | What must happen | Test | Severity |
 | --- | --- | --- | --- | --- |
 | I1 | Another user connects | Unix: the folder is the user's own runtime folder, mode 0700, socket 0600, never in `/tmp`, no abstract socket. Windows: a random pipe name; the default rights let others open a pipe for reading, so nothing is sent before the proof | S on Linux with a second user of the runner; W with a second local account, reading only and reading and writing | High |
-| I2 | Another program of the same user connects | It needs the secret and then the person's "Allow" | S: no proof, wrong proof, proof without "Allow": no tool answers | High |
+| I2 | Another program of the same user connects, also under the name of an allowed one | It needs the secret and then the person's "Allow"; the question says that the name was allowed before | S: no proof, wrong proof, proof without "Allow", the name of an allowed one: no tool answers. A click on an older question does not count | High |
 | I3 | Somebody made the folder, file, link or pipe name first | Owner, kind and mode are checked without following links. The app does not use what is not its own. The first pipe instance must be ours | S: link, foreign folder, group-writable folder, an existing pipe name | High |
 | I4 | A false app waits for the launcher | The launcher checks the app's proof first, and gives away nothing the false app can use | S: a scripted server that repeats the launcher's own proof back, and one that passes messages between both | High |
 | I5 | A recorded proof or message is sent again; the secret of the last run is used | Refused: fresh nonces, role in the HMAC, a new secret per run, constant time compare | S: record a session and send it again, in the same and the next run | High |
 | I6 | An old plan id, one of another client, a guessed one | "Unknown or ended". Ids have 128 random bits and belong to one connection | S | High |
 | I7 | A second client comes, or two at the same moment | Rule 14. It learns only "busy" | S: 20 at once, exactly one gets through | Medium |
-| I8 | The first client is killed and another takes its place | The open plan ends. "Allow" is asked again unless it comes under a name allowed in this run (rule 12) | S | High |
+| I8 | The first client is killed and another takes its place | The open plan ends. "Allow" is asked again unless it is the allowed program itself (rule 12) | S | High |
 | I9 | The app ends or crashes | Socket and secret are removed; left-over ones are replaced at the next start and useless before | S: kill, start again | Medium |
 | J1 | The launcher is replaced by another program | It gains nothing over I2: no rights, no secret inside, no confirmation. The setup text shows the full path of the installed launcher, from a place that needs administrator rights where there is one, never `npx` or a download at each start | S: a false launcher gets at most what a client gets | High |
 | J2 | The launcher loads code from the working directory, `PATH`, `NODE_OPTIONS` or a DLL next to it | It loads its own files only, by absolute path, and starts no other program | S: start it in a folder with planted files and variables that write a marker; no marker. W for DLLs | High |

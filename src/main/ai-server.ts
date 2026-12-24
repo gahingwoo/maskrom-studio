@@ -30,7 +30,8 @@ export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: f
 
 export interface CallRecord { time: string; client: string; tool: string; args: string; outcome: string }
 /** `asks`: a program that waits for "Allow"; `key` goes back with the answer. */
-export interface AiState { on: boolean; asks: { key: string; name: string } | null; clients: Client[]; calls: CallRecord[] }
+/** `again`: a program of this name was allowed before; this one is another, or was started anew. */
+export interface AiState { on: boolean; asks: { key: string; name: string; again?: true } | null; clients: Client[]; calls: CallRecord[] }
 
 export interface AiServerOptions {
   /** Where the session file, the socket and the launcher are: a folder of this user's app data. */
@@ -54,11 +55,17 @@ function parsed(line: string): Record<string, unknown> | null {
   try { const x = JSON.parse(line) as unknown; return x && typeof x === 'object' ? x as Record<string, unknown> : null; } catch { return null; }
 }
 
-/** `f` on every untrusted_text in an answer. */
-function onData(x: unknown, f: (s: string) => string): unknown {
-  if (Array.isArray(x)) return x.map((y) => onData(y, f));
+/** Longer than any text in an answer is meant to be (dataLines, asData). */
+const MAX_TEXT = 4000;
+/**
+ * The last look at an answer, whichever function made it: outside text goes through `f`, and no text at all keeps
+ * characters that hide or reorder it, or is longer than any of ours.
+ */
+function sealed(x: unknown, f: (s: string) => string): unknown {
+  if (typeof x === 'string') return cleanText(x, MAX_TEXT);
+  if (Array.isArray(x)) return x.map((y) => sealed(y, f));
   if (!x || typeof x !== 'object') return x;
-  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'untrusted_text' && typeof v === 'string' ? f(v) : onData(v, f)]));
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'untrusted_text' && typeof v === 'string' ? cleanText(f(cleanText(v, MAX_TEXT)), MAX_TEXT) : sealed(v, f)]));
 }
 
 const KEEP_CALLS = 500;
@@ -69,15 +76,16 @@ const MAX_QUEUED = 100;
 const MAX_WAITING = 16;
 /** The log file is started anew above this size; one older one is kept. */
 const MAX_LOG_FILE = 1 << 20;
-/** So many programs may ask to be allowed in one run of the app. */
+/** So many programs may ask to be allowed in one run of the app, by name, and so many questions may go by without "Allow". */
 const MAX_ASKS = 3;
+const MAX_QUESTIONS = 10;
 /** So long a program that nobody has allowed keeps the one place; its next call connects it again. */
 const ALLOW_MS = 120_000;
 
 /** A plan is good for so long after it was made, or after its files were there. */
 export const PLAN_MINUTES = 10;
 
-interface Conn extends Client { socket: Socket; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
+interface Conn extends Client { socket: Socket; /** The person allowed this very program. */ pass: string | null; /** It has to be told its pass. */ tell: boolean; asked: boolean; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -89,17 +97,26 @@ export class AiServer {
   private calls: CallRecord[] = [];
   private nextId = 1;
 
-  /** The person's answers for this run, by role and name; nothing of it is kept. */
-  private readonly allowed = new Map<string, boolean>();
-  private readonly askedKeys = new Set<string>();
-  private asks: { key: string; name: string } | null = null;
+  /**
+   * The programs the person allowed in this run, by the key each of them got then; nothing of it is kept. A name is
+   * no proof: any program can use one. The command line is the exception: every command is a program of its own, so
+   * it is allowed as a whole.
+   */
+  private readonly passes = new Map<string, { role: Role; name: string }>();
+  private cliAllowed = false;
+  private readonly refused = new Set<string>();
+  /** Names that asked and were not allowed, and how often the person was asked since the last "Allow". */
+  private readonly waited = new Set<string>();
+  private questions = 0;
+  private asks: (NonNullable<AiState['asks']> & { conn: number }) | null = null;
 
   constructor(private readonly o: AiServerOptions) {}
 
   get sessionFile(): string { return join(this.o.dir, 'session.json'); }
   get logFile(): string { return join(this.o.dir, 'ai-control.log'); }
   state(): AiState {
-    return { on: !!this.server, asks: this.asks, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
+    const asks = this.asks && { key: this.asks.key, name: this.asks.name, ...(this.asks.again ? { again: true as const } : {}) };
+    return { on: !!this.server, asks, clients: [...this.conns.values()].map(({ id, name, role }) => ({ id, name, role })), calls: this.calls.slice(-100) };
   }
   /** The calls since the app started, for the saved log. */
   callLines(): string[] { return this.calls.map((c) => `${c.time} ${c.client}: ${c.tool} ${c.args} -> ${c.outcome}`); }
@@ -107,23 +124,44 @@ export class AiServer {
   /** The person's click on Allow or Refuse, for the program the page showed. */
   allow(key: unknown, yes: boolean): void {
     if (!this.asks || key !== this.asks.key) return;
-    this.allowed.set(this.asks.key, yes);
+    const c = this.conns.get(this.asks.conn);
+    const who = this.asks.key.split('#')[0];
+    if (!yes) this.refused.add(who);
+    else {
+      if (who.startsWith('cli:')) this.cliAllowed = true;
+      else if (c) {
+        c.pass = randomBytes(32).toString('hex');
+        c.tell = true;
+        this.passes.set(c.pass, { role: c.role, name: c.name });
+      }
+      this.waited.delete(who);
+      this.questions = 0;
+    }
     this.o.log(`assistant control: ${this.asks.name} ${yes ? 'allowed' : 'refused'} by the person`);
     this.keep({ time: new Date().toISOString(), client: this.asks.name, tool: yes ? '(allowed by the person)' : '(refused by the person)', args: '', outcome: 'ok' });
     this.asks = null;
     this.changed();
   }
 
+  private isAllowed(c: Conn): boolean { return !!c.pass || (c.role === 'cli' && this.cliAllowed); }
+
   /** Null when the person allowed this program; else what it is told. */
   private notYet(c: Conn): ErrorCode | null {
-    const key = `${c.role}:${c.name}`;
-    const said = this.allowed.get(key);
-    if (said !== undefined) return said ? null : 'REFUSED_CLIENT';
-    if (!this.askedKeys.has(key)) {
-      if (this.askedKeys.size >= MAX_ASKS) return 'REQUESTS_OFF';
-      this.askedKeys.add(key);
+    if (this.isAllowed(c)) return null;
+    const who = `${c.role}:${c.name}`;
+    if (this.refused.has(who)) return 'REFUSED_CLIENT';
+    if (!c.asked) {
+      if ((!this.waited.has(who) && this.waited.size >= MAX_ASKS) || this.questions >= MAX_QUESTIONS) return 'REQUESTS_OFF';
+      this.waited.add(who);
+      this.questions++;
+      c.asked = true;
     }
-    if (this.asks?.key !== key) { this.asks = { key, name: c.name }; this.changed(); }
+    if (this.asks?.conn !== c.id) {
+      const again = [...this.passes.values()].some((p) => p.role === c.role && p.name === c.name);
+      // The click must be for this very program: the key of a question is its connection's too.
+      this.asks = { key: `${who}#${c.id}`, name: c.name, conn: c.id, ...(again ? { again } : {}) };
+      this.changed();
+    }
     return 'WAITING_FOR_ALLOW';
   }
 
@@ -167,8 +205,11 @@ export class AiServer {
     // A second copy of the app may have put its own there since.
     try { if ((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).token === this.token) rmSync(this.sessionFile, { force: true }); } catch { /* gone */ }
     this.token = '';
-    this.allowed.clear();
-    this.askedKeys.clear();
+    this.passes.clear();
+    this.cliAllowed = false;
+    this.refused.clear();
+    this.waited.clear();
+    this.questions = 0;
     this.asks = null;
     server.close();
     for (const s of this.waiting) s.destroy();
@@ -208,6 +249,8 @@ export class AiServer {
       if (!conn) return;
       const { id, name, role } = conn;
       this.conns.delete(id);
+      // Nobody is left to get the key; a command has mostly ended by the time the person answers, and needs none.
+      if (this.asks?.conn === id && role !== 'cli') this.asks = null;
       conn.queue.shift()?.();
       this.o.log(`assistant control: ${name} disconnected`);
       void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
@@ -236,12 +279,14 @@ export class AiServer {
       socket.end(`${JSON.stringify({ ok: false, code })}\n`, () => socket.destroy());
       return null;
     }
-    const conn: Conn = { id: this.nextId++, name: '?', role: role!, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
+    // One that was allowed in this run and lost its connection: it keeps the name it was allowed under.
+    const text = proofText(role!, theirs, mine, this.address);
+    const known = [...this.passes].find(([pass, p]) => p.role === role && sameText(h!.pass, proof(pass, text)));
+    const conn: Conn = { id: this.nextId++, name: known?.[1].name ?? '?', role: role!, pass: known?.[0] ?? null, tell: false, asked: false, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
-      const key = `${conn.role}:${conn.name}`;
-      if (this.allowed.get(key)) return;
-      if (this.asks?.key === key) this.asks = null;
+      if (this.isAllowed(conn)) return;
+      if (this.asks?.conn === conn.id) this.asks = null;
       this.o.log(`assistant control: ${conn.name} was not allowed in time`);
       socket.destroy();
     }, this.o.allowMs ?? ALLOW_MS);
@@ -286,14 +331,16 @@ export class AiServer {
         r = { ok: false, code: 'APP_NOT_READY', details: asData('app', String((e as Error)?.message ?? e), 300) };
       } finally { c.open--; c.queue.shift()?.(); }
     }
-    if (this.o.scrub) r = onData(r, this.o.scrub) as PageAnswer;
+    r = sealed(r, this.o.scrub ?? ((s) => s)) as PageAnswer;
     this.record(c, m, r);
     if (c.socket.destroyed) return;
     let answer: Answer = r.ok ? { id, ok: true, result: r.result } : { id, ok: false, error: { ...explain(r.code, this.o.lang()), ...(r.details ? { details: r.details } : {}) } };
-    let text = JSON.stringify(answer);
+    const pass = c.tell && c.pass ? { pass: c.pass } : {};
+    c.tell = false;
+    let text = JSON.stringify({ ...answer, ...pass });
     if (text.length > MAX_ANSWER) {
       answer = { id, ok: false, error: { ...explain('APP_NOT_READY', this.o.lang()), details: asData('app', 'The answer is too long.') } };
-      text = JSON.stringify(answer);
+      text = JSON.stringify({ ...answer, ...pass });
     }
     c.socket.write(`${text}\n`);
     if (c.socket.writableLength > MAX_UNREAD) { this.o.log(`assistant control: ${c.name} does not read its answers`); c.socket.destroy(); }

@@ -110,6 +110,8 @@ describe('the page for an AI assistant', () => {
       await p.until(() => /mcpServers/.test(p.text()), 'the settings by hand');
       const place = { win32: '%APPDATA%\\Claude\\', darwin: '~/Library/Application Support/Claude/', linux: '~/.config/Claude/' }[platform];
       expect(p.text()).toContain(place);
+      await p.click('#ai-skill button');
+      await p.until(() => /name: maskrom-studio/.test(p.text()), 'the rules to copy');
     }
   });
 });
