@@ -146,7 +146,7 @@ try {
 
   await run('tspi3m', 'cm5io', async (page, dump) => {
     await page.waitForSelector('#confirm-window', WAIT);
-    check(/The firmware on the eMMC is for the ArmSoM CM5-IO, not the JLCLab \(LCKFB\) TaishanPi 3M/.test(await body(page)), 'another board\'s firmware is named');
+    check(/The firmware on the built-in storage \(eMMC\) is for the ArmSoM CM5-IO, not the JLCLab \(LCKFB\) TaishanPi 3M/.test(await body(page)), 'another board\'s firmware is named');
     check((await dump()).writes === 0, 'and nothing is written before the answer');
   });
 

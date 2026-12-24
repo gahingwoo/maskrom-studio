@@ -136,7 +136,7 @@ try {
   };
   console.log(JSON.stringify(simple, null, 2));
   expect(simple.armbian && /出厂系统/.test(simple.desc ?? ''), 'Simple mode offers Armbian, in Chinese');
-  expect(simple.windows && /quartz64_uefi/.test(simple.windowsDesc ?? ''), 'Simple mode offers Windows behind the firmware');
+  expect(simple.windows && /分两次写入.*UEFI 固件/.test(simple.windowsDesc ?? ''), 'Simple mode offers Windows, and says that the firmware goes first');
   expect(simple.whole && simple.parts && !simple.upgrade, 'Simple mode offers the firmware\'s two writes, as Advanced mode');
   await page.click('label[for="s-task-uefi"]');
   await page.waitForSelector('#s-fw-other');
