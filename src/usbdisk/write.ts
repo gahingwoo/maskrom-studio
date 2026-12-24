@@ -91,6 +91,8 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
       state.boot = true;
     }
     await write(r);
+    // A group of the safe order (safe-regions.ts) is whole on the storage before the next one starts.
+    if (r.settle) await disk.flush();
   }
   await disk.flush();
   const speed = (state.written * 1000) / Math.max(1, now() - from);
@@ -100,7 +102,10 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
   for (const r of first) await check(r);
   if (parts.loader.length) state.boot = true;
   for (const last of [parts.tables, parts.loader]) {
-    for (const r of last) await write(r);
+    for (const r of last) {
+      await write(r);
+      if (r.settle) await disk.flush();
+    }
     if (last.length) await disk.flush();
     for (const r of last) await check(r);
   }

@@ -17,7 +17,12 @@ const lastOf = (r: Region) => r.lba + Math.ceil(r.source.size / SECTOR) - 1;
 function cut(r: Region, first: number, last: number): Region {
   if (first === r.lba && last === lastOf(r)) return r;
   const from = (first - r.lba) * SECTOR;
-  return { lba: first, source: sliceSource(r.source, from, Math.min(r.source.size, (last + 1 - r.lba) * SECTOR) - from), label: r.label };
+  // A piece keeps what the safe order says of its region: not checked at the end when it is written over later,
+  // and the flush behind the piece that ends the region.
+  return {
+    lba: first, source: sliceSource(r.source, from, Math.min(r.source.size, (last + 1 - r.lba) * SECTOR) - from), label: r.label,
+    ...(r.transient ? { transient: true } : {}), ...(r.settle && last === lastOf(r) ? { settle: true } : {}),
+  };
 }
 
 /** `inside`: the parts of the regions within the ranges; `outside`: the rest. Both in the order of the plan. */
