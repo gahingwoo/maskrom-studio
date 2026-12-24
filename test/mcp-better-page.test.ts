@@ -99,14 +99,18 @@ describe('a message of the assistant in the window', () => {
     await p.until(() => p.$('#ai-message-answer-2') && !(p.$('#ai-message-answer-2') as HTMLButtonElement).disabled, 'armed');
     expect(p.$('#ai-message-answer-2')!.textContent).toBe('回答 “开始”');
     const before = p.calls.length;
+    // A click made by a script is no answer.
     await p.click('#ai-message-answer-2');
+    expect(p.$('#ai-message')).not.toBeNull();
+    expect((await say(p, '灯亮了吗？', ['亮了', '开始'])).result).toMatchObject({ state: 'shown' });
+    await p.hand('#ai-message-answer-2');
     await p.until(() => !p.$('#ai-message'), 'gone');
     expect((await say(p, '灯亮了吗？', ['亮了', '开始'])).result).toMatchObject({ state: 'answered', answer_number: 2, answer: '开始' });
     expect(p.calls.slice(before).filter(([n]) => /pick|prepare|write|hash|serve|allow|start|confirm/i.test(n))).toEqual([]);
     expect(p.$('#ai-message')).toBeNull();
     await say(p, '再看一下');
     await p.until(() => p.$('#ai-message-close'), 'the second one');
-    await p.click('#ai-message-close');
+    await p.hand('#ai-message-close');
     expect((await say(p, '再看一下')).result).toMatchObject({ state: 'closed' });
   });
 
