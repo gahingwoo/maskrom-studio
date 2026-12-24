@@ -53,6 +53,7 @@ function fullWords(b: WoaBoard, id: Task, J: JobView, t: (k: string, v?: Record<
     case 'usb-drive': return { label: t('s.what.usb-drive'), text: here('task.settings.here', driveText(J, t)) };
     case 'partitions': return { label: t('task.partitions'), text: here('task.settings.here', t('task.partitions.short')) };
     case 'armbian': { const to = armbianTargets(b); return { label: t('task.armbian'), text: here('task.restore.here', withHelp(t(!to.includes('drive') ? 'task.armbian.short.emmc' : b.emmc ? 'task.armbian.short' : 'task.armbian.short.sd'), 'armbian')) }; }
+    case 'add-armbian': return { label: t('task.addArmbian'), text: here('task.restore.here', t('task.addArmbian.short')) };
     case 'factory': return { label: t('task.factory'), text: here('task.restore.here', withHelp(t('task.factory.short'), 'updateImg')) };
     default: return { label: t('task.factoryCard'), text: here('task.restore.here', t('task.factoryCard.short')) };
   }
@@ -64,7 +65,7 @@ const GROUPS: Array<{ id: string; label: string; help?: 'uefi' | 'uefiSettings' 
   { id: 'task-settings', label: 'task.group.settings', help: 'uefiSettings', tasks: ['settings'] },
   { id: 'task-drive', label: 'task.group.drive', tasks: ['usb-drive'] },
   { id: 'task-parts', label: 'task.group.parts', help: 'partitions', tasks: ['partitions'] },
-  { id: 'task-other', label: 'task.group.other', tasks: ['armbian', 'factory', 'factory-card'] },
+  { id: 'task-other', label: 'task.group.other', tasks: ['armbian', 'add-armbian', 'factory', 'factory-card'] },
 ];
 
 /** The releases in use are not the stable ones, or not those that were asked for. */

@@ -14,7 +14,7 @@ import type { TrimOptions } from '../woa/trim';
 import type { SettingOption } from '../woa/uefi-settings';
 import type { RestUse } from '../woa/windows-layout';
 
-export type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings' | 'partitions' | 'usb-drive';
+export type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings' | 'partitions' | 'usb-drive' | 'add-armbian';
 /** How much the steps show: Simple mode, or Advanced mode. The steps and their rules are the same. */
 export type Mode = 'simple' | 'advanced';
 export type StepId = 'board' | 'task' | 'file' | 'storage' | 'options' | 'connect' | 'confirm' | 'progress';

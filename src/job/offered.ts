@@ -4,7 +4,7 @@
 
 import { maskromOff } from '../shared/maskrom-host';
 import { driveBoard } from '../usbdisk/drive';
-import { armbianTargets } from '../woa/armbian-alone';
+import { armbianKeepsFirmware, armbianTargets } from '../woa/armbian-alone';
 import { ARMBIAN_RESTORE } from '../woa/armbian-restore';
 import { firmwareTargets, hasUefi, hasWindows, type WoaBoard } from '../woa/boards';
 import { simpleTasks, type SimpleTask } from '../woa/simple-mode';
@@ -35,6 +35,7 @@ export function offered(c: Choices, w: World): Offer[] {
     ['usb-drive', driveBoard(b.id), cable && f.driveOpen],
     ['partitions', shown('partitions'), cable],
     ['armbian', armbianTargets(b).length > 0, cable],
+    ['add-armbian', armbianKeepsFirmware(b), cable],
     ['factory', factory, cable],
     ['factory-card', armbianTargets(b).length > 0 && !!b.factoryCard, cable],
   ];

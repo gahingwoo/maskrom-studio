@@ -360,6 +360,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     if (maskromOffHere) throw new Error(MASKROM_OFF);
     // The Partitions page has its own runs, one per thing done there.
     if (task === 'partitions') { openPartitions(); return; }
+    // No worker yet (job/missing.ts 'not-yet'): it must never reach another task's write below.
+    if (task === 'add-armbian') throw new Error(t('why.addArmbian'));
     if (driveTask) {
       const isArmbian = task === 'armbian';
       setRun({ title: isArmbian ? t('run.drive.armbian') : t(factoryTask ? 'run.drive.factory' : 'run.drive.uefi'), log: [], confirm: null, result: null,

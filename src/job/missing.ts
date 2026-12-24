@@ -10,7 +10,7 @@ import type { Choices, StepId, World } from './types';
 
 export type MissingId = 'board' | 'task' | 'off' | 'lists' | 'disk' | 'sd-drive' | 'fresh-firmware' | 'emmc-refused' | 'no-windows' | 'other-firmware' | 'winpe' | 'drivers'
   | 'windows-file' | 'image-too-big' | 'hybrid-image' | 'hybrid-default' | 'picker-time' | 'account' | 'password' | 'ssh-key' | 'layout' | 'hybrid-check' | 'hybrid-size'
-  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'no-usb-drive' | 'tick';
+  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'no-usb-drive' | 'tick' | 'not-yet';
 
 export interface Missing {
   id: MissingId;
@@ -26,6 +26,7 @@ export interface Missing {
  */
 const STOPS: Record<MissingId, { simple: 'next' | 'start'; advanced: 'next' | 'start' }> = {
   'no-usb-drive': { simple: 'next', advanced: 'start' },
+  'not-yet': { simple: 'next', advanced: 'next' },
   board: { simple: 'next', advanced: 'next' }, task: { simple: 'next', advanced: 'next' },
   lists: { simple: 'next', advanced: 'start' }, 'other-firmware': { simple: 'next', advanced: 'start' }, firmware: { simple: 'next', advanced: 'start' },
   'hybrid-default': { simple: 'next', advanced: 'start' }, 'ssh-key': { simple: 'start', advanced: 'next' },
@@ -67,6 +68,8 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
   add(!board, 'board', 'board', 'board', m('board.lead'));
   add(!task, 'task', 'task', 'task', m('task.lead', { board: board?.name ?? '' }));
   if (!board || !task) return out;
+  // Armbian beside Windows (woa/add-armbian.ts) has no worker yet: nothing of it may start, and no other task's write stands in for it.
+  if (task === 'add-armbian') { add(true, 'not-yet', 'task', null, m('why.addArmbian')); return out; }
   const project = board.otherUefi?.project ?? '';
   const freshFirmware = () => add(f.fresh && !f.firmware, 'fresh-firmware', 'options', f.advanced ? 'fresh-on' : null, m('why.fresh.noFirmware', { tag: f.firmwareTag }));
   const bootSettings = () => add(f.keep && !f.settingsWritten, 'boot-settings', 'options', 'armbian-boot', m('why.keep.boot'));
