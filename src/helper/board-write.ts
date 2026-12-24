@@ -198,6 +198,8 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
         await breathe();
       }
       sums.push(h.digest('hex'));
+      // Whole on the disk before the next region is started (safe-regions.ts).
+      if (r.settle) fsyncSync(fd);
     }
     fsyncSync(fd);
   } finally {
@@ -208,6 +210,7 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
   let checked = 0;
   try {
     for (const [i, r] of regions.entries()) {
+      if (r.transient) continue;      // written over again later in this job
       const h = createHash('sha256');
       const b = Buffer.allocUnsafe(CHUNK);
       for (let off = 0; off < r.source.size; off += CHUNK) {
@@ -277,6 +280,7 @@ async function writeDriveRegions(device: string, expect: DriveId | null, regions
   let checked = 0;
   try {
     for (const [i, r] of regions.entries()) {
+      if (r.transient) continue;      // written over again later in this job
       const h = createHash('sha256');
       for (let off = 0; off < r.source.size; off += CHUNK) {
         const n = Math.min(CHUNK, r.source.size - off);

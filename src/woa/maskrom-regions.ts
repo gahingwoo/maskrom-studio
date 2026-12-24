@@ -248,6 +248,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
     hooks.stage('write');
     const total = regions.reduce((s, g) => s + g.source.size, 0);
     hooks.progress(0, total);
+    const unsettled: Region[] = [];
     for (const g of regions) {
       const base = written;
       let far = 0;
@@ -266,6 +267,24 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       await step(['wl', String(g.lba), path], `Writing ${g.label}`);
       written += g.source.size;
       hooks.progress(written, total);
+      // A group that has to be whole on the eMMC before the next is started (safe-regions.ts: the
+      // boot loader at one place, the FIT): read back what it wrote, where the reads are trusted.
+      if (!g.transient) unsettled.push(g);
+      if (g.settle) {
+        for (const w of unsettled) {
+          const start = w.lba * SECTOR;
+          const end = Math.min(start + w.source.size, TRUSTED_READ_BYTES);
+          for (let at = start; at < end; at += 1 << 20) {
+            const len = Math.min(1 << 20, end - at);
+            const got = await readSectors(r, at / SECTOR, Math.ceil(len / SECTOR));
+            if (!got && await gone()) return { ok: false, written, reason: `${BOARD_GONE} The ${job.storage?.label ?? 'eMMC'} is only partly written: run the same write again.` };
+            if (!got || !sameBytes(got.subarray(0, len), w.source.read(at - start, len))) {
+              return { ok: false, written, reason: `${w.label} does not read back as written (sector ${at / SECTOR}). Write it again.` };
+            }
+          }
+        }
+        unsettled.length = 0;
+      }
     }
 
     let checks: SpotChecks | null = null;
@@ -273,6 +292,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       hooks.stage('check');
       checks = { matched: 0, filler: 0, unsure: 0, samples: 0 };
       for (const g of regions) {
+        if (g.transient) continue;      // written over again later in this job
         for (const s of samplesOf(g)) {
           const at = g.lba * SECTOR + s.off;
           const sectors = Math.ceil(s.len / SECTOR);
@@ -299,6 +319,7 @@ export async function writeRegions(r: Runner, job: RegionJob, hooks: RegionHooks
       const CHUNK = 1 << 20;
       let compared = 0;
       for (const g of regions) {
+        if (g.transient) continue;
         const start = g.lba * SECTOR;
         const end = Math.min(start + g.source.size, limit);
         for (let at = start; at < end; at += CHUNK) {

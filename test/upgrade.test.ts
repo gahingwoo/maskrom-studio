@@ -50,25 +50,55 @@ describe('the upgrade plan', () => {
   it('writes from sector 64 with the board\'s settings in the empty slot, after saving them', async () => {
     const emmc = image({ version: '0.4.1', nvdata: store() });
     const next = image({ version: '0.4.2' });
+    // A boot loader of six sectors at sector 64 (an RKNS header with one image of two sectors at offset 4), another one in the new image.
+    for (const [b, tag] of [[emmc, 1], [next, 2]] as const) {
+      const v = new DataView(b.buffer);
+      b.set([0x52, 0x4b, 0x4e, 0x53], 64 * SECTOR);
+      v.setUint32(64 * SECTOR + 8, 1 << 16, true);
+      v.setUint32(64 * SECTOR + 120, (2 << 16) | 4, true);
+      b.fill(tag, 68 * SECTOR, 70 * SECTOR);
+    }
     const { r, saved } = await run(emmc, next, true);
     if ('stop' in r) throw new Error(r.stop);
     expect(r.summary).toMatchObject({ installed: '0.4.1', next: '0.4.2', settings: 'kept', backup: '/backups/tspi3m-nvdata.bin', manufacturer: 'SAMSUNG', lba: 64, nvdataLba: 43648 });
     expect(saved[0]).toEqual(store());
-    expect(r.regions).toHaveLength(1);
-    const g = r.regions[0];
-    expect(g.lba).toBe(64);
-    expect(g.source.size).toBe(IMAGE_BYTES - 64 * SECTOR);
-    // The slot carries the board's store, everything else is the new image.
-    expect(g.source.read((43648 - 64) * SECTOR, 0x30000)).toEqual(store());
-    expect(g.source.read(0, 4096)).toEqual(next.slice(64 * SECTOR, 64 * SECTOR + 4096));
-    expect(g.source.read((43648 - 64) * SECTOR + 0x30000, 512)).toEqual(next.slice(43648 * SECTOR + 0x30000, 43648 * SECTOR + 0x30000 + 512));
+    // The kept settings are not written, nor anything outside the boot loader and the FIT.
+    for (const g of r.regions) {
+      const end = g.lba + g.source.size / SECTOR;
+      expect(end <= 43648 && (end <= 1088 + 1024 || g.lba >= FIT_LBA)).toBe(true);
+    }
+    // The FIT: its first sector is taken away first and written last, and the group ends with a read-back.
+    const fit = r.regions.filter((g) => g.lba >= FIT_LBA);
+    expect(fit[0]).toMatchObject({ lba: FIT_LBA, transient: true });
+    expect(fit[0].source.read(0, SECTOR).every((x) => x === 0)).toBe(true);
+    expect(fit[fit.length - 1]).toMatchObject({ lba: FIT_LBA, settle: true });
+    expect(fit[fit.length - 1].source.size).toBe(SECTOR);
+    // The boot loader's second place (sector 1088) comes first, whole before sector 64 is touched.
+    expect(r.regions.filter((g) => g.lba < FIT_LBA).map((g) => [g.lba, g.source.size / SECTOR, !!g.settle]))
+      .toEqual([[1088, 1, false], [1089, 5, false], [1088, 1, true], [64, 1, false], [68, 2, false], [64, 1, true]]);
+    // Written in that order, the eMMC holds the new firmware and the board's own settings.
+    const disk = emmc.slice();
+    for (const g of r.regions) disk.set(g.source.read(0, g.source.size), g.lba * SECTOR);
+    expect(Buffer.compare(disk.subarray(FIT_LBA * SECTOR, 43648 * SECTOR), next.subarray(FIT_LBA * SECTOR, 43648 * SECTOR))).toBe(0);
+    expect(disk.slice(43648 * SECTOR, 43648 * SECTOR + 0x30000)).toEqual(store());
+    expect(Buffer.compare(disk.subarray(1088 * SECTOR, 1094 * SECTOR), next.subarray(64 * SECTOR, 70 * SECTOR))).toBe(0);
+    expect(Buffer.compare(disk.subarray(64 * SECTOR, 70 * SECTOR), next.subarray(64 * SECTOR, 70 * SECTOR))).toBe(0);
+  });
+  it('writes nothing when the eMMC already holds this firmware at both places', async () => {
+    const emmc = image({ version: '0.4.2', nvdata: store() });
+    emmc.set(emmc.slice(64 * SECTOR, 65 * SECTOR), 1088 * SECTOR);
+    const { r } = await run(emmc, image({ version: '0.4.2' }), true);
+    if ('stop' in r) throw new Error(r.stop);
+    expect(r.regions).toHaveLength(0);
   });
   it('writes the image as it is when the settings are reset', async () => {
     const { r, saved } = await run(image({ nvdata: store() }), image(), false);
     if ('stop' in r) throw new Error(r.stop);
     expect(r.summary.settings).toBe('reset');
     expect(saved).toHaveLength(0);
-    expect(r.regions[0].source.read((43648 - 64) * SECTOR, 16)).toEqual(new Uint8Array(16).fill(0xff));
+    const slot = r.regions[r.regions.length - 1];
+    expect(slot).toMatchObject({ lba: 43648, label: 'The UEFI settings' });
+    expect(slot.source.read(0, 16)).toEqual(new Uint8Array(16).fill(0xff));
   });
   it('says so when the board has no settings saved', async () => {
     const { r } = await run(image(), image(), true);
@@ -114,13 +144,17 @@ describe.skipIf(!existsSync(new URL('rkdeveloptool.wasm', WASM_DIR)))('the upgra
       plan: (p) => planUpgrade({ boardId: 'tspi3m', image: bytesSource(next), probe: p, keepSettings: true, log: () => {}, saveBackup: async () => ({ path: '/b.bin' }) }),
       confirm: async (s) => { summary = s; return true; },
     }, { stage: () => {}, progress: () => {}, log: () => {}, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 200))), cancelled: () => false });
-    expect(res).toMatchObject({ ok: true, checks: { headBytes: IMAGE_BYTES - 64 * SECTOR } });
+    expect(res).toMatchObject({ ok: true });
+    expect((res as { checks: { headBytes: number } }).checks.headBytes).toBeGreaterThan(0);
     expect(summary).toMatchObject({ installed: '0.4.1', next: '0.4.2', settings: 'kept' });
     const same = (x: Uint8Array, y: Uint8Array) => x.length === y.length && Buffer.compare(Buffer.from(x), Buffer.from(y)) === 0;
     expect(same(disk.read(0, 34 * SECTOR), head.slice(0, 34 * SECTOR))).toBe(true);
     expect(same(disk.read(34 * SECTOR, 30 * SECTOR), old.slice(34 * SECTOR, 64 * SECTOR))).toBe(true);
     expect(same(disk.read(43648 * SECTOR, 0x30000), store())).toBe(true);
-    expect(same(disk.read(64 * SECTOR, 43584 * SECTOR), next.slice(64 * SECTOR, 43648 * SECTOR))).toBe(true);
+    // The new firmware, and the boot loader a second time at sector 1088.
+    const want = next.slice(64 * SECTOR, 43648 * SECTOR);
+    want.set(next.slice(64 * SECTOR, 65 * SECTOR), (1088 - 64) * SECTOR);
+    expect(same(disk.read(64 * SECTOR, 43584 * SECTOR), want)).toBe(true);
     expect(fake.resets).toBe(1);
   }, 60000);
 });

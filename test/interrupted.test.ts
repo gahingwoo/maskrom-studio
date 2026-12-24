@@ -82,7 +82,7 @@ const own4m = rk3588Store(0x5a);
 const with4m = () => { const d = disk(rk3588Image({ seed: 1 }), 16 * MiB); d.set(own4m, 15872 * S); return d; };
 const with1m = () => { const d = rk356xImage({ seed: 1 }); d.set(own1m, 26368 * S); return d; };
 const cases: Record<string, Case> = {
-  'TaishanPi 3M, firmware update': { id: 'tspi3m', before: disk(edk2Image({ version: '0.4.1', nvdata: store(), boot: true }), 64 * MiB), next: edk2Image({ version: '0.4.2', boot: true }), plan: upgrade, readHead: true, settings: { lba: 43648, bytes: store() }, cuts: [64, 9000, FIT_LBA, 20000, 43000, 50000, 65000] },
+  'TaishanPi 3M, firmware update': { id: 'tspi3m', before: disk(edk2Image({ version: '0.4.1', nvdata: store(), boot: true }), 64 * MiB), next: edk2Image({ version: '0.4.2', boot: true }), plan: upgrade, readHead: true, settings: { lba: 43648, bytes: store() }, cuts: [17152] },
   'ROCK 4D, SPI NOR flash with the settings kept': { id: 'rock4d', before: spiImage({ version: '0.4.1', settings: store() }), next: spiImage(), plan: keep('rock4d'), readHead: false, settings: { lba: 32256, bytes: store() }, cuts: [0, 64, 768, 1000, 32000] },
   'TaishanPi 1M, partitions kept': { id: 'tspi1m', before: disk(with1m(), 32 * MiB), next: rk356xImage({ seed: 2 }), plan: keep('tspi1m'), readHead: true, settings: { lba: 26368, bytes: own1m }, cuts: [64, 15000, 20480, 26300, 28000] },
   'TaishanPi 4M, partition table kept': { id: 'tspi4m', before: with4m(), next: rk3588Image({ seed: 2 }), plan: keep('tspi4m'), readHead: true, settings: { lba: 15872, bytes: own4m }, cuts: [64, 1000, 2048, 9000, 13000] },

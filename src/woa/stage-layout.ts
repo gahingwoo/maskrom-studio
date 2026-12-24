@@ -75,6 +75,13 @@ export interface Region {
   lba: number;
   source: ByteSource;
   label: string;
+  /**
+   * The last write of a group that must be on the medium, and read back, before the next
+   * region is started (safe-regions.ts: the idblock at one place, a FIT).
+   */
+  settle?: boolean;
+  /** Written over again later in the same job (a first sector taken away, then written last): not compared at the end. */
+  transient?: boolean;
 }
 
 export interface StageImage {

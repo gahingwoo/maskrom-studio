@@ -13,14 +13,17 @@
 // 4. Keeping the settings: the nvdata slot must be at the same sectors in
 //    both; it is read (rl, retried), must hold a variable store ("_FVH" at
 //    0x28) and is saved on the computer before anything is written.
-// 5. One write from sector 64 to the end of the image, with the board's own
-//    settings in place of the image's empty slot (the same bytes as writing
-//    the image and then the slot), all of it below 32 MiB, so the read-back
-//    compares every byte.
+// 5. The writes, in an order a power cut cannot break (safe-regions.ts): the
+//    boot loader at sector 1088, then at sector 64, then the FIT, each with
+//    its first sector taken away first and written last, and only sectors
+//    that differ. Kept settings are not written; the zeros between the
+//    image's parts are not written. All of it lies below 32 MiB, so the
+//    read-back compares every byte.
 
 import { findFirmwarePartition, parsePrimaryGpt } from './gpt';
-import { patchedSource, sliceSource, type ByteSource } from './pieces';
-import { FIRST_LBA, IMAGE_BYTES, isEmptySlot, isVariableStore, readFirmware, SECTOR, type FirmwareInfo } from './edk2-image';
+import { bytesSource, patchedSource, sliceSource, type ByteSource } from './pieces';
+import { FIRST_LBA, FIT_LBA, IMAGE_BYTES, isEmptySlot, isVariableStore, readFirmware, SECTOR, type FirmwareInfo } from './edk2-image';
+import { safeFirmwareRegions } from './safe-regions';
 import type { Probe } from './maskrom-regions';
 import type { Region } from './stage-layout';
 import { tryPlan, type FlashSettings } from './settings-board';
@@ -53,6 +56,11 @@ export interface UpgradeInput {
   /** Settings to set in what is written: the board's kept settings, or the new image's empty slot. */
   settings?: FlashSettings;
 }
+
+/** Reads over MaskROM are trusted in the first 32 MiB (maskrom-regions.ts TRUSTED_READ_BYTES); the firmware lies below. */
+const TRUSTED_SECTORS = 65536;
+/** Where the header of a second FIT lies on a board whose firmware has one (edk2-rk3576, SPL_ROCKCHIP_FIT_FALLBACK). */
+const SECOND_FIT_LBA = 0x3000;
 
 const sameSlot = (a: FirmwareInfo, b: FirmwareInfo) => a.nvdata.lba === b.nvdata.lba && a.nvdata.sectors === b.nvdata.sectors;
 
@@ -134,11 +142,30 @@ export async function planUpgrade(u: UpgradeInput): Promise<{ regions: Region[];
       u.log(`UEFI settings set with the new firmware: ${p.variables.join(', ')}${p.reclaimed ? ' (the store was compacted to make room)' : ''}.`);
     }
   }
+  // What is written, in the order of safe-regions.ts: the boot loader at its second place, then at
+  // its first, then the FIT with its first sector last, and of each only the sectors that differ.
+  // The zeros the image carries between its parts are not written.
+  if (next.edk2.lba + next.edk2.sectors > next.nvdata.lba || next.nvdata.lba <= FIT_LBA) {
+    return { stop: 'The UEFI settings are not behind the firmware in this image, a layout this app does not know. Nothing was written.' };
+  }
+  const regions = await safeFirmwareRegions({
+    image: u.image, read, trustedSectors: TRUSTED_SECTORS, fit: { lba: FIT_LBA, endLba: next.nvdata.lba },
+    keep: [[next.nvdata.lba, next.nvdata.sectors]], secondIdblock: true, staleFitLba: SECOND_FIT_LBA,
+  });
+  // The settings are written only when they change: reset to the image's empty slot, or values set
+  // with this firmware. Kept settings are not written at all.
+  const slotAt = (next.nvdata.lba - FIRST_LBA) * SECTOR;
+  const slot = source.read(slotAt, next.nvdata.sectors * SECTOR);
+  const now = await read(next.nvdata.lba, next.nvdata.sectors);
+  if (!now || now.length !== slot.length || now.some((x, i) => x !== slot[i])) {
+    regions.push({ lba: next.nvdata.lba, source: bytesSource(slot), label: 'The UEFI settings' });
+  }
   return {
-    regions: [{ lba: FIRST_LBA, source, label: 'The firmware' }],
+    regions,
     summary: {
       kind: 'upgrade', manufacturer: probe.manufacturer ?? null, capacity: probe.capacity, installed: installed.version, next: next.version,
-      settings, backup, ...(applied ? { applied } : {}), nvdataLba: next.nvdata.lba, nvdataSectors: next.nvdata.sectors, lba: FIRST_LBA, bytes: source.size,
+      settings, backup, ...(applied ? { applied } : {}), nvdataLba: next.nvdata.lba, nvdataSectors: next.nvdata.sectors, lba: FIRST_LBA,
+      bytes: regions.reduce((a, g) => a + g.source.size, 0),
     },
   };
 }

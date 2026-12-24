@@ -175,7 +175,10 @@ describe('on the board and in firmware writes', () => {
       const p = await planUpgrade({ boardId: 'tspi3m', image, probe, keepSettings, log: () => {}, saveBackup: async () => ({ path: '/tmp/x' }), settings });
       if ('stop' in p) throw new Error(p.stop);
       expect(p.summary.applied).toEqual(['AcpiFanControl']);
-      const slot = p.regions[0].source.read((43648 - 64) * SECTOR, NV_REGION_BYTES);
+      // The settings change, so they are written: as a region of their own, after the firmware.
+      const written = p.regions[p.regions.length - 1];
+      expect(written).toMatchObject({ lba: 43648, label: 'The UEFI settings' });
+      const slot = written.source.read(0, NV_REGION_BYTES);
       expect(isErasedArea(slot)).toBe(false);
       expect(value(slot, 'AcpiFanControl')).toEqual(Uint8Array.of(2));
       // Kept: every other variable of the board is there; reset: only the one set.
