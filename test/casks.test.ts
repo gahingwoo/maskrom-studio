@@ -41,6 +41,10 @@ describe.each(Object.entries(casks))('the cask %s', (name, text) => {
     expect(text).toContain(`app "${pkg.build.productName}.app"`);
     expect(text).toContain(`~/Library/Preferences/${pkg.build.appId}.plist`);
   });
+  it('makes the command from the script the app has (packaging/cli/macos)', () => {
+    expect(pkg.build.mac.extraResources).toContainEqual({ from: 'packaging/cli/macos', to: 'bin' });
+    expect(text).toContain(`binary "#{appdir}/${pkg.build.productName}.app/Contents/Resources/bin/maskrom-studio"`);
+  });
   it('takes a file the release has: the names release.yml gives the DMGs', () => {
     const url = /^ *url "([^"]+)"/m.exec(text)![1].replaceAll('#{version}', name.includes('beta') ? '1.2.3-beta.1' : '1.2.3').replaceAll('#{arch}', 'arm64');
     const base = `https://github.com/gahingwoo/maskrom-studio/releases/download/`;

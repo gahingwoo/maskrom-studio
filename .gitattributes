@@ -1,2 +1,4 @@
 packaging/rockusb-test/test.cmd -text
 packaging/rockusb-app-test/*.txt -text
+packaging/cli/windows/*.cmd -text
+packaging/cli/windows/*.ps1 -text

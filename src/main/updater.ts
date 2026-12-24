@@ -85,6 +85,9 @@ function detectInstall(): { kind: InstallKind; arch: string } {
   return install;
 }
 
+/** For the command line (cli-install.ts). */
+export const installedKind = (): InstallKind => detectInstall().kind;
+
 // Unpackaged builds only, for the screenshots: a made-up answer, no network.
 const FAKE = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_UPDATE : undefined;
 function fakeCheck(): UpdateCheck {

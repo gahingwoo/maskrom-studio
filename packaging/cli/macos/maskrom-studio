@@ -1,0 +1,19 @@
+#!/bin/sh
+# The command line of Maskrom Studio, inside the app. A link to this file on
+# the PATH makes the command "maskrom-studio" (the app's button or Homebrew).
+# Without arguments it opens the window; with arguments the app's own program
+# runs as plain Node.
+self=$0
+while [ -L "$self" ]; do
+  to=$(readlink "$self")
+  case $to in
+    /*) self=$to ;;
+    *) self=$(dirname "$self")/$to ;;
+  esac
+done
+contents=$(cd "$(dirname "$self")/../.." && pwd -P) || exit 1
+unset ELECTRON_RUN_AS_NODE
+[ $# -gt 0 ] || exec /usr/bin/open "${contents%/Contents}"
+# The app has one program there.
+for exe in "$contents/MacOS/"*; do break; done
+NODE_OPTIONS='' ELECTRON_RUN_AS_NODE=1 exec "$exe" "$contents/Resources/app.asar/build/ai/launcher.js" "$@"

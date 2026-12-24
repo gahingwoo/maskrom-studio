@@ -176,7 +176,7 @@ lists.
 | --- | --- | --- |
 | 2, 8: plan and checks in the main process | In the page | That is where the app's choices and checks are today. The main process checks drives, files, loaders and closed functions again |
 | 9: no drive that is mounted | Listed when only the desktop mounted it, as on the pages; the window says so | A desktop mounts every card that is put in |
-| J1: launcher in a place for administrators | In the user's data folder | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
+| J1: launcher in a place for administrators | Assistants and the AppImage: in the user's data folder. The command of the other packages: inside the app | An AppImage has no lasting place; whoever can change that file can change the assistant's settings too |
 
 ## Texts
 

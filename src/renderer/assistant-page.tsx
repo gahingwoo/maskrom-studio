@@ -8,6 +8,7 @@ import {
 import type { ClientEntry } from '../main/ai-clients';
 import type { AiInfo } from '../shared/ipc';
 import { Calls } from './assistant-guide';
+import { CommandLineCard } from './command-line';
 import { api, CopyBlock } from './common';
 import { useI18n } from './i18n';
 
@@ -97,7 +98,6 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
                   <CopyBlock text={JSON.stringify({ mcpServers: { 'maskrom-studio': { command: info.launcher.command, args: info.launcher.args, env: info.launcher.env } } }, null, 2)} />
                   <Content component="p">{t('aip.hand.files')}</Content>
                   <List isPlain>{(FILES[api.platform] ?? []).map(([name, path]) => <ListItem key={name}>{name}: <span className="mono selectable">{path}</span></ListItem>)}</List>
-                  <Content component="p">{t('ai.settings.cli')}: <span className="mono selectable">{info.launcher.cli}</span><br />{t('ai.settings.cli.help')}</Content>
                 </Stack>
               </ExpandableSection>
             )}
@@ -109,6 +109,7 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
                 </Stack>
               </ExpandableSection>
             )}
+            <CommandLineCard />
             <FormSection title={t('aip.may')} titleElement="h3"><List>{[1, 2, 3, 4].map((n) => <ListItem key={n}>{t(`aip.may.${n}`)}</ListItem>)}</List></FormSection>
             <FormSection title={t('aip.not')} titleElement="h3">
               <List>{[1, 2, 3].map((n) => <ListItem key={n}>{t(`aip.not.${n}`)}</ListItem>)}</List>

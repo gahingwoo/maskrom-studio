@@ -41,10 +41,11 @@ import { macWrite, macWriteRegions } from './mac-write';
 import { loadSettings, saveSettings } from './settings';
 import { AiServer, type PageAnswer, type PageRequest } from './ai-server';
 import { installLauncher, launcherInfo } from './ai-install';
+import { commandLine, linksTo, setCommandLine, type CliPlace } from './cli-install';
 import { addToClient, listClients } from './ai-clients';
 import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
-import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, restartApp } from './updater';
+import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { serveUsbDisk } from './usb-disk';
@@ -1604,8 +1605,9 @@ const ai = new AiServer({
 });
 const aiSkill = (() => { try { return readFileSync(join(resourcesDir, 'assistant', 'SKILL.md'), 'utf8'); } catch { return undefined; } })();
 const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }), skill: aiSkill });
+const putLauncher = () => installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
 async function aiStart(): Promise<void> {
-  installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
+  putLauncher();
   await ai.start();
 }
 /** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
@@ -1613,6 +1615,33 @@ const aiPlaces = () => {
   const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
   return test ? { home: test, appData: join(test, 'appdata') } : { home: app.getPath('home'), appData: app.getPath('appData'), codexHome: process.env.CODEX_HOME };
 };
+// The command "maskrom-studio" (cli-install.ts, docs/dev/command-line.md).
+const cliPlace = (): CliPlace | null => {
+  const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
+  if (!app.isPackaged && !test) return null;
+  // Tests: the way of the AppImage, whose link is in the home folder.
+  return { kind: test ? 'appimage' : installedKind(), platform: test ? 'linux' : process.platform, exe: process.execPath, resources: process.resourcesPath,
+    home: test ?? app.getPath('home'), script: join(aiDir(), 'maskrom-studio'), pathEnv: process.env.PATH ?? '', prepare: putLauncher };
+};
+/** An AppImage that was updated or moved: the script behind the link names the file as it is now. */
+function cliRenew(): void {
+  const p = cliPlace();
+  try { if (p?.kind === 'appimage' && linksTo(join(p.home, '.local', 'bin', 'maskrom-studio'), p.script)) putLauncher(); } catch (e) { console.log(`command line: ${(e as Error).message}`); }
+}
+ipcMain.handle('cli:state', async () => {
+  const p = cliPlace();
+  // The page shows the script by its full path: it has to be there, in the app's own data folder.
+  if (p?.kind === 'appimage' && !existsSync(p.script)) putLauncher();
+  return p && commandLine(p);
+});
+ipcMain.handle('cli:set', async (e, on: unknown) => {
+  const p = cliPlace();
+  // Only the person's click in the app's own window: no tool of an assistant leads here.
+  if (!p || e.senderFrame !== aiPage()?.mainFrame) return { now: null, error: 'not here' };
+  const error = await setCommandLine(p, on === true);
+  if (error && error !== 'cancelled') console.log(`command line: ${error}`);
+  return { now: await commandLine(p), error };
+});
 let online: { at: number; yes: boolean } | null = null;
 /** Asks the address the release lists come from, which the app contacts anyway; a sign-in page of a hotel does not pass for it. */
 async function isOnline(): Promise<boolean> {
@@ -1836,6 +1865,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.WOA_IMAGER_TEST_SERVE_FW) serveFileAs('fw', process.env.WOA_IMAGER_TEST_SERVE_FW);
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb, portList);
   createWindow();
+  cliRenew();
   if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });
 

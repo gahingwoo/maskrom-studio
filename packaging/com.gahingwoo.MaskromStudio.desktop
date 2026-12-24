@@ -2,7 +2,7 @@
 Type=Application
 Name=Maskrom Studio
 Comment=Install and restore systems and UEFI firmware on Rockchip boards
-Exec=maskrom-studio %U
+Exec=maskrom-studio
 Icon=com.gahingwoo.MaskromStudio
 Categories=Utility;
 Keywords=SD card;image;flash;maskrom;eMMC;

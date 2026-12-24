@@ -114,4 +114,40 @@ describe('the page for an AI assistant', () => {
       await p.until(() => /name: maskrom-studio/.test(p.text()), 'the rules to copy');
     }
   });
+  it('command line: the state, the button, the first command, in both languages', async () => {
+    const off = { way: 'windows' as const, state: 'off' as const, path: 'C:\\m\\bin\\maskrom-studio.cmd', place: 'C:\\m\\bin', first: '& "C:\\m\\bin\\maskrom-studio.cmd" status', stop: null };
+    const on = { ...off, state: 'installed' as const, first: 'maskrom-studio status' };
+    const asked: boolean[] = [];
+    let error: string | null = 'cancelled';
+    const say = (k: string, lang: 'en' | 'zh-CN') => MESSAGES[k][lang].replace('{place}', off.place);
+    const open_ = async (now: object | null, lang: 'en' | 'zh-CN' = 'en') => {
+      const p = await page({ platform: 'win32', lang, api: { commandLine: { state: async () => now as never, set: async (v) => { asked.push(v); return { now: error ? off : v ? on : off, error }; } } } });
+      await p.click('#help-toggle'); await p.click('#help-assistant');
+      await p.until(() => p.$('#set-ai'), 'the switch');
+      return p;
+    };
+    const p = await open_(off);
+    await p.until(() => p.$('#cli-set'), 'the card');
+    expect(p.$('#cli-state')!.textContent).toBe(say('cli.state.off', 'en'));
+    expect(p.$('#command-line code')!.textContent).toBe(off.first);
+    expect(asked).toEqual([]);
+    await p.click('#cli-set');
+    await p.until(() => p.$('#cli-help')!.textContent?.includes(say('cli.cancelled', 'en')), 'the cancel');
+    error = null;
+    await p.click('#cli-set');
+    await p.until(() => p.$('#cli-state')!.textContent === say('cli.state.installed', 'en'), 'installed');
+    expect(p.$('#command-line code')!.textContent).toBe(on.first);
+    await p.click('#cli-set');
+    await p.until(() => p.$('#cli-state')!.textContent === say('cli.state.off', 'en'), 'removed');
+    expect(asked).toEqual([true, true, false]);
+    const zh = await open_({ ...off, way: 'portable', place: null }, 'zh-CN');
+    await zh.until(() => zh.$('#cli-state'), 'the card');
+    expect(zh.$('#cli-state')!.textContent).toBe(say('cli.state.portable', 'zh-CN'));
+    expect(zh.$('#cli-set')).toBeNull();
+    const taken = await open_({ ...off, stop: 'taken' });
+    await taken.until(() => taken.$('#cli-set'), 'the card');
+    expect(taken.$<HTMLButtonElement>('#cli-set')!.disabled).toBe(true);
+    const none = await open_(null);
+    expect(none.$('#command-line')).toBeNull();
+  }, 60000);
 });

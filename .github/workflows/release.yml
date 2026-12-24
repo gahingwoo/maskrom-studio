@@ -158,6 +158,22 @@ jobs:
           rc=$?
           cat /tmp/deb.log
           [ "$rc" = 124 ] || { echo "FAIL: installed app exited with $rc"; exit 1; }
+      # Installed, the app closed and open, removed (scripts/cli-check.mjs).
+      - name: The command maskrom-studio, .deb and AppImage
+        run: |
+          sudo apt-get install -y libfuse2
+          xvfb-run -a node scripts/cli-check.mjs deb
+          xvfb-run -a node scripts/cli-check.mjs appimage dist/*.AppImage
+      - name: The command maskrom-studio, .rpm on Fedora
+        if: matrix.arch == 'x86_64'
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$(dirname "$(command -v node)"):/node:ro" -w /src fedora:43 bash -euo pipefail -c '
+            dnf install -y -q ./dist/*.rpm > /dev/null
+            /node/node scripts/cli-check.mjs closed maskrom-studio
+            dnf remove -y -q maskrom-studio > /dev/null
+            test ! -e /usr/bin/maskrom-studio
+            echo "OK: gone after the removal"
+          '
       - name: Smoke-test the AppImage on a bare system
         if: matrix.arch == 'x86_64'
         run: |
@@ -379,6 +395,9 @@ jobs:
           rc=$?
           cat app.log
           [ "$rc" = 124 ] || { echo "FAIL: exited with $rc"; exit 1; }
+          taskkill //f //t //im maskrom-studio.exe || true
+      - name: The command maskrom-studio, installer and zip
+        run: node scripts/cli-check.mjs windows dist/*-setup.exe "dist/${{ matrix.arch == 'arm64' && 'win-arm64-unpacked' || 'win-unpacked' }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-${{ matrix.arch }}

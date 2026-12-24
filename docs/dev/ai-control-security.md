@@ -281,6 +281,7 @@ file tokens of the app. For a console the list is `test/console-scrub.test.ts`.
 | J1 | The launcher is replaced by another program | It gains nothing over I2: no rights, no secret inside, no confirmation. The setup text shows the full path of the installed launcher, from a place that needs administrator rights where there is one, never `npx` or a download at each start | S: a false launcher gets at most what a client gets | High |
 | J2 | The launcher loads code from the working directory, `PATH`, `NODE_OPTIONS` or a DLL next to it | It loads its own files only, by absolute path, and starts no other program | S: start it in a folder with planted files and variables that write a marker; no marker. W for DLLs | High |
 | J3 | A web page in a browser talks to the app | No TCP port, no HTTP, no URL scheme for this | S: the app's listening ports before and after: no new one | High |
+| J4 | The command `maskrom-studio` is used to run other code, to hide another program, or to put a folder anybody can change onto the PATH of all users | The scripts start only the app's own launcher, by full path and without `NODE_OPTIONS`. The entry is the last one in the person's own PATH; for all users only a folder in Program Files. A foreign file of that name stays. No tool installs it ([command line](command-line.md)) | U: scripts with a planted `NODE_OPTIONS`, foreign files and links; W and on macOS and Linux with the real packages (`scripts/cli-check.mjs`) | Medium |
 
 ## The specification, and what others do
 

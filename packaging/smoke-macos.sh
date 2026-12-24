@@ -26,3 +26,6 @@ ELECTRON_ENABLE_LOGGING=1 perl -e 'alarm 30; exec @ARGV' "$exe" --enable-logging
 cat "$log"
 [ "$rc" = 142 ] || { echo "FAIL: exited with $rc"; exit 1; }
 echo "OK: the app stayed running"
+
+# The command maskrom-studio, by a link as the button and Homebrew make it.
+node scripts/cli-check.mjs mac "$app"

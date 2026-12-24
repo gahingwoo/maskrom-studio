@@ -90,6 +90,12 @@
         "dir"
       ],
       "category": "public.app-category.utilities",
+      "extraResources": [
+        {
+          "from": "packaging/cli/macos",
+          "to": "bin"
+        }
+      ],
       "identity": null,
       "hardenedRuntime": false,
       "icon": "build-res/icon.icns"
@@ -104,6 +110,16 @@
         {
           "from": "build-res/rockusb",
           "to": "rockusb"
+        },
+        {
+          "from": "packaging/cli/windows/path.ps1",
+          "to": "cli/path.ps1"
+        }
+      ],
+      "extraFiles": [
+        {
+          "from": "packaging/cli/windows/maskrom-studio.cmd",
+          "to": "bin/maskrom-studio.cmd"
         }
       ]
     },
@@ -111,6 +127,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "packaging/cli/windows/installer.nsh",
       "artifactName": "maskrom-studio-${version}-windows-${arch}-setup.${ext}"
     },
     "publish": null,

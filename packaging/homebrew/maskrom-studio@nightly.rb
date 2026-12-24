@@ -21,6 +21,7 @@ cask "maskrom-studio@nightly" do
   depends_on :macos
 
   app "Maskrom Studio.app"
+  binary "#{appdir}/Maskrom Studio.app/Contents/Resources/bin/maskrom-studio"
 
   # The app isn't notarized yet; without this the first launch is blocked.
   postflight_steps do

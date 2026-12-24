@@ -63,6 +63,20 @@ brew install --cask gahingwoo/tap/maskrom-studio
 curl -fsSL https://raw.githubusercontent.com/gahingwoo/maskrom-studio/main/install.sh | sh
 ```
 
+## 命令行
+
+安装应用后，打开一个新的终端窗口，输入：
+
+```sh
+maskrom-studio status
+```
+
+- Windows 安装程序、`.deb`、`.rpm`、Homebrew：不需要别的操作。
+- 用 DMG 安装的 macOS 版和 AppImage：点**帮助**，**AI 助手**，再点**安装命令行工具**。
+- Windows zip 版：同一页面会显示要使用的完整路径。
+
+在同一页面也可以移除这个命令。删除用 DMG 安装的应用或 AppImage 之前，请先移除它。
+
 ## 更新
 
 应用每天检查一次新版本。点**更新**，再点**下载并安装**，然后重启应用。Windows 的 zip 版不会自己更新，请下载新的。
