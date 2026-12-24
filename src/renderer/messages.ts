@@ -844,7 +844,7 @@ export const MESSAGES: Dict = {
   'usb.back.again': d('The app now writes everything again over MaskROM, as soon as the board is in flashing mode (MaskROM).', '开发板进入刷机模式（MaskROM）后，软件会立即通过 MaskROM 全部重新写入。'),
   'usb.back.boot': d('The boot part of the board is only partly written. The board may not start until this second write is finished; it cannot be done over USB any more, only over MaskROM.', '开发板的启动部分只写入了一部分。在重新写入完成之前开发板可能无法启动；现在不能再通过 USB 写入，只能通过 MaskROM。'),
   'usb.back.itself': d('The board goes back to flashing mode by itself. If the line below does not turn green within a minute, do this:', '开发板会自己回到刷机模式。如果一分钟内下面一行没有变绿，请这样做：'),
-  'usb.back.vm': d('In a virtual machine, connect the board to it once more after that: in flashing mode it is another device again (Rockchip, 2207).', '使用虚拟机时，之后还要再把开发板连接到虚拟机一次：在 刷机模式下它又是另一个设备（Rockchip，2207）。'),
+  'usb.back.vm': d('In a virtual machine, connect the board to it once more after that: in flashing mode it is another device again (Rockchip, 2207).', '使用虚拟机时，之后还要再把开发板连接到虚拟机一次：在刷机模式下它又是另一个设备（Rockchip，2207）。'),
   'usb.back.hand': d('Put the board into flashing mode now. (With the cable connected it may also go there by itself, after up to {n} minutes.)', '请现在让开发板进入刷机模式。（保持数据线连接的话，它也可能在最多 {n} 分钟后自己进入。）'),
   'live.ready': d('Found: an {soc} board in flashing mode (MaskROM)', '已找到：一块处于刷机模式（MaskROM）的 {soc} 开发板'),
   'live.ready.text': d('All {soc} boards look the same over USB, so check that it is the {board}. You can go on.', '所有 {soc} 开发板在 USB 上看起来都一样，请确认它就是 {board}。可以继续了。'),

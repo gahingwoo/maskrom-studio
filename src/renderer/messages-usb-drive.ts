@@ -15,7 +15,7 @@ export const USB_DRIVE_MESSAGES: Dict = {
   'ud.read': d('Only copy files off the board (recommended)', '只把文件拷出来（推荐）'),
   'ud.read.desc': d('The board refuses every change, so nothing can break.', '开发板会拒绝任何改动，不会弄坏东西。'),
   'ud.changes': d('Allow changes', '允许修改'),
-  'ud.changes.desc': d('To copy files onto the board or to repair a system. Deleting or changing a system file can stop the system from starting, and formatting erases all files. The start-up firmware stays protected.',
+  'ud.changes.desc': d('To copy files onto the board or to repair a system. Deleting or changing a system file can stop the system from starting, and formatting erases all files. The boot firmware stays protected.',
     '用来往板子上拷文件或修复系统。删错或改错系统文件，系统可能无法启动；格式化会清除全部文件。启动固件始终受保护。'),
 
   'ud.what.read': d('The board restarts and shows its storage on this computer, read only.', '开发板重启，并在这台电脑上显示它的存储，只能读取。'),
@@ -24,7 +24,7 @@ export const USB_DRIVE_MESSAGES: Dict = {
   'ud.keep.changes': d('The app erases nothing. What you change or delete on the drive yourself is changed on the board.', '应用不会清除任何内容。你自己在 U 盘上修改或删除的，就是板子上的内容。'),
   'ud.happens': d('What happens', '会发生什么'),
   'ud.fw.maybe': d('If the board\'s firmware cannot do this yet, a newer one is written first, after you confirm it. Systems, files and settings stay.', '如果板子上的固件还不支持，会在你确认后先写入新固件。系统、文件和设置都保留。'),
-  'ud.fw.first': d('First the start-up firmware is updated to {next}, because the one on the board cannot do this.', '先把启动固件更新到 {next}，因为板子上的固件不支持这项功能。'),
+  'ud.fw.first': d('First the boot firmware is updated to {next}, because the one on the board cannot do this.', '先把启动固件更新到 {next}，因为板子上的固件不支持这项功能。'),
   'ud.fw.old': d('Firmware on the board', '板子上的固件'),
   'ud.fw.none': d('Not downloaded. It is only needed when the board\'s own firmware is too old.', '没有下载。只有板子上的固件太旧时才需要。'),
   'ud.warn': d('Changes are allowed. A wrong change can stop the system on the board from starting.', '允许修改。改错了，板子上的系统可能无法启动。'),

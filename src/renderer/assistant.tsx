@@ -169,7 +169,7 @@ export function useAssistant(host: Host) {
   const loading = useRef<Download | null>(null);
   const loadingDone = useRef<Promise<void>>(Promise.resolve());
   const planning = useRef(false);
-  /** Boards that got their start-up firmware in this run of the app. */
+  /** Boards that got their boot firmware in this run of the app. */
   const hasFirmware = useRef(new Set<string>());
   /** The person chose something on the pages themselves since the last plan was put there. */
   const own = useRef(false);
