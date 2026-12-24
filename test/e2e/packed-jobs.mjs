@@ -27,7 +27,7 @@ function run(writer, job, n) {
     let text = '';
     const server = createServer((s) => { s.on('data', (d) => { text += d; }); s.on('error', () => {}); });
     server.listen(socket, () => {
-      const c = spawn(resolve(writer), ['--socket', socket, '--token', token, '--job', file, '--job-sha256', sum], { env: { ...process.env, WOA_IMAGER_HELPER: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+      const c = spawn(resolve(writer), ['--socket', socket, '--token', token, '--job', file, '--job-sha256', sum], { env: { PATH: process.env.PATH, HOME: process.env.HOME }, stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
       c.stderr.on('data', (d) => { err += d; });
       const timer = setTimeout(() => c.kill(), 120000);

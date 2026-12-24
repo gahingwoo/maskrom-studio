@@ -414,6 +414,7 @@ export interface ImagerApi {
   /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
   getLoader(name: string, job?: { board: BoardId; fn: MaskromFunction }): Promise<{ url: string; /** A board in Loader mode may be used too. */ loaderMode: boolean } | { error: string }>;
   /** Windows: Rockchip USB devices Plug and Play has, with their driver ([] elsewhere). */
+  boardShowsDisk(): Promise<boolean>;
   maskromPnp(): Promise<import('./maskrom-detect').PnpDevice[]>;
   releaseServed(token: string): Promise<void>;
   /** Just before the write: a sentence when a chosen file behind one of the tokens is not the one that was checked, or null. */

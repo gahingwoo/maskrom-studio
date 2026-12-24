@@ -11,6 +11,8 @@ export type Cause =
   | 'wrong-disk'
   /** The user, or the system, gave no administrator rights. */
   | 'no-rights'
+  /** The app's own privileged helper did not start or stopped, or it could not open the disk. */
+  | 'no-helper'
   /** The disk went away. */
   | 'link-lost'
   /** A write or read failed, or the comparison did. */
@@ -29,7 +31,9 @@ export const FALLBACK: Record<Cause, Fallback> = {
   'no-mode': { tries: 1, say: 'usb.back.noMode' },
   'no-disk': { tries: 2, say: 'usb.back.noDisk' },
   'wrong-disk': { tries: 1, say: 'usb.back.wrongDisk' },
-  'no-rights': { tries: 2, say: 'usb.back.noRights' },
+  // One question for the rights in a job. Whoever said no, or gave them to a helper that failed, is not asked again.
+  'no-rights': { tries: 1, say: 'usb.back.noRights' },
+  'no-helper': { tries: 1, say: 'usb.back.noHelper' },
   'link-lost': { tries: 2, say: 'usb.back.linkLost' },
   'bad-write': { tries: 2, say: 'usb.back.badWrite' },
   'slow-link': { tries: 1, say: 'usb.back.slow' },

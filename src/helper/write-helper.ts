@@ -375,10 +375,14 @@ async function boardMain(argv: string[]): Promise<number> {
   return code;
 }
 
-// Started directly (bundled as build/helper/write-helper.js). The flags are
-// looked up by name, so it does not matter whether the bootstrap file or
-// the helper itself is argv[1].
-if (process.env.WOA_IMAGER_HELPER === '1') {
+/**
+ * Started as the writer, or only imported (tests)? By its arguments: pkexec gives the program an environment of its
+ * own, so on Linux a variable set by the app never arrives. The writer then ended at once, without a word.
+ */
+export const startedAsWriter = (argv: string[]): boolean => argv.includes('--socket') && argv.includes('--token');
+
+// The flags are looked up by name, so it does not matter whether the bootstrap file or the helper itself is argv[1].
+if (startedAsWriter(process.argv)) {
   main(process.argv.slice(1)).then((c) => process.exit(c), (e) => {
     process.stderr.write(`write-helper: ${String(e)}\n`);
     process.exit(1);
