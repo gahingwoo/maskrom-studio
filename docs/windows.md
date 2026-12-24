@@ -10,6 +10,21 @@
 
 The TaishanPi 3M, CM5-IO and ROCK 4D can also start Windows from an SD card.
 
+## Before you start
+
+Connect these to the board:
+
+- A screen, a USB keyboard and a mouse.
+- A network cable from the Ethernet port to your router. At its first start
+  Windows can then download the files for Wi-Fi and Bluetooth.
+- A USB data cable to the computer, in this port: TaishanPi 3M `OTG+DP` (not
+  `PWR`), TaishanPi 4M `OTG`, TaishanPi 1M and CM5-IO the USB-C port, ROCK 4D
+  the upper USB 3.0 port with a USB-A to USB-A cable.
+
+The cable to the computer is not a network cable: it only writes the board.
+
+[What is normal, and how long each step takes](no-start.md#1-what-is-normal-and-how-long-it-takes).
+
 ## Get a Windows image
 
 You need an ARM64 ISO and a valid Windows licence. **Windows 11 23H2** works on
@@ -110,3 +125,7 @@ Advanced mode has more:
   look.
 - The folder **Rockchip Tools** has
   **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.
+- TaishanPi 3M: do not press the RECOVERY key after Windows has started. It is
+  the power button of Windows, and with older firmware a short press shuts
+  Windows down.
+  [More](no-start.md#4-the-board-switched-off).

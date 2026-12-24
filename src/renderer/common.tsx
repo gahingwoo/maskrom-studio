@@ -105,6 +105,7 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
         {serial && <DropdownItem id="help-serial" onClick={serial}>{t('serial.title')}</DropdownItem>}
         <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
+        <DropdownItem id="help-no-start" onClick={() => { api.openExternal(`${docs}no-start.md`).catch(() => {}); }}>{t('menu.help.noStart')}</DropdownItem>
         <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
         {onRepair && <DropdownItem id="help-repair" onClick={onRepair}>{t('menu.help.repair')}</DropdownItem>}
         <DropdownItem id="help-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.open')}</DropdownItem>

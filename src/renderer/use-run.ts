@@ -17,7 +17,7 @@ import type { JobOutcome } from '../woa/before-write';
 import type { BoardId, DriveTarget, WoaBoard } from '../woa/boards';
 import type { InstallAudit } from '../woa/install-audit';
 import type { RegionStage } from '../woa/maskrom-regions';
-import type { SetupOptions } from '../woa/setup-files';
+import { withImageLanguage, type SetupOptions } from '../woa/setup-files';
 import type { AcpiState } from '../woa/system-table';
 import { anyTrim } from '../woa/trim';
 import type { SettingOption } from '../woa/uefi-settings';
@@ -83,7 +83,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const { windows, edition: index, disk, sdDrive, drive: stick, factory, armbian: armbianId, hybridImage: hybridId, ssh, drivers, keepSettings, driveChanges } = c;
   const { here, settings: settingsList } = w;
   const { armbian: armbianFound, hybridImage: hybridChoice, keepSd: armbianKeepSd, keepEmmc: armbianKeepEmmc, trim, tools: rkTools, charsiu: charsiuDesktop, ehci: ehciOn, optionalDrivers: optChosen } = f;
-  const setup: SetupOptions = { skipSetup: f.skipSetup ? c.account : null, ssh, sshKey: ssh ? c.sshKey : '', ...(f.layout ? { layout: f.layout } : {}), ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}),
+  const setup: SetupOptions = { skipSetup: f.skipSetup ? withImageLanguage(c.account, c.windows?.editions.find((e) => e.index === c.edition)?.languages) : null, ssh, sshKey: ssh ? c.sshKey : '', ...(f.layout ? { layout: f.layout } : {}), ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}),
     ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}), ...(f.hybrid && c.hybridDefault === 'armbian' ? { osSetupPending: true } : {}), ...(f.skipUpdates ? {} : { skipOobeUpdates: false }), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
   const bootChoice: BootChoice | null = f.settingsWritten ? { options: f.options!, edits: f.settingsWritten, firmwareVersion: settingsList!.firmwareVersion } : null;
   const flashSettings = f.flash ? { settings: { options: f.options!, edits: c.settings } } : {};

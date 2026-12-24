@@ -2,6 +2,8 @@
 
 [English](../troubleshooting.md)。各项功能怎么用，见[使用说明](use.md)。
 
+板子不启动，或者一直黑屏、白屏：[从你看到的画面开始](no-start.md)。
+
 ## 找不到开发板
 
 | 现象 | 原因 | 怎么办 |
@@ -97,6 +99,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 泰山派 1M 仍然没有 Wi-Fi，是用 0.4.1 或更早的应用装的 | 装的是另一颗芯片的文件 | 插着网线，以管理员身份运行 `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`，再重启 |
 | 泰山派 3M、CM5-IO 完全没有 Wi-Fi 设备 | 固件选项没有打开 | 固件设置，RK3576 平台配置，ACPI / 设备树，**SDIO Wi-Fi** 设为启用 |
 | 泰山派 3M、CM5-IO 连不上某个 5 GHz 网络 | 有些 5 GHz 信道（例如 36）不能用 | 用 2.4 GHz，或换一个信道 |
+| 每次开机时间都不对，更新驱动时提示 "a required certificate is not within its validity period"，或者网页报证书错误 | 开发板的时钟慢了 | 插上网线再重启，让 Windows 自己对时。或者手动改：设置，时间和语言，日期和时间 |
 | ROCK 4D 没有 Wi-Fi 和蓝牙 | 它的模块没有 Windows 驱动 | 用网线 |
 | ROCK 4D 网线已连接，但拿不到地址 | 固件早于 0.5.0 | 更新固件 |
 | 泰山派 4M 没有蓝牙 | 驱动包 0.8.1 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |

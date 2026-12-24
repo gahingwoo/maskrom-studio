@@ -10,6 +10,18 @@
 
 泰山派 3M、CM5-IO 和 ROCK 4D 也可以从 SD 卡启动 Windows。
 
+## 开始之前
+
+给开发板接上：
+
+- 屏幕、USB 键盘和鼠标。
+- 网线，从开发板的网口接到路由器。这样 Windows 第一次启动时就能下载 Wi-Fi 和蓝牙的文件。
+- 连电脑的 USB 数据线，插这个口：泰山派 3M 的 `OTG+DP`（不是 `PWR`），泰山派 4M 的 `OTG`，泰山派 1M 和 CM5-IO 的 USB-C 口，ROCK 4D 上面的 USB 3.0 口（用两头都是 USB-A 的线）。
+
+连电脑的线不是网线：它只用来写入开发板。
+
+[哪些是正常的，每一步要多久](no-start.md#1-哪些是正常的各要多久)。
+
 ## 获取 Windows 映像
 
 需要一个 ARM64 的 ISO 和有效的 Windows 许可证。**Windows 11 23H2** 每块板都能用。应用在**从哪里获取 ARM64 版 Windows** 下列出了来源。最快的是 [NTriver](https://ntriver.org/download-windows-11)，也可以[自己生成 ISO](windows-image.md)。
@@ -84,3 +96,4 @@ Windows 装在 eMMC 上，NVMe 硬盘可以放文件。
 - 桌面显示“测试模式”是正常的，不要关闭测试签名。
 - Windows 会自检一次，有问题时才会提示。
 - 桌面上的 **Rockchip 工具**文件夹里有**自检**、**收集诊断信息**、**修复 SSH** 和驱动说明。
+- 泰山派 3M：Windows 启动之后不要按 RECOVERY 键。它在 Windows 里是电源键，旧固件下短按就会关机。[详见](no-start.md#4-板子自己关机了)。

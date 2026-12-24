@@ -123,11 +123,24 @@ export interface SetupOptions {
 /** The setup page's starting point: SSH on, Charsiu Desktop on (decided 2026-11-25). */
 export const DEFAULT_SETUP: SetupOptions = { skipSetup: null, ssh: true, sshKey: '', charsiuDesktop: true };
 
+/**
+ * Names Windows already uses: the built-in accounts, and the built-in groups (an account cannot have a
+ * group's name: Windows would refuse it in the middle of its setup).
+ */
+const RESERVED_NAMES = new Set([
+  'administrator', 'guest', 'defaultaccount', 'wdagutilityaccount', 'system',
+  'administrators', 'users', 'guests', 'power users', 'backup operators', 'replicator', 'remote desktop users',
+  'network configuration operators', 'performance monitor users', 'performance log users', 'distributed com users',
+  'iis_iusrs', 'cryptographic operators', 'event log readers', 'hyper-v administrators', 'access control assistance operators',
+  'remote management users', 'device owners', 'system managed accounts group', 'everyone', 'network', 'local service', 'network service',
+  'none', 'authenticated users', 'interactive',
+]);
+
 /** Why an account cannot be used, or null. Messages are keys for the page's translations. */
 export function accountProblem(a: Account): string | null {
   if (!a.user) return 'account.user.empty';
   if (a.user.length > 20 || /["/\\[\]:;|=,+*?<>@%]/.test(a.user) || /^\.+$|^\s|\s$/.test(a.user)) return 'account.user.bad';
-  if (/^(administrator|guest|defaultaccount|wdagutilityaccount|system)$/i.test(a.user)) return 'account.user.reserved';
+  if (RESERVED_NAMES.has(a.user.toLowerCase())) return 'account.user.reserved';
   if (!a.password) return 'account.password.empty';
   if (a.password.length > 127 || /[\r\n]/.test(a.password)) return 'account.password.bad';
   if (a.computerName && (!/^[A-Za-z0-9-]{1,15}$/.test(a.computerName) || /^\d+$/.test(a.computerName))) return 'account.computer.bad';
@@ -176,6 +189,16 @@ ${firstLogonXml()}    </component>
   </settings>
 </unattend>
 `;
+}
+
+/**
+ * The account with a language: the one chosen, else the image's own default (the first of its languages,
+ * wim.ts). Without one the answer file has no language fields, and Windows still shows its region and
+ * keyboard pages although its setup pages were to be skipped.
+ */
+export function withImageLanguage(a: Account, imageLanguages: string[] | undefined): Account {
+  const def = imageLanguages?.[0] ?? '';
+  return a.locale || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?(-[A-Z]{2})?$/.test(def) ? a : { ...a, locale: def };
 }
 
 /** The answer file for this install: the account and its first sign-in, or only the first-boot steps. */
@@ -240,7 +263,6 @@ ${a.timeZone ? `      <TimeZone>${xml(a.timeZone)}</TimeZone>\n` : ''}      <Use
 `;
 }
 
-const psString = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const utf16Base64 = (s: string) => {
   let bin = '';
   for (let i = 0; i < s.length; i++) bin += String.fromCharCode(s.charCodeAt(i) & 0xff, s.charCodeAt(i) >> 8);
@@ -261,7 +283,7 @@ export function autoLogonScript(a: Account): string {
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $env:WINDIR 'Logs\woa-autologon.log'
 function Log($m) { Add-Content -Path $Log -Value "$(Get-Date -Format s) $m" }
-$User = ${psString(a.user)}
+$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16Base64(a.user)}'))
 $Password = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16Base64(a.password)}'))
 try {
   Add-Type -TypeDefinition @'

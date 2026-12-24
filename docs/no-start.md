@@ -1,0 +1,74 @@
+# The board does not start, or the screen stays black
+
+[简体中文](zh-CN/no-start.md). Other problems: [troubleshooting](troubleshooting.md).
+
+Find the picture you see, then read that part.
+
+| What you see | When | Part |
+|---|---|---|
+| Black screen, no text | Right after the app finished writing | 1 |
+| Black window with white text | The board installs Windows | 1 |
+| Black screen, or the picture is small or lies on its side | Any time, with two screens or a DSI screen | 2 |
+| White screen, or black with only the mouse pointer, and nothing moves | The first set-up of Windows | 3 |
+| The board switched off by itself | Windows, TaishanPi 3M | 4 |
+| Windows restarts by itself one minute after the desktop came | The first desktop | 5 |
+| No Wi-Fi in the list | The first set-up or the first desktop | 6 |
+| You chose Armbian, the screen went black, then Windows came | TaishanPi 3M with its DSI screen | 7 |
+| Black screen after Windows was installed over an old Armbian | Every start | 8 |
+
+## 1. What is normal, and how long it takes
+
+Leave the power on in all of these.
+
+| Step | What the screen shows | How long |
+|---|---|---|
+| The app writes the board | Nothing. The app shows the progress | The progress bar shows the time left |
+| The board restarts | Black, then the first text | About 2 minutes |
+| The board installs Windows (WinPE) | A black window with white text, one line for each step | 20 to 40 minutes on eMMC |
+| Windows starts for the first time | A logo and a turning circle. The screen goes black for a moment when Windows restarts | Wait. Do not unplug |
+| The first desktop | A window that finishes the work, then one restart by itself | A few minutes |
+
+If the install stops, the log stays on the screen. Restart the board and it installs again.
+
+## 2. The picture is on another screen
+
+| Board | What happens | What to do |
+|---|---|---|
+| RK3576 boards with a DSI screen | Windows shows its picture on the DSI screen only, upright. The installer lies on its side there | Use that screen. For HDMI: power off, unplug the ribbon of the DSI screen, power on |
+| TaishanPi 4M | The picture can be small (640x480) when the monitor was off at power-on | Switch the monitor on first, then power the board |
+| A monitor on USB-C | It can stay dark in Windows | Use HDMI |
+
+More: [no picture](troubleshooting.md#no-picture).
+
+## 3. White or black screen in the first set-up
+
+The screen is white, or black with only the mouse pointer, and nothing changes for more than 10 minutes.
+
+1. Unplug the power once and plug it in again.
+2. Still the same: open **Help**, **Repair Windows on the board** in the app and switch **Graphics** off. [How to do it](repair-windows.md). Your files stay.
+3. A board that also has Armbian can start Armbian from the list instead.
+
+## 4. The board switched off
+
+On the TaishanPi 3M the RECOVERY key is the power button of Windows. With older firmware a short press shuts Windows down; newer firmware wants the key held for 2 seconds. Do not press it after Windows has started. Power the board again.
+
+## 5. Windows restarts by itself
+
+After the first desktop a window installs the last parts. Then Windows shows a note in English and restarts once after 60 seconds. This is normal. Save nothing important before it.
+
+## 6. No Wi-Fi
+
+Wi-Fi and Bluetooth need firmware files. If the app could not download them on the computer, Windows downloads them at its first start.
+
+1. Plug a network cable into the Ethernet port of the board and into your router.
+2. Wait until Windows has restarted once by itself.
+
+The cable to the computer is not a network cable: it only writes the board.
+
+## 7. Armbian goes back to Windows
+
+With the official DSI screen the first start of Armbian sets the screen up and restarts once. The board then starts the system that comes first. Choose Armbian in the list again.
+
+## 8. Black screen at every start
+
+See [the board starts the wrong system](troubleshooting.md#the-board-starts-the-wrong-system-or-shows-no-list). If nothing helps, write the board again: [MaskROM mode](use.md#maskrom-mode) always works.

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { certBlob, certsCmd, isSelfSigned, pkcs7Certificates, trustedCerts } from '../src/woa/certs';
-import { accountProblem, AUTOLOGON_FILE, AUTOLOGON_TASK, autoLogonScript, encodePassword, setupComplete, sshKeyProblem, unattendXml, type Account } from '../src/woa/setup-files';
+import { accountProblem, AUTOLOGON_FILE, AUTOLOGON_TASK, autoLogonScript, encodePassword, setupComplete, sshKeyProblem, unattendXml, withImageLanguage, type Account } from '../src/woa/setup-files';
 import { unzip } from '../src/woa/zip';
 import { CONFIGURE } from '../src/woa/stage-scripts';
 
@@ -49,8 +49,20 @@ describe('the answer file', () => {
       expect(out.trim()).toBe('3');
     }
   });
+  it('writes the image language when none was chosen, so all four language fields are there and no region or keyboard page shows', () => {
+    const none = { ...a, locale: '', keyboard: '' };
+    expect(unattendXml(none)).not.toContain('<UILanguage>');
+    const x = unattendXml(withImageLanguage(none, ['zh-CN', 'en-US']));
+    for (const f of ['InputLocale', 'SystemLocale', 'UILanguage', 'UserLocale']) expect(x, f).toContain(`<${f}>zh-CN</${f}>`);
+    expect(withImageLanguage({ ...a, locale: 'en-GB' }, ['zh-CN']).locale).toBe('en-GB');
+    expect(withImageLanguage(none, []).locale).toBe('');
+    expect(withImageLanguage(none, undefined).locale).toBe('');
+    expect(withImageLanguage(none, ['<bad>']).locale).toBe('');
+  });
   it('refuses accounts Windows would not take', () => {
     expect(accountProblem({ ...a, user: 'Administrator' })).toBe('account.user.reserved');
+    for (const user of ['Administrators', 'users', 'GUESTS', 'Power Users', 'Remote Desktop Users', 'Everyone']) expect(accountProblem({ ...a, user })).toBe('account.user.reserved');
+    expect(accountProblem({ ...a, user: 'user' })).toBeNull();
     expect(accountProblem({ ...a, user: 'a/b' })).toBe('account.user.bad');
     expect(accountProblem({ ...a, password: '' })).toBe('account.password.empty');
     expect(accountProblem({ ...a, computerName: 'this-name-is-too-long' })).toBe('account.computer.bad');
@@ -77,7 +89,7 @@ describe('signing in automatically', () => {
     expect(s).toContain("$Winlogon.DeleteValue('DefaultPassword', $false)");
     expect(s).toContain("$Winlogon.SetValue('AutoAdminLogon', '1', [Microsoft.Win32.RegistryValueKind]::String)");
     expect(s).toContain("$Winlogon.SetValue('DefaultUserName', $User,");
-    expect(s).toContain("$User = 'woa'");
+    expect(s).toContain(`$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16('woa')}'))`);
     expect(s).toContain("$Winlogon.SetValue('DefaultDomainName', '.',");
     expect(s).toContain('PasswordLess\\Device');
     expect(s).toContain("$Device.SetValue('DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
@@ -93,8 +105,11 @@ describe('signing in automatically', () => {
     expect(s).toContain("[WoaLsa]::Store('DefaultPassword', $null)");
     expect(s).toContain("$Winlogon.SetValue('DefaultPassword', '', [Microsoft.Win32.RegistryValueKind]::String)");
   });
-  it('quotes the user name for PowerShell', () => {
-    expect(autoLogonScript({ ...a, user: "o'neil" })).toContain("$User = 'o''neil'");
+  it('carries the user name as base64, so a Chinese name survives a script without a byte order mark', () => {
+    expect(autoLogonScript({ ...a, user: "o'neil" })).toContain(`$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16("o'neil")}'))`);
+    const s = autoLogonScript({ ...a, user: '小明', password: '密码' });
+    expect(s).toContain(`FromBase64String('${utf16('小明')}')`);
+    expect(/^[\x00-\x7f]*$/.test(s)).toBe(true);
   });
   it('SetupComplete.cmd has an autologon step that locks the script down and runs it', () => {
     const s = setupComplete({ skipSetup: a, ssh: false, sshKey: '' });

@@ -2,6 +2,8 @@
 
 [简体中文](zh-CN/troubleshooting.md). How to do each job: [using the app](use.md).
 
+The board does not start, or the screen stays black or white: [start from the picture you see](no-start.md).
+
 ## The board is not found
 
 | Sign | Cause | What to do |
@@ -100,6 +102,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | TaishanPi 1M: still no Wi-Fi, installed with app 0.4.1 or older | It has the files of another chip | With a network cable in, as administrator: `powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\woa-wifi-firmware.ps1 -Chip 43430`, then restart |
 | TaishanPi 3M, CM5-IO: no Wi-Fi device at all | The firmware option is off | Setup, RK3576 Platform Configuration, ACPI / Device Tree, **SDIO Wi-Fi**: Enabled |
 | TaishanPi 3M, CM5-IO: a 5 GHz network does not connect | Some 5 GHz channels, such as 36, do not work | Use 2.4 GHz or another channel |
+| The time is wrong at every start, a driver update says "a required certificate is not within its validity period", or web pages show certificate errors | The clock of the board is behind | Connect a network cable and restart, so Windows can set the time. Or set it by hand: Settings, Time & language, Date & time |
 | ROCK 4D: no Wi-Fi or Bluetooth | There is no Windows driver for its module | Use Ethernet |
 | ROCK 4D: Ethernet is connected but gets no address | Firmware before 0.5.0 | Update the firmware |
 | TaishanPi 4M: no Bluetooth | The driver package 0.8.1 and older has no driver for it | Wait for a later [driver release](https://github.com/gahingwoo/woa-rockchip/releases) |
