@@ -9,16 +9,30 @@ export type Two = [en: string, zh: string];
 export const pick = (x: Two, lang: Lang): string => x[lang === 'zh-CN' ? 1 : 0];
 
 /** Codes of the command line itself, beside the app's (codes.ts). Like those they keep their names once released. */
-const OWN = ['NOTHING_RUNNING', 'NOT_STARTED', 'PLAN_NOT_READY', 'TIMEOUT', 'INTERRUPTED', 'SERIAL_NOT_OPENED', 'CANNOT_OPEN_APP'] as const;
+const OWN = ['NOTHING_RUNNING', 'NOT_STARTED', 'PLAN_NOT_READY', 'TIMEOUT', 'INTERRUPTED', 'SERIAL_NOT_OPENED', 'CANNOT_OPEN_APP', 'NO_DISPLAY', 'APP_CLOSED_DURING_JOB'] as const;
 export type CliCode = ErrorCode | typeof OWN[number];
 export const CLI_CODES: readonly string[] = OWN;
 export const isCliCode = (x: unknown): x is CliCode => isErrorCode(x) || CLI_CODES.includes(x as string);
+
+/** The exit code of a command that was not done, by what a script does next. Like the codes, these stay once released. */
+const EXITS: Array<[number, CliCode[]]> = [
+  // The app is not reached, or does not let the command line in: open it, allow it.
+  [3, ['APP_NOT_REACHABLE', 'NOT_ALLOWED', 'TOO_MANY_CLIENTS', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'ADVANCED_MODE', 'NO_DISPLAY', 'CANNOT_OPEN_APP']],
+  // The board: connect it.
+  [4, ['NO_BOARD', 'SEVERAL_BOARDS', 'WRONG_BOARD', 'NO_DRIVER']],
+  // The person did not agree. Nothing was written.
+  [5, ['REFUSED_BY_PERSON', 'REQUEST_ENDED', 'CHOICE_KEPT', 'NOT_STARTED', 'NOT_ADMIN', 'SERIAL_REFUSED', 'SERIAL_READ_REFUSED', 'SERIAL_NOT_OPENED']],
+  // The app does something else: wait and come again.
+  [6, ['APP_BUSY', 'APP_NOT_READY', 'TOO_MANY_CALLS', 'JOB_RUNNING', 'WRITE_GOES_ON']],
+  [124, ['TIMEOUT']], [130, ['INTERRUPTED']],
+];
+export const exitOf = (code: CliCode): number => EXITS.find(([, all]) => all.includes(code))?.[0] ?? 1;
 
 const again: Two = ['Then run the command again.', '然后再运行一次这个命令。'];
 const reconnect: Two = ['Unplug power and USB, wait a few seconds and bring the board into MaskROM mode again: maskrom-studio connect BOARD.', '拔掉电源和 USB 线，等几秒，让开发板重新进入 MaskROM 模式：maskrom-studio connect 开发板。'];
 const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   APP_NOT_REACHABLE: { say: ['Maskrom Studio is not running, or it does not let the command line in.', 'Maskrom Studio 没有运行，或者没有允许命令行连接。'],
-    hint: ['Start it with "maskrom-studio open". In its window turn on Help, AI assistant, "Let an AI assistant help": the command line uses the same switch.', '用“maskrom-studio open”启动它，然后在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”：命令行用的是同一个开关。'] },
+    hint: ['Start it with "maskrom-studio open"; "install" starts it by itself. In its window turn on Help, AI assistant, "Let an AI assistant help": the command line uses the same switch.', '用“maskrom-studio open”启动它（install 会自己启动），然后在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”：命令行用的是同一个开关。'] },
   NOT_ALLOWED: { hint: ['Close Maskrom Studio, open it again and repeat the command.', '关闭 Maskrom Studio，重新打开，再运行一次命令。'] },
   TOO_MANY_CALLS: { say: ['Too many calls in a short time.', '短时间内调用太多。'], hint: ['Wait half a minute. To wait for a job use "maskrom-studio wait" instead of asking again and again.', '等半分钟。等待任务请用“maskrom-studio wait”，不要反复查询。'] },
   TOO_MANY_CLIENTS: { say: ['Four commands are connected already.', '已经有四个命令连接着。'], hint: ['Wait for one of them to end, or stop one with Ctrl+C.', '等其中一个结束，或用 Ctrl+C 停止一个。'] },
@@ -56,7 +70,7 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   BOARD_GONE: { say: ['The board stopped answering before anything was written. It is not broken.', '还没有写入时开发板就不再响应。板子没有坏。'], hint: reconnect },
   STORAGE_UNREADABLE: { hint: reconnect },
   STORAGE_TOO_SMALL: { hint: ['Use a larger card or a smaller system.', '换大一点的卡，或小一点的系统。'] },
-  FIRMWARE_NEEDED: { say: ['The board has no UEFI firmware yet, and Windows needs it first. Nothing was written.', '板子上还没有 UEFI 固件，安装 Windows 之前要先装它。没有写入任何内容。'], hint: ['First: maskrom-studio request BOARD uefi. It erases the board.', '先运行：maskrom-studio request 开发板 uefi。它会清除板子上的内容。'] },
+  FIRMWARE_NEEDED: { say: ['The board has no UEFI firmware yet, and Windows needs it first. Nothing was written.', '板子上还没有 UEFI 固件，安装 Windows 之前要先装它。没有写入任何内容。'], hint: ['First: maskrom-studio install BOARD uefi. It erases the board.', '先运行：maskrom-studio install 开发板 uefi。它会清除板子上的内容。'] },
   DOWNLOAD_FAILED: { say: ['The download failed. Nothing was written.', '下载失败。没有写入任何内容。'], hint: ['Check the internet connection. Then run the command again.', '检查网络连接，然后再运行一次这个命令。'] },
   CHECKSUM_WRONG: { hint: ['Run the command again. If it comes back, use "Report a problem" in the app.', '再运行一次这个命令。如果又出现，请用应用里的“报告问题”。'] },
   NOT_ADMIN: { say: ['The computer\'s question for administrator rights was not answered with yes. Nothing was written.', '电脑询问管理员权限时没有得到同意。没有写入任何内容。'], hint: ['Run the command again and allow it.', '再运行一次这个命令，并允许它。'] },
@@ -70,13 +84,17 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   SERIAL_READ_WAITING: { say: ['Nobody has allowed reading the boot log yet.', '还没有人允许读取启动日志。'], hint: ['Click "Let it read" at the top of the window of Maskrom Studio.', '在 Maskrom Studio 窗口顶部点“允许读取”。'] },
   SERIAL_READ_REFUSED: { say: ['Reading the boot log was refused in the app.', '应用里拒绝了读取启动日志。'], hint: ['Read it on the page "Boot log" (Help menu).', '请在“启动日志”页面（“帮助”菜单）查看。'] },
   FAILED: { hint: ['See "maskrom-studio log", or use "Report a problem" in the app.', '请看“maskrom-studio log”，或用应用里的“报告问题”。'] },
-  NOTHING_RUNNING: { say: ['No request is open and no job is running.', '没有等待中的请求，也没有任务在运行。'], hint: ['Ask for one: maskrom-studio request BOARD TASK.', '提出请求：maskrom-studio request 开发板 任务。'] },
+  NOTHING_RUNNING: { say: ['No request is open and no job is running.', '没有等待中的请求，也没有任务在运行。'], hint: ['Ask for one: maskrom-studio install BOARD TASK.', '提出请求：maskrom-studio install 开发板 任务。'] },
   NOT_STARTED: { say: ['It was not started in the app. Nothing was written.', '应用里没有开始。没有写入任何内容。'], hint: again },
   PLAN_NOT_READY: { say: ['The plan is not complete.', '计划还不完整。'], hint: ['See what is missing: maskrom-studio plan BOARD TASK.', '查看还缺什么：maskrom-studio plan 开发板 任务。'] },
   TIMEOUT: { say: ['The time given with --timeout is over. A request nobody confirmed is taken back; a job that runs goes on.', '--timeout 给出的时间已到。没有人确认的请求已撤回，正在运行的任务会继续。'], hint: ['See how far it is: maskrom-studio status.', '查看进度：maskrom-studio status。'] },
   INTERRUPTED: { say: ['Stopped with Ctrl+C. A request nobody confirmed is taken back; a job that runs goes on.', '已用 Ctrl+C 停止。没有人确认的请求已撤回，正在运行的任务会继续。'], hint: ['See how far it is: maskrom-studio status.', '查看进度：maskrom-studio status。'] },
   SERIAL_NOT_OPENED: { say: ['The port was not opened in the app.', '应用里没有打开串口。'], hint: ['Open it on the page "Boot log" (Help menu). If that fails, the page says why.', '请在“启动日志”页面（“帮助”菜单）打开。如果打不开，页面会说明原因。'] },
   CANNOT_OPEN_APP: { say: ['Maskrom Studio could not be started from here.', '无法从这里启动 Maskrom Studio。'], hint: ['Open it like any other app.', '请像打开其他应用一样打开它。'] },
+  NO_DISPLAY: { say: ['This terminal has no screen (SSH, for example), so no window can be opened from here.', '这个终端没有显示器（比如 SSH），不能从这里打开窗口。'],
+    hint: ['Open Maskrom Studio at the screen of this computer. Then the commands work from here too; Allow and Start are clicked at the screen.', '请在这台电脑的屏幕前打开 Maskrom Studio。之后这里的命令照常能用；“允许”和“开始”要在屏幕前点。'] },
+  APP_CLOSED_DURING_JOB: { say: ['Maskrom Studio was closed while the job ran. How far the write came is not known.', '任务进行时 Maskrom Studio 被关闭了，不知道写到了哪里。'],
+    hint: ['The system on the board may be incomplete. Open Maskrom Studio and do the same once more.', '开发板上的系统可能不完整。请重新打开 Maskrom Studio，再做一次同样的事。'] },
 };
 
 export interface CliError { code: CliCode; message: string; hint: string }
@@ -109,8 +127,9 @@ export const OPTIONS: Record<string, { value: string | null; what: Two }> = {
   since: { value: 'N', what: ['only lines after this number (next_since of the last answer)', '只要这个行号之后的内容（上次回答里的 next_since）'] },
   follow: { value: null, what: ['go on until the port is closed or Ctrl+C', '一直读取，直到串口关闭或按 Ctrl+C'] },
   speed: { value: 'BAUD', what: ['1500000 when left out', '省略时为 1500000'] },
-  json: { value: null, what: ['answer in JSON; the default when the output is no terminal', '用 JSON 回答；输出不是终端时默认如此'] },
-  text: { value: null, what: ['answer in text; the default on a terminal', '用文字回答；在终端里默认如此'] },
+  gone: { value: null, what: ['wait until the board is unplugged', '等到开发板被拔掉'] },
+  json: { value: null, what: ['answer in JSON, for scripts', '用 JSON 回答，给脚本用'] },
+  text: { value: null, what: ['answer in text; the default', '用文字回答；默认如此'] },
   lang: { value: 'en|zh-CN', what: ['the language; the app\'s when left out', '语言；省略时与应用相同'] },
   help: { value: null, what: ['help for the command', '这个命令的说明'] },
 };
@@ -126,7 +145,10 @@ export const COMMANDS: Command[] = [
   { name: 'images', args: ['BOARD'], options: [], what: ['firmware, Windows and Armbian for the board', '开发板可用的固件、Windows 和 Armbian'], examples: ['maskrom-studio images tspi3m'] },
   { name: 'plan', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso'], what: ['what would be written and erased', '会写入和清除什么'], more: ['Writes nothing. The pages of the app show the same choice.', '不写入任何内容。应用的页面会显示同样的选择。'], examples: ['maskrom-studio plan tspi3m windows', 'maskrom-studio plan rock4d armbian --drive ID'] },
   { name: 'download', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout'], what: ['download and check what the plan needs', '下载并检查计划需要的文件'], examples: ['maskrom-studio download tspi3m armbian'] },
-  { name: 'request', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout', 'until-started'], what: ['ask in the app to do it; a person starts it there', '在应用里请求执行，由人在那里开始'], more: human, examples: ['maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso', 'maskrom-studio request tspi3m upgrade --until-started --timeout 600'] },
+  { name: 'install', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout', 'until-started'], what: ['put it on the board: asks in the app, where a person clicks Start, and waits for the end', '装到开发板上：在应用里提出请求，由人在那里点“开始”，并等到结束'], more: [`${human[0]}\nWhen the app is closed, this command opens it.`, `${human[1]}\n应用没有打开时，这个命令会打开它。`],
+    examples: ['maskrom-studio install tspi3m windows --iso Win11_23H2_ARM64.iso', 'maskrom-studio install rock4d armbian --drive ID', 'maskrom-studio install tspi3m upgrade --until-started --timeout 600'] },
+  { name: 'request', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout', 'until-started'], what: ['the same as install', '与 install 相同'], more: human, examples: ['maskrom-studio request tspi3m windows', 'maskrom-studio request tspi3m upgrade --until-started --timeout 600'] },
+  { name: 'wait board', args: [], options: ['gone', 'timeout'], what: ['wait until a board in MaskROM mode is connected', '等到有处于 MaskROM 模式的开发板接上'], more: ['With --gone: until it is unplugged. For one board after the other.', '加 --gone：等到它被拔掉。用于一块接一块地做。'], examples: ['maskrom-studio wait board --timeout 600', 'maskrom-studio wait board --gone'] },
   { name: 'wait', args: [], options: ['timeout'], what: ['wait until the request or job in the app has ended', '等待应用里的请求或任务结束'], more: ['Whoever began it. When it ended already, it says how.', '不管是谁开始的。如果已经结束，会说明结果。'], examples: ['maskrom-studio wait', 'maskrom-studio wait --timeout 3600'] },
   { name: 'withdraw', args: [], options: [], what: ['take back a request nobody confirmed yet', '撤回还没有人确认的请求'], examples: ['maskrom-studio withdraw'] },
   { name: 'log', args: [], options: ['lines'], what: ['the last lines of the job\'s log', '任务日志的最后几行'], examples: ['maskrom-studio log --lines 100'] },
@@ -153,11 +175,11 @@ export const COMMANDS: Command[] = [
 const W = {
   usageLine: ['maskrom-studio COMMAND [OPTIONS]', 'maskrom-studio 命令 [选项]'], commands: ['Commands', '命令'], options: ['Options', '选项'], examples: ['Examples', '示例'],
   intro: ['Look at boards, plan and ask from a terminal. Only a person in the window of Maskrom Studio starts a write.', '在终端里查看开发板、做计划、提出请求。只有人在 Maskrom Studio 的窗口里才能开始写入。'],
-  outro: ['Exit code: 0 done, 1 not done, 2 wrong use, 130 stopped with Ctrl+C.\nHelp for one command: maskrom-studio help COMMAND', '退出码：0 完成，1 没有完成，2 用法不对，130 用 Ctrl+C 停止。\n单个命令的说明：maskrom-studio help 命令'],
+  outro: ['Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 124 --timeout, 130 Ctrl+C.\nHelp for one command: maskrom-studio help COMMAND', '退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，124 --timeout 到了，130 Ctrl+C。\n单个命令的说明：maskrom-studio help 命令'],
   error: ['Not done', '没有完成'], misuse: ['Wrong use', '用法不对'],
   noCommand: ['Which command?', '要运行哪个命令？'], unknownCommand: ['There is no command "{x}".', '没有命令“{x}”。'], didYouMean: ['Did you mean "{x}"?', '是不是想用“{x}”？'],
   neverWrites: ['No command starts a write, opens a port or confirms anything.', '没有任何命令可以开始写入、打开串口或代替确认。'],
-  useRequest: ['Ask with "maskrom-studio request BOARD TASK"; a person clicks Start in the window.', '用“maskrom-studio request 开发板 任务”提出请求，由人在窗口里点“开始”。'],
+  useRequest: ['Ask with "maskrom-studio install BOARD TASK"; a person clicks Start in the window.', '用“maskrom-studio install 开发板 任务”提出请求，由人在窗口里点“开始”。'],
   useSerialRequest: ['Ask with "maskrom-studio serial request"; a person opens the port in the window. Nothing is ever sent to it.', '用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。应用从不向串口发送内容。'],
   noOption: ['There is no option --{x}.', '没有选项 --{x}。'], optionNotHere: ['--{x} is not for "{c}".', '--{x} 不能用于“{c}”。'], needsValue: ['--{x} needs a value.', '--{x} 需要一个值。'], noValue: ['--{x} takes no value.', '--{x} 不需要值。'],
   number: ['--{x} takes a whole number from {a} to {b}.', '--{x} 应为 {a} 到 {b} 的整数。'], badLang: ['--lang takes en or zh-CN.', '--lang 可以是 en 或 zh-CN。'], bothForms: ['--json and --text do not go together.', '--json 和 --text 不能同时使用。'],
@@ -178,11 +200,15 @@ const W = {
   size: ['Size', '大小'], kind: ['Kind', '种类'], card: ['card', '卡'], usbDrive: ['USB drive', 'USB 硬盘'], drives: ['Cards and drives', '卡和硬盘'], ports: ['Serial ports', '串口'], port: ['Port', '串口'], none: ['none', '无'], bootLog: ['Boot log', '启动日志'],
   firmware: ['Firmware', '固件'], windowsTools: ['Windows tools', 'Windows 工具'], windowsFile: ['Windows file', 'Windows 文件'], windowsHow: ['Download one yourself and choose it in the app. * recommended', '请自己下载，然后在应用里选择。* 为推荐'], desktop: ['Desktop', '桌面'], kernel: ['Kernel', '内核'], recommended: ['* recommended', '* 为推荐'],
   cable: ['Cable', '线'], driver: ['Driver', '驱动'], worked: ['When it worked', '成功的样子'],
-  storage: ['Written to', '写入到'], disk: ['Space needed here', '电脑所需空间'], freeNow: ['{x} free', '可用 {x}'], missing: ['Still missing', '还缺少'], blocked: ['Not possible', '不能进行'], ready: ['Ready. Ask for it with: maskrom-studio request {x}', '已准备好。提出请求：maskrom-studio request {x}'],
+  storage: ['Written to', '写入到'], disk: ['Space needed here', '电脑所需空间'], freeNow: ['{x} free', '可用 {x}'], missing: ['Still missing', '还缺少'], blocked: ['Not possible', '不能进行'], ready: ['Ready. Ask for it with: maskrom-studio install {x}', '已准备好。提出请求：maskrom-studio install {x}'],
   needWindows: ['the Windows file: choose it in the app, page "What to do"', 'Windows 文件：在应用的“做什么”页面选择'], needFactory: ['the update.img: choose it in the app, page "What to do"', 'update.img：在应用的“做什么”页面选择'], needDrive: ['the card or drive: add --drive ID from "maskrom-studio devices", or choose it in the app', '卡或硬盘：加上 --drive 编号（见“maskrom-studio devices”），或在应用里选择'],
   emptyLog: ['There is no log yet.', '还没有日志。'], emptySerial: ['No new lines.', '没有新内容。'], leftOut: ['{x} earlier lines left out', '省略了前面 {x} 行'], missed: ['{x} lines were missed', '错过了 {x} 行'], boardAt: ['The board is at', '开发板现在的位置'],
   withdrawn: ['The request was taken back.', '请求已撤回。'], notWithdrawn: ['There was no request to take back.', '没有可以撤回的请求。'], released: ['The request is over.', '请求已结束。'], stays: ['The port stays open in the app.', '串口在应用里保持打开。'],
-  opening: ['Maskrom Studio is starting.', '正在启动 Maskrom Studio。'], portOpen: ['The port is open.', '串口已打开。'],
+  opening: ['Maskrom Studio is starting.', '正在启动 Maskrom Studio。'], openingNow: ['Maskrom Studio is not running. Starting it.', 'Maskrom Studio 没有运行，正在启动。'],
+  notIn: ['The window is open, but the command line is not let in yet. In the window turn on Help, AI assistant, "Let an AI assistant help".', '窗口已打开，但命令行还连不上。请在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”。'],
+  boardWait: ['Waiting for a board in MaskROM mode. Ctrl+C stops.', '正在等待处于 MaskROM 模式的开发板。按 Ctrl+C 停止。'], boardGoneWait: ['Waiting until the board is unplugged. Ctrl+C stops.', '正在等待开发板被拔掉。按 Ctrl+C 停止。'],
+  boardGone: ['No board is connected.', '没有接着的开发板。'], lost: ['The app does not answer. Trying again for {x} seconds.', '应用没有回答，{x} 秒内继续重试。'],
+  screen: ['A screen for the window', '有显示器可以开窗口'], appOpen: ['Maskrom Studio is open.', 'Maskrom Studio 已打开。'], portOpen: ['The port is open.', '串口已打开。'],
   running_: ['Maskrom Studio runs', 'Maskrom Studio 正在运行'], reached: ['The command line reaches it', '命令行已连上'], allowed: ['The command line is allowed', '命令行已得到允许'], appVersion: ['Version of the app', '应用版本'], cliVersion: ['Version of the command line', '命令行版本'],
   details: ['Details', '详情'], partly: ['The storage is only partly written.', '存储只写入了一部分。'],
 } satisfies Record<string, Two>;

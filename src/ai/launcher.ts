@@ -21,12 +21,17 @@ const app = new AppClient(sessionFile(__dirname), mcp ? 'mcp' : 'cli', lang);
 const version = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 
 /** The app this runs on: an AppImage by its file, on macOS its bundle, so that the window comes to the front. */
-function openApp(): Promise<boolean> {
+/** A window needs a screen: on Linux a terminal over SSH has none. Elsewhere it cannot be told from here. */
+const display = process.platform !== 'linux' || !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+
+function openApp(): Promise<boolean | 'no-display'> {
   const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env;
   const exe = process.env.APPIMAGE ?? process.execPath;
   const bundle = process.platform === 'darwin' ? /^(.+?\.app)\/Contents\/MacOS\//.exec(exe)?.[1] : undefined;
   // Plain Node or a developer's Electron is not the app.
   if (!process.versions.electron || /[\\/]node_modules[\\/]/.test(exe)) return Promise.resolve(false);
+  // Electron would start, find no screen and end; "is starting" would be untrue.
+  if (!display) return Promise.resolve('no-display');
   return new Promise((done) => {
     const p = bundle ? spawn('/usr/bin/open', [bundle], { env, stdio: 'ignore' }) : spawn(exe, [], { env, detached: true, stdio: 'ignore' });
     p.on('error', () => done(false));
@@ -39,7 +44,7 @@ else {
   const stop = new AbortController();
   // The second one ends it at once.
   process.once('SIGINT', () => stop.abort());
-  process.once('SIGTERM', () => stop.abort());
+  process.once('SIGTERM', () => stop.abort('SIGTERM'));
   // "| head" has read enough.
   process.stdout.on('error', () => process.exit(0));
   process.stderr.on('error', () => {});
@@ -47,7 +52,7 @@ else {
   const dumb = process.env.TERM === 'dumb';
   runCli(args, app, {
     out: (s) => stdout.write(s), err: (s) => stderr.write(s), tty: !!stdout.isTTY, errTty: !!stderr.isTTY && !dumb,
-    color: !!stdout.isTTY && !dumb && !process.env.NO_COLOR, columns: () => stderr.columns || 80, stop: stop.signal, open: openApp,
+    color: !!stdout.isTTY && !dumb && !process.env.NO_COLOR, columns: () => stderr.columns || 80, stop: stop.signal, open: openApp, display,
     // An address or a path to another computer goes on as it is: the app refuses it.
     whole: (p) => (isAbsolute(p) || /^\w[\w+.-]+:\/\//.test(p) || /^[\\/]{2}/.test(p) ? p : resolve(p)),
   }, lang, version)

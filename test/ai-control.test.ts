@@ -430,7 +430,7 @@ describe('the command line', () => {
   const run = async (args: string[], answer: (tool: string, args: unknown) => Record<string, unknown> = (name) => (name === 'plan_task' ? { plan_id: 'p' } : { state: 'succeeded' })) => {
     const calls: Array<[string, unknown]> = [];
     let out = '', err = '';
-    const rc = await runCli(args, { call: async (name, a) => { calls.push([name, a]); return { ok: true, result: answer(name, a) }; } }, { out: (s) => { out += s; }, err: (s) => { err += s; } });
+    const rc = await runCli([...args, '--json'], { call: async (name, a) => { calls.push([name, a]); return { ok: true, result: answer(name, a) }; } }, { out: (s) => { out += s; }, err: (s) => { err += s; } });
     return { rc, out, err, calls };
   };
   it('has no command and no option that writes or confirms', async () => {
@@ -444,15 +444,15 @@ describe('the command line', () => {
     for (const args of [['boards'], ['list_boards', '{}']]) {
       let asked = 0;
       const r = await run(args, (n) => (n === 'get_status' ? (++asked < 3 ? { state: 'waiting_for_person_to_allow' } : { app: 'x' }) : { boards: [] }));
-      expect([r.rc, JSON.parse(r.out), asked]).toEqual([0, { ok: true, data: { boards: [] } }, 3]);
+      expect([r.rc, JSON.parse(r.out), asked]).toEqual([0, { v: 1, ok: true, data: { boards: [] } }, 3]);
       expect(r.err).toContain('waiting_for_person_to_allow');
     }
   });
   it('makes the plan, asks in the app and waits for the end', async () => {
     const r = await run(['request', 'tspi3m', 'upgrade']);
-    expect([r.rc, JSON.parse(r.out)]).toEqual([0, { ok: true, data: { state: 'succeeded' } }]);
+    expect([r.rc, JSON.parse(r.out)]).toEqual([0, { v: 1, ok: true, data: { state: 'succeeded', board: 'tspi3m', task: 'upgrade', seconds: expect.any(Number) } }]);
     expect(r.calls.map((x) => x[0])).toEqual(['get_status', 'plan_task', 'request_start', 'get_progress']);
-    expect((await run(['request', 'tspi3m', 'upgrade'], (n) => (n === 'plan_task' ? { plan_id: 'p' } : { state: 'refused' }))).rc).toBe(1);
+    expect((await run(['request', 'tspi3m', 'upgrade'], (n) => (n === 'plan_task' ? { plan_id: 'p' } : { state: 'refused' }))).rc).toBe(5);
     expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_status', {}], ['get_connection_steps', { board: 'tspi3m' }]]);
     expect((await run(['get_status'])).calls).toEqual([['get_status', {}]]);
     expect((await run(['get_status', '{'])).rc).toBe(2);
@@ -462,35 +462,35 @@ describe('the command line', () => {
 describe('the commands doctor and withdraw, by the launcher', () => {
   const start = (dir: string, ...args: string[]) => new Promise<{ rc: number | null; json: Record<string, unknown> }>((resolve) => {
     copyFileSync(launcher, join(dir, 'launcher.js'));
-    const p = spawn(process.execPath, [join(dir, 'launcher.js'), ...args], { env: process.env });
+    const p = spawn(process.execPath, [join(dir, 'launcher.js'), ...args, '--json'], { env: process.env });
     let out = '';
     p.stdout.on('data', (b: Buffer) => { out += b.toString(); });
     p.on('close', (rc) => resolve({ rc, json: JSON.parse(out) as Record<string, unknown> }));
   });
-  const error = (c: string, report: object) => ({ ok: false, error: { code: c, message: expect.any(String), hint: expect.any(String), report } });
+  const error = (c: string, report: object) => ({ v: 1, ok: false, error: { code: c, message: expect.any(String), hint: expect.any(String), report } });
 
   it('doctor says how far it gets, and does not wait for the person', async () => {
     const r = await rig(undefined, { ask: true });
-    expect(await start(r.dir, 'doctor')).toEqual({ rc: 1, json: error('WAITING_FOR_ALLOW', { app_running: true, connected: true, allowed: false, app_version: '9.9.9', command_line_version: '9.9.9' }) });
+    expect(await start(r.dir, 'doctor')).toEqual({ rc: 3, json: error('WAITING_FOR_ALLOW', { app_running: true, connected: true, allowed: false, app_version: '9.9.9', command_line_version: '9.9.9', display: expect.any(Boolean) }) });
     // The question stays for the person after the command has ended.
     expect(r.server.state().asks?.name).toBe('command line');
     r.server.allow(r.server.state().asks!.key, true);
-    expect(await start(r.dir, 'doctor')).toEqual({ rc: 0, json: { ok: true, data: { app_running: true, connected: true, allowed: true, app_version: '9.9.9', command_line_version: '9.9.9' } } });
+    expect(await start(r.dir, 'doctor')).toEqual({ rc: 0, json: { v: 1, ok: true, data: { app_running: true, connected: true, allowed: true, app_version: '9.9.9', command_line_version: '9.9.9', display: expect.any(Boolean) } } });
     const session = readFileSync(r.server.sessionFile, 'utf8');
     r.server.stop();
-    const off = { connected: false, allowed: null, app_version: null, command_line_version: '9.9.9' };
-    expect(await start(r.dir, 'doctor'), 'closed, or the switch is off').toEqual({ rc: 1, json: error('APP_NOT_REACHABLE', { app_running: null, ...off }) });
+    const off = { connected: false, allowed: null, app_version: null, command_line_version: '9.9.9', display: expect.any(Boolean) };
+    expect(await start(r.dir, 'doctor'), 'closed, or the switch is off').toEqual({ rc: 3, json: error('APP_NOT_REACHABLE', { app_running: null, ...off }) });
     writeFileSync(r.server.sessionFile, JSON.stringify({ ...JSON.parse(session) as object, pid: 0x3ffffffe }));
-    expect(await start(r.dir, 'doctor'), 'left over from a crash').toEqual({ rc: 1, json: error('APP_NOT_REACHABLE', { app_running: false, ...off }) });
+    expect(await start(r.dir, 'doctor'), 'left over from a crash').toEqual({ rc: 3, json: error('APP_NOT_REACHABLE', { app_running: false, ...off }) });
     expect((await start(r.dir, 'doctor', 'x')).rc).toBe(2);
   });
   it('doctor: refused by the person, or no place free', async () => {
     const r = await rig(undefined, { ask: true });
     await start(r.dir, 'doctor');
     r.server.allow(r.server.state().asks!.key, false);
-    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { error: { code: 'REFUSED_CLIENT', report: { connected: true, allowed: false } } } });
+    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 3, json: { error: { code: 'REFUSED_CLIENT', report: { connected: true, allowed: false } } } });
     for (let i = 0; i < 4; i++) await r.client('command line', 'cli').call('list_boards');
-    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { error: { code: 'TOO_MANY_CLIENTS', report: { app_running: true, connected: false, allowed: null } } } });
+    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 3, json: { error: { code: 'TOO_MANY_CLIENTS', report: { app_running: true, connected: false, allowed: null } } } });
   });
   it('speaks the app\'s language, and --lang another one', async () => {
     const r = await rig(undefined, { lang: () => 'zh-CN' });
@@ -504,13 +504,13 @@ describe('the commands doctor and withdraw, by the launcher', () => {
     p.stdout.on('data', (b: Buffer) => { out += b.toString('utf8'); });
     await new Promise((f) => { p.on('close', f); });
     expect(out).toBe('没有可以撤回的请求。\n');
-    expect((await start(r.dir, 'version')).json).toEqual({ ok: true, data: { version: '9.9.9' } });
+    expect((await start(r.dir, 'version')).json).toEqual({ v: 1, ok: true, data: { version: '9.9.9' } });
   });
   // Windows has no signal to send from here; there the console does it.
   it.skipIf(process.platform === 'win32')('Ctrl+C ends a command that waits, and its request with it', async () => {
     const r = await rig((q) => ({ ok: true, result: q.method === 'plan' ? { digest: 'abc' } : { state: 'waiting_for_person', change_key: 'x' } }));
     copyFileSync(launcher, join(r.dir, 'launcher.js'));
-    const p = spawn(process.execPath, [join(r.dir, 'launcher.js'), 'request', 'tspi3m', 'upgrade']);
+    const p = spawn(process.execPath, [join(r.dir, 'launcher.js'), 'request', 'tspi3m', 'upgrade', '--json']);
     let out = '';
     p.stdout.on('data', (b: Buffer) => { out += b.toString(); });
     const ended = new Promise<number | null>((f) => { p.on('close', f); });
@@ -522,10 +522,10 @@ describe('the commands doctor and withdraw, by the launcher', () => {
   it('withdraw passes on what the app says', async () => {
     let answer: PageAnswer = { ok: true, result: { withdrawn: true } };
     const r = await rig((q) => (q.method === 'withdraw' ? answer : { ok: true, result: {} }));
-    expect(await start(r.dir, 'withdraw')).toEqual({ rc: 0, json: { ok: true, data: { withdrawn: true } } });
+    expect(await start(r.dir, 'withdraw')).toEqual({ rc: 0, json: { v: 1, ok: true, data: { withdrawn: true } } });
     expect(r.asked.find((x) => x.method === 'withdraw')).toMatchObject({ client: { name: 'command line', role: 'cli' } });
     answer = { ok: false, code: 'WRITE_GOES_ON' };
-    expect(await start(r.dir, 'withdraw')).toMatchObject({ rc: 1, json: { error: { code: 'WRITE_GOES_ON' } } });
+    expect(await start(r.dir, 'withdraw')).toMatchObject({ rc: 6, json: { error: { code: 'WRITE_GOES_ON' } } });
     expect((await start(r.dir, 'withdraw', '--force', '1')).rc).toBe(2);
   });
 });

@@ -7,7 +7,7 @@
 // line"; for users docs/command-line.md).
 import type { AppClient, Reply } from './client';
 import { completion, SHELLS } from './cli-complete';
-import { cliError, COMMANDS, isCliCode, word, type CliCode, type Command, type Word } from './cli-text';
+import { cliError, COMMANDS, exitOf, isCliCode, word, type CliCode, type Command, type Word } from './cli-text';
 import { fit, helpFor, list, live, overview, red, say, VIEWS, type Look } from './cli-view';
 import { MAX_LOG_LINES, type Data } from './protocol';
 import type { Lang } from '../shared/i18n';
@@ -23,12 +23,16 @@ export interface Io {
   errTty?: boolean;
   color?: boolean;
   columns?: () => number;
-  /** Ctrl+C. */
+  /** Ctrl+C. Aborted with the reason 'SIGTERM': ended by the system. */
   stop?: AbortSignal;
   /** The whole path of a file named from the folder the command runs in. */
   whole?: (path: string) => string;
-  /** Opens the app's window; false: not from here. */
-  open?: () => Promise<boolean>;
+  /** Opens the app's window; false: not from here; 'no-display': this terminal has no screen for a window. */
+  open?: () => Promise<boolean | 'no-display'>;
+  /** Whether a window could be shown from here; not given: not known. */
+  display?: boolean;
+  /** How long a job that runs is looked for again when the app stops answering; 30 when not given. */
+  retrySeconds?: number;
 }
 type App = Pick<AppClient, 'call'> & Partial<Pick<AppClient, 'check' | 'language'>>;
 
@@ -41,7 +45,7 @@ const OLD: Record<string, string> = { releases: 'images', ports: 'serial ports' 
 const RANGES: Record<string, [number, number]> = { lines: [1, MAX_LOG_LINES], since: [0, 1_000_000_000], speed: [1200, 4_000_000], timeout: [1, 1_000_000] };
 const LANG = /^(?:(en)|(zh)(?:[-_](?:CN|SG|Hans))?)(?:[-_][A-Z]{2})?(?:\..*)?$/i;
 /** Words somebody may try who wants to write from here, and what there is instead. */
-const WRITES = /^(write|flash|start|install|confirm|yes|burn|erase)$/i;
+const WRITES = /^(write|flash|start|confirm|yes|burn|erase)$/i;
 const WAITS = ['waiting_for_choice', 'waiting_for_person'];
 const RUNS = ['preparing', 'running', 'downloading'];
 
@@ -67,7 +71,7 @@ const langOf = (x: string | undefined): Lang | null => { const m = LANG.exec(x ?
 
 function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>) => string): Asked {
   const words: string[] = [], opts: Record<string, string> = {}, flags = new Set<string>(), given: string[] = [];
-  const valued = ['image', 'drive', 'iso', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'json', 'text', 'help'];
+  const valued = ['image', 'drive', 'iso', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'gone', 'json', 'text', 'help'];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '-h') { flags.add('help'); continue; }
     if (argv[i] === '-v' || argv[i] === '--version') { words.unshift('version'); continue; }
@@ -129,20 +133,23 @@ function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>)
 export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en', version = '0.0.0'): Promise<number> {
   const as = form(argv);
   const fixed = langOf(as.lang);
-  const json = as.json || (!as.text && !io.tty);
+  // Text unless --json: a pipe to tee, grep or a file gets what the terminal gets.
+  const json = as.json;
   // The app's language is known once it is reached.
   const look = (): Look => ({ lang: fixed ?? app.language?.() ?? lang, color: !json && !!io.color });
   const w = (k: Word, v?: Record<string, string | number>) => word(k, look().lang, v);
 
-  /** One JSON document a line, once the boot log is followed. */
-  let indent = 2;
+  /** One JSON document a line when the output is no terminal, so that a script can add it to a file of results. */
+  let indent = io.tty ? 2 : 0;
+  /** What a result says beside the answer: the board and task of "install", and how long it took. */
+  let extra: Obj = {};
   /** The line that is written over holds something. */
   let open = false;
   const clear = () => { if (open) io.err('\r\u001b[K'); open = false; };
-  const answer = (data: unknown, text: string) => { clear(); io.out(json ? `${JSON.stringify({ ok: true, data }, null, 2)}\n` : text); };
+  const answer = (data: unknown, text: string) => { clear(); io.out(json ? `${JSON.stringify({ v: 1, ok: true, data: data && typeof data === 'object' && !Array.isArray(data) ? { ...data, ...extra } : data }, null, indent)}\n` : text); };
   const fail = (e: { code: CliCode; message: string; hint: string }, more: Obj, wrong: boolean) => {
     clear();
-    if (json) { io.out(`${JSON.stringify({ ok: false, error: { ...e, ...more } }, null, indent)}\n`); return; }
+    if (json) { io.out(`${JSON.stringify({ v: 1, ok: false, error: { ...e, ...more, ...extra } }, null, indent)}\n`); return; }
     const l = { lang: look().lang, color: !!io.color && !!io.errTty };
     io.err(`${red(l, w(wrong ? 'misuse' : 'error'))}: ${e.message}${wrong ? '' : ` [${e.code}]`}\n${say(more.details) ? `${w('details')}: ${say(more.details)}\n` : ''}${more.partly_written === true ? `${w('partly')}\n` : ''}${e.hint}\n`);
   };
@@ -161,10 +168,17 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
   const need = (r: Reply): Obj => { if (!r.ok) throw new Stop(isCliCode(r.error.code) ? r.error.code : 'FAILED', r.error.details ? { details: r.error.details } : {}); return r.result; };
   const get = async (name: string, args: Obj = {}) => need(await ask(name, args));
 
+  /** A line of progress for a script: the fields docs/command-line.md names, and no others. */
+  const shown = (s: Obj): Obj => {
+    const o: Obj = {};
+    for (const k of ['state', 'percent', 'overall_percent', 'time_left', 'step_number', 'steps', 'person_must', 'page', 'button', 'missing', 'job', 'seconds']) if (s[k] !== undefined) o[k] = s[k];
+    if (Array.isArray(s.stages)) o.stages = list(s.stages).map((x) => ({ step: x.step, ...(x.percent === undefined ? {} : { percent: x.percent }), ...(x.time_left === undefined ? {} : { time_left: x.time_left }) }));
+    return o;
+  };
   let told = '';
   /** Something for the person at the window, said once; or how far it is, on one line of a terminal. */
   const progress = (state: Obj) => {
-    if (json) { io.err(`${JSON.stringify(state)}\n`); return; }
+    if (json) { io.err(`${JSON.stringify(shown(state))}\n`); return; }
     const x = live(state, look());
     if (x.moves && io.errTty) { io.err(`\r${fit(x.text, (io.columns?.() ?? 80) - 1)}\u001b[K`); open = true; told = x.step; return; }
     if (x.step === told) return;
@@ -172,7 +186,18 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
     told = x.step;
     io.err(`${x.text}\n`);
   };
-  const tell = (k: Word, state: Obj) => { if (json) io.err(`${JSON.stringify(state)}\n`); else { clear(); io.err(`${w(k)}\n`); } };
+  const tell = (k: Word, state: Obj, vars?: Record<string, string | number>) => { if (json) io.err(`${JSON.stringify(shown(state))}\n`); else { clear(); io.err(`${w(k, vars)}\n`); } };
+
+  /** For "install": an app that is closed is opened, and waited for a minute. Nothing else here starts the app. */
+  const reach = async () => {
+    const closed = async () => { const r = await ask('get_status'); return !r.ok && r.error.code === 'APP_NOT_REACHABLE'; };
+    if (!io.open || !await closed()) return;
+    const o = await or(io.open());
+    if (o === 'no-display') throw new Stop('NO_DISPLAY');
+    if (!o) return;
+    tell('openingNow', { state: 'opening_app' });
+    for (let i = 0; i < 60 && await closed(); i++) await pause(1000);
+  };
 
   /** The first time, the app asks the person whether to allow the command line: waits two minutes at most. */
   const allowed = async () => {
@@ -188,13 +213,25 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
   const result = (r: Obj): Obj => {
     if (r.state === 'succeeded') return r;
     const code = isCliCode(r.code) ? r.code : r.state === 'refused' ? 'REFUSED_BY_PERSON' : r.state === 'ended' ? 'REQUEST_ENDED' : r.state === 'failed' ? 'FAILED' : 'NOT_STARTED';
-    throw new Stop(code, { ...(r.detail || r.message ? { details: r.detail ?? r.message } : {}), ...(typeof r.partly_written === 'boolean' ? { partly_written: r.partly_written } : {}) });
+    throw new Stop(code, { ...(r.detail || r.message ? { details: r.detail ?? r.message } : {}), ...(typeof r.partly_written === 'boolean' ? { partly_written: r.partly_written } : {}), ...Object.fromEntries(['failed_at', 'log_tail', 'kept'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) });
   };
   const step = (seconds = io.errTty && !json ? 1 : 10) => get('get_progress', { wait_seconds: seconds });
   /** Waits for the end; with `started`, for the click on Start only. */
-  const follow = async (started = false): Promise<Obj> => {
+  const follow = async (started = false, seen = false): Promise<Obj> => {
+    /** The write was seen running: from then on a lost app is not "not started". */
+    let writing = seen;
     for (;;) {
-      const r = await step();
+      let a = await ask('get_progress', { wait_seconds: io.errTty && !json ? 1 : 10 });
+      if (!a.ok && a.error.code === 'APP_NOT_REACHABLE' && writing) {
+        // The app may only be slow, or was started again; the client connects again by itself.
+        const seconds = io.retrySeconds ?? 30;
+        tell('lost', { state: 'app_not_reachable', seconds }, { x: seconds });
+        for (let i = 0; i < seconds && !a.ok && a.error.code === 'APP_NOT_REACHABLE'; i++) { await pause(1000); a = await ask('get_progress', { wait_seconds: 0 }); }
+        // An app that was started again knows nothing of the job.
+        if ((!a.ok && a.error.code === 'APP_NOT_REACHABLE') || (a.ok && (a.result.state === 'idle' || a.result.state === 'waiting_for_person_to_allow'))) throw new Stop('APP_CLOSED_DURING_JOB', { partly_written: null });
+      }
+      const r = need(a);
+      if (r.state === 'running') writing = true;
       if (started && r.state === 'running') return r;
       if (!WAITS.includes(String(r.state)) && !RUNS.includes(String(r.state))) return result(r);
       progress(r);
@@ -223,7 +260,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
 
   const doctor = async (): Promise<number> => {
     const at = await or(app.check!());
-    const report = { app_running: at.running, connected: at.code === null, allowed: null as boolean | null, app_version: at.version, command_line_version: version };
+    const report = { app_running: at.running, connected: at.code === null, allowed: null as boolean | null, app_version: at.version, command_line_version: version, ...(io.display === undefined ? {} : { display: io.display }) };
     let code: CliCode | null = at.code;
     if (!code) {
       const r = await ask('get_status');
@@ -296,7 +333,17 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
     if (cmd.name === 'explain') { const e = cliError(a as CliCode, look().lang); answer(e, `${e.message}\n${e.hint}\n`); return 0; }
     // The launcher takes "mcp" alone before it comes here.
     if (cmd.name === 'mcp') throw new Misuse(w('extraArg', { x: '--json, --text, --lang' }), w('seeHelp', { x: 'mcp' }));
-    if (cmd.name === 'open') { if (!await or(io.open?.() ?? Promise.resolve(false))) throw new Stop('CANNOT_OPEN_APP'); answer({ opening: true }, `${w('opening')}\n`); return 0; }
+    if (cmd.name === 'open') {
+      const o = await or(io.open?.() ?? Promise.resolve(false));
+      if (o === 'no-display') throw new Stop('NO_DISPLAY');
+      if (!o) throw new Stop('CANNOT_OPEN_APP');
+      tell('opening', { state: 'opening_app' });
+      // Until the app answers, so that the next command of a script finds it: half a minute at most.
+      let reachable = false;
+      for (let i = 0; i < 30 && app.check && !reachable; i++) { reachable = (await or(app.check())).code !== 'APP_NOT_REACHABLE'; if (!reachable) await pause(1000); }
+      answer({ opening: true, reachable }, reachable ? `${w('appOpen')}\n` : `${w('notIn')}\n`);
+      return 0;
+    }
     if (opts.timeout) timer = setTimeout(() => halt(new Stop('TIMEOUT')), Number(opts.timeout) * 1000);
     if (cmd.raw) {
       let args: unknown;
@@ -308,8 +355,9 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       return 0;
     }
     if (cmd.name === 'doctor') return doctor();
+    const name = cmd.name === 'install' ? 'request' : OLD[cmd.name] ?? cmd.name;
+    if (name === 'request') await reach();
     await allowed();
-    const name = OLD[cmd.name] ?? cmd.name;
     const show = (d: Obj, view = name) => { answer(d, VIEWS[view](d, look())); return 0; };
     if (name.startsWith('serial ')) return serial(name.slice(7), a, o);
     switch (name) {
@@ -330,10 +378,21 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       case 'progress': return show(await get('get_progress'));
       case 'log': return show(await get('read_log', opts.lines ? { lines: Number(opts.lines) } : {}));
       case 'withdraw': { const d = await get('withdraw_request'); answer(d, `${w(d.withdrawn ? 'withdrawn' : 'notWithdrawn')}\n`); return 0; }
+      case 'wait board': {
+        // Whether one is there, asked every two seconds: far below the app's limit of calls.
+        const gone = flags.has('gone');
+        for (let first = true; ; first = false) {
+          const { connected } = await get('get_status');
+          const here = String((connected as Obj | undefined)?.state ?? 'none') !== 'none';
+          if (here !== gone) { answer({ board: connected ?? { state: 'none' } }, gone ? `${w('boardGone')}\n` : VIEWS.status({ connected }, look())); return 0; }
+          if (first) tell(gone ? 'boardGoneWait' : 'boardWait', { state: gone ? 'waiting_for_board_gone' : 'waiting_for_board' });
+          await pause(2000);
+        }
+      }
       case 'wait': {
         const r = await step(0);
         if (r.state === 'idle' && !r.code) throw new Stop('NOTHING_RUNNING');
-        return show(WAITS.includes(String(r.state)) || RUNS.includes(String(r.state)) ? (progress(r), await follow()) : result(r), 'end');
+        return show(WAITS.includes(String(r.state)) || RUNS.includes(String(r.state)) ? (progress(r), await follow(false, r.state === 'running')) : result(r), 'end');
       }
       default:
     }
@@ -344,6 +403,9 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       answer(d, `${VIEWS.plan(d, look())}${d.plan_id ? `\n${w('ready', { x: again })}\n` : ''}`);
       return 0;
     }
+    // One line of result per board, also when it was not done: what, and how long it took.
+    const from = Date.now();
+    if (name === 'request') extra = { board: a, task: b, get seconds() { return Math.round((Date.now() - from) / 1000); } };
     const id = await ready(args);
     if (id) await get(name === 'download' ? 'download' : 'request_start', { plan_id: id });
     const r = await follow(flags.has('until-started'));
@@ -357,7 +419,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
     if (e instanceof Misuse) { fail({ code: e.code, message: e.why, hint: e.hint }, {}, true); return 2; }
     if (!(e instanceof Stop)) throw e;
     fail(cliError(e.code, look().lang), e.more, false);
-    return e.code === 'INTERRUPTED' ? 130 : 1;
+    return e.code === 'INTERRUPTED' && io.stop?.reason === 'SIGTERM' ? 143 : exitOf(e.code);
   } finally {
     clearTimeout(timer);
     io.stop?.removeEventListener('abort', interrupt);
