@@ -172,10 +172,11 @@ export function buildLocalWinpe(o: LocalWinpeInput): LocalWinpe {
   // Without this file an image with Setup or the recovery tools in it would start those.
   pe.write(`${SYSTEM32}\\winpeshl.ini`, new TextEncoder().encode('[LaunchApps]\r\n%SYSTEMROOT%\\System32\\cmd.exe, /k %SYSTEMROOT%\\System32\\startnet.cmd\r\n'));
   // The install scripts read what diskpart says, in English: an image in another language has the English texts too,
-  // and Windows takes those when the others are not there.
-  if (pe.has(`${SYSTEM32}\\en-US\\diskpart.exe.mui`)) {
-    for (const l of pe.names(SYSTEM32) ?? []) if (/^[a-z]{2,3}-\w+(-\w+)?$/i.test(l) && l.toLowerCase() !== 'en-us') pe.remove(`${SYSTEM32}\\${l}\\diskpart.exe.mui`);
-  }
+  // and Windows takes those when the others are not there. Without them the scripts would not know the disks:
+  // refused here, before anything is written.
+  const texts = diskpartTexts(pe.names(SYSTEM32) ?? [], (l) => pe.has(`${SYSTEM32}\\${l}\\diskpart.exe.mui`));
+  if (texts.refuse) throw new WinpeError(texts.refuse);
+  for (const l of texts.remove) pe.remove(`${SYSTEM32}\\${l}\\diskpart.exe.mui`);
   pe.remove('setup.exe');
   pe.remove('sources');
   for (const f of o.inside ?? []) pe.write(f.path, f.data);
@@ -210,6 +211,17 @@ export function buildLocalWinpe(o: LocalWinpeInput): LocalWinpe {
     { kind: 'bytes', data: gpt.backup },
   ]);
   return { image: image0, build, spBuild: image.spBuild ?? 0, offline: offline.map((d) => d.dir) };
+}
+
+/**
+ * diskpart's texts in a WinPE: which languages to take out so that it speaks English, or why the image is refused.
+ * `folders` are the names in System32, `has` says whether a language folder holds diskpart.exe.mui.
+ */
+export function diskpartTexts(folders: string[], has: (language: string) => boolean): { remove: string[]; refuse: string | null } {
+  const other = folders.filter((l) => /^[a-z]{2,3}-\w+(-\w+)?$/i.test(l) && l.toLowerCase() !== 'en-us' && has(l));
+  if (!other.length) return { remove: [], refuse: null };
+  if (has('en-US')) return { remove: other, refuse: null };
+  return { remove: [], refuse: `The WinPE in this ISO speaks ${other[0]} only, and the install reads its disk tool in English, so it could not tell the disks of the board apart. Use the English (United States) ISO of this Windows. Nothing was written.` };
 }
 
 /** What DISM wrote for this driver, into another WinPE; the name it gets there ("oem0"). */

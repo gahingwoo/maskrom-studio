@@ -2,6 +2,7 @@
 // maker and the kit, on small files made here. The real thing (Microsoft's
 // boot.wim, DISM's result beside ours, a start in QEMU) runs in
 // .github/workflows/winpe-local.yml.
+import { diskpartTexts } from '../src/woa/winpe-local';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -265,5 +266,17 @@ describe('the kit', () => {
     const both = winpeRelease({ tag_name: '0.9.0', assets: [asset('woa-rockchip-winpe-0.9.0.img.xz'), asset('rockchip-winpe-kit-0.9.0.zip')] }, new Map());
     expect(both).toMatchObject({ image: null, kit: { file: 'rockchip-winpe-kit-0.9.0.zip' }, problems: [] });
     expect(winpeRelease({ tag_name: '0.8.1', assets: [asset('woa-rk3576-winpe-0.8.1.img.xz')] }, new Map()).image?.file).toBe('woa-rk3576-winpe-0.8.1.img.xz');
+  });
+});
+
+describe("diskpart's language in the WinPE", () => {
+  it('is English: the other texts are taken out, and an image without English ones is refused', () => {
+    const dirs = ['drivers', 'en-US', 'zh-CN', 'sr-Latn-RS', 'wbem', 'ja-JP'];
+    expect(diskpartTexts(dirs, (l) => l !== 'ja-JP')).toEqual({ remove: ['zh-CN', 'sr-Latn-RS'], refuse: null });
+    expect(diskpartTexts(dirs, (l) => l === 'en-US')).toEqual({ remove: [], refuse: null });
+    expect(diskpartTexts(dirs, () => false)).toEqual({ remove: [], refuse: null });
+    const no = diskpartTexts(dirs, (l) => l === 'zh-CN');
+    expect(no.remove).toEqual([]);
+    expect(no.refuse).toMatch(/zh-CN only.*English \(United States\) ISO.*Nothing was written\./);
   });
 });
