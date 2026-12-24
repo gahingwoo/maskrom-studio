@@ -4,12 +4,15 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { codeOf } from '../src/ai/codes';
 import { endsWithApp, stopRule } from '../src/helper/write-helper';
 import { driveLeft } from '../src/main/drive-ids';
 import { checkedRunner, sayWhoHolds } from '../src/maskrom/checked-runner';
 import { createRunner } from '../src/maskrom/runner';
 import type { ByteSink, ByteSource } from '../src/maskrom/rkcore';
 import type { Runner } from '../src/maskrom/sequence';
+import { MESSAGE_PATTERNS } from '../src/renderer/messages';
+import { translateMessage } from '../src/shared/i18n';
 import { outcome } from '../src/woa/before-write';
 import { firmwareTargets, woaBoard, type BoardId } from '../src/woa/boards';
 import { FIT_LBA } from '../src/woa/edk2-image';
@@ -38,6 +41,7 @@ class Disk implements Runner {
   private sources = new Map<string, ByteSource>();
   private sinks = new Map<string, ByteSink>();
   constructor(public data: Uint8Array, private pid: number) {}
+  pull() { this.gone = true; }
   /** Power again, and into MaskROM mode. */
   again() { this.gone = false; this.loaded = false; this.cutAt = null; }
   async run(a: string[]) {
@@ -125,6 +129,36 @@ describe('a firmware write that keeps the partitions, interrupted', () => {
     // A new install that writes the firmware keeps the settings as well.
     const f = await planFreshFirmware({ board: woaBoard('tspi3m')!, image: next, read: probe(e).read, keepSettings: true, log: () => {} });
     expect(f).toMatchObject({ summary: { settings: 'kept' } });
+  });
+});
+
+describe('the cable is pulled in the first region', () => {
+  const image = new Uint8Array(MiB).fill(0x5a);
+  const go = async (d: Disk, confirm = async () => true, storage?: RegionJob['storage']) => {
+    const run = checkedRunner(d, 0x350e);
+    return outcome(await writeRegions(run, { loader, readHead: true, spotCheck: false, resetAfter: false, confirm, ...(storage ? { storage } : {}),
+      plan: async () => ({ summary: null, regions: [{ lba: 2048, source: bytesSource(image), label: 'The image' }] }) }, hooks), 'eMMC', run);
+  };
+  it('after some of it was sent: the storage is only partly written, for the person and for an assistant', async () => {
+    for (const at of [2048, 3000]) {
+      const d = new Disk(new Uint8Array(8 * MiB), 0x350e);
+      d.cutAt = at;
+      const r = await go(d);
+      expect(r).toMatchObject({ ok: false, written: 0, partly: 'eMMC', reason: 'The board was disconnected. The eMMC is only partly written: run the same write again.' });
+      expect(!r.ok && codeOf(r.reason, r.detail)).toBe('BOARD_GONE_PARTLY_WRITTEN');
+      expect(!r.ok && translateMessage(r.reason, MESSAGE_PATTERNS, 'zh-CN')).toMatch(/eMMC 只写入了一部分/);
+    }
+    const d = new Disk(new Uint8Array(8 * MiB), 0x350e);
+    d.cutAt = 3000;
+    const r = await go(d, undefined, { code: 9, label: 'SPI NOR flash' });
+    expect(!r.ok && translateMessage(r.reason, MESSAGE_PATTERNS, 'zh-CN')).toMatch(/SPI NOR flash 只写入了一部分/);
+  });
+  it('before the first block went out: nothing says that something was written', async () => {
+    const d = new Disk(new Uint8Array(8 * MiB), 0x350e);
+    const r = await go(d, async () => { d.pull(); return true; });
+    expect(r).toMatchObject({ ok: false, written: 0, reason: 'The board was disconnected.' });
+    expect(r).not.toHaveProperty('partly');
+    expect(!r.ok && codeOf(r.reason, r.detail)).toBe('BOARD_GONE');
   });
 });
 
