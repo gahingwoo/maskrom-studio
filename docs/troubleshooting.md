@@ -112,7 +112,7 @@ not turn test signing off: Windows would no longer load the drivers.
 | Sign | What to do |
 |---|---|
 | A .txt file does not open: "Package failed updates, dependency or conflict validation" | Install Windows Notepad from the Microsoft Store |
-| SSH does not answer | Desktop, **RK3576 Tools**, **Fix SSH**. No such folder: as administrator, in PowerShell, `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
+| SSH does not answer | Desktop, **Rockchip Tools**, **Fix SSH**. No such folder: as administrator, in PowerShell, `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
 | After a factory restore the board stays in MaskROM mode | [Update the app](https://github.com/gahingwoo/maskrom-studio/releases/latest) and restore again |
 
 ## Back to the factory system
@@ -124,7 +124,7 @@ See [factory system](factory.md).
 | From | How |
 |---|---|
 | The app | **Save full log** on the last page. User names, addresses, passwords and serial numbers the app knows are taken out. Read it before you post it |
-| Windows on the board | Desktop, **RK3576 Tools** (RK3566 Tools on the TaishanPi 1M), **Collect diagnostics**. The file holds the board's network addresses: read it before you post it |
+| Windows on the board | Desktop, **Rockchip Tools**, **Collect diagnostics**. The file holds the board's network addresses: read it before you post it |
 | The Windows installer on the board | `C:\Windows\Logs\woa-stage.log`, or a photo of the screen where it stopped |
 | The UEFI firmware (RK3576 boards, TaishanPi 4M) | USB stick with FAT in the board, then Ctrl+Alt+F11: it writes a folder `uefi-debug` |
 

@@ -692,8 +692,8 @@ jobs:
       - name: Same as woa-rockchip main
         shell: pwsh
         run: |
-          foreach ($p in @(@('tools/rk3576-tools/setup/rk3576-browser-gpu.ps1', 'src/woa/browser-gpu/rk3576-browser-gpu.ps1'),
-                           @('tools/rk3576-tools/tests/browser-gpu.tests.ps1', 'src/woa/browser-gpu/browser-gpu.tests.ps1'))) {
+          foreach ($p in @(@('tools/rockchip-tools/setup/rk3576-browser-gpu.ps1', 'src/woa/browser-gpu/rk3576-browser-gpu.ps1'),
+                           @('tools/rockchip-tools/tests/browser-gpu.tests.ps1', 'src/woa/browser-gpu/browser-gpu.tests.ps1'))) {
             try {
               $up = (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/gahingwoo/woa-rockchip/main/$($p[0])").Content -replace "`r`n", "`n"
             } catch { Write-Host "::warning::could not fetch woa-rockchip $($p[0]): $($_.Exception.Message)"; continue }

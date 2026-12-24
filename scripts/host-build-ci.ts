@@ -53,7 +53,7 @@ async function main() {
     writeFileSync(p, f.data);
   }
   writeFileSync(join(out, 'audit.json'), JSON.stringify(audit, null, 1));
-  writeFileSync(join(out, 'woa-selftest.ps1'), selfTestScript({ appVersion: 'ci', soc: board.soc }));
+  writeFileSync(join(out, 'woa-selftest.ps1'), selfTestScript({ appVersion: 'ci' }));
   console.log(JSON.stringify(audit));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

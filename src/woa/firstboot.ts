@@ -9,8 +9,8 @@
 // an HKLM RunOnce value written into the offline SOFTWARE hive, did not run
 // either: on the TaishanPi it was still in the hive after the first sign-in,
 // whose RunOnce pass ran nothing (Shell-Core events 9705/9706 with no 9707
-// between). So nothing from SetupComplete.cmd (OpenSSH, Chrome, the RK3576
-// tools, Charsiu Desktop, the self-test, automatic sign-in) was ever done
+// between). So nothing from SetupComplete.cmd (OpenSSH, Chrome, the Rockchip
+// Tools, Charsiu Desktop, the self-test, automatic sign-in) was ever done
 // on a Windows 10 install.
 //
 // What runs it now, any of which is enough:

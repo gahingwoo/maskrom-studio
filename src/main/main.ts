@@ -1084,7 +1084,7 @@ function driverFiles(token: string): Array<{ path: string; data: Uint8Array }> {
 }
 
 /**
- * The RK3576 tools bundle: the woa-rk3576 release's rk3576-tools-arm64*.zip,
+ * The Rockchip Tools bundle: the woa-rockchip release's rockchip-tools-arm64*.zip,
  * or in an unpackaged run, for testing a build not yet released, WOA_IMAGER_RK3576_TOOLS_URL with
  * _SHA256 and _SIZE (e.g. the CI artifact's zip put somewhere reachable).
  */
@@ -1099,11 +1099,11 @@ function toolsAsset(): { file: string; url: string; size: number; sha256: string
 /** The bundle, checked against its SHA-256, as files under rk3576-tools/ (the folder holding offline-install.cmd). */
 async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = toolsAsset();
-  if (!a) throw new Error('The woa-rockchip release has no RK3576 tools bundle. Turn the RK3576 tools off, or try again later.');
+  if (!a) throw new Error('The woa-rockchip release has no Rockchip Tools bundle. Turn the Rockchip Tools off, or try again later.');
   const zip = await fetchListed(toolsAsset, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
   const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
-  if (!marker) throw new Error('The RK3576 tools bundle has no offline-install.cmd.');
+  if (!marker) throw new Error('The Rockchip Tools bundle has no offline-install.cmd.');
   const root = marker.path.slice(0, marker.path.length - 'offline-install.cmd'.length);
   return entries.filter((e) => e.path.startsWith(root) && e.data.length > 0 && !e.path.split('/').includes('..'))
     .map((e) => ({ path: `rk3576-tools/${e.path.slice(root.length)}`, data: e.data }));

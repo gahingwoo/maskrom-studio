@@ -357,7 +357,7 @@ export interface ImagerApi {
   serveWindows(token: string): Promise<Served | { error: string }>;
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */
   pickDrivers(): Promise<DriverFolder | { error: string } | null>;
-  /** The files that go onto the staging volume besides the image: OpenSSH (pinned release), the board's drivers from the release's driver package (boardId), the added driver folder, Chrome, the RK3576 tools, Charsiu Desktop. */
+  /** The files that go onto the staging volume besides the image: OpenSSH (pinned release), the board's drivers from the release's driver package (boardId), the added driver folder, Chrome, the Rockchip Tools, Charsiu Desktop. */
   prepareExtras(o: ExtrasWanted): Promise<{ files: Array<{ path: string; data: Uint8Array }>; audit?: InstallAudit } | { error: string }>;
   /** Is this app running on an RK3576 board (Linux)? */
   boardHere(): Promise<BoardHereInfo>;

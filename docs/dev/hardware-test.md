@@ -104,7 +104,7 @@ Repeat test 2 (or run it once with these on):
   and `ssh` works while `Get-NetConnectionProfile` says Public. The key file's ACL:
   `icacls C:\ProgramData\ssh\administrators_authorized_keys` lists only
   SYSTEM and Administrators.
-- Desktop folder: "RK3576 Tools" (or "RK3576 工具") on the desktop of a second
+- Desktop folder: "Rockchip Tools" (or "Rockchip 工具") on the desktop of a second
   account too; each shortcut opens; Collect diagnostics writes the .txt; Fix
   SSH after `sc.exe delete sshd` and the rule set to Private brings both back.
 - Certificates: `certutil -store Root` and `certutil -store

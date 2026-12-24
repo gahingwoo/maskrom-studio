@@ -25,6 +25,8 @@ New:
   Advanced mode has a switch for it.
 - At the first sign-in a small window says what is still being installed and,
   at the end, what is there and where, or what did not work.
+- The Windows tools have one name on every board: "Rockchip Tools", with
+  "Rockchip Monitor". The self-test and the diagnostics name the board's chip.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the

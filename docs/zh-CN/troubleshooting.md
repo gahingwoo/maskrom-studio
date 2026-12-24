@@ -108,7 +108,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 现象 | 怎么办 |
 |---|---|
 | 打不开 .txt 文件：“Package failed updates, dependency or conflict validation” | 从 Microsoft Store 安装“Windows 记事本” |
-| SSH 连不上 | 桌面 **RK3576 工具**里的**修复 SSH**。没有这个文件夹时，以管理员身份在 PowerShell 里运行 `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
+| SSH 连不上 | 桌面 **Rockchip 工具**里的**修复 SSH**。没有这个文件夹时，以管理员身份在 PowerShell 里运行 `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
 | 恢复出厂系统后，开发板停在 MaskROM 模式 | [更新应用](https://github.com/gahingwoo/maskrom-studio/releases/latest)，再恢复一次 |
 
 ## 恢复出厂系统
@@ -120,7 +120,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 来自 | 方法 |
 |---|---|
 | 应用 | 最后一页点**保存完整日志**。应用认得出的用户名、地址、密码和序列号会被去掉。发出去之前先看一遍 |
-| 开发板上的 Windows | 桌面的 **RK3576 工具**（泰山派 1M 上是 RK3566 工具）文件夹，**收集诊断信息**。文件里有开发板的网络地址，发出去之前先看一遍 |
+| 开发板上的 Windows | 桌面的 **Rockchip 工具**文件夹，**收集诊断信息**。文件里有开发板的网络地址，发出去之前先看一遍 |
 | 开发板上的 Windows 安装程序 | `C:\Windows\Logs\woa-stage.log`，或者拍下停住的画面 |
 | UEFI 固件（RK3576 开发板、泰山派 4M） | 板上插一个 FAT 格式的 U 盘，按 Ctrl+Alt+F11，会写入 `uefi-debug` 文件夹 |
 

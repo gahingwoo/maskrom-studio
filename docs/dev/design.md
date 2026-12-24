@@ -314,20 +314,21 @@ Chosen on the Windows setup page:
   OpenSSH.Server` hung for over 20 minutes on the TaishanPi 3M and is not
   used.
 - **Desktop folder** (always). `src/woa/desktop-tools.ts`: SetupComplete.cmd
-  runs `woa-desktop-tools.ps1` as SYSTEM after the RK3576 tools and the
-  browser switch cleanup; it makes "RK3576 Tools" / "RK3576 工具" (by the system UI
+  runs `woa-desktop-tools.ps1` as SYSTEM after the Rockchip Tools and the
+  browser switch cleanup; it makes "Rockchip Tools" / "Rockchip 工具" (by the system UI
   language) on the Public Desktop with .lnk/.url files only, each only when
   its target exists. The scripts stay in `\Windows\Setup\Scripts`:
   `woa-diag.ps1` (read only) and `woa-ssh-fix.ps1` (both elevate through
   UAC). The drivers entry is a link to
   woa-rockchip docs/drivers.md: no driver installer is left on the board.
-- **RK3576 tools** (on when the release has them). `rk3576-tools-arm64*.zip`
+- **Rockchip Tools** (on when the release has them). `rockchip-tools-arm64*.zip`
   from the woa-rockchip release (checked against SHA256SUMS.txt and GitHub's
   digest) is unpacked to `rk3576-tools\` on the staging volume; CONFIGURE
   runs its `offline-install.cmd W:\` in its own cmd (a failure is logged,
   the install goes on) and SetupComplete.cmd calls
-  `%ProgramFiles%\RK3576\setup\firstboot.cmd` once. Interface:
-  woa-rockchip's tools/rk3576-tools/README.md. For testing, in an
+  `%ProgramFiles%\Rockchip Tools\setup\firstboot.cmd` once (`RK3576` for a
+  bundle of 0.8.1 or earlier). Interface:
+  woa-rockchip's tools/rockchip-tools/README.md. For testing, in an
   unpackaged run, `WOA_IMAGER_RK3576_TOOLS_URL`, `_SHA256` and `_SIZE` point at another
   build.
 - **Charsiu Desktop** (on). `src/woa/charsiu-desktop.ts`: the arm64
@@ -338,8 +339,8 @@ Chosen on the Windows setup page:
   instead. It goes to `\ProgramData\Maskrom Studio`. It installs per user,
   so SetupComplete.cmd only adds an HKLM RunOnce value: at the first sign-in
   `woa-charsiu.ps1` checks the SHA-256, runs it with `/S` and deletes both.
-  No model. The charsiu command line and engine come with the RK3576 tools
-  (`%ProgramFiles%\RK3576\npu`); Charsiu Desktop 0.3.1 and later find it.
+  No model. The charsiu command line and engine come with the Rockchip Tools
+  (`%ProgramFiles%\Rockchip Tools\npu`); Charsiu Desktop 0.3.1 and later find it.
 
 ## Trimming Windows
 
@@ -398,7 +399,7 @@ installs the arm64 Notepad app when wanted.
 
 They need no switch on the fixed maliwddm (wddm-mali 2df1808 or later):
 DirectComposition runs at 60 fps at 1440p. Version 1 of woa-rockchip's
-`tools/rk3576-tools/setup/rk3576-browser-gpu.ps1` added
+`tools/rockchip-tools/setup/rk3576-browser-gpu.ps1` added
 `--disable-direct-composition` to every launch path, with a scheduled task;
 that switch never helped (wddm-mali `docs/EDGE-PRESENT.md`). Version 2
 only takes out what version 1 added; its `BROWSER-GPU.md` is the reference.
@@ -408,7 +409,7 @@ into `src/woa/browser-gpu-script.ts` by `scripts/sync-browser-gpu.mjs`;
 `test/browser-gpu.test.ts` fails when they disagree, and CI warns when the
 copy differs from woa-rockchip's main. Every install puts it in
 `\Windows\Setup\Scripts`; SetupComplete.cmd runs `-Action Install` after
-Chrome and the RK3576 tools, then deletes the copy. It stays because a tools
+Chrome and the Rockchip Tools, then deletes the copy. It stays because a tools
 bundle built before version 2 (the woa-rockchip `ci` release has one) still
 installs version 1 at its first boot; on a Windows without the switch it
 changes nothing. `browserGpu: false` in `SetupOptions` leaves it out.

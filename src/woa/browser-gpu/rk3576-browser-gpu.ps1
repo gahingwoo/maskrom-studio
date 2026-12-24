@@ -47,7 +47,7 @@
 # to get the functions without running anything; the tests do that.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-2.0-only
 
 [CmdletBinding()]
 param(
@@ -532,7 +532,7 @@ function Invoke-Main {
     $script:BgQuiet = [bool]$Quiet
     $admin = Test-IsAdmin
     if ($admin -and -not $DryRun) {
-        $dir = Join-Path $env:ProgramData 'RK3576'
+        $dir = Join-Path $env:ProgramData 'Rockchip Tools'
         try { New-Item -ItemType Directory -Force -Path $dir | Out-Null; $script:BgLog = Join-Path $dir 'browser-gpu.log' } catch { }
     }
     $full = $Action -in 'Install', 'Uninstall'

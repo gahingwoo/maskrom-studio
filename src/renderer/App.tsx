@@ -614,7 +614,7 @@ export function App() {
   const trimKeys = isWin10 ? TRIM_KEYS.filter((k) => k !== 'classicMenu') : TRIM_KEYS;
   const trimChosen = mode === 'simple' ? (trimSimple ? RECOMMENDED_TRIM : NO_TRIM) : trimPick;
   const trim = isWin10 ? { ...trimChosen, classicMenu: false } : trimChosen;
-  // The RK3576 tools are for RK3576 boards only.
+  // The Rockchip Tools are for RK3576 boards only.
   const toolsBoard = board?.soc === 'RK3576';
   const toolsThere = !!releases?.winpe?.tools && toolsBoard;
   // The RK3576 driver package, installed for the board without asking (driver-package.ts): the WinPE release's,

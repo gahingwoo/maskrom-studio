@@ -207,7 +207,7 @@ TaishanPi 3M eMMC, 62008590336 bytes (121110528 sectors):
   apt full-upgrade on first start.
 - **Windows defaults**: OOBE skipped with a local account by default,
   region presets from the PC, charsiu installed. No preinstalled models. The EC20 MBIM switch belongs
-  in the RK3576 tools.
+  in the Rockchip Tools.
 - **Adding Armbian to an existing Windows**: GPT and nvdata saved over
   MaskROM; a one-shot WinPE medium runs `woa-shrink.cmd` (disk by GUID,
   `shrink querymax`, refuse if too small, `shrink desired= minimum=`,
