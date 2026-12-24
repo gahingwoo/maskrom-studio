@@ -89,7 +89,7 @@ export class RepairSession {
   close(): void { this.opened?.close(); this.opened = null; this.windows = null; }
 
   private async back(pieces: Change['pieces'], what: string[]): Promise<void> {
-    await apply(this.io(), backwards(pieces));
+    await apply(this.io(), backwards(pieces), true);
     this.h.log(`Put back: ${what.join('; ')}`);
     this.windows = await BoardWindows.open(this.io(), this.h.log);
   }

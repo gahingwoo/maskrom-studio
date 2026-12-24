@@ -46,9 +46,27 @@ export class PatchFailed extends Error {
   constructor(why: string, readonly restored: boolean) { super(why); }
 }
 
-/** Writes the pieces and reads them back. When one fails, those before it are put back. */
-export async function apply(io: DiskIo, pieces: Piece[]): Promise<void> {
-  for (const p of pieces) if (!same(await io.read(p.at, p.old.length), p.old)) throw new PatchFailed('The disk changed since it was read.', true);
+/** Each sector is the one or the other: a write that broke off can end within a piece. */
+function oneOfTwo(now: Uint8Array, p: Piece): boolean {
+  for (let s = 0; s < now.length; s += SECTOR) {
+    const x = now.subarray(s, s + SECTOR);
+    if (!same(x, p.old.subarray(s, s + SECTOR)) && !same(x, p.new.subarray(s, s + SECTOR))) return false;
+  }
+  return true;
+}
+
+/**
+ * Writes the pieces and reads them back. When one fails, those before it are put back. `partly`: some of it may be
+ * written already (the way back of a change that broke off in the middle).
+ */
+export async function apply(io: DiskIo, all: Piece[], partly = false): Promise<void> {
+  const pieces: Piece[] = [];
+  for (const p of all) {
+    const now = await io.read(p.at, p.old.length);
+    if (now.length !== p.old.length || !(partly ? oneOfTwo(now, p) : same(now, p.old))) throw new PatchFailed('The disk changed since it was read.', true);
+    if (!partly) pieces.push(p);
+    else if (!same(now, p.new)) pieces.push({ ...p, old: now.slice() });
+  }
   const done: Piece[] = [];
   try {
     for (const p of pieces) { done.push(p); await io.write(p.at, p.new); }

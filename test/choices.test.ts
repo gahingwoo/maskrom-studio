@@ -93,3 +93,29 @@ it('an assistant hears the same of Armbian from the task list and from the plan:
   expect(await list()).toBe(MESSAGES['s.erase.all'].en);
   expect(releases().firmware).toBeTruthy();
 });
+
+it.each([['write', true], ['download', false]] as const)('a card that failed in the stage "%s": chosen again only when it was written to', async (stage, touched) => {
+  const img = { id: 'Trixie_vendor_minimal', file: 'Armbian.img.xz', url: '', size: 3e8, distro: 'trixie', branch: 'vendor', variant: 'minimal', desktop: false, version: '26.11.1', kernel: '6.1.115', imageBytes: 2e9, minBytes: 4e9, date: null };
+  // Windows gives the disk another table as soon as it is written to.
+  let table = 'MBR:1';
+  const id = () => ({ size: 64e9, model: 'Reader', serial: null, instance: 'USB\\1', table });
+  let say: (p: unknown) => void = () => {};
+  const p = await page({ mode: 'advanced', platform: 'win32', api: { listArmbian: async () => ({ offers: [img] }) as never, findArmbian: async () => img as never,
+    listDrives: async () => ({ targets: [{ ...card('\\\\.\\PhysicalDrive2', 64e9), id: id() }], hidden: [] }) as never,
+    onProgress: ((f: (p: unknown) => void) => { say = f; return () => {}; }) as never,
+    writeDrive: async () => { say({ stage, bytes: 1, total: 100 }); if (touched) table = 'GPT:2'; return { ok: false, reason: 'Writing failed.' }; } } });
+  await p.click('#board-rock4d'); await next(p, 'board'); await p.click('#task-armbian'); await next(p, 'task');
+  await p.until(() => p.doc.querySelector('tr input'), 'the images'); await p.click('tr input'); await next(p, 'image');
+  const drive = () => p.$<HTMLInputElement>('input[id^="stick-"]');
+  await p.until(drive, 'the card'); await p.click(drive()!); await p.click('#review-understood');
+  await p.until(() => !primary(p).disabled, 'Start'); await p.click(primary(p));
+  const button = (k: string) => [...p.doc.querySelectorAll('button')].find((b) => b.textContent === MESSAGES[k].en);
+  for (const b of p.doc.querySelectorAll('.pf-v6-c-modal-box__footer button.pf-m-primary, .pf-v6-c-modal-box__footer button.pf-m-danger')) await p.click(b);
+  await p.until(() => button('run.backToSteps'), 'the failure');
+  expect(!!button('run.again')).toBe(!touched);
+  const before = p.calls.filter(([n]) => n === 'listDrives').length;
+  await p.click(button('run.backToSteps')!);
+  if (!touched) return;
+  await p.until(() => p.calls.filter(([n]) => n === 'listDrives').length > before && drive(), 'the list, read again');
+  expect(drive()!.checked).toBe(false);
+}, 60000);

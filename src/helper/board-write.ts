@@ -191,10 +191,11 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
         h.update(b);
         let w = 0;
         while (w < n) w += writeSync(fd, b, w, n - w, r.lba * 512 + off + w);
-        await breathe();
         done += n;
         send({ type: 'progress', stage: 'write', bytes: done, percent: Math.floor((done * 100) / total),
           speed: done / Math.max(0.001, (Date.now() - started) / 1000) });
+        // After the message, so that a Stop is not looked at between the first write and what says that it began (stopRule).
+        await breathe();
       }
       sums.push(h.digest('hex'));
     }

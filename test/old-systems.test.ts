@@ -7,7 +7,9 @@ import { gunzipSync } from 'node:zlib';
 import { SLOT_LBA } from '../src/woa/armbian-hybrid';
 import { readBootOrder } from '../src/woa/boot-options';
 import { woaBoard } from '../src/woa/boards';
-import { buildGpt } from '../src/woa/gpt';
+import { buildGpt, FIRMWARE_LAST_LBA, parsePrimaryGpt } from '../src/woa/gpt';
+import { FIRMWARE_PLACES } from '../src/usbdisk/contract';
+import { rangesOf, splitRegions } from '../src/usbdisk/split';
 import { dropOldSystems } from '../src/woa/old-systems';
 import { bytesSource } from '../src/woa/pieces';
 import type { Region } from '../src/woa/stage-layout';
@@ -21,7 +23,11 @@ const FORMSET = '8b4f2e3d-ac5e-4f9b-c2d6-3e7e9f1b4d8c';
 const BOOT_VARS = '6b57d6bf-5d25-4798-863a-86b9d464a5ba';
 const SECTORS = 0x400000;
 const board = woaBoard('tspi3m')!;
-const table = (guid: string, firstLba = 0x20000) => buildGpt({ diskSectors: SECTORS, diskGuid: NEW, keep: null,
+const part = '22222222-2222-4333-8444-555555555555';
+const FIRMWARE = parsePrimaryGpt(buildGpt({ diskSectors: SECTORS, diskGuid: NEW, keep: null,
+  parts: [{ type: 'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7', guid: part, firstLba: 64, lastLba: FIRMWARE_LAST_LBA, name: 'edk2' }] }).primary).partitions[0];
+// As every plan on the eMMC: the firmware's partition is kept, and it lies over the slot.
+const table = (guid: string, firstLba = 0x20000) => buildGpt({ diskSectors: SECTORS, diskGuid: NEW, keep: firstLba < 0x20000 ? null : FIRMWARE,
   parts: [{ type: 'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7', guid, firstLba, lastLba: firstLba + 0xffff, name: 'x' }] });
 
 const area = (() => {
@@ -82,6 +88,18 @@ describe('what a replaced system leaves behind', () => {
     const r = await dropOldSystems(t.regions, t.probe, o, () => {});
     expect(r.some((x) => x.lba === SLOT_LBA)).toBe(false);
     expect(readBootOrder(settingsOf(r)!).order).toEqual([10, 2, 11, 9]);
+  });
+  it('an Armbian that stays keeps its U-Boot and its place as the default', async () => {
+    const t = setup({ now: OLD });
+    const r = await dropOldSystems(t.regions, t.probe, o, () => {});
+    expect(r.some((x) => x.lba === SLOT_LBA)).toBe(false);
+    expect(settingsOf(r) ?? 'nothing to change').toBe('nothing to change');
+  });
+  it('from the board\'s menu the U-Boot goes too: its slot is not one of the places the firmware keeps', async () => {
+    const t = setup();
+    const r = await dropOldSystems(t.regions, t.probe, { ...o, settings: false }, () => {});
+    expect(r.some((x) => x.lba === SLOT_LBA)).toBe(true);
+    for (const id of ['tspi3m', 'cm5io'] as const) expect(splitRegions(r, rangesOf(FIRMWARE_PLACES[id])).inside).toEqual([]);
   });
   it('leaves the settings of a session from the board\'s menu, other firmware and an unreadable board alone', async () => {
     const t = setup();

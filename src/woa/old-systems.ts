@@ -15,7 +15,7 @@ import { bootName, readBootOrder, type LoadOption } from './boot-options';
 import { DEFAULT_BOOT_ARMBIAN, DEFAULT_BOOT_OS, DEFAULT_BOOT_WINDOWS } from './boot-choice';
 import { SLOT_LBA, SLOT_SECTORS } from './armbian-hybrid';
 import { readFirmware, SECTOR } from './edk2-image';
-import { parsePrimaryGpt, type GptPartition } from './gpt';
+import { FIRMWARE_LAST_LBA, parsePrimaryGpt, type GptPartition } from './gpt';
 import type { Probe, RegionJob } from './maskrom-regions';
 import { bytesSource, patchedSource } from './pieces';
 import { AREA_SECTORS } from './settings-board';
@@ -87,8 +87,13 @@ export async function dropOldSystems(regions: Region[], p: Probe, o: OldSystems,
   const add = (r: Region) => { const i = at(); out = [...out.slice(0, i), r, ...out.slice(i)]; };
 
   const overSlot = (first: number, end: number) => first < SLOT_LBA + SLOT_SECTORS && end > SLOT_LBA;
-  const armbian = regions.some((r) => r.lba === SLOT_LBA);
-  if (o.board.armbianSlot && !regions.some((r) => overSlot(r.lba, endOf(r))) && !now.some((x) => overSlot(x.firstLba, x.lastLba + 1))) {
+  // The firmware's own partition lies over the slot and says nothing about it.
+  const systems = now.filter((x) => !(x.firstLba === 64 && x.lastLba === FIRMWARE_LAST_LBA));
+  const before = new Set((partitionsOf(p.head) ?? []).map((x) => x.guid.toLowerCase()));
+  const kept = systems.some((x) => before.has(x.guid.toLowerCase()));
+  // The U-Boot may belong to a system that stays.
+  const armbian = kept || regions.some((r) => r.lba === SLOT_LBA);
+  if (o.board.armbianSlot && !kept && !regions.some((r) => overSlot(r.lba, endOf(r))) && !systems.some((x) => overSlot(x.firstLba, x.lastLba + 1))) {
     add({ lba: SLOT_LBA, source: bytesSource(new Uint8Array(8 * SECTOR)), label: 'the U-Boot of an earlier Armbian' });
   }
   if (!o.settings) return out;
@@ -104,7 +109,7 @@ export async function dropOldSystems(regions: Region[], p: Probe, o: OldSystems,
     const area = await read(lba, AREA_SECTORS);
     if (!area || area.length !== NV_REGION_BYTES || isErasedArea(area)) return out;
     const stay = new Set(now.map((x) => x.guid.toLowerCase()));
-    const gone = new Set((partitionsOf(p.head) ?? []).map((x) => x.guid.toLowerCase()).filter((g) => !stay.has(g)));
+    const gone = new Set([...before].filter((g) => !stay.has(g)));
     const changes = oldSystemChanges(area, gone, !armbian && !o.setsDefault);
     if (!changes.length) return out;
     const allowed = new Set(changes.map((c) => c.name));

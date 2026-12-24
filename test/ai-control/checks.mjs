@@ -235,7 +235,8 @@ export const scenarios = {
       check('N06', !!ok.result && !isError(ok), 'another client that is allowed can read', ok);
       y.c.kill(); await sleep(500);
       const z = await join_(s, 'modern', 'second', false);
-      check('N07', !isError(await z.c.call(z.r.supported.name)), 'and is not asked again in this run');
+      const new_ = await z.c.call(z.r.supported.name);
+      check('N07', isError(new_) && CODE.test(fault(data(new_)).code ?? ''), 'a program started anew is asked for again, whatever name it gives', new_);
       z.c.kill();
       await sleep(500);
       const line = await cli(s, s.cli(x.r.supported.name, {}, 'supported'), 60000);

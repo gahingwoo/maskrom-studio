@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { endsWithApp } from '../src/helper/write-helper';
+import { endsWithApp, stopRule } from '../src/helper/write-helper';
 import { driveLeft } from '../src/main/drive-ids';
 import { checkedRunner, sayWhoHolds } from '../src/maskrom/checked-runner';
 import { createRunner } from '../src/maskrom/runner';
@@ -149,6 +149,16 @@ describe('a write to a card or drive', () => {
       b.emit('close');
       expect(exit).toHaveBeenCalledTimes(1);
     } finally { exit.mockRestore(); }
+  });
+  it('Stop ends it, but not once the board\'s own firmware is being written', () => {
+    const write = { type: 'progress', stage: 'write', percent: 0, bytes: 0, speed: 0 } as const;
+    for (const kind of ['firmware', 'spinor', 'stage', 'stage-disk', 'factory-card'] as const) {
+      const r = stopRule(kind);
+      r.sent({ type: 'hello', token: 'x' });
+      expect(r.mayStop(), kind).toBe(true);
+      r.sent(write);
+      expect(r.mayStop(), kind).toBe(kind !== 'firmware' && kind !== 'spinor');
+    }
   });
 });
 

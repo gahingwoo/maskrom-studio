@@ -6,6 +6,7 @@ import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { BoardWindows, provePages, Refused, type Action } from '../src/repair/windows';
 import { apply, plan, PatchFailed, type DiskIo } from '../src/repair/patch';
+import { backwards } from '../src/repair/copy';
 import { Ntfs, type File } from '../src/repair/ntfs';
 import { journalTouches, readJournal } from '../src/repair/ntfs-journal';
 import { headerSum, recoverHive } from '../src/repair/regf-log';
@@ -110,6 +111,24 @@ describe('switching a driver off and on', () => {
     await apply(d.io, back);
     expect(Buffer.compare(before, d.b)).toBe(0);
     await expect(apply(d.io, back)).rejects.toMatchObject({ restored: true, message: 'The disk changed since it was read.' });
+  });
+  it('takes back a change that broke off in the middle, and not a place with a third content', async () => {
+    const d = disk();
+    const before = d.b.slice();
+    const w = await BoardWindows.open(d.io, quiet);
+    const c = await w.change({ do: 'back', service: 'maliwddm' });
+    // The first place is written, the second only its first sector, the rest is not.
+    const [one, two] = c.pieces;
+    d.b.set(one.new, one.at);
+    d.b.set(two.new.subarray(0, 512), two.at);
+    const cut = d.b.slice();
+    const last = c.pieces[c.pieces.length - 1];
+    d.b[last.at] ^= 0xff;
+    await expect(apply(d.io, backwards(c.pieces), true)).rejects.toMatchObject({ restored: true, message: 'The disk changed since it was read.' });
+    d.b[last.at] ^= 0xff;
+    expect(Buffer.compare(cut, d.b), 'nothing was written').toBe(0);
+    await apply(d.io, backwards(c.pieces), true);
+    expect(Buffer.compare(before, d.b)).toBe(0);
   });
   it('refuses a driver that Windows needs to start, and one that is not ours', async () => {
     const w = await BoardWindows.open(disk().io, quiet);

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MESSAGES } from '../src/renderer/messages';
 import { serveUsbDisk } from '../src/main/usb-disk';
 import { OUR_DRIVERS } from '../src/repair/drivers';
+import { decodeKept } from '../src/repair/copy';
 import { RepairSession, type Fault, type UsbSide } from '../src/repair/session';
 import { fail, ok } from '../src/rockusb/frames';
 import { DISK_OP, decodeOpen, isSession } from '../src/usbdisk/frames';
@@ -63,7 +64,13 @@ describe('one visit to the board', () => {
     // The same copy from the computer, as after the app was closed.
     expect((await r.ask({ do: 'undo-file', file: kept[0].data })).ok).toBe(true);
     expect(Buffer.compare(before, b.s.data)).toBe(0);
-    expect(await r.ask({ do: 'undo' })).toMatchObject({ ok: false, fault: 'started-since' });
+    // Nothing is left to put back, and a place that Windows wrote to since is refused.
+    expect(await r.ask({ do: 'undo' })).toMatchObject({ ok: true, undo: false });
+    expect(Buffer.compare(before, b.s.data)).toBe(0);
+    const at = decodeKept(kept[0].data)!.pieces[0].at;
+    b.s.data[at] ^= 0xff;
+    expect(await r.ask({ do: 'undo-file', file: kept[0].data })).toMatchObject({ ok: false, fault: 'started-since' });
+    b.s.data[at] ^= 0xff;
     expect(await r.ask({ do: 'undo-file', file: new Uint8Array(9) })).toMatchObject({ fault: 'not-a-copy' });
     const other = new TextEncoder().encode(new TextDecoder().decode(kept[0].data).replace(/"disk":"[^"]+"/, '"disk":"x"'));
     expect(await r.ask({ do: 'undo-file', file: other })).toMatchObject({ fault: 'other-disk' });

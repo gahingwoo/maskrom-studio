@@ -242,6 +242,14 @@ async function sessionMain(argv: string[]): Promise<number> {
   return code;
 }
 
+const ownFirmware = (kind: BoardJob['kind']) => kind === 'firmware' || kind === 'spinor';
+
+/** Stop ends a job at any time, but the board's own firmware only until its first write: half of it would not start. */
+export function stopRule(kind: BoardJob['kind']): { sent(m: HelperMessage): void; mayStop(): boolean } {
+  let began = false;
+  return { sent: (m) => { if (m.type === 'progress' && m.stage === 'write') began = true; }, mayStop: () => !(began && ownFirmware(kind)) };
+}
+
 async function boardMain(argv: string[]): Promise<number> {
   const get = (k: string) => {
     const i = argv.indexOf(`--${k}`);
@@ -254,11 +262,12 @@ async function boardMain(argv: string[]): Promise<number> {
     const s = connect(get('socket'), () => resolve(s));
     s.on('error', reject);
   });
-  const send = (m: HelperMessage) => { sock.write(`${JSON.stringify(m)}\n`); };
+  const rule = stopRule(job.kind);
+  const send = (m: HelperMessage) => { rule.sent(m); sock.write(`${JSON.stringify(m)}\n`); };
   send({ type: 'hello', token: get('token') });
-  sock.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });
+  sock.on('data', (d) => { if (d.toString().includes('"cancel"') && rule.mayStop()) process.exit(3); });
   // The board's own firmware is finished without the app too: half of it would not start.
-  const finished = job.kind === 'firmware' || job.kind === 'spinor' ? () => {} : endsWithApp(sock);
+  const finished = ownFirmware(job.kind) ? () => {} : endsWithApp(sock);
   let code = 0;
   try {
     await runBoardJob(job, send);

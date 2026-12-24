@@ -1,6 +1,7 @@
 // The copy of a change that is kept on the computer (change.undo): which disk,
 // which places, what was there and what was written. It puts a change back
-// as long as nothing else has written to those places since.
+// as long as nothing else has written to those places since, also when the
+// change was written only in part.
 
 import type { Piece } from './patch';
 

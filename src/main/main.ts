@@ -954,7 +954,9 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
       const a = firmware?.sdcard[req.board];
       if (!a) return { ok: false, reason: 'The edk2-rk3576 release has no SD card image for this board.' };
       const path = await fetchListed(() => firmware?.sdcard[req.board], 'The edk2-rk3576 release has no SD card image for this board.', (p) => sendProgress(e.sender, p), signal);
-      img = { path, size: a.size, sha256: a.sha256 };
+      // The list may have been read again on the way, with a newer image: its size and hash, not those of before.
+      const now = firmware?.sdcard[req.board] ?? a;
+      img = { path, size: now.size, sha256: now.sha256 };
     }
     return await writeImageToDrive(e.sender, signal, img, req.device, req.drive);
   } catch (err) {

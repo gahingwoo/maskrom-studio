@@ -345,6 +345,8 @@ export function App() {
   const stopped = useRef(false);
   /** This run has written something, or been told to over MaskROM. */
   const writing = useRef(false);
+  // A drive of this computer was written to in this run: its partition table is another one now.
+  const driveTouched = useRef(false);
   /** Which loadUpgrade() counts, and the one that runs. */
   const upgradeAsked = useRef(0);
   const upgradeLoad = useRef<Promise<void> | null>(null);
@@ -818,6 +820,7 @@ export function App() {
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
     const off = api.onProgress((p: JobProgress) => {
+      if (p.stage === 'write' || p.stage === 'verify') driveTouched.current = true;
       setStage(id, {
         percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0,
         note: t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }),
@@ -1048,7 +1051,7 @@ export function App() {
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
-  const start = () => { startedAt.current = Date.now(); stopped.current = false; writing.current = false; setSavedLog(null); return (assistantRef.current?.makeWay() ?? Promise.resolve()).then(startJob).catch((e: unknown) => {
+  const start = () => { startedAt.current = Date.now(); stopped.current = false; writing.current = false; driveTouched.current = false; setSavedLog(null); return (assistantRef.current?.makeWay() ?? Promise.resolve()).then(startJob).catch((e: unknown) => {
     const reason = String((e as Error)?.message ?? e);
     setRun((r) => ({ ...(r ?? { title: t('run.stopped'), stages: [], log: [], confirm: null }), confirm: null,
       result: { ok: false, title: errorText(reason), reason } }));
@@ -1096,6 +1099,7 @@ export function App() {
           { id: 'build', label: dest === 'emmc' ? t('run.host.vhd') : t('run.host.disk'), percent: null },
           ...(dest === 'emmc' ? [...freshStage(), { id: 'board', label: t('run.board'), percent: null }, { id: 'write', label: t('run.write'), percent: 0 }, { id: 'check', label: t('run.check'), percent: null }] : []),
         ] });
+        if (dest !== 'emmc') driveTouched.current = true;
         const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('build', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
         const r = await api.hostBuild({ ...req, wifiSetting: dest === 'emmc' && !!wifiValues, target: dest as HostBuildRequest['target'], ...(dest !== 'emmc' ? { device: disk!, drive: shownDrive(disk) } : {}) }).finally(off);
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
@@ -1308,6 +1312,7 @@ export function App() {
     setStage('board', { percent: 100, note: t('run.hybridSd.checked') });
     if (!await fetchArmbianSd(b)) return;
     if (method === 'host') {
+      driveTouched.current = true;
       const off = api.onProgress((p) => { if (p.note) addLog(p.note); setStage('write', { note: p.note ?? t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }) }); });
       const r = await api.hostBuild({ ...req, wifiSetting, target: dest as HostBuildRequest['target'], device: disk!, drive: shownDrive(disk) }).finally(off);
       if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
@@ -1369,10 +1374,16 @@ export function App() {
     };
   };
   const saveLog = () => { api.saveLog(reportFacts()).then((r) => { if (r) setSavedLog(r); }).catch((e: unknown) => setSavedLog({ error: String((e as Error)?.message ?? e) })); };
+  // What this job writes is a card or drive in this computer.
+  const drivesOfPc = driveTask || task === 'stick' || onPc || hybridSd;
   const closeRun = (again = false) => {
     for (const tok of servedTokens.current) api.releaseServed(tok);
     servedTokens.current = [];
-    wizardAt(run?.result && !run.result.ok ? lastStep : 1);
+    const failed = !!run?.result && !run.result.ok;
+    // Back to the list of the drives, which is read anew: the drive counts as another one once its table changed.
+    const pickAgain = failed && drivesOfPc && driveTouched.current;
+    wizardAt(failed ? (pickAgain && mode === 'simple' ? 3 : lastStep) : 1);
+    if (pickAgain) { if (task === 'windows') refreshDisks(); else refreshDrives(); }
     setRun(null);
     // Try again: as pressing Start or the Review button once more; what is erased was confirmed on that page.
     if (again) start();
@@ -3228,8 +3239,9 @@ export function App() {
                 : (
                   <ActionList>
                     <ActionListGroup>
-                      <ActionListItem><Button variant="primary" onClick={() => closeRun(true)}>{t('run.again')}</Button></ActionListItem>
-                      <ActionListItem><Button variant="secondary" onClick={() => closeRun()}>{t('run.backToSteps')}</Button></ActionListItem>
+                      {/* A drive that was written to is chosen again: the one confirmed is not there any more. */}
+                      {!(drivesOfPc && driveTouched.current) && <ActionListItem><Button variant="primary" onClick={() => closeRun(true)}>{t('run.again')}</Button></ActionListItem>}
+                      <ActionListItem><Button variant={drivesOfPc && driveTouched.current ? 'primary' : 'secondary'} onClick={() => closeRun()}>{t('run.backToSteps')}</Button></ActionListItem>
                     </ActionListGroup>
                     <ActionListGroup>
                       <ActionListItem><Button variant="link" id="report-problem" onClick={() => { api.reportProblem(reportFacts()).catch(() => {}); }}>{t('report.open')}</Button></ActionListItem>
