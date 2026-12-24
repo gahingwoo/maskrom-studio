@@ -1571,7 +1571,7 @@ const serial = new SerialLog({
   ports: async () => (FAKE_PORTS ? JSON.parse(readFileSync(FAKE_PORTS, 'utf8')) as RawPort[] : portList.list()),
   read: (path, speed, dtr) => startReader({ command: app.isPackaged ? join(process.resourcesPath, 'serial', SERIAL) : join(appDir, 'build-res', 'serial', SERIAL) }, path, speed, dtr),
   holders: (path) => (process.platform === 'linux' ? linuxHolders(path) : { names: [], modemManager: false }),
-  resources,
+  resources, who: reporter(),
   onState: (s) => { aiPage()?.send('serial:changed', s); },
   onLines: (l) => { aiPage()?.send('serial:lines', l); },
   lang: () => pickLang(pageLang.now, app.getPreferredSystemLanguages()),
@@ -1602,7 +1602,8 @@ const ai = new AiServer({
   scrub: (text) => scrub(text, reporter()),
   serial,
 });
-const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
+const aiSkill = (() => { try { return readFileSync(join(resourcesDir, 'assistant', 'SKILL.md'), 'utf8'); } catch { return undefined; } })();
+const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }), skill: aiSkill });
 async function aiStart(): Promise<void> {
   installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
   await ai.start();

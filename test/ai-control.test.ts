@@ -34,7 +34,7 @@ beforeAll(async () => {
   await build({ entryPoints: [join(__dirname, '..', 'src/ai/launcher.ts')], bundle: true, platform: 'node', target: 'node22', format: 'cjs', outfile: launcher, logLevel: 'warning', define: { __APP_VERSION__: '"9.9.9"' } });
 });
 
-interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; client(name?: string, role?: 'mcp' | 'cli'): Caller }
+interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; /** Cuts every connection from the app's side. */ drop(): void; client(name?: string, role?: 'mcp' | 'cli'): Caller }
 interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): void }
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
@@ -50,7 +50,7 @@ async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>
   await server.start();
   const clients: AppClient[] = [];
   rigs.push({ stop: () => { clients.forEach((c) => c.close()); server.stop(); } });
-  return { server, asked, states, log, dir, client: (name = 'Test', role = 'mcp') => { const c = new AppClient(server.sessionFile, role); clients.push(c); return { close: () => c.close(), call: async (t, a) => {
+  return { server, asked, states, log, dir, drop: () => { for (const c of (server as unknown as { conns: Map<number, { socket: { destroy(): void } }> }).conns.values()) c.socket.destroy(); }, client: (name = 'Test', role = 'mcp') => { const c = new AppClient(server.sessionFile, role); clients.push(c); return { close: () => c.close(), call: async (t, a) => {
       // As an assistant: ask until the person has allowed it.
       for (let i = 0; i < 100 && !more.ask; i++) { const s = await c.call('get_status', {}, name); if (!s.ok || s.result.state !== 'waiting_for_person_to_allow') break; await new Promise((f) => { setTimeout(f, 5); }); }
       return c.call(t, a, name);
@@ -142,31 +142,103 @@ describe('the gate', () => {
     expect(JSON.stringify(s)).not.toContain('9.9.9');
     for (const t of ['list_boards', 'plan_task', 'read_log', 'nothing']) expect(code(await c.call(t, {})), t).toBe('WAITING_FOR_ALLOW');
     expect(r.asked).toEqual([]);
-    expect(r.server.state().asks).toEqual({ key: 'mcp:Claude', name: 'Claude' });
+    expect(r.server.state().asks).toEqual({ key: 'mcp:Claude#1', name: 'Claude' });
     // Only for the program that is shown, and not by it.
-    r.server.allow('mcp:Other', true);
+    r.server.allow('mcp:Other#1', true);
+    r.server.allow('mcp:Claude#2', true);
     expect(code(await c.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
-    r.server.allow('mcp:Claude', true);
+    r.server.allow('mcp:Claude#1', true);
     expect(code(await c.call('list_boards'))).toBe('ok');
-    c.close();
+    r.drop();
     await until(() => r.server.state().clients.length === 0);
-    c = r.client('Claude');
     expect(code(await c.call('list_boards')), 'the same one again').toBe('ok');
+    const boards = r.asked.filter((x) => x.method === 'boards').map((x) => x.client);
+    expect(boards.map((x) => x.program)).toEqual([1, 1]);
+    expect(boards[0].id).not.toBe(boards[1].id);
     c.close();
     await until(() => r.server.state().clients.length === 0);
     const got: string[] = [];
-    for (const name of ['A', 'B', 'C']) {
+    for (const name of ['A', 'B', 'C', 'D']) {
       const x = r.client(name);
       got.push(code(await x.call('list_boards')));
-      r.server.allow(`mcp:${name}`, false);
+      r.server.allow(r.server.state().asks?.key, false);
       got.push(code(await x.call('list_boards')));
       x.close();
       await until(() => r.server.state().clients.length === 0);
     }
-    expect(got).toEqual(['WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'REQUESTS_OFF']);
+    expect(got).toEqual(['WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'WAITING_FOR_ALLOW', 'REFUSED_CLIENT', 'REQUESTS_OFF', 'REQUESTS_OFF']);
     r.server.stop();
     await r.server.start();
     expect(code(await r.client('Claude').call('list_boards')), 'after a stop it is asked again').toBe('WAITING_FOR_ALLOW');
+  });
+
+  it('a name is no permission: another program that uses it is asked about, and the allowed one goes on', async () => {
+    const r = await rig(undefined, { ask: true });
+    const a = r.client('Claude');
+    await a.call('get_status');
+    const key = r.server.state().asks!.key;
+    r.server.allow(key, true);
+    const got = await a.call('list_boards');
+    expect(code(got)).toBe('ok');
+    expect(JSON.stringify(got), 'the key is not for the assistant').not.toMatch(/pass|[0-9a-f]{64}/);
+    r.drop();
+    await until(() => r.server.state().clients.length === 0);
+    // It has the secret of the session, as every program of this user can, and the name.
+    const b = r.client('Claude');
+    expect(code(await b.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    expect(r.server.state().asks).toMatchObject({ name: 'Claude', again: true });
+    // A click that was meant for the first question does not count for this one.
+    r.server.allow(key, true);
+    expect(code(await b.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    r.server.allow(r.server.state().asks!.key, false);
+    expect(code(await b.call('list_boards'))).toBe('REFUSED_CLIENT');
+    b.close();
+    await until(() => r.server.state().clients.length === 0);
+    expect(code(await a.call('list_boards'))).toBe('ok');
+    // Nothing of a key is written down.
+    const pass = [...(r.server as unknown as { passes: Map<string, unknown> }).passes.keys()][0];
+    expect(pass).toMatch(/^[0-9a-f]{64}$/);
+    for (const f of [r.server.logFile, r.server.sessionFile]) expect(readFileSync(f, 'utf8')).not.toContain(pass);
+    expect(r.log.join() + JSON.stringify(r.states)).not.toContain(pass);
+  });
+
+  it('does not ask for ever, and an allowed program can be started again and again', async () => {
+    const r = await rig(undefined, { ask: true });
+    for (let i = 0; i < 14; i++) {
+      const c = r.client('Claude');
+      expect(code(await c.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+      r.server.allow(r.server.state().asks!.key, true);
+      expect(code(await c.call('list_boards'))).toBe('ok');
+      c.close();
+      await until(() => r.server.state().clients.length === 0);
+    }
+    // What else a program may do is kept by its number: the same after a lost connection, another for another program.
+    const seen = r.asked.filter((x) => x.method === 'boards').map((x) => x.client.program);
+    expect(new Set(seen).size).toBe(14);
+    const last: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const c = r.client('Claude');
+      last.push(code(await c.call('list_boards')));
+      c.close();
+      await until(() => r.server.state().clients.length === 0);
+    }
+    expect(last.filter((x) => x === 'WAITING_FOR_ALLOW')).toHaveLength(10);
+    expect(last.at(-1)).toBe('REQUESTS_OFF');
+  });
+
+  it('allows the command line as a whole, for each command is a program of its own', async () => {
+    const r = await rig(undefined, { ask: true });
+    const one = new AppClient(r.server.sessionFile, 'cli');
+    await one.call('get_status', {}, 'command line');
+    one.close();
+    await until(() => r.server.state().clients.length === 0);
+    // The command is over, the question stays.
+    r.server.allow(r.server.state().asks?.key, true);
+    const two = new AppClient(r.server.sessionFile, 'cli');
+    expect(code(await two.call('list_boards', {}, 'command line'))).toBe('ok');
+    two.close();
+    await until(() => r.server.state().clients.length === 0);
+    expect(code(await r.client('command line').call('list_boards')), 'not an assistant of that name').toBe('WAITING_FOR_ALLOW');
   });
 
   it('get_progress waits for the answer to that question too, as a state and no error', async () => {
@@ -176,7 +248,7 @@ describe('the gate', () => {
     expect(code(await c.call('get_progress', { wait_seconds: 999 }))).toBe('BAD_ARGUMENTS');
     const from = Date.now();
     const p = c.call('get_progress', { wait_seconds: 20 });
-    setTimeout(() => r.server.allow('mcp:Claude', true), 300);
+    setTimeout(() => r.server.allow('mcp:Claude#1', true), 300);
     const got = await p;
     expect(got.ok && got.result.state).not.toBe('waiting_for_person_to_allow');
     expect(Date.now() - from).toBeLessThan(5000);
@@ -185,7 +257,7 @@ describe('the gate', () => {
     await until(() => r.server.state().clients.length === 0);
     await d.call('get_status');
     const no = d.call('get_progress', { wait_seconds: 20 });
-    setTimeout(() => r.server.allow('mcp:B', false), 200);
+    setTimeout(() => r.server.allow('mcp:B#2', false), 200);
     expect(code(await no)).toBe('REFUSED_CLIENT');
   });
 
@@ -205,7 +277,7 @@ describe('the gate', () => {
     await until(() => r.server.state().clients.length === 0);
     expect(r.server.state().asks).toBeNull();
     expect(code(await b.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
-    r.server.allow('mcp:B', true);
+    r.server.allow(r.server.state().asks?.key, true);
     await new Promise((x) => { setTimeout(x, 300); });
     expect(r.server.state().clients.map((x) => x.name), 'an allowed one stays').toEqual(['B']);
   });
@@ -270,21 +342,21 @@ describe('the gate', () => {
     const name = () => r.server.state().asks?.name;
     for (const x of [a, b, c, b, a]) expect(code(await x.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
     expect(name()).toBe('Claude');
-    r.server.allow('cli:command line', true);
+    r.server.allow('cli:command line#2', true);
     expect(code(await b.call('list_boards')), 'an answer for one that is not shown counts for nothing').toBe('WAITING_FOR_ALLOW');
-    r.server.allow('mcp:Claude', true);
+    r.server.allow(r.server.state().asks!.key, true);
     expect(name(), 'then the next, without another call').toBe('command line');
     expect([code(await a.call('list_boards')), code(await b.call('list_boards'))]).toEqual(['ok', 'WAITING_FOR_ALLOW']);
     // One that leaves does not keep the next one waiting.
     b.close();
     await until(() => name() === 'other');
-    r.server.allow('cli:other', false);
+    r.server.allow(r.server.state().asks!.key, false);
     expect(r.server.state().asks).toBeNull();
     expect([code(await a.call('list_boards')), code(await c.call('list_boards'))]).toEqual(['ok', 'REFUSED_CLIENT']);
     // An assistant under the name of the command line is another program.
     a.close();
     await until(() => r.server.state().clients.length === 1);
-    expect(code(await r.client('other').call('list_boards'))).toBe('REQUESTS_OFF');
+    expect(code(await r.client('other').call('list_boards')), 'asked about, not refused with the other one').toBe('WAITING_FOR_ALLOW');
   });
 
   it('a client that is killed ends alone: the page is told which one, and the others go on', async () => {
@@ -319,7 +391,7 @@ describe('the gate', () => {
 
   it('takes personal data out of what did not come from the app', async () => {
     const r = await rig(() => ({ ok: true, result: { lines: [asData('log', 'kept in /home/ann/x')], app: 'x' } }));
-    expect(await r.client().call('read_log')).toEqual({ ok: true, result: { lines: [{ untrusted_text: 'kept in ~/x', from: 'log' }], app: 'x' } });
+    expect(await r.client().call('read_log')).toEqual({ ok: true, result: { lines: [{ untrusted_text: 'kept in /home/<user>/x', from: 'log' }], app: 'x' } });
   });
 
   it('works through many calls at once, and never calls that a job', async () => {
@@ -402,7 +474,7 @@ describe('the commands doctor and withdraw, by the launcher', () => {
     expect(await start(r.dir, 'doctor')).toEqual({ rc: 1, json: { app_running: true, connected: true, allowed: false, app_version: '9.9.9', command_line_version: '9.9.9', error: error('WAITING_FOR_ALLOW') } });
     // The question stays for the person after the command has ended.
     expect(r.server.state().asks?.name).toBe('command line');
-    r.server.allow('cli:command line', true);
+    r.server.allow(r.server.state().asks!.key, true);
     expect(await start(r.dir, 'doctor')).toEqual({ rc: 0, json: { app_running: true, connected: true, allowed: true, app_version: '9.9.9', command_line_version: '9.9.9' } });
     const session = readFileSync(r.server.sessionFile, 'utf8');
     r.server.stop();
@@ -415,7 +487,7 @@ describe('the commands doctor and withdraw, by the launcher', () => {
   it('doctor: refused by the person, or no place free', async () => {
     const r = await rig(undefined, { ask: true });
     await start(r.dir, 'doctor');
-    r.server.allow('cli:command line', false);
+    r.server.allow(r.server.state().asks!.key, false);
     expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { connected: true, allowed: false, error: { code: 'REFUSED_CLIENT' } } });
     for (let i = 0; i < 4; i++) await r.client('command line', 'cli').call('list_boards');
     expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { app_running: true, connected: false, allowed: null, error: { code: 'TOO_MANY_CLIENTS' } } });

@@ -62,7 +62,8 @@ class FakeReader implements Reader {
 }
 const ftdi: RawPort = { path: '/dev/ttyUSB0', name: 'FT232R USB UART', usb: { vid: '1027', pid: '24577', serial: 'A1' } };
 const probe: RawPort = { path: '/dev/ttyACM0', name: 'Debug Probe', usb: { vid: '11914', pid: '12', serial: 'B2' } };
-const claude = { id: 1, name: 'Claude', role: 'mcp' as const };
+const claude = { id: 1, name: 'Claude', role: 'mcp' as const, program: 1 };
+const textOf = (r: Record<string, unknown>) => ((r.lines ?? []) as Array<{ untrusted_text: string }>).map((x) => x.untrusted_text).join('\n');
 
 function rig(more: Partial<SerialOptions> = {}) {
   const r = { ports: [ftdi, probe], readers: [] as FakeReader[], asked: [] as unknown[][], codes: [] as Array<number | undefined>, state: null as SerialState | null, lines: [] as Lines[], resources: new Resources(), log: null as unknown as SerialLog };
@@ -191,10 +192,10 @@ describe('an assistant and the boot log', () => {
     const { r, call } = rig();
     for (let i = 0; i < 2; i++) { await call('request_port'); r.log.refuseRequest(r.state!.request!.key); }
     expect(await call('request_port')).toEqual({ code: 'SERIAL_REFUSED' });
-    const other = { ...claude, id: 9, name: 'Other' };
+    const other = { ...claude, id: 9, program: 2, name: 'Other' };
     await call('request_port', {}, other);
-    expect((await call('request_port', {}, { ...claude, id: 2, name: 'Third' })).code).toBe('APP_BUSY');
-    r.log.refuseRequest('mcp:Claude');
+    expect((await call('request_port', {}, { ...claude, id: 2, program: 3, name: 'Third' })).code).toBe('APP_BUSY');
+    r.log.refuseRequest('mcp:1');
     expect(r.state!.request).not.toBeNull();
     r.log.clientGone(other);
     expect(r.state!.request).toBeNull();
@@ -210,27 +211,27 @@ describe('an assistant and the boot log', () => {
     r.log.allowRead('mcp:Nobody', true);
     r.log.allowRead(r.state!.readAsk!.key, true);
     const got = await waiting;
-    expect(got).toMatchObject({ state: 'open', first_line: 1, next_since: 3, more: false, log: { untrusted_text: 'U-Boot SPL 2026\nsecret of the board', from: 'board' }, events: [{ line: 1, what: 'port_opened' }] });
+    expect(got).toMatchObject({ state: 'open', first_line: 1, next_since: 3, more: false, lines: [{ untrusted_text: 'U-Boot SPL 2026', from: 'board console' }, { untrusted_text: 'secret of the board', from: 'board console' }], events: [{ line: 1, what: 'port_opened' }] });
     expect(r.resources.list()[0].viewers).toEqual(['Claude']);
     const more = call('read_serial', { since: 3, wait_seconds: 5 });
-    r.log.allowRead('mcp:Claude', false);
+    r.log.allowRead('mcp:1', false);
     r.readers[0].say('later\n');
     expect(await more).toEqual({ code: 'SERIAL_READ_REFUSED' });
     expect(r.resources.list()[0].viewers).toEqual([]);
   });
   it('beside the command line: one question at a time, each program its own answer, each connection its own end', async () => {
     const { r, id, call } = rig();
-    const one = { id: 5, name: 'command line', role: 'cli' as const }, two = { ...one, id: 6 };
+    const one = { id: 5, name: 'command line', role: 'cli' as const, program: 0 }, two = { ...one, id: 6 };
     await r.log.open(await id(), 1500000);
     await call('read_serial'); await call('read_serial', {}, one); await call('read_serial', {}, two);
     expect(r.state!.readAsk!.name).toBe('Claude');
-    r.log.allowRead('cli:command line', true);
+    r.log.allowRead('cli:0', true);
     expect(r.state!.readers).toEqual([]);
-    r.log.allowRead('mcp:Claude', false);
+    r.log.allowRead('mcp:1', false);
     expect(r.state!.readAsk).toMatchObject({ name: 'command line', cli: true });
     r.log.clientGone(one);
     expect(r.state!.readAsk).not.toBeNull();
-    r.log.allowRead('cli:command line', true);
+    r.log.allowRead('cli:0', true);
     expect((await call('read_serial', {}, two)).state).toBe('open');
     expect(await call('read_serial')).toEqual({ code: 'SERIAL_READ_REFUSED' });
     expect(r.resources.list()[0].viewers).toEqual(['command line']);
@@ -242,7 +243,7 @@ describe('an assistant and the boot log', () => {
   it('gets only what is new, in pieces, and hears what it missed', async () => {
     const { r, id, call } = rig();
     expect((await call('read_serial')).code).toBe('SERIAL_READ_WAITING');
-    r.log.allowRead('mcp:Claude', true);
+    r.log.allowRead('mcp:1', true);
     expect(await call('read_serial')).toEqual({ code: 'SERIAL_NOT_OPEN' });
     await r.log.open(await id(), 1500000);
     r.readers[0].say(Array.from({ length: 250 }, (_x, i) => `l${i}\n`).join(''));
@@ -253,16 +254,80 @@ describe('an assistant and the boot log', () => {
     const later = call('read_serial', { since: 251, wait_seconds: 5 });
     await wait(20);
     r.readers[0].say('new\nlogin: ');
-    expect(await later).toMatchObject({ first_line: 252, seconds_since_last_text: 0, log: { untrusted_text: 'new' } });
+    expect(await later).toMatchObject({ first_line: 252, seconds_since_last_text: 0, lines: [{ untrusted_text: 'new' }], board_waits_at: { untrusted_text: 'login:' } });
     r.readers[0].say('x\n'.repeat(MAX_LINES));
     expect((await call('read_serial', { since: 252 })).missed_lines).toBeGreaterThan(0);
     // A number from an earlier run of the app does not hang or fail.
     expect(await call('read_serial', { since: 999_999_999 })).toMatchObject({ first_line: null, more: false });
   });
+  it('never gets a secret of the log, wherever the reads cut it, while the person sees all of it', async () => {
+    const secrets = ['hunter2-Correct', 'MyHomeNet5G', 'sup3rs3cretpsk', 'ann.example', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'];
+    const log = Buffer.from(['armbian login: root', 'Password: hunter2-Correct', '启动 done', 'wpa_supplicant: ssid="MyHomeNet5G" psk="sup3rs3cretpsk"', 'mail ann.example@example.org',
+      '-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', '-----END PRIVATE KEY-----', 'the end', ''].join('\r\n'));
+    // One cut at every place, then one byte at a time; the last way with the adapter pulled out in the middle of the password.
+    const at = log.indexOf('hunter2') + 3;
+    const ways: Array<{ pieces: Buffer[]; pull?: boolean }> = [...Array.from({ length: log.length }, (_x, i) => ({ pieces: [log.subarray(0, i), log.subarray(i)] })), { pieces: [...log].map((b) => Buffer.from([b])) }, { pieces: [log.subarray(0, at), log.subarray(at)], pull: true }];
+    for (const { pieces, pull } of ways) {
+      const { r, id, call } = rig();
+      const seen: unknown[] = [];
+      const look = async () => { seen.push(await call('read_serial', { lines: 200 }), await call('read_serial', { since: 0, lines: 200 }), await call('list_ports')); };
+      await call('read_serial');
+      r.log.allowRead('mcp:1', true);
+      await r.log.open(await id(), 1500000);
+      for (const p of pieces) {
+        r.readers.at(-1)!.text(p);
+        if (pieces.length === 2) await look();
+        if (pull && r.readers.length === 1) { r.readers[0].end({ code: 14, detail: '' }); await until(() => r.readers.length === 2); }
+      }
+      await look();
+      await r.log.close();
+      await look();
+      const all = JSON.stringify(seen);
+      for (const x of [...secrets, 'hunter2', '-Correct', 'psk="sup', 'MIIEv']) expect(all.includes(x), `${x} (${pieces.length} pieces, ${pieces[0].length})`).toBe(false);
+      expect(textOf(seen.at(-2) as Record<string, unknown>)).toMatch(/启动 done[^]*the end/);
+      if (!pull) for (const x of secrets) expect(r.log.all().lines.some((l) => l.text.includes(x)), x).toBe(true);
+    }
+  }, 60_000);
+  it('an unfinished line is not given out, and the end of the port gives out the last one, filtered', async () => {
+    const { r, id, call } = rig();
+    await call('read_serial'); r.log.allowRead('mcp:1', true);
+    await r.log.open(await id(), 1500000);
+    r.readers[0].say('ok\nPassword: hunt');
+    const a = await call('read_serial');
+    expect(JSON.stringify(a)).not.toContain('hunt');
+    expect(a.board_waits_at).toMatchObject({ untrusted_text: 'Password:' });
+    await r.log.close();
+    const b = await call('read_serial');
+    expect(JSON.stringify(b)).not.toContain('hunt');
+    expect(textOf(b)).toMatch(/^ok\nPassword: </);
+  });
+  it('a permission is the program\'s, not its name\'s; it survives a lost connection, not a new opening and not its end', async () => {
+    const { r, id, call } = rig({ goneMs: 60 });
+    await r.log.open(await id(), 1500000);
+    r.readers[0].say('x\n');
+    await call('read_serial'); r.log.allowRead('mcp:1', true);
+    const again = { ...claude, id: 7 }, twin = { ...claude, id: 8, program: 2 };
+    expect((await call('read_serial', {}, twin)).code).toBe('SERIAL_READ_WAITING');
+    expect((await call('read_serial', {}, { id: 9, name: 'Claude', role: 'mcp' as const })).code).toBe('SERIAL_READ_WAITING');
+    r.log.clientGone(claude);
+    expect((await call('read_serial', {}, again)).state).toBe('open');
+    await wait(90);
+    expect((await call('read_serial', {}, again)).state, 'it was back in time').toBe('open');
+    await r.log.close();
+    expect((await call('read_serial', {}, again)).state, 'what it could read already').toBe('closed');
+    await r.log.open(await id(), 1500000);
+    expect((await call('read_serial', {}, again)).code, 'another opening').toBe('SERIAL_READ_WAITING');
+    r.log.clientGone(twin);
+    while (r.state!.readAsk && r.state!.readAsk.key !== 'mcp:1') r.log.allowRead(r.state!.readAsk.key, false);
+    r.log.allowRead('mcp:1', true);
+    r.log.clientGone(again);
+    await wait(90);
+    expect((await call('read_serial', {}, again)).code, 'gone for long').toBe('SERIAL_READ_WAITING');
+  });
   it('loses the answers of the person when assistants are switched off', async () => {
     const { r, call } = rig();
     await call('read_serial');
-    r.log.allowRead('mcp:Claude', true);
+    r.log.allowRead('mcp:1', true);
     r.log.forget();
     expect((await call('read_serial')).code).toBe('SERIAL_READ_WAITING');
   });

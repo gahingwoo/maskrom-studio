@@ -65,9 +65,17 @@ program is ever ended.
 | `read_serial` | Lines after `since`, the gaps, the stage. Needs its own permission, once in each run for each program |
 | `release_port` | Ends its request and its reading. The port stays open |
 
-The text is `untrusted_text`, without control characters, through `scrub()`,
-at most 200 lines a call. What the app adds (gaps, stage) stands outside it.
-"Stop the assistant" ends the permissions too.
+There are two logs. The person's window shows the text as the board sent it.
+Everybody else reads a second one that is made of what `ConsoleScrub`
+(`src/shared/console-scrub.ts`) gives out; it has its own line numbers. A
+lost connection does not reset the filter, for the rest of a password may
+follow. An unfinished line is not given out; `board_waits_at` tells of a
+prompt. Each line is one `untrusted_text`, at most 200 lines and 40000
+characters a call. What the app adds (gaps, stage) stands outside them.
+
+A permission belongs to the program the person allowed (`Client.program`), not
+to its name. It ends with "Stop it", when a port is opened anew, a minute
+after an assistant is gone, and with "Stop the assistant".
 
 ## Tests
 

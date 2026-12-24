@@ -47,8 +47,10 @@ Debug Probe on Windows: tick **Switch DTR on** before you open the port.
 
 An [assistant](ai-assistant.md) can ask you to open a port. You choose and open
 it. Before it reads the log, the app asks you once more, because the text then
-goes to the company that provides the assistant. **Stop it** on the page
-**Boot log** takes that back.
+goes to the company that provides the assistant. The app takes out passwords,
+network names, keys and addresses it recognises, but it cannot know every
+secret: do not log in on the board meanwhile. **Stop it** on the page
+**Boot log** takes the permission back; it also ends when you open a port anew.
 
 In a terminal, with the command from the page **AI assistant**:
 

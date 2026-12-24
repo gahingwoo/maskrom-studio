@@ -72,7 +72,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   const settings = { updateCheck: false, appChannel: 'stable', firmwareChannel: 'stable', resetAfterMaskrom: true, writeWay: 'auto', uiMode: o.mode ?? 'simple' };
   const l = launcher(platform, o.exe ?? EXE[platform]);
   const { clientCommands } = await import('../src/main/ai-clients');
-  let ai = { on: false, clients: [], calls: [], asks: null, launcher: { ...l, commands: clientCommands(l, platform) } } as unknown as Awaited<ReturnType<NonNullable<ImagerApi['ai']>['state']>>;
+  let ai = { on: false, clients: [], calls: [], asks: null, launcher: { ...l, commands: clientCommands(l, platform) }, skill: readFileSync(join(root, 'resources/assistant/SKILL.md'), 'utf8') } as unknown as Awaited<ReturnType<NonNullable<ImagerApi['ai']>['state']>>;
   const off = () => () => {};
   const page_ = { state: (_s: unknown) => {}, request: (_n: number, _r: unknown) => {} };
   const serialNow = { state: { open: null, problem: null, request: null, readAsk: null, readers: [] } as SerialState, onState: (_s: SerialState) => {}, onLines: (_l: Lines) => {} };

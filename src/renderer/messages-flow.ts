@@ -77,6 +77,6 @@ export const FLOW_MESSAGES: Dict = {
   'af.change.text': d('Nothing is written by this. You confirm every write yourself later.', '这一步不会写入任何内容。以后每次写入都要由你确认。'),
   'af.change.yes': d('Change to this', '改成这个'),
   'af.change.no': d('Keep mine', '保留我的'),
-  'af.see.change': d('A window in Maskrom Studio asks: change to "{to}"? Buttons: Change to this, Keep mine.', 'Maskrom Studio 里有一个窗口在问：改成“{to}”吗？按钮：“改成这个”和“保留我的”。'),
-  'af.see.change.later': d('The question whether to change to "{to}" comes when the person leaves this page or closes the open window.', '使用者离开当前页面或关闭打开的窗口后，应用会问是否改成“{to}”。'),
+  'af.see.change': d('A window in Maskrom Studio asks whether to change the choice to what change_to says. Buttons: Change to this, Keep mine.', 'Maskrom Studio 里有一个窗口在问是否改成 change_to 里的内容。按钮：“改成这个”和“保留我的”。'),
+  'af.see.change.later': d('The question whether to change the choice to what change_to says comes when the person leaves this page or closes the open window.', '使用者离开当前页面或关闭打开的窗口后，应用会问是否改成 change_to 里的内容。'),
 };

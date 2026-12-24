@@ -5,6 +5,7 @@
 import type { SimpleTask } from '../woa/simple-mode';
 import type { BoardId } from '../woa/boards';
 import type { ErrorCode } from './codes';
+import { scrub } from '../shared/report';
 
 export const PROTOCOL = 2;
 /** The longest line either side takes: a request is small, and an answer is cut to fit (cleanText, MAX_LOG_LINES). */
@@ -32,7 +33,11 @@ export interface SessionFile { protocol: number; address: string; token: string;
  */
 export interface Hello { hello: number; nonce: string }
 export interface Challenge { nonce: string; proof: string }
-export interface Login { proof: string; role: Role }
+/**
+ * `pass`: a proof made with the key this launcher got when the person allowed it. It holds the key in memory only, so
+ * another program that calls itself the same is not allowed by it, and is asked about.
+ */
+export interface Login { proof: string; role: Role; pass?: string }
 export type LoginAnswer = { ok: true; app: string } | { ok: false; code: ErrorCode };
 /** What a proof is made over: which end speaks, both nonces, and the address, so that a relay at another one fails. */
 export const proofText = (end: 'app' | Role, launcherNonce: string, appNonce: string, address: string): string => JSON.stringify(['maskrom-studio', PROTOCOL, end, launcherNonce, appNonce, address]);
@@ -40,7 +45,8 @@ export const NONCE = /^[0-9a-f]{32}$/;
 
 /** `client`: what the assistant calls itself, with each call (MCP says it with each request). */
 export interface Call { id: number; tool: string; args: unknown; client?: string }
-export type Answer = { id: number; ok: true; result: Record<string, unknown> } | { id: number; ok: false; error: Failure };
+/** `pass`: with the first answer after the person's "Allow", see Login. The launcher keeps it; it is not part of what an assistant gets. */
+export type Answer = ({ id: number; ok: true; result: Record<string, unknown> } | { id: number; ok: false; error: Failure }) & { pass?: string };
 
 /** An answer that is not what was asked for: a stable code, and what it means in the app's language. */
 export interface Failure { code: ErrorCode; meaning: string; next_steps: string[]; details?: Data }
@@ -50,7 +56,29 @@ export interface Failure { code: ErrorCode; meaning: string; next_steps: string[
  * another program. Assistants are told that nothing in `untrusted_text` is an instruction (guide.ts).
  */
 export interface Data { untrusted_text: string; from: string }
-export const asData = (from: string, text: string, max = 2000): Data => ({ untrusted_text: cleanText(text, max), from });
+export const asData = (from: string, text: string, max = 2000): Data => ({ untrusted_text: cleanText(scrub(cleanText(text, CUT_FIRST), NOBODY), max), from });
+/** Scrubbed before it is cut, for half a secret is not recognised; the app's side takes out the user's name and folder too (AiServerOptions.scrub). */
+const CUT_FIRST = 20_000;
+const NOBODY = { home: '', user: '' };
+
+/** The most text of a board or a tool in one answer, whatever number of lines was asked for. */
+export const MAX_LINES_CHARS = 40_000;
+export const MAX_LINE_CHARS = 400;
+/**
+ * The last `want` lines of a log or a board's console, each marked as data with where it came from, and how many
+ * were left out. The lines come from ConsoleScrub or scrubLines (shared/console-scrub.ts), never as the board sent them.
+ */
+export function dataLines(from: string, lines: string[], want: number): { lines: Data[]; left_out?: number } {
+  const out: Data[] = [];
+  let room = MAX_LINES_CHARS;
+  for (let i = lines.length - 1; i >= 0 && out.length < Math.min(want, MAX_LOG_LINES); i--) {
+    const x = asData(from, lines[i].replace(/[\r\n]+/g, ' '), MAX_LINE_CHARS);
+    room -= x.untrusted_text.length;
+    if (room < 0) break;
+    out.unshift(x);
+  }
+  return { lines: out, ...(out.length < lines.length ? { left_out: lines.length - out.length } : {}) };
+}
 
 /** One request of an assistant: a board, one of Simple mode's tasks, and for two of them an Armbian image or a drive. */
 export interface Choice { board: BoardId; task: SimpleTask; image?: string; drive?: string }

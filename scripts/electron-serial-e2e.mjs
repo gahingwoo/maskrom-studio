@@ -68,6 +68,8 @@ async function start(theme = 'light', lang = 'en', size = [1100, 780], ports = p
   return at;
 }
 
+const text = (r) => (r.lines ?? []).map((x) => x.untrusted_text).join('\n');
+
 const ptys = [];
 const pty = async () => { const p = await openPty(); ptys.push(p); plug(p.path); return p; };
 
@@ -188,8 +190,14 @@ try {
   await b.shot('read');
   await p.waitForFunction(() => document.getElementById('serial-read-yes')?.disabled === false);
   await p.click('#serial-read-yes');
-  const got = await until(async () => { const r = await call('read_serial', { wait_seconds: 5 }); return /mail/.test(r.log?.untrusted_text) && r; }, 10000);
-  check(got.log.from === 'board' && /mail <email> red$/.test(got.log.untrusted_text), 'the log comes as untrusted text, scrubbed and without control characters');
+  const got = await until(async () => { const r = await call('read_serial', { wait_seconds: 5 }); return /mail/.test(text(r)) && r; }, 10000);
+  check(got.lines.every((x) => x.from === 'board console') && /mail <email> red$/.test(text(got)), 'the log comes as untrusted text, scrubbed and without control characters');
+  await board.say('Password: hun');
+  await p.waitForTimeout(200);
+  await board.say('ter2\r\nafter the password\r\n');
+  await b.page.waitForFunction(() => /hunter2/.test(document.getElementById('serial-log').textContent));
+  const later = await until(async () => { const r = await call('read_serial'); return /after the password/.test(text(r)) && r; }, 5000);
+  check(later && !JSON.stringify(later).includes('hun') && !JSON.stringify(later).includes('ter2'), 'a password in the log is in the window and not in the answer');
   check(got.board_is_at.stage === 'tfa', `where the board is (${got.board_is_at.says.untrusted_text})`);
   await b.shot('reading');
   const names = (await c.request('tools/list')).result.tools.map((t) => t.name);
@@ -208,7 +216,7 @@ try {
   await p.waitForFunction(() => document.getElementById('serial-read-yes')?.disabled === false);
   await p.click('#serial-read-yes');
   const r = await waiting;
-  check(r.code === 0 && /mail <email> red/.test(JSON.parse(r.out).log.untrusted_text), 'maskrom-studio serial read');
+  check(r.code === 0 && /after the password/.test(text(JSON.parse(r.out))) && !/ter2/.test(r.out), 'maskrom-studio serial read');
   check((await cli('ports')).code === 0, 'maskrom-studio ports');
   // The app is closed with the port open.
   await b.app.close();

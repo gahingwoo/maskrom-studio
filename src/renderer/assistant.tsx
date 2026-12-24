@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
 import { HINTS } from '../ai/guide';
-import { asData, cleanText, type Choice, type Data } from '../ai/protocol';
+import { asData, cleanText, dataLines, MAX_LOG_LINES, type Choice, type Data } from '../ai/protocol';
 import type { AiState, Client, PageAnswer, PageRequest } from '../main/ai-server';
 import { simpleOffers } from '../woa/armbian-restore';
 import type { ArmbianOffer } from '../woa/armbian-restore';
@@ -18,6 +18,7 @@ import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode'
 import { formatBytes } from '../shared/format';
 import type { ArmbianChoice, Releases, Served } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
+import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
@@ -300,7 +301,7 @@ export function useAssistant(host: Host) {
   const changeView = (): Record<string, unknown> => {
     const tt = words.current.t;
     const need = needNow();
-    return { state: 'waiting_for_person', on_the_screen: tt(need?.id === 'change' ? 'af.see.change' : 'af.see.change.later', { to: changing.current!.to }), ...(need && need.id !== 'change' ? { person_must: `${need.say}. ${need.more ?? ''}`.trim() } : {}) };
+    return { state: 'waiting_for_person', on_the_screen: tt(need?.id === 'change' ? 'af.see.change' : 'af.see.change.later'), change_to: asData('app and chosen names', changing.current!.to, 200), ...(need && need.id !== 'change' ? { person_must: `${need.say}. ${need.more ?? ''}`.trim() } : {}) };
   };
   const personChanges = async (yesNo: boolean) => {
     const x = changing.current;
@@ -553,7 +554,7 @@ export function useAssistant(host: Host) {
         return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: formatBytes(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', ...(lettersOf(x).length ? { drive_letters: lettersOf(x) } : {}), in_use_by_the_desktop: x.mountpoints.length > 0 })),
           note: tt('ai.drives.note') });
       }
-      case 'log': return yes({ lines: (h.run?.log ?? []).slice(-req.lines).map((l) => asData('log', l, 400)) });
+      case 'log': return yes({ ...dataLines('log', scrubLines((h.run?.log ?? []).slice(-2 * MAX_LOG_LINES)), req.lines) });
       case 'progress': return yes(progress(req.client));
       case 'withdraw':
         if (changing.current && ownOf(changing.current.client, req.client)) { setChange(null); refused(); return yes({ withdrawn: true }); }

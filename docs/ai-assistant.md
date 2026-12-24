@@ -13,7 +13,8 @@ an error means. It prepares the job in Maskrom Studio. You start it.
    copy the command shown there and run it in a terminal.
 3. Ask it: "Help me set up my board with Maskrom Studio."
 4. At the top of Maskrom Studio click **Allow**, if you just started the
-   assistant. This holds until you close Maskrom Studio.
+   assistant. This holds until you close the assistant or Maskrom Studio. If
+   the question comes and you did not start an assistant, refuse.
 
 Keep Maskrom Studio open, in Simple mode. It takes one assistant at a time.
 Up to four commands of the command line can run beside it.
@@ -68,8 +69,26 @@ you.
 ## What it reads
 
 What the assistant reads goes to the company that provides it: board, versions,
-names of files and drives, log lines. The app takes out user names, folders and
-serial numbers it knows.
+names of files and drives, log lines. The app first takes out what it
+recognises: passwords, Wi-Fi names and keys, user names, folders, e-mail, IP
+and MAC addresses, serial numbers.
+
+### The boot log of a board
+
+The assistant can read the boot log only after you allow that too. It then gets
+the lines the board printed, without what is listed above. Setup programs that
+fill the whole screen are left out. It cannot type anything to the board.
+
+Not everything can be recognised: the board's name, names of files and
+programs, or a password typed where no password was asked for. Read the log
+before you allow it, and do not log in on the board while the assistant reads.
+
+## Rules for your assistant
+
+If your assistant takes skills, open **Rules for your assistant** on the page
+**AI assistant**, copy the text and save it as `SKILL.md` where the assistant
+keeps its skills. It is not needed: the assistant gets the main rules when it
+connects.
 
 The [boot log](boot-log.md) of the board has a question of its own: the
 assistant reads it only after you click **Let it read**.
