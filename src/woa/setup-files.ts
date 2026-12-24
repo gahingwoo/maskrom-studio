@@ -253,7 +253,6 @@ ${a.timeZone ? `      <TimeZone>${xml(a.timeZone)}</TimeZone>\n` : ''}      <Use
 `;
 }
 
-const psString = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const utf16Base64 = (s: string) => {
   let bin = '';
   for (let i = 0; i < s.length; i++) bin += String.fromCharCode(s.charCodeAt(i) & 0xff, s.charCodeAt(i) >> 8);
@@ -274,7 +273,7 @@ export function autoLogonScript(a: Account): string {
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $env:WINDIR 'Logs\woa-autologon.log'
 function Log($m) { Add-Content -Path $Log -Value "$(Get-Date -Format s) $m" }
-$User = ${psString(a.user)}
+$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16Base64(a.user)}'))
 $Password = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16Base64(a.password)}'))
 try {
   Add-Type -TypeDefinition @'

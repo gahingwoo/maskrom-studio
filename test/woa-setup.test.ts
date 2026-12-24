@@ -79,7 +79,7 @@ describe('signing in automatically', () => {
     expect(s).toContain("$Winlogon.DeleteValue('DefaultPassword', $false)");
     expect(s).toContain("$Winlogon.SetValue('AutoAdminLogon', '1', [Microsoft.Win32.RegistryValueKind]::String)");
     expect(s).toContain("$Winlogon.SetValue('DefaultUserName', $User,");
-    expect(s).toContain("$User = 'woa'");
+    expect(s).toContain(`$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16('woa')}'))`);
     expect(s).toContain("$Winlogon.SetValue('DefaultDomainName', '.',");
     expect(s).toContain('PasswordLess\\Device');
     expect(s).toContain("$Device.SetValue('DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
@@ -95,8 +95,11 @@ describe('signing in automatically', () => {
     expect(s).toContain("[WoaLsa]::Store('DefaultPassword', $null)");
     expect(s).toContain("$Winlogon.SetValue('DefaultPassword', '', [Microsoft.Win32.RegistryValueKind]::String)");
   });
-  it('quotes the user name for PowerShell', () => {
-    expect(autoLogonScript({ ...a, user: "o'neil" })).toContain("$User = 'o''neil'");
+  it('carries the user name as base64, so a Chinese name survives a script without a byte order mark', () => {
+    expect(autoLogonScript({ ...a, user: "o'neil" })).toContain(`$User = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${utf16("o'neil")}'))`);
+    const s = autoLogonScript({ ...a, user: '小明', password: '密码' });
+    expect(s).toContain(`FromBase64String('${utf16('小明')}')`);
+    expect(/^[\x00-\x7f]*$/.test(s)).toBe(true);
   });
   it('SetupComplete.cmd has an autologon step that locks the script down and runs it', () => {
     const s = setupComplete({ skipSetup: a, ssh: false, sshKey: '' });
