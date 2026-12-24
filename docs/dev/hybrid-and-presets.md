@@ -317,3 +317,23 @@ CM5-IO (the job; the boot path itself passed by hand on 2026-11-27):
   a changed UUID; ntfs3 in Armbian's vendor 6.1 kernel; apt source names in
   each variant.
 - How far 23H2's shrink goes on these boards.
+
+## Adding Armbian to an installed Windows
+
+`src/woa/add-armbian.ts` (not offered by a page yet). The board must have the
+firmware's slot on the eMMC (`armbianSlot`: TaishanPi 3M, CM5-IO); the slot
+lies inside the firmware partition, so Windows never covers it.
+
+- `lookForRoom` reads the table and says whether a Windows is there (an EFI
+  system partition and an NTFS partition whose boot sector fits its
+  partition), how much is free and how much is missing.
+- `planAddArmbian` gives the writes in order: root file system, slot, backup
+  table (entries, header), primary table (entries, header). Sector 0, the
+  UEFI settings and Windows are not written. The new entry goes behind the
+  last used one; every old entry keeps its bytes and its number.
+- `runAddArmbian` reads the table again, saves the old one on the computer,
+  writes, and reads back. Over MaskROM the backup table and the slot are
+  past the 32 MiB a read proves and come back as not checked.
+
+At every point of a power cut one valid table is left that holds every old
+entry: `test/add-armbian.test.ts` cuts at every write and every table sector.
