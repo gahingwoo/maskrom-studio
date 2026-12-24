@@ -8,7 +8,7 @@ import { openPage, type Opened } from './page-harness';
 let open: Opened[] = [];
 const page = async (...a: Parameters<typeof openPage>) => { const p = await openPage(...a); open.push(p); return p; };
 afterEach(() => { for (const p of open) p.close(); open = []; });
-const settings = (p: Opened) => p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === MESSAGES.settings.en)!);
+const settings = async (p: Opened) => { await p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === MESSAGES.settings.en)!); await p.until(() => p.$('#language'), 'the settings'); };
 const tab = (p: Opened, id: string) => p.click(`#pf-tab-${id}-settings`);
 const newer: UpdateCheck = { state: 'newer', offer: { version: '9.9.9', url: 'https://github.com/x', beta: false, notes: 'One.', changes: ['One.', 'Two.'], kind: 'appimage', asset: { name: 'a.AppImage', size: 100 } } };
 
