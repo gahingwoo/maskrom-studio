@@ -95,7 +95,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | TaishanPi 3M、CM5-IO 连不上某个 5 GHz 网络 | 有些 5 GHz 信道（例如 36）不能用 | 用 2.4 GHz，或换一个信道 |
 | ROCK 4D 没有 Wi-Fi 和蓝牙 | 它的模块没有 Windows 驱动 | 用网线 |
 | ROCK 4D 网线已连接，但拿不到地址 | 固件早于 0.5.0 | 更新固件 |
-| TaishanPi 4M 没有蓝牙 | 驱动包 0.8.1 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |
+| TaishanPi 4M 没有蓝牙 | 驱动包 0.8.3 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |
 
 ## NVMe
 

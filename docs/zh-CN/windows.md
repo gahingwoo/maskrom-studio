@@ -60,7 +60,7 @@ TaishanPi 3M、CM5-IO 和 ROCK 4D 也可以从 SD 卡启动 Windows。
 
 Windows 装在 eMMC 上，NVMe 硬盘可以放文件。
 
-需要带 `rk3xnvme11` 的[驱动包](https://github.com/gahingwoo/woa-rockchip/releases)。0.8.1 及更早的版本没有它：这时不要插硬盘，否则 Windows 启动时会卡死。
+需要带 `rk3xnvme11` 的[驱动包](https://github.com/gahingwoo/woa-rockchip/releases)。0.8.3 及更早的版本没有它：这时不要插硬盘，否则 Windows 启动时会卡死。
 
 1. 不插硬盘，先安装 Windows。
 2. Windows 装好后关机，拔掉电源。

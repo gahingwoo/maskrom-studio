@@ -98,7 +98,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | TaishanPi 3M, CM5-IO: a 5 GHz network does not connect | Some 5 GHz channels, such as 36, do not work | Use 2.4 GHz or another channel |
 | ROCK 4D: no Wi-Fi or Bluetooth | There is no Windows driver for its module | Use Ethernet |
 | ROCK 4D: Ethernet is connected but gets no address | Firmware before 0.5.0 | Update the firmware |
-| TaishanPi 4M: no Bluetooth | The driver package 0.8.1 and older has no driver for it | Wait for a later [driver release](https://github.com/gahingwoo/woa-rockchip/releases) |
+| TaishanPi 4M: no Bluetooth | The driver package 0.8.3 and older has no driver for it | Wait for a later [driver release](https://github.com/gahingwoo/woa-rockchip/releases) |
 
 ## NVMe
 

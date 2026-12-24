@@ -78,7 +78,7 @@ board then starts straight into Windows.
 Windows goes onto the eMMC. An NVMe drive can hold your files.
 
 It needs a [driver package](https://github.com/gahingwoo/woa-rockchip/releases)
-with `rk3xnvme11`. Version 0.8.1 and older do not have it: with them, leave the
+with `rk3xnvme11`. Version 0.8.3 and older do not have it: with them, leave the
 drive out, or Windows freezes at the start.
 
 1. Install Windows without the drive in the board.
