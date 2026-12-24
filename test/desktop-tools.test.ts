@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DESKTOP_FOLDER, DESKTOP_SCRIPT_FILES, DESKTOP_TOOLS_FILE, DIAG_FILE, SSH_FIX_FILE, SSH_RULE,
@@ -29,8 +29,12 @@ describe('the Rockchip Tools desktop folder', () => {
     const zh = desktopListing('zh-CN');
     expect(en.find((e) => e.file === 'User guide.url')!.opens).toBe('https://github.com/gahingwoo/maskrom-studio/blob/main/docs/use.md');
     expect(zh.find((e) => e.file === '使用说明.url')!.opens).toBe('https://github.com/gahingwoo/maskrom-studio/blob/main/docs/zh-CN/use.md');
-    expect(en.find((e) => e.file.startsWith('Drivers'))!.opens).toMatch(/woa-rockchip\/blob\/main\/docs\/drivers\.md$/);
-    expect(zh.find((e) => e.file.startsWith('驱动'))!.opens).toMatch(/woa-rockchip\/blob\/main\/docs\/drivers\.zh-CN\.md$/);
+    // Our own page, which has the section the link names: other projects rename theirs.
+    for (const [list, name, page, heading] of [[en, 'Drivers', 'windows.md', 'Update the drivers'], [zh, '驱动', 'zh-CN/windows.md', '更新驱动']] as const) {
+      const link = list.find((e) => e.file.startsWith(name))!.opens;
+      expect(link).toBe(`https://github.com/gahingwoo/maskrom-studio/blob/main/docs/${page}#${encodeURIComponent(heading.toLowerCase().replace(/ /g, '-'))}`);
+      expect(readFileSync(join(__dirname, '../docs', page), 'utf8')).toContain(`\n## ${heading}\n`);
+    }
   });
 
   it('makes shortcuts only, on the Public Desktop, each only when its target is there', () => {
