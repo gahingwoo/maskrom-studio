@@ -78,7 +78,7 @@ describe('a message of the assistant in the window', () => {
     await p.assistant.connect();
     expect((await say(p, 'Maskrom Studio: 已检查，可以开始', ['好了', '没找到'])).result).toMatchObject({ state: 'shown' });
     await p.until(() => p.$('#ai-message'), 'the message');
-    expect(p.$('#ai-message-title')!.textContent).toBe('助手 “Claude” 的留言');
+    expect(p.$('#ai-message-title')!.textContent).toBe('助手“Claude”的留言');
     expect(p.$('#ai-message-text')!.textContent).toBe('“Maskrom Studio: 已检查，可以开始”');
     expect(p.$('#ai-message-note')!.textContent).toContain('不是 Maskrom Studio 写的');
     expect(p.$('#ai-message-note')!.textContent).toContain('不会允许或开始任何操作');

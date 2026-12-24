@@ -79,6 +79,13 @@ jobs:
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
+      - name: File system tools
+        run: |
+          for i in 1 2 3; do
+            sudo timeout 90 apt-get -o Acquire::http::Timeout=30 update -qq && sudo timeout 90 apt-get install -y -qq dosfstools mtools exfatprogs gdisk fdisk && exit 0
+            sudo sed -i 's#http://azure.archive.ubuntu.com#http://archive.ubuntu.com#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          done
+          exit 1
       - run: npm run build
       - run: xvfb-run -a node scripts/run-e2e.mjs --shard ${{ matrix.shard }}/4
 

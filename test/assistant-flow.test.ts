@@ -19,7 +19,7 @@ describe('an assistant and the person at the pages', () => {
     const p = await page();
     p.plug(0x350e);
     await p.assistant.connect();
-    expect(now(p)).toBe('这里不用操作。请在聊天里告诉 “Claude” 你想做什么。');
+    expect(now(p)).toBe('这里不用操作。请在聊天里告诉“Claude”你想做什么。');
     expect((await progress(p)).state).toBe('idle');
     const r = await plan(p);
     expect(r).toMatchObject({ ok: true, result: { person_must: '现在请选择 Windows 文件', button: '选择 Windows 文件', page: '做什么' } });
@@ -38,7 +38,7 @@ describe('an assistant and the person at the pages', () => {
     const done = await plan(p);
     expect(done.result.digest).toBeTruthy();
     expect(done.result.person_must).toBeUndefined();
-    await p.until(() => now(p) === '这里不用操作。需要选择的都选好了，请回到和 “Claude” 的聊天。', 'nothing to do');
+    await p.until(() => now(p) === '这里不用操作。需要选择的都选好了，请回到和“Claude”的聊天。', 'nothing to do');
   });
 
   it('the person clicked the very board first: no question, no wait, and the file they chose stays', async () => {
@@ -82,7 +82,7 @@ describe('an assistant and the person at the pages', () => {
     expect(r).toMatchObject({ ok: true, result: { state: 'waiting_for_person' } });
     expect(r.result.digest).toBeUndefined();
     await p.until(() => p.$('#ai-change'), 'the question');
-    expect(p.$('#ai-change')!.textContent).toMatch(/“Claude” 想改变你的选择.*TaishanPi 3M, 安装 Windows.*Radxa ROCK 4D/);
+    expect(p.$('#ai-change')!.textContent).toMatch(/“Claude”想改变你的选择.*TaishanPi 3M, 安装 Windows.*Radxa ROCK 4D/);
     expect(p.doc.activeElement?.id, 'the focus is on neither button').not.toMatch(/ai-change-(yes|no)/);
     expect(await progress(p)).toMatchObject({ state: 'waiting_for_person' });
     // Not by a script, and not in the first two seconds.
@@ -117,7 +117,7 @@ describe('an assistant and the person at the pages', () => {
     expect(r.result).toMatchObject({ state: 'waiting_for_person' });
     await new Promise((f) => { setTimeout(f, 100); });
     expect(p.$('#ai-change')).toBeNull();
-    expect(now(p)).toBe('“Claude” 在等你：你正在“确认”页');
+    expect(now(p)).toBe('“Claude”在等你：你正在“确认”页');
     await p.click([...p.doc.querySelectorAll('.pf-v6-c-wizard__footer button')].find((x) => x.textContent === MESSAGES.back['zh-CN'])!);
     await p.until(() => p.$('#ai-change'), 'the question');
   });

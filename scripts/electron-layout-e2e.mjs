@@ -68,7 +68,9 @@ async function look(name) {
     const found = [...await page.evaluate(auditLayout, { loose: w < W - 16 || !!letters }), ...await page.evaluate(coveredControls)];
     for (const f of found) { const k = f.replace(/\d+(\.\d+)?/g, '#'); if (!all.has(k)) all.set(k, `${lang}, ${name}, ${what} (${w}x${h}): ${f}`); }
     if (shots && (found.length || process.env.ALL)) {
-      const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
+      // A picture can fail while the window is being resized.
+      const take = () => app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
+      const png = await take().catch(() => page.waitForTimeout(500).then(take));
       writeFileSync(join(shots, `${name}-${lang}-${what}.png`.replace(/[ %]+/g, '-')), Buffer.from(png, 'base64'));
     }
   }
