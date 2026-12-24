@@ -16,6 +16,9 @@ New:
   looks, plans, asks and waits, with tables or JSON. You start the write in
   the app:
   [Command line](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/command-line.md).
+- An assistant you allowed and the command line can name the Windows ISO by its
+  path: `maskrom-studio request tspi3m windows --iso PATH`. The window shows the
+  whole path and who chose it, before you click Start.
 - After an installation, type `maskrom-studio status` in a terminal. On a Mac
   and for the AppImage a button on the page "AI assistant" installs the command.
 - Writing Windows or Armbian to the eMMC of the TaishanPi 3M can go over USB 3,

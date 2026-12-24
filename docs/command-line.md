@@ -30,12 +30,15 @@ what the computer sees.
 
 ```sh
 #!/bin/sh
-maskrom-studio request tspi3m windows --timeout 7200 || exit 1
+maskrom-studio request tspi3m windows --iso ~/Downloads/Win11_23H2_ARM64.iso --timeout 7200 || exit 1
 echo "Windows is on the board"
 ```
 
-The command waits until somebody has chosen the Windows file, ticked the box
-and clicked **Start**, and until the write is done. Ctrl+C before **Start**
+The ISO has to be on this computer, not on a network drive. The window shows its
+whole path. Without `--iso` somebody chooses the file in the app.
+
+The command waits until somebody has ticked the box and clicked **Start**, and
+until the write is done. Ctrl+C before **Start**
 takes the request back. After it the write goes on.
 
 To do something else during the write:

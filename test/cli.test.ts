@@ -70,7 +70,7 @@ const slow = { state: 'waiting_for_person', on_the_screen: 'x' };
 describe('as text', () => {
   const LINES: Array<[string, Record<string, Answer | Answer[]>?]> = [
     ['help'], ['help request'], ['help serial'], ['version'], ['status'], ['boards'], ['boards tspi3m'], ['connect tspi3m'], ['devices'], ['images tspi3m'],
-    ['plan tspi3m windows'], ['plan tspi3m windows', { plan_task: NO_FILE }], ['download tspi3m windows', { get_progress: [{ state: 'downloading', percent: 12.5 }, APP.get_progress] }],
+    ['plan tspi3m windows'], ['plan tspi3m windows', { plan_task: NO_FILE }], ['plan tspi3m windows --iso /home/me/win.iso'], ['plan tspi3m windows --iso /home/me/no.iso', { plan_task: 'ISO_NOT_USED' }], ['download tspi3m windows', { get_progress: [{ state: 'downloading', percent: 12.5 }, APP.get_progress] }],
     ['request tspi3m windows', { plan_task: [NO_FILE, PLAN], get_progress: [{ state: 'waiting_for_choice', person_must: 'Choose the Windows file', page: 'What to do', button: 'Choose' }, { state: 'idle' }, { state: 'preparing', stages: [] }, slow, RUN, APP.get_progress] }],
     ['request tspi3m windows', { get_progress: [slow, { state: 'refused', code: 'REFUSED_BY_PERSON' }] }], ['request tspi3m upgrade --until-started', { get_progress: [slow, RUN] }],
     ['request tspi3m upgrade', { request_start: 'NO_BOARD' }], ['request tspi3m upgrade', { plan_task: { ok: false, error: { code: 'APP_BUSY', meaning: '', next_steps: [], details: data('A request is open already.') } } }],
@@ -92,6 +92,13 @@ describe('as text', () => {
   it('every command is in the list above or has its own test', () => {
     const seen = LINES.map(([l]) => l);
     for (const c of COMMANDS.filter((x) => !x.hidden && !['open', 'mcp', 'completion'].includes(x.name))) expect(seen.some((l) => l === c.name || l.startsWith(`${c.name} `)), c.name).toBe(true);
+  });
+  it('a file is named from the folder the command runs in; an address is not made into one', async () => {
+    const whole = (p: string) => (p.startsWith('/') || p.includes('://') ? p : `/home/me/${p}`);
+    for (const [given, sent] of [['win.iso', '/home/me/win.iso'], ['/a/win.iso', '/a/win.iso'], ['https://example.com/a.iso', 'https://example.com/a.iso']]) {
+      const r = await run(['request', 'tspi3m', 'windows', '--iso', given], {}, { whole });
+      expect(r.calls.find(([n]) => n === 'plan_task')![1]).toEqual({ board: 'tspi3m', task: 'windows', iso: sent });
+    }
   });
   it('one line of progress on a terminal, colour only there and only when wanted', async () => {
     const answers = () => ({ get_progress: [RUN, { ...RUN, stages: [{ step: data('Write 视窗系统'.repeat(10)), percent: 50 }] }, APP.get_progress] as Answer[] });

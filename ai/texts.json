@@ -30,7 +30,8 @@
     "board": "The board's id from list_boards.",
     "task": "The task's id from list_boards.",
     "image": "armbian only: an image id from list_releases. Left out: the recommended one.",
-    "drive": "ROCK 4D only: the drive id from list_drives that the person chose."
+    "drive": "ROCK 4D only: the drive id from list_drives that the person chose.",
+    "iso": "windows only: the full path of a Windows ISO on this computer, exactly as the person told you or as you saved it. Never guess one. Left out: the person chooses the file in the app."
    }
   },
   "show_step": {
@@ -174,6 +175,13 @@
    "meaning": "Something changed since the plan was made.",
    "next_steps": [
     "Call plan_task again and say what is different."
+   ]
+  },
+  "ISO_NOT_USED": {
+   "meaning": "The app cannot use the file at this path. The reason is shown in the app's window.",
+   "next_steps": [
+    "Ask the person to read the reason on the page What to do, or to choose the Windows file there themselves.",
+    "Do not try other paths. Call plan_task again when the person gives you another one."
    ]
   },
   "FILE_REFUSED": {

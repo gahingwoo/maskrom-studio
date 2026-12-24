@@ -63,6 +63,8 @@ import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
 import { installUsbHandlers, originOf, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
+import { ISO_PATH, IsoPathError, isoFile } from './iso-path';
+import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
 import { driverStamp, DRIVERS_STAMP, selectPackage, type PackageSelection, type SelectOptions } from '../woa/driver-package';
 import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
@@ -1741,6 +1743,17 @@ ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: stri
   }
 });
 ipcMain.handle('ai:allow', (e, key: unknown, yes: unknown) => { if (e.senderFrame === aiPage()?.mainFrame) ai.allow(key, yes === true); });
+// The one path a program may name (iso-path.ts). A plan comes this far only from one the person allowed (ai-server.ts).
+ipcMain.handle('ai:windows-at', async (_e, path: unknown, soc: unknown, by: unknown): Promise<WindowsChoice | { error: string }> => {
+  if (!ai.state().on || typeof path !== 'string') return { error: ISO_PATH.form };
+  try {
+    const file = await isoFile(path);
+    const r = describeWindows(file, socOf(soc));
+    if ('error' in r) return r;
+    return r.container === 'iso' ? { ...r, named: { asked: path, path: file, by: clientName(by) } } : { error: ISO_PATH.ending };
+  } catch (e) { return { error: e instanceof IsoPathError ? e.message : ISO_PATH.gone }; }
+});
+ipcMain.handle('ai:windows-same', (_e, token: unknown) => { const x = windowsImages.get(String(token)); return !!x && pickedProblem(x.path, x.mark) === null; });
 ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
 ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
 ipcMain.on('ai:attention', () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); });

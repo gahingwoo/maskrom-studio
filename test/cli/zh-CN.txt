@@ -37,15 +37,16 @@ maskrom-studio 命令 [选项]
 --- exit 0
 
 $ maskrom-studio help request
-maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 在应用里请求执行，由人在那里开始
 写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
-需要在应用里选择的内容（例如 Windows 文件），它也会等。
+需要在应用里选择的内容（例如没有用 --iso 指定的 Windows 文件），它也会等。
 在点“开始”之前结束命令，请求就会撤回。
 
 选项
   --image ID         Armbian 映像，编号见 images；省略时用推荐的
   --drive ID         要写入的卡或硬盘，编号见 devices
+  --iso PATH         这台电脑上的 Windows ISO；省略时由人在应用里选择
   --timeout SECONDS  超过这个时间就放弃
   --until-started    点了“开始”就结束，不等任务完成
   --json             用 JSON 回答；输出不是终端时默认如此
@@ -54,7 +55,7 @@ maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] 
   --help             这个命令的说明
 
 示例
-  maskrom-studio request tspi3m windows
+  maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso
   maskrom-studio request tspi3m upgrade --until-started --timeout 600
 --- exit 0
 
@@ -217,6 +218,26 @@ Firmware  0.6.3
 - Windows 文件：在应用的“做什么”页面选择
 * Windows 11 23H2 ARM64  https://example.com/a.iso
 --- exit 0
+
+$ maskrom-studio plan tspi3m windows --iso /home/me/win.iso
+开发板          JLCLab (LCKFB) TaishanPi 3M
+任务            Windows
+清除            Everything on the eMMC
+写入到          开发板的 eMMC
+电脑所需空间    3.1 GB (可用 40 GB)
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+已准备好。提出请求：maskrom-studio request tspi3m windows --iso /home/me/win.iso
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows --iso /home/me/no.iso
+--- stderr
+没有完成: 应用不能使用这个路径下的文件。 [ISO_NOT_USED]
+原因显示在应用的“做什么”页面。它必须是这台电脑上的 Windows ISO。
+--- exit 1
 
 $ maskrom-studio download tspi3m windows
 完成: Windows is on the board.

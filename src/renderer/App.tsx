@@ -3025,7 +3025,7 @@ export function App() {
     const page: Row[] = (mode === 'simple' ? simpleRows : reviewRows as Row[]).filter(([k]) => !skip.includes(k));
     const byHand = c?.kind === 'stage' && c.acpi?.state === 'by-hand';
     return {
-      board: boardNames(board.name, lang), where: (dest === 'board-nvme' && onPc ? [...cards, ...own] : [...own, ...cards]).join(', '), lost, erases: !replaces, installs, time, warnings, backup: c ? run?.backup ?? null : null,
+      board: boardNames(board.name, lang), where: (dest === 'board-nvme' && onPc ? [...cards, ...own] : [...own, ...cards]).join(', '), lost, erases: !replaces, installs, ...(task === 'windows' && windows?.named ? { file: windows.named } : {}), time, warnings, backup: c ? run?.backup ?? null : null,
       ...(!c && installsOrUpdates ? { title: t('s.erase.depends.title') } : {}),
       tick: t(replaces ? 'cf.tick.fw' : 'cf.tick', { what: [...new Set(the)].join(lang === 'en' ? ' and ' : '和') }),
       more: c ? [...confirmRows, [t('cf.checked'), checkedText(), 'readBack'] as Row] : page.map((x) => (x[0] === t('review.checked') || x[0] === t('s.confirm.checked') ? [x[0], x[1], 'readBack'] as Row : x)),
@@ -3070,7 +3070,7 @@ export function App() {
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
     usesBoard: needsMaskrom,
     file: task === 'windows' && windows && windows.soc === board?.soc ? { name: windows.fileName, refuse: edition ? null : windows.refuse ? msg(windows.refuse) : (windows.editions[0] && checkText(windows.editions[0])) ?? t('s.windows.bad'),
-        ...(!edition && !windows.refuse && windows.editions[0]?.check.code === 'unsure' ? { code: 'WINDOWS_UNSURE' as const } : {}) }
+        ...(!edition && !windows.refuse && windows.editions[0]?.check.code === 'unsure' ? { code: 'WINDOWS_UNSURE' as const } : {}), ...(windows.named ? { named: { asked: windows.named.asked, token: windows.token } } : {}) }
       : factoryTask && factory ? { name: factory.fileName, refuse: factory.refuse ? msg(factory.refuse) : null } : null,
     imageIds: [...(simpleArmbian.recommended ? [simpleArmbian.recommended] : []), ...simpleArmbianIds.filter((x) => x !== simpleArmbian.recommended)],
     image: armbianFound,
@@ -3083,6 +3083,7 @@ export function App() {
     page: simplePage, goTo: (n) => { setFront(null); wizardAt(n); setWizardKey((k) => k + 1); },
     choice: { board: boardId, task, both: withArmbian && task === 'windows', replace: armbianBoot === 'replace', image: armbianId },
     needsFile: task === 'windows' ? 'windows' : factoryTask ? 'factory' : null,
+    takeWindows: (r) => { void chooseWindows(async () => r); },
     chooseFile: () => { if (task === 'windows') void chooseWindows(() => api.pickWindows(board?.soc)); else if (factoryTask) void chooseFactory(); },
     toSimple: () => { requestMode('simple'); },
     fetchMore: async () => {

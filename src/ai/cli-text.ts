@@ -35,7 +35,8 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   UNKNOWN_IMAGE: { hint: ['List the images: maskrom-studio images BOARD.', '列出映像：maskrom-studio images 开发板。'] },
   DRIVE_NEEDED: { hint: ['Plug it in, find its id with "maskrom-studio devices" and add --drive ID.', '插好后，用“maskrom-studio devices”找到它的编号，再加上 --drive 编号。'] },
   DRIVE_GONE: { hint: ['Look again: maskrom-studio devices.', '重新查看：maskrom-studio devices。'] },
-  FILE_NEEDED: { say: ['A file has to be chosen in the app.', '需要在应用里选择一个文件。'], hint: ['Choose it on the page "What to do". The command line takes no file.', '请在“做什么”页面选择。命令行不接受文件。'] },
+  ISO_NOT_USED: { say: ['The app cannot use the file at this path.', '应用不能使用这个路径下的文件。'], hint: ['The reason is in the app, on the page "What to do". It has to be a Windows ISO on this computer.', '原因显示在应用的“做什么”页面。它必须是这台电脑上的 Windows ISO。'] },
+  FILE_NEEDED: { say: ['A file has to be chosen in the app.', '需要在应用里选择一个文件。'], hint: ['Choose it on the page "What to do". A Windows ISO can be named with --iso PATH.', '请在“做什么”页面选择。Windows ISO 也可以用 --iso 路径 指定。'] },
   FILE_REFUSED: { say: ['The chosen file does not fit this board.', '选择的文件不适合这块开发板。'], hint: ['Choose another one in the app. Where to get it: maskrom-studio images BOARD.', '请在应用里换一个。下载地址：maskrom-studio images 开发板。'] },
   WINDOWS_UNSURE: { say: ['This board needs Windows 11 23H2 or later. The chosen file could be 22H2, and the app cannot tell.', '这块开发板需要 Windows 11 23H2 或更新版本。选的文件可能是 22H2，应用无法分辨。'], hint: ['Choose an ISO of 23H2 or later in the app. Where to get it: maskrom-studio images BOARD.', '请在应用里换成 23H2 或更新版本的 ISO。下载地址：maskrom-studio images 开发板。'] },
   LISTS_NOT_LOADED: { hint: ['Check the internet connection. Then run the command again.', '检查网络连接，然后再运行一次这个命令。'] },
@@ -101,6 +102,7 @@ export interface Command {
 export const OPTIONS: Record<string, { value: string | null; what: Two }> = {
   image: { value: 'ID', what: ['the Armbian image, from "images"; the recommended one when left out', 'Armbian 映像，编号见 images；省略时用推荐的'] },
   drive: { value: 'ID', what: ['the card or drive to write, from "devices"', '要写入的卡或硬盘，编号见 devices'] },
+  iso: { value: 'PATH', what: ['the Windows ISO on this computer; when left out, a person chooses it in the app', '这台电脑上的 Windows ISO；省略时由人在应用里选择'] },
   timeout: { value: 'SECONDS', what: ['give up after so long', '超过这个时间就放弃'] },
   'until-started': { value: null, what: ['end when Start was clicked, not when the job is done', '点了“开始”就结束，不等任务完成'] },
   lines: { value: 'N', what: ['so many lines, 200 at most', '行数，最多 200'] },
@@ -114,17 +116,17 @@ export const OPTIONS: Record<string, { value: string | null; what: Two }> = {
 };
 export const GLOBAL = ['json', 'text', 'lang', 'help'];
 
-const human: Two = ['A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.\nWhat has to be chosen in the app, such as the Windows file, it waits for too.\nEnding the command before Start was clicked takes the request back.',
-  '写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。\n需要在应用里选择的内容（例如 Windows 文件），它也会等。\n在点“开始”之前结束命令，请求就会撤回。'];
+const human: Two = ['A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.\nWhat has to be chosen in the app, such as the Windows file without --iso, it waits for too.\nEnding the command before Start was clicked takes the request back.',
+  '写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。\n需要在应用里选择的内容（例如没有用 --iso 指定的 Windows 文件），它也会等。\n在点“开始”之前结束命令，请求就会撤回。'];
 export const COMMANDS: Command[] = [
   { name: 'status', args: [], options: [], what: ['the app, the board on USB, what is running', '应用、USB 上的开发板、正在做什么'], examples: ['maskrom-studio status'] },
   { name: 'boards', args: ['[BOARD]'], options: [], what: ['the boards, or the tasks of one', '开发板列表，或一块开发板的任务'], examples: ['maskrom-studio boards', 'maskrom-studio boards tspi3m'] },
   { name: 'connect', args: ['BOARD'], options: [], what: ['how to connect the board in MaskROM mode', '怎样以 MaskROM 模式连接开发板'], examples: ['maskrom-studio connect tspi3m'] },
   { name: 'devices', args: [], options: [], what: ['what is plugged in: board, cards and drives, serial ports', '已接上的设备：开发板、卡和硬盘、串口'], examples: ['maskrom-studio devices'] },
   { name: 'images', args: ['BOARD'], options: [], what: ['firmware, Windows and Armbian for the board', '开发板可用的固件、Windows 和 Armbian'], examples: ['maskrom-studio images tspi3m'] },
-  { name: 'plan', args: ['BOARD', 'TASK'], options: ['image', 'drive'], what: ['what would be written and erased', '会写入和清除什么'], more: ['Writes nothing. The pages of the app show the same choice.', '不写入任何内容。应用的页面会显示同样的选择。'], examples: ['maskrom-studio plan tspi3m windows', 'maskrom-studio plan rock4d armbian --drive ID'] },
-  { name: 'download', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'timeout'], what: ['download and check what the plan needs', '下载并检查计划需要的文件'], examples: ['maskrom-studio download tspi3m armbian'] },
-  { name: 'request', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'timeout', 'until-started'], what: ['ask in the app to do it; a person starts it there', '在应用里请求执行，由人在那里开始'], more: human, examples: ['maskrom-studio request tspi3m windows', 'maskrom-studio request tspi3m upgrade --until-started --timeout 600'] },
+  { name: 'plan', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso'], what: ['what would be written and erased', '会写入和清除什么'], more: ['Writes nothing. The pages of the app show the same choice.', '不写入任何内容。应用的页面会显示同样的选择。'], examples: ['maskrom-studio plan tspi3m windows', 'maskrom-studio plan rock4d armbian --drive ID'] },
+  { name: 'download', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout'], what: ['download and check what the plan needs', '下载并检查计划需要的文件'], examples: ['maskrom-studio download tspi3m armbian'] },
+  { name: 'request', args: ['BOARD', 'TASK'], options: ['image', 'drive', 'iso', 'timeout', 'until-started'], what: ['ask in the app to do it; a person starts it there', '在应用里请求执行，由人在那里开始'], more: human, examples: ['maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso', 'maskrom-studio request tspi3m upgrade --until-started --timeout 600'] },
   { name: 'wait', args: [], options: ['timeout'], what: ['wait until the request or job in the app has ended', '等待应用里的请求或任务结束'], more: ['Whoever began it. When it ended already, it says how.', '不管是谁开始的。如果已经结束，会说明结果。'], examples: ['maskrom-studio wait', 'maskrom-studio wait --timeout 3600'] },
   { name: 'withdraw', args: [], options: [], what: ['take back a request nobody confirmed yet', '撤回还没有人确认的请求'], examples: ['maskrom-studio withdraw'] },
   { name: 'log', args: [], options: ['lines'], what: ['the last lines of the job\'s log', '任务日志的最后几行'], examples: ['maskrom-studio log --lines 100'] },

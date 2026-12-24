@@ -258,3 +258,59 @@ describe('an assistant and command lines at once', () => {
     expect((await say(MCP, 'progress')).result).toMatchObject({ state: 'waiting_for_person', yours: true });
   });
 });
+
+describe('a Windows ISO named by its path', () => {
+  const ISO = '/home/me/Win11_23H2_ARM64.iso';
+  const calls = (p: Opened, name: string) => p.calls.filter(([n]) => n === name).length;
+  it('is on the page as if the person had picked it, and nothing is left to choose', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350e);
+    await p.assistant.connect();
+    const r = await plan(p, 'tspi3m', 'windows', { iso: ISO });
+    expect(r).toMatchObject({ ok: true });
+    expect(r.result.missing).toBeUndefined();
+    expect(r.result.digest).toBeTruthy();
+    expect(JSON.stringify(r.result), 'the folder is not told').not.toContain('/home/me');
+    expect(calls(p, 'pickWindows'), 'no dialog').toBe(0);
+    await p.until(() => p.$('#s-win-ok') || p.$('#maskrom-live'), 'the file on the page');
+    // The same plan again reads nothing anew; the request finds the very same thing.
+    expect((await plan(p, 'tspi3m', 'windows', { iso: ISO })).result.digest).toBe(r.result.digest);
+    expect(calls(p, 'ai.windowsAt')).toBe(1);
+  });
+  it('the last page shows the whole path and who named it, and the click stays the person\'s', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350e);
+    await p.assistant.connect();
+    await plan(p, 'tspi3m', 'windows', { iso: ISO });
+    for (let i = 0; i < 4 && !p.$('#s-confirm-page'); i++) { await p.next(); }
+    await p.until(() => p.$('#confirm-file'), 'the file');
+    expect(p.$('#confirm-file')!.textContent).toBe(`${ISO} (chosen by "Claude")`);
+    expect(p.$<HTMLInputElement>('#s-understand')!.checked).toBe(false);
+  });
+  it('a file that is another one now is read again, and the plan before does not count', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350e);
+    await p.assistant.connect();
+    const choice = { board: 'tspi3m', task: 'windows', iso: ISO };
+    const r = await p.assistant.say({ method: 'plan', choice });
+    p.isoChanged(true);
+    expect(await p.assistant.say({ method: 'request', choice, digest: r.result.digest })).toMatchObject({ ok: false, code: 'PLAN_CHANGED' });
+    expect(calls(p, 'ai.windowsAt')).toBe(2);
+  });
+  it('one answer whatever is wrong with the path; the page says the reason', async () => {
+    const p = await page({ lang: 'en' });
+    await p.assistant.connect();
+    for (const iso of ['/home/me/gone.iso', '/home/me/text.iso']) expect(await plan(p, 'tspi3m', 'windows', { iso })).toEqual({ ok: false, code: 'ISO_NOT_USED' });
+    await p.until(() => /There is no file at this path/.test(p.text()), 'the reason, on the page');
+  });
+  it('is for Windows only, and does not replace a file the person picked without a question', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350e);
+    await p.assistant.connect();
+    expect(await plan(p, 'tspi3m', 'armbian', { iso: ISO })).toMatchObject({ ok: false, code: 'BAD_ARGUMENTS' });
+    await pickBoard(p, 'tspi3m');
+    await p.next(); await p.click('#s-task-windows'); await p.click('#s-win'); await p.until(() => p.$('#s-win-ok'), 'the file');
+    expect(await plan(p, 'tspi3m', 'windows', { iso: '/home/me/other.iso' })).toMatchObject({ ok: true, result: { state: 'waiting_for_person' } });
+    expect(calls(p, 'ai.windowsAt')).toBe(0);
+  });
+});

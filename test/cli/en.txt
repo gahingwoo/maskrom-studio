@@ -37,15 +37,16 @@ Help for one command: maskrom-studio help COMMAND
 --- exit 0
 
 $ maskrom-studio help request
-maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 ask in the app to do it; a person starts it there
 A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
-What has to be chosen in the app, such as the Windows file, it waits for too.
+What has to be chosen in the app, such as the Windows file without --iso, it waits for too.
 Ending the command before Start was clicked takes the request back.
 
 Options
   --image ID         the Armbian image, from "images"; the recommended one when left out
   --drive ID         the card or drive to write, from "devices"
+  --iso PATH         the Windows ISO on this computer; when left out, a person chooses it in the app
   --timeout SECONDS  give up after so long
   --until-started    end when Start was clicked, not when the job is done
   --json             answer in JSON; the default when the output is no terminal
@@ -54,7 +55,7 @@ Options
   --help             help for the command
 
 Examples
-  maskrom-studio request tspi3m windows
+  maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso
   maskrom-studio request tspi3m upgrade --until-started --timeout 600
 --- exit 0
 
@@ -217,6 +218,26 @@ Still missing
 - the Windows file: choose it in the app, page "What to do"
 * Windows 11 23H2 ARM64  https://example.com/a.iso
 --- exit 0
+
+$ maskrom-studio plan tspi3m windows --iso /home/me/win.iso
+Board              JLCLab (LCKFB) TaishanPi 3M
+Task               Windows
+Erases             Everything on the eMMC
+Written to         the board's eMMC
+Space needed here  3.1 GB (40 GB free)
+Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+Ready. Ask for it with: maskrom-studio request tspi3m windows --iso /home/me/win.iso
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows --iso /home/me/no.iso
+--- stderr
+Not done: The app cannot use the file at this path. [ISO_NOT_USED]
+The reason is in the app, on the page "What to do". It has to be a Windows ISO on this computer.
+--- exit 1
 
 $ maskrom-studio download tspi3m windows
 Done: Windows is on the board.

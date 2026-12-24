@@ -45,7 +45,7 @@ that job in every client.
 | `get_connection_steps` | Port, cable, key or pads, in order |
 | `list_releases` | Firmware, Windows tools, Armbian images |
 | `list_drives` | Cards and USB drives that can be written |
-| `plan_task` | What is written and erased, what is missing, a plan id |
+| `plan_task` | What is written and erased, what is missing, a plan id. `iso` names a Windows ISO on this computer by its path |
 | `show_step` | Opens a page of Simple mode and marks one control. Not the Confirm page |
 | `download` | Fills the cache with everything the plan needs and checks the Windows file |
 | `request_start` | Reads the board, then asks the person |

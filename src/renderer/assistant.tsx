@@ -18,7 +18,7 @@ import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode'
 import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
-import type { ArmbianChoice, Releases, Served } from '../shared/ipc';
+import type { ArmbianChoice, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { BUILT_IN_GATE } from '../shared/maskrom-host';
 import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
@@ -55,6 +55,8 @@ export interface Host {
   /** The file this task needs from the person, and the button that chooses it. */
   needsFile: 'windows' | 'factory' | null;
   chooseFile(): void;
+  /** Puts a Windows file on the page as if the person had picked it, or shows why it cannot be used. */
+  takeWindows(r: WindowsChoice | { error: string }): void;
   toSimple(): void;
   /** Gets what else the job needs (drivers, tools) and checks the chosen file; an error, or null. */
   fetchMore(): Promise<string | null>;
@@ -74,7 +76,7 @@ export interface Host {
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
-  file: { name: string; refuse: string | null; code?: ErrorCode } | null;
+  file: { name: string; refuse: string | null; code?: ErrorCode; /** Named by a program: the path as it gave it, and which reading of the file this is. */ named?: { asked: string; token: string } } | null;
   imageIds: string[];
   image: ArmbianChoice | null;
   usesFresh: boolean;
@@ -247,6 +249,7 @@ export function useAssistant(host: Host) {
     if (later) return no('TASK_NOT_OFFERED', asData('app', later));
     if (c.image !== undefined && c.task !== 'armbian') return no('BAD_ARGUMENTS', asData('app', 'image is for the task armbian only'));
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
+    if (c.iso !== undefined && c.task !== 'windows') return no('BAD_ARGUMENTS', asData('app', 'iso is for the task windows only'));
     // What the person chose stays: a plan that agrees fills in the rest, one that contradicts is a question to the person.
     const other = contradiction(c);
     if (other && !agreed && (own.current || atConfirm())) return askChange(client, c, other);
@@ -268,6 +271,21 @@ export function useAssistant(host: Host) {
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };
     if (!await settled() || h().listMissing) return no('LISTS_NOT_LOADED');
+    if (c.iso !== undefined) {
+      const there = h().file;
+      // A file the person picked themselves is not replaced without a question.
+      if (there && !there.named && !agreed) return askChange(client, c, { from: cleanText(there.name, 120), to: cleanText(c.iso.split(/[\\/]/).pop() ?? '', 120) });
+      if (there?.named?.asked !== c.iso || !(await api.ai!.windowsSame(there.named.token))) {
+        const r = await api.ai!.windowsAt(c.iso, b.soc, client.name);
+        h().takeWindows(r);
+        await pause(200);
+        if ('error' in r) {
+          // The page says the reason; the program gets one answer for all of them, for it could look through the disk with them.
+          if (!atConfirm() && h().page !== 2) h().goTo(2);
+          return no('ISO_NOT_USED');
+        }
+      }
+    }
     if (c.task === 'armbian') {
       const there = h().choice.image;
       const id = c.image ?? ((own.current || atConfirm()) && there && h().imageIds.includes(there) ? there : h().imageIds[0]);

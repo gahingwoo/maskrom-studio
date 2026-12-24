@@ -127,6 +127,8 @@ export interface WindowsChoice {
   editions: EditionInfo[];
   /** The SoC the editions were checked for (the chosen board's): 24H2 and later only on one with ARMv8.1. */
   soc: Soc;
+  /** Named by an assistant or the command line and not picked by the person: `asked` as it was named, `path` the file it leads to. */
+  named?: { asked: string; path: string; by: string };
 }
 
 /** One Armbian image of the board (an offer of the index), as its .sha, .asc, file name and .xz index say. */
@@ -262,6 +264,10 @@ export interface AiApi {
   set(on: boolean): Promise<AiInfo | { error: string }>;
   /** The person's answer to "Allow", for the program shown (AiState.asks.key). */
   allow(key: string, yes: boolean): Promise<void>;
+  /** The Windows ISO at a path an allowed program named (main/iso-path.ts); `by`: its name. */
+  windowsAt(path: string, soc: Soc, by: string): Promise<WindowsChoice | { error: string }>;
+  /** Whether that file is still the one that was read. */
+  windowsSame(token: string): Promise<boolean>;
   onState(cb: (s: AiState) => void): () => void;
   /** The page answers each request once. */
   onRequest(cb: (n: number, req: PageRequest) => void): () => void;

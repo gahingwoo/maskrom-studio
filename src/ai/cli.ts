@@ -25,6 +25,8 @@ export interface Io {
   columns?: () => number;
   /** Ctrl+C. */
   stop?: AbortSignal;
+  /** The whole path of a file named from the folder the command runs in. */
+  whole?: (path: string) => string;
   /** Opens the app's window; false: not from here. */
   open?: () => Promise<boolean>;
 }
@@ -65,7 +67,7 @@ const langOf = (x: string | undefined): Lang | null => { const m = LANG.exec(x ?
 
 function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>) => string): Asked {
   const words: string[] = [], opts: Record<string, string> = {}, flags = new Set<string>(), given: string[] = [];
-  const valued = ['image', 'drive', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'json', 'text', 'help'];
+  const valued = ['image', 'drive', 'iso', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'json', 'text', 'help'];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '-h') { flags.add('help'); continue; }
     if (argv[i] === '-v' || argv[i] === '--version') { words.unshift('version'); continue; }
@@ -335,10 +337,10 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       }
       default:
     }
-    const args = { board: a, task: b, ...(opts.image !== undefined ? { image: opts.image } : {}), ...(opts.drive !== undefined ? { drive: opts.drive } : {}) };
+    const args = { board: a, task: b, ...(opts.image !== undefined ? { image: opts.image } : {}), ...(opts.drive !== undefined ? { drive: opts.drive } : {}), ...(opts.iso !== undefined ? { iso: io.whole?.(opts.iso) ?? opts.iso } : {}) };
     if (name === 'plan') {
       const d = await get('plan_task', args);
-      const again = [a, b, ...['image', 'drive'].filter((k) => opts[k] !== undefined).map((k) => `--${k} ${opts[k]}`)].join(' ');
+      const again = [a, b, ...['image', 'drive', 'iso'].filter((k) => opts[k] !== undefined).map((k) => `--${k} ${/[^\w./:\\-]/.test(opts[k]) ? `"${opts[k]}"` : opts[k]}`)].join(' ');
       answer(d, `${VIEWS.plan(d, look())}${d.plan_id ? `\n${w('ready', { x: again })}\n` : ''}`);
       return 0;
     }

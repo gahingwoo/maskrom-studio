@@ -27,11 +27,13 @@ maskrom-studio devices
 
 ```sh
 #!/bin/sh
-maskrom-studio request tspi3m windows --timeout 7200 || exit 1
+maskrom-studio request tspi3m windows --iso ~/Downloads/Win11_23H2_ARM64.iso --timeout 7200 || exit 1
 echo "Windows 已写入开发板"
 ```
 
-命令会一直等：等人选好 Windows 文件、勾选方框、点**开始**，再等写入完成。
+ISO 必须在这台电脑上，不能在网络驱动器上。窗口会显示它的完整路径。不加 `--iso` 时，由人在应用里选择文件。
+
+命令会一直等：等人勾选方框、点**开始**，再等写入完成。
 在点**开始**之前按 Ctrl+C，请求会撤回；之后按，写入会继续。
 
 想在写入时做别的事：

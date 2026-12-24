@@ -103,6 +103,8 @@ const api: ImagerApi = {
     clients: () => ipcRenderer.invoke('ai:clients'),
     addToClient: (id) => ipcRenderer.invoke('ai:add-client', id),
     allow: (key, yes) => ipcRenderer.invoke('ai:allow', key, yes === true),
+    windowsAt: (path, soc, by) => ipcRenderer.invoke('ai:windows-at', path, soc, by),
+    windowsSame: (token) => ipcRenderer.invoke('ai:windows-same', token),
     onState: (cb) => on<AiState>('ai:changed', cb),
     onRequest: (cb) => on<{ n: number; req: PageRequest }>('ai:request', ({ n, req }) => cb(n, req)),
     reply: (n, answer) => ipcRenderer.send('ai:reply', n, answer),

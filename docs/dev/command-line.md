@@ -37,9 +37,11 @@ removes it again.
 ## Why this does not open a new way in
 
 - Electron's fuse "run as Node" was on before: the assistants' launcher needs
-  it. No fuse, entitlement or signature changes. With it another program of the
-  same account can run its own code under the app's name. It gets no rights the
-  account does not have, and no way past "Allow" or the click on **Start**
+  it. The command needed no change to a fuse, entitlement or signature;
+  `NODE_OPTIONS` and `--inspect` are switched off in the packages. With "run as
+  Node" another program of the same account can run its own code under the app's
+  name. It gets no rights the account does not have, and no way past "Allow" or
+  the click on **Start**
   ([threat model](ai-control-security.md), I2 and J4).
 - On macOS such code could use what the person allowed the app, such as access
   to removable drives. Look at this again before the app gets a Developer ID; a

@@ -81,8 +81,11 @@ export function dataLines(from: string, lines: string[], want: number): { lines:
   return { lines: out, ...(out.length < lines.length ? { left_out: lines.length - out.length } : {}) };
 }
 
-/** One request of an assistant: a board, one of Simple mode's tasks, and for two of them an Armbian image or a drive. */
-export interface Choice { board: BoardId; task: SimpleTask; image?: string; drive?: string }
+/**
+ * One request of an assistant: a board, one of Simple mode's tasks, and for some of them an Armbian image, a drive, or
+ * the path of a Windows ISO on this computer, the one path there is (main/iso-path.ts).
+ */
+export interface Choice { board: BoardId; task: SimpleTask; image?: string; drive?: string; iso?: string }
 
 /**
  * Text without what hides or reorders it: control characters (line ends stay), zero-width and direction

@@ -417,7 +417,7 @@ export class AiServer {
       case 'explain_error': return isErrorCode(a.code) ? { ok: true, result: { ...explain(a.code, this.o.lang()) } } : { ok: false, code: 'BAD_ARGUMENTS' };
       case 'get_progress': return this.progress(c, client, a.wait_seconds ?? 0);
       case 'plan_task': {
-        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}) };
+        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}) };
         const r = await this.o.page({ method: 'plan', client, choice });
         if (!r.ok) return r;
         const { digest, ...result } = r.result;

@@ -1768,6 +1768,11 @@ export const MESSAGES: Dict = {
 export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
   // First: some start like a more general sentence below.
   ...FAULT_PATTERNS,
+  [/^The path of the Windows ISO has to be the whole path of a file on this computer\./, d('', 'Windows ISO 的路径必须是这台电脑上文件的完整路径。')],
+  [/^The Windows ISO is on another computer or a network drive\./, d('', 'Windows ISO 在另一台电脑或网络驱动器上，请先复制到这台电脑。')],
+  [/^The path does not lead to a file with the ending \.iso\./, d('', '这个路径不是扩展名为 .iso 的文件。')],
+  [/^There is no file at this path\./, d('', '这个路径下没有文件。')],
+  [/^You have no permission to read this file\./, d('', '你没有读取这个文件的权限。')],
   [/^This drive is larger than most SD cards and USB sticks\./, d('', '这块盘比常见的 SD 卡和 U 盘都大，请确认它就是你要写的那块。')],
   [/^This drive is not removable\./, d('', '这块盘不是可移动磁盘，请确认它不是你正在使用的磁盘。')],
   [/^Google Chrome could not be downloaded from dl\.google\.com \((.*?)\)\. Try again/, d('', '无法从 dl.google.com 下载 Google Chrome（$1）。请重试，或者不装它：关闭“精简 Windows（推荐）”，或在高级模式里只取消 Chrome。没有写入任何内容。')],

@@ -20,6 +20,8 @@ export const FLOW_MESSAGES: Dict = {
   'cf.now.empty': d('Nothing was found on it. Whatever is there will be gone.', '没有找到分区。上面如果有内容，都会清除。'),
   'cf.now.fw': d('Only the boot firmware is replaced. Systems and files stay.', '只替换启动固件，系统和文件都保留。'),
   'cf.install': d('Installed', '安装'),
+  'cf.file': d('Windows file', 'Windows 文件'),
+  'cf.file.by': d('(chosen by "{name}")', '（由“{name}”选择）'),
   'cf.from': d('{what}, from {file}', '{what}，来自 {file}'),
   'cf.time': d('Time', '耗时'),
   'cf.time.write': d('About {n} minutes to write.', '写入约 {n} 分钟。'),

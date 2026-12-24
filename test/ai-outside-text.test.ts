@@ -135,6 +135,7 @@ describe('the skill file for assistants', () => {
     expect(skill.indexOf('**Look.**')).toBeLessThan(skill.indexOf('**Request.**'));
   });
   it('no function takes free text that could carry an order back', () => {
-    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) expect(['board', 'task', 'image', 'drive', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
+    // `iso` is a path that is refused unless it leads to a file here, and shown to the person whole (iso-path.test.ts).
+    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) expect(['board', 'task', 'image', 'drive', 'iso', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
   });
 });

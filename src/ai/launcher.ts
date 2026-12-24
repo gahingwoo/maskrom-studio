@@ -6,7 +6,7 @@
 // starts nothing but the app's own window ("open"), and never touches a
 // board, a disk or the network.
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { AppClient } from './client';
 import { runCli } from './cli';
 import { serveMcp } from './mcp';
@@ -48,6 +48,8 @@ else {
   runCli(args, app, {
     out: (s) => stdout.write(s), err: (s) => stderr.write(s), tty: !!stdout.isTTY, errTty: !!stderr.isTTY && !dumb,
     color: !!stdout.isTTY && !dumb && !process.env.NO_COLOR, columns: () => stderr.columns || 80, stop: stop.signal, open: openApp,
+    // An address or a path to another computer goes on as it is: the app refuses it.
+    whole: (p) => (isAbsolute(p) || /^\w[\w+.-]+:\/\//.test(p) || /^[\\/]{2}/.test(p) ? p : resolve(p)),
   }, lang, version)
     .then((code) => { process.exitCode = code; }, (e: unknown) => { stderr.write(`${String((e as Error)?.message ?? e)}\n`); process.exitCode = 1; })
     .finally(() => app.close());

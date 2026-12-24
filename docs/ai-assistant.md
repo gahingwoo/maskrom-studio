@@ -50,7 +50,8 @@ on.
 The assistant can never:
 
 - start, confirm or stop a write,
-- choose a file for you, or see your folders,
+- see your folders. It can name one file, the Windows ISO, by its path. The
+  window then shows the whole path and who chose it,
 - change a setting of the app.
 
 If your assistant can run commands (Claude Code, for example), do not approve

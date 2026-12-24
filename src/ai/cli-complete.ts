@@ -17,26 +17,29 @@ const values = (c: Command, n: number): string[] => {
   return a === 'BOARD' ? SIMPLE_BOARDS : a === 'TASK' ? TASKS : a === 'SHELL' ? SHELLS : a === 'COMMAND' ? first : [];
 };
 const VALUES: Record<string, string> = { lang: 'en zh-CN' };
-const noFile = Object.keys(OPTIONS).filter((k) => OPTIONS[k].value && !VALUES[k]).map((k) => `--${k}`);
+/** Options that name a file: the shell's own completion of files. */
+const FILES = ['iso'];
+const noFile = Object.keys(OPTIONS).filter((k) => OPTIONS[k].value && !VALUES[k] && !FILES.includes(k)).map((k) => `--${k}`);
+const named = [...noFile, '--lang', ...FILES.map((k) => `--${k}`)];
 
 /** bash and zsh: `c` the command, `n` the number of words after it. */
-function posix(reply: (words: string) => string): string {
+function posix(reply: (words: string) => string, files: string): string {
   const one = (c: Command) => {
     const by = c.args.map((_a, n) => values(c, n)).map((v, n) => (v.length ? `      ${n}) w="${v.join(' ')}" ;;\n` : '')).join('');
     return `    "${c.name}")\n      o="${options(c).join(' ')}"\n${by ? `      case $n in\n${by}      esac\n` : ''}      ;;\n`;
   };
-  return `  case "$prev" in\n    --lang) ${reply('en zh-CN')}; return ;;\n    ${noFile.join('|')}) return ;;\n  esac\n`
+  return `  case "$prev" in\n    --lang) ${reply('en zh-CN')}; return ;;\n    ${FILES.map((k) => `--${k}`).join('|')}) ${files}; return ;;\n    ${noFile.join('|')}) return ;;\n  esac\n`
     + `  local w="" o=""\n  case "$c" in\n    "") w="${first.join(' ')}" ;;\n    serial) w="${serial.join(' ')}" ;;\n${shown.map(one).join('')}  esac\n  case "$cur" in\n    -*) ${reply('$o')} ;;\n    *) ${reply('$w')} ;;\n  esac\n`;
 }
 /** Finds the command and counts the words after it: options do not count, nor does the value of one. */
-const words = (from: string, to: string, at: string) => `  local c="" n=0 i skip=0 x\n  for ((i = ${from}; i < ${to}; i++)); do\n    x="${at}"\n    if ((skip)); then skip=0; continue; fi\n    case "$x" in\n      ${[...noFile, '--lang'].join('|')}) skip=1 ;;\n      -*) ;;\n`
+const words = (from: string, to: string, at: string) => `  local c="" n=0 i skip=0 x\n  for ((i = ${from}; i < ${to}; i++)); do\n    x="${at}"\n    if ((skip)); then skip=0; continue; fi\n    case "$x" in\n      ${named.join('|')}) skip=1 ;;\n      -*) ;;\n`
   + `      *) if [[ -z "$c" ]]; then c="$x"; elif [[ "$c" == serial ]]; then c="serial $x"; else n=$((n + 1)); fi ;;\n    esac\n  done\n`;
 
 const BASH = `# maskrom-studio completion for bash
 _maskrom_studio() {
   local cur="\${COMP_WORDS[COMP_CWORD]}" prev="\${COMP_WORDS[COMP_CWORD-1]}"
   COMPREPLY=()
-${words('1', 'COMP_CWORD', '${COMP_WORDS[i]}')}${posix((x) => `COMPREPLY=($(compgen -W "${x}" -- "$cur"))`)}}
+${words('1', 'COMP_CWORD', '${COMP_WORDS[i]}')}${posix((x) => `COMPREPLY=($(compgen -W "${x}" -- "$cur"))`, 'compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -f -- "$cur"))')}}
 complete -F _maskrom_studio maskrom-studio
 `;
 
@@ -44,7 +47,7 @@ const ZSH = `#compdef maskrom-studio
 # maskrom-studio completion for zsh
 _maskrom_studio() {
   local cur="\${words[CURRENT]}" prev="\${words[CURRENT-1]}"
-${words('2', 'CURRENT', '${words[i]}')}${posix((x) => `compadd -- \${=:-${x}}`)}}
+${words('2', 'CURRENT', '${words[i]}')}${posix((x) => `compadd -- \${=:-${x}}`, '_files')}}
 if [[ "\${funcstack[1]}" == _maskrom_studio ]]; then _maskrom_studio "$@"; else compdef _maskrom_studio maskrom-studio; fi
 `;
 
@@ -63,7 +66,7 @@ const FISH = () => {
       const v = values(c, n);
       if (v.length) add(`${seen}; and ${n ? '' : 'not '}__fish_seen_subcommand_from ${values(c, 0).join(' ')}${n ? `; and not __fish_seen_subcommand_from ${v.join(' ')}` : ''}`, `-a ${quote(v.join(' '))}`);
     });
-    for (const k of c.options) add(seen, `-l ${k}${OPTIONS[k].value ? ' -x' : ''} -d ${quote(OPTIONS[k].what[0])}`);
+    for (const k of c.options) add(seen, `-l ${k}${FILES.includes(k) ? ' -r -F' : OPTIONS[k].value ? ' -x' : ''} -d ${quote(OPTIONS[k].what[0])}`);
   }
   for (const k of GLOBAL) out.push(`complete -c maskrom-studio -l ${k}${VALUES[k] ? ` -x -a ${quote(VALUES[k])}` : ''} -d ${quote(OPTIONS[k].what[0])}`);
   return `${out.join('\n')}\n`;
@@ -80,7 +83,7 @@ ${shown.map((c) => `    '${c.name}' = @{ o = ${ps(options(c))}; a = @(${c.args.m
   foreach ($e in @($ast.CommandElements | Select-Object -Skip 1 | Where-Object { $_.Extent.EndOffset -lt $cursor })) {
     $x = $e.ToString(); $prev = $x
     if ($skip) { $skip = $false; continue }
-    if (${ps([...noFile, '--lang'])} -contains $x) { $skip = $true; continue }
+    if (${ps(named)} -contains $x) { $skip = $true; continue }
     if ($x.StartsWith('-')) { continue }
     if ($c -eq '') { $c = $x } elseif ($c -eq 'serial') { $c = "serial $x" } else { $n++ }
   }

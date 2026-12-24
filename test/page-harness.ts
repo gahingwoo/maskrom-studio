@@ -54,6 +54,8 @@ export interface Opened {
   hand: (sel: string) => Promise<void>;
   /** An assistant is connected (or not); `say` puts a call to the page as the main process does. */
   assistant: { connect: (name?: string) => Promise<void>; leave: () => Promise<void>; say: (req: Record<string, unknown>) => Promise<{ ok: boolean; code?: string; result: Record<string, unknown>; details?: { untrusted_text: string } }> };
+  /** The Windows ISO a program named is another file now. */
+  isoChanged: (x: boolean) => void;
   /** The board on USB (its product ID), or none. */
   plug: (pid: number | null) => void;
   /** The boot log, as the main process sends it. */
@@ -77,6 +79,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   const page_ = { state: (_s: unknown) => {}, request: (_n: number, _r: unknown) => {} };
   const serialNow = { state: { open: null, problem: null, request: null, readAsk: null, readers: [] } as SerialState, onState: (_s: SerialState) => {}, onLines: (_l: Lines) => {} };
   const waiting = new Map<number, (a: never) => void>();
+  const changed = { iso: false };
   let usb: Array<{ vendorId: number; productId: number }> = [];
   const base = {
     platform, version: '0.5.0', dataDir: '~/data', systemLocale: 'en-NZ', timeZone: 'Pacific/Auckland',
@@ -88,7 +91,9 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     onProgress: off, onUsbChoice: off, commandLine: { state: async () => null, set: async () => ({ now: null, error: null }) },
     ai: { computer: async () => ({ words: 'Linux arm64', windowsOnArm: false, freeBytes: 5e10, online: true }), state: async () => ai,
       set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
-      clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true } as never,
+      clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true,
+      windowsAt: async (path: string, soc: never, by: string) => (/gone|text/.test(path) ? { error: 'There is no file at this path.' } : { ...windowsFile(soc), token: `at ${path} ${calls.push(['ai.windowsAt', [path, soc, by]])}`, fileName: path.split(/[\\/]/).pop()!, named: { asked: path, path, by } }),
+      windowsSame: async (token: string) => { calls.push(['ai.windowsSame', [token]]); return !changed.iso; } } as never,
     serial: { get: async () => ({ state: serialNow.state, log: { lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), ports: async () => [{ id: 'p1', name: 'FT232R USB UART', path: '/dev/ttyUSB0' }, { id: 'p2', name: 'Debug Probe', path: '/dev/ttyACM0' }],
       open: async (...a: unknown[]) => { calls.push(['serial.open', a]); }, close: async () => { calls.push(['serial.close', []]); }, clear: async () => { calls.push(['serial.clear', []]); }, save: async () => null,
       refuse: async (...a: unknown[]) => { calls.push(['serial.refuse', a]); }, allowRead: async (...a: unknown[]) => { calls.push(['serial.allowRead', a]); },
@@ -156,7 +161,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     state: async (s) => { serialNow.state = { ...serialNow.state, ...s }; serialNow.onState(serialNow.state); await pause(100); },
     lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(100); },
   };
-  return { serial, hand, assistant, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
+  return { serial, hand, assistant, isoChanged: (x) => { changed.iso = x; }, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
     next: () => click('.pf-v6-c-wizard__footer button.pf-m-primary') };
 }
 export const css = () => readFileSync(join(root, 'src/renderer/app.css'), 'utf8');
