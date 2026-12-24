@@ -57,7 +57,7 @@ Options
   --help             help for the command
 
 Examples
-  maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso
+  maskrom-studio request tspi3m windows
   maskrom-studio request tspi3m upgrade --until-started --timeout 600
 --- exit 0
 
@@ -232,7 +232,7 @@ Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
 Windows   Win11_23H2_Arm64.iso
 Firmware  0.6.3
 
-Ready. Ask for it with: maskrom-studio request tspi3m windows --iso /home/me/win.iso
+Ready. Ask for it with: maskrom-studio install tspi3m windows --iso /home/me/win.iso
 --- exit 0
 
 $ maskrom-studio plan tspi3m windows --iso /home/me/no.iso
@@ -298,16 +298,17 @@ Working: Write Windows 42%, 3 min left
 --- exit 0
 
 $ maskrom-studio help install
-maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 put it on the board: asks in the app, where a person clicks Start, and waits for the end
 A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
-What has to be chosen in the app, such as the Windows file, it waits for too.
+What has to be chosen in the app, such as the Windows file without --iso, it waits for too.
 Ending the command before Start was clicked takes the request back.
 When the app is closed, this command opens it.
 
 Options
   --image ID         the Armbian image, from "images"; the recommended one when left out
   --drive ID         the card or drive to write, from "devices"
+  --iso PATH         the Windows ISO on this computer; when left out, a person chooses it in the app
   --timeout SECONDS  give up after so long
   --until-started    end when Start was clicked, not when the job is done
   --json             answer in JSON, for scripts
@@ -316,7 +317,7 @@ Options
   --help             help for the command
 
 Examples
-  maskrom-studio install tspi3m windows
+  maskrom-studio install tspi3m windows --iso Win11_23H2_ARM64.iso
   maskrom-studio install rock4d armbian --drive ID
   maskrom-studio install tspi3m upgrade --until-started --timeout 600
 --- exit 0

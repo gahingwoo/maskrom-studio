@@ -166,7 +166,8 @@ describe('the port', () => {
 describe('an assistant and the boot log', () => {
   it('has four functions, and none that opens, closes or sends', () => {
     expect(TOOLS.map((t) => t.name).filter((n) => /port|serial/.test(n))).toEqual(['list_ports', 'request_port', 'read_serial', 'release_port']);
-    expect(JSON.stringify(TOOLS)).not.toMatch(/"(send|data|bytes|text|break|dtr|rts)":/);
+    // message_user has a text: it is shown to the person in the window and goes to no port.
+    expect(JSON.stringify(TOOLS.filter((x) => x.name !== 'message_user'))).not.toMatch(/"(send|data|bytes|text|break|dtr|rts)":/);
   });
   it('asks; the person opens; nothing opens by itself', async () => {
     const { r, id, call } = rig();
@@ -344,7 +345,7 @@ describe('the command line', () => {
     const r = await run(['serial', 'request', 'p1', '--speed', '115200'], { request_port: [ok({ state: 'waiting_for_person' })], list_ports: [ok({ log: { state: 'waiting_for_person' } }), ok({ log: { state: 'open' } })] });
     expect(r.code).toBe(0);
     expect(r.calls[0]).toEqual(['request_port', { port: 'p1', speed: 115200 }]);
-    expect((await run(['serial', 'request'], { request_port: [ok({ state: 'waiting_for_person' })], list_ports: [ok({ log: { state: 'closed' } })] })).code).toBe(1);
+    expect((await run(['serial', 'request'], { request_port: [ok({ state: 'waiting_for_person' })], list_ports: [ok({ log: { state: 'closed' } })] })).code).toBe(5);
     const f = await run(['serial', 'read', '--since', '4', '--follow'], { read_serial: [ok({ first_line: 5, next_since: 9, events: [], state: 'open' }), ok({ first_line: null, next_since: 9, events: [], state: 'closed', more: false })] });
     expect(f.code).toBe(0);
     expect(f.out.trim().split('\n')).toHaveLength(1);

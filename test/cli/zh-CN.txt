@@ -57,7 +57,7 @@ maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--time
   --help             这个命令的说明
 
 示例
-  maskrom-studio request tspi3m windows --iso Win11_23H2_ARM64.iso
+  maskrom-studio request tspi3m windows
   maskrom-studio request tspi3m upgrade --until-started --timeout 600
 --- exit 0
 
@@ -232,7 +232,7 @@ USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 
 Windows   Win11_23H2_Arm64.iso
 Firmware  0.6.3
 
-已准备好。提出请求：maskrom-studio request tspi3m windows --iso /home/me/win.iso
+已准备好。提出请求：maskrom-studio install tspi3m windows --iso /home/me/win.iso
 --- exit 0
 
 $ maskrom-studio plan tspi3m windows --iso /home/me/no.iso
@@ -298,16 +298,17 @@ Read back and compared.
 --- exit 0
 
 $ maskrom-studio help install
-maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--iso PATH] [--timeout SECONDS] [--until-started]
 装到开发板上：在应用里提出请求，由人在那里点“开始”，并等到结束
 写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
-需要在应用里选择的内容（例如 Windows 文件），它也会等。
+需要在应用里选择的内容（例如没有用 --iso 指定的 Windows 文件），它也会等。
 在点“开始”之前结束命令，请求就会撤回。
 应用没有打开时，这个命令会打开它。
 
 选项
   --image ID         Armbian 映像，编号见 images；省略时用推荐的
   --drive ID         要写入的卡或硬盘，编号见 devices
+  --iso PATH         这台电脑上的 Windows ISO；省略时由人在应用里选择
   --timeout SECONDS  超过这个时间就放弃
   --until-started    点了“开始”就结束，不等任务完成
   --json             用 JSON 回答，给脚本用
@@ -316,7 +317,7 @@ maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] 
   --help             这个命令的说明
 
 示例
-  maskrom-studio install tspi3m windows
+  maskrom-studio install tspi3m windows --iso Win11_23H2_ARM64.iso
   maskrom-studio install rock4d armbian --drive ID
   maskrom-studio install tspi3m upgrade --until-started --timeout 600
 --- exit 0
