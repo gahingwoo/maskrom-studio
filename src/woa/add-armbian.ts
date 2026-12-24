@@ -327,3 +327,47 @@ export async function runAddArmbian(io: AddIo, plan: AddPlan, o: { trustedBytes?
   }
   return { ok: true, unchecked };
 }
+
+// --- what the page shows --------------------------------------------------------
+
+export interface AddView {
+  /** The task can be chosen: a Windows is there and the room is enough. */
+  on: boolean;
+  /** The task is shown at all: the board has the slot. */
+  shown: boolean;
+  /** The table as read, in the order on the disk, the free ranges of 1 MiB and more between. */
+  rows: Array<{ kind: 'partition' | 'free'; index: number | null; name: string; firstLba: number; bytes: number; role: 'firmware' | 'windows' | 'armbian-goes-here' | null }>;
+  freeBytes: number;
+  needBytes: number;
+  missingBytes: number;
+  /** One sentence under the task: what is there and what is missing. */
+  en: string;
+  zh: string;
+  code: AddCode | 'ok';
+}
+
+/** The task as a page shows it before it is chosen. Never throws. */
+export function addArmbianView(o: Omit<AddInput, 'rand'>): AddView {
+  const none: AddView = { on: false, shown: true, rows: [], freeBytes: 0, needBytes: 0, missingBytes: 0, en: '', zh: '', code: 'ok' };
+  let room: Room;
+  try { room = lookForRoom(o); } catch (e) {
+    if (!(e instanceof AddError)) throw e;
+    return { ...none, shown: e.code !== 'board', en: e.en.replace(/ Nothing was written\.$/, ''), zh: e.zh.replace(/\s?未写入任何内容。$/, ''), code: e.code };
+  }
+  const sorted = [...room.table.partitions].sort((a, b) => a.firstLba - b.firstLba);
+  const rows: AddView['rows'] = [];
+  sorted.forEach((p, i) => {
+    rows.push({ kind: 'partition', index: p.index, name: p.name, firstLba: p.firstLba, bytes: (p.lastLba - p.firstLba + 1) * SECTOR, role: p.index === 1 ? 'firmware' : p.index === room.windows.index ? 'windows' : null });
+    const next = i + 1 < sorted.length ? sorted[i + 1].firstLba : room.table.lastUsable + 1;
+    const gap = next - p.lastLba - 1;
+    if (gap >= MIB) rows.push({ kind: 'free', index: null, name: '', firstLba: p.lastLba + 1, bytes: gap * SECTOR, role: room.free && room.free.firstLba >= p.lastLba + 1 && room.free.lastLba < next ? 'armbian-goes-here' : null });
+  });
+  const on = room.missingBytes === 0;
+  return {
+    on, shown: true, rows, freeBytes: room.freeBytes, needBytes: room.needBytes, missingBytes: room.missingBytes, code: on ? 'ok' : 'no-room',
+    en: on ? `Windows is installed. ${gb(room.freeBytes)} GB are free outside it; Armbian gets all of it (it needs ${gb(room.needBytes)} GB).`
+      : `Windows is installed. ${gb(room.freeBytes)} GB are free outside it; Armbian needs ${gb(room.needBytes)} GB, so ${gb(room.missingBytes)} GB are missing. Make Windows' partition smaller first.`,
+    zh: on ? `已安装 Windows。它之外有 ${gb(room.freeBytes)} GB 可用空间，全部给 Armbian（至少需要 ${gb(room.needBytes)} GB）。`
+      : `已安装 Windows。它之外有 ${gb(room.freeBytes)} GB 可用空间；Armbian 需要 ${gb(room.needBytes)} GB，还差 ${gb(room.missingBytes)} GB。请先缩小 Windows 分区。`,
+  };
+}

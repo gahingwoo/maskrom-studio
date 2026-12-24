@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AddError, lookForRoom, parseBackupGpt, planAddArmbian, runAddArmbian, type AddInput } from '../src/woa/add-armbian';
+import { addArmbianView, AddError, lookForRoom, parseBackupGpt, planAddArmbian, runAddArmbian, type AddInput } from '../src/woa/add-armbian';
 import { readArmbianImage, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64 } from '../src/woa/armbian-hybrid';
 import { woaBoard } from '../src/woa/boards';
 import { buildGpt, lastUsableLba, parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA, TYPE_ESP, TYPE_RK_FIRMWARE, type GptPartition, type NewPartition } from '../src/woa/gpt';
@@ -260,5 +260,23 @@ describe('running the plan', () => {
     const b = setup();
     const v = await runAddArmbian({ ...b.io, read: async (lba, k) => (lba === 1 ? new Uint8Array(k * SECTOR) : b.d.read(lba, k)) }, b.plan);
     expect(v).toMatchObject({ ok: false, code: 'verify', written: true });
+  });
+});
+
+describe('the task as the page shows it', () => {
+  it('shows the table, where Armbian goes, and is on only with a Windows and enough room', () => {
+    const ok = addArmbianView(disk([FW, ESP, MSR, win(WIN_FIRST + 40 * GIB - 1)]).input());
+    expect(ok).toMatchObject({ on: true, shown: true, code: 'ok', missingBytes: 0 });
+    expect(ok.rows.map((r) => r.role ?? r.kind)).toEqual(['firmware', 'partition', 'partition', 'windows', 'armbian-goes-here']);
+    expect(ok.en).toMatch(/^Windows is installed\. 18\.9 GB are free/);
+    const full = addArmbianView(disk([FW, ESP, MSR, win(END)]).input());
+    expect(full).toMatchObject({ on: false, shown: true, code: 'no-room' });
+    expect(full.en).toMatch(/4\.3 GB are missing\. Make Windows' partition smaller first\.$/);
+    expect(full.zh).toMatch(/还差 4\.3 GB。请先缩小 Windows 分区。$/);
+    const noWin = addArmbianView(disk([FW]).input());
+    expect(noWin).toMatchObject({ on: false, shown: true, code: 'no-windows' });
+    expect(noWin.en).not.toMatch(/Nothing was written/);
+    expect(noWin.zh).not.toMatch(/未写入/);
+    expect(addArmbianView({ ...disk([FW]).input(), board: woaBoard('tspi4m')! })).toMatchObject({ on: false, shown: false, code: 'board' });
   });
 });
