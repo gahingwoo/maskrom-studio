@@ -95,8 +95,8 @@ grep -q "Linux version" boot.txt && echo "Linux 已启动"
 | 位置 | 字段 |
 |---|---|
 | `install`、`request`、`wait` 结束时 | `state`、`message`、`checked`、`next`；`install` 和 `request` 还有 `board`、`task`、`seconds` |
-| `error` | `code`、`message`、`hint`、`details`、`partly_written`（`null` 表示不知道）；`install` 和 `request` 还有 `board`、`task`、`seconds` |
-| 一行进度 | `state`、`percent`、`stages`（`step`、`percent`、`time_left`）、`person_must`、`page`、`button`、`missing`、`job` |
+| `error` | `code`、`message`、`hint`、`details`、`partly_written`（`null` 表示不知道）、`failed_at`、`log_tail`、`kept`；`install` 和 `request` 还有 `board`、`task`、`seconds` |
+| 一行进度 | `state`、`percent`、`overall_percent`、`time_left`、`step_number`、`steps`、`stages`（`step`、`percent`、`time_left`）、`person_must`、`page`、`button`、`missing`、`job` |
 | `wait board` | `board.state`：`ready`、`none`，以及 `status` 里的其他值 |
 
 | 退出码 | 含义 | 接下来 |

@@ -33,6 +33,9 @@
     "args": [
       "$user/ai/launcher.js"
     ],
+    "cli": [
+      "--json"
+    ],
     "env": {
       "ELECTRON_RUN_AS_NODE": "1",
       "NODE_OPTIONS": ""

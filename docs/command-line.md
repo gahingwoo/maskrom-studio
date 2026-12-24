@@ -103,8 +103,8 @@ These fields stay as they are. Others may change.
 | Where | Fields |
 |---|---|
 | The end of `install`, `request`, `wait` | `state`, `message`, `checked`, `next`; with `install` and `request` also `board`, `task`, `seconds` |
-| `error` | `code`, `message`, `hint`, `details`, `partly_written` (`null`: not known); with `install` and `request` also `board`, `task`, `seconds` |
-| A line of progress | `state`, `percent`, `stages` (`step`, `percent`, `time_left`), `person_must`, `page`, `button`, `missing`, `job` |
+| `error` | `code`, `message`, `hint`, `details`, `partly_written` (`null`: not known), `failed_at`, `log_tail`, `kept`; with `install` and `request` also `board`, `task`, `seconds` |
+| A line of progress | `state`, `percent`, `overall_percent`, `time_left`, `step_number`, `steps`, `stages` (`step`, `percent`, `time_left`), `person_must`, `page`, `button`, `missing`, `job` |
 | `wait board` | `board.state`: `ready`, `none` and the others of `status` |
 
 | Exit code | Means | Then |

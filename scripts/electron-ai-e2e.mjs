@@ -168,7 +168,7 @@ async function assistant(config, name = 'Test Assistant', allow = 'yes') {
   return call;
 }
 const cli = (config, line) => new Promise((resolve) => {
-  const p = spawn(config.command, [config.args[0], ...line.split(' ')], { env: { ...process.env, ...config.env } });
+  const p = spawn(config.command, [config.args[0], ...line.split(' '), ...(line.includes('--text') ? [] : ['--json'])], { env: { ...process.env, ...config.env } });
   let out = '';
   p.stdout.on('data', (b) => { out += b; });
   p.stderr.on('data', () => {});
@@ -343,7 +343,7 @@ try {
     const plan = await cli(config, 'plan tspi3m upgrade');
     check(plan.rc === 0 && plan.json.data.plan_id && plan.json.data.erases, 'plan');
     const lone = await cli(config, 'request tspi3m upgrade');
-    check(lone.rc === 1 && lone.json.error.code === 'NO_BOARD' && /maskrom-studio connect/.test(lone.json.error.hint), `without a board: ${lone.json?.error?.code}`);
+    check(lone.rc === 4 && lone.json.error.code === 'NO_BOARD' && /maskrom-studio connect/.test(lone.json.error.hint), `without a board: ${lone.json?.error?.code}`);
     const devices = await cli(config, 'devices --text --lang zh-CN');
     check(devices.rc === 0 && /USB 上的开发板/.test(devices.out) && /Generic SD\/MMC +[\d.]+ Gi?B +卡/.test(devices.out) && !/Backup/.test(devices.out), `devices, as a table in Chinese\n${devices.out}`);
     const boards = await cli(config, 'boards tspi3m --text');
@@ -360,11 +360,11 @@ try {
     const back = await cli(config, 'withdraw');
     check(back.rc === 0 && back.json.data.withdrawn === true, 'withdraw takes it back');
     const ended = await first;
-    check(ended.rc === 1 && ended.json.error.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `the command that asked is told, and nothing was written (${ended.json?.error?.code})`);
+    check(ended.rc === 5 && ended.json.error.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `the command that asked is told, and nothing was written (${ended.json?.error?.code})`);
     await a.request();
     await person.window();
     const no = await cli(config, 'withdraw');
-    check(no.rc === 1 && no.json.error.code === 'APP_BUSY', 'the command line does not take back what an assistant asked');
+    check(no.rc === 6 && no.json.error.code === 'APP_BUSY', 'the command line does not take back what an assistant asked');
     a.kill();
     await person.page.waitForSelector('#confirm-window', { state: 'detached' });
     check((await person.board()).writes === 0, 'an assistant that crashes takes its own request with it');
@@ -374,7 +374,7 @@ try {
     await person.window();
     const wait = cli(config, 'wait');
     const late = await cli(config, 'wait --timeout 1');
-    check(late.rc === 1 && late.json.error.code === 'TIMEOUT', 'wait --timeout ends in time, and the request stays');
+    check(late.rc === 124 && late.json.error.code === 'TIMEOUT', 'wait --timeout ends in time, and the request stays');
     await person.tick();
     await person.start();
     const r = await req;

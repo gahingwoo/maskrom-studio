@@ -169,7 +169,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
   /** A line of progress for a script: the fields docs/command-line.md names, and no others. */
   const shown = (s: Obj): Obj => {
     const o: Obj = {};
-    for (const k of ['state', 'percent', 'person_must', 'page', 'button', 'missing', 'job', 'seconds']) if (s[k] !== undefined) o[k] = s[k];
+    for (const k of ['state', 'percent', 'overall_percent', 'time_left', 'step_number', 'steps', 'person_must', 'page', 'button', 'missing', 'job', 'seconds']) if (s[k] !== undefined) o[k] = s[k];
     if (Array.isArray(s.stages)) o.stages = list(s.stages).map((x) => ({ step: x.step, ...(x.percent === undefined ? {} : { percent: x.percent }), ...(x.time_left === undefined ? {} : { time_left: x.time_left }) }));
     return o;
   };
@@ -211,7 +211,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
   const result = (r: Obj): Obj => {
     if (r.state === 'succeeded') return r;
     const code = isCliCode(r.code) ? r.code : r.state === 'refused' ? 'REFUSED_BY_PERSON' : r.state === 'ended' ? 'REQUEST_ENDED' : r.state === 'failed' ? 'FAILED' : 'NOT_STARTED';
-    throw new Stop(code, { ...(r.detail || r.message ? { details: r.detail ?? r.message } : {}), ...(typeof r.partly_written === 'boolean' ? { partly_written: r.partly_written } : {}) });
+    throw new Stop(code, { ...(r.detail || r.message ? { details: r.detail ?? r.message } : {}), ...(typeof r.partly_written === 'boolean' ? { partly_written: r.partly_written } : {}), ...Object.fromEntries(['failed_at', 'log_tail', 'kept'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) });
   };
   const step = (seconds = io.errTty && !json ? 1 : 10) => get('get_progress', { wait_seconds: seconds });
   /** Waits for the end; with `started`, for the click on Start only. */

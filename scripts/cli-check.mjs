@@ -30,10 +30,10 @@ const said = (r) => `exit ${r.code}, ${(r.out || r.err).slice(0, 300)}`;
 
 /** `sh(words)` runs the command as a terminal does. */
 async function closed(sh, name) {
-  const v = await sh('version');
+  const v = await sh('version', '--json');
   check(v.code === 0 && json(v)?.data?.version === VERSION, `${name}: version, app closed (${said(v)})`);
-  const s = await sh('status');
-  check(s.code === 1 && json(s)?.error?.code === 'APP_NOT_REACHABLE', `${name}: status, app closed (${said(s)})`);
+  const s = await sh('status', '--json');
+  check(s.code === 3 && json(s)?.error?.code === 'APP_NOT_REACHABLE', `${name}: status, app closed (${said(s)})`);
   const w = await sh('no-such-command');
   check(w.code === 2, `${name}: a wrong word gives exit code 2 (${said(w)})`);
 }
@@ -49,7 +49,7 @@ async function opened(start, sh, name, body = async () => {}) {
   const page = await until(() => browser.contexts()[0].pages().find((p) => p.url().startsWith('app:')));
   await page.waitForFunction(() => window.imager?.ai);
   await page.evaluate(() => window.imager.ai.set(true));
-  const s = sh('status');
+  const s = sh('status', '--json');
   await page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false, null, { timeout: 60000 });
   await page.click('#ai-allow-yes');
   const r = await s;
@@ -61,7 +61,7 @@ async function opened(start, sh, name, body = async () => {}) {
   if (child.exitCode === null) { if (process.platform === 'win32') spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]); else child.kill('SIGKILL'); }
   await sleep(2000);
   const after = await sh('status');
-  check(after.code === 1, `${name}: status, app closed again (${said(after)})`);
+  check(after.code === 3, `${name}: status, app closed again (${said(after)})`);
 }
 const cardOf = (page) => page.evaluate(() => window.imager.commandLine.state());
 const setCard = (page, on) => page.evaluate((v) => window.imager.commandLine.set(v), on);
@@ -141,7 +141,7 @@ async function windows(setup, zip) {
 
   // The zip: the full path, and nothing on the PATH.
   const zipCmd = join(resolve(zip), 'bin', 'maskrom-studio.cmd');
-  const z = await run(PS, ['-NoProfile', '-Command', `& '${zipCmd}' version; exit $LASTEXITCODE`]);
+  const z = await run(PS, ['-NoProfile', '-Command', `& '${zipCmd}' version --json; exit $LASTEXITCODE`]);
   check(z.code === 0 && json(z)?.data?.version === VERSION, `zip: version by its full path (${said(z)})`);
   check(entries().length === 0, 'zip: nothing on the PATH');
 
