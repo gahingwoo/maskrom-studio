@@ -166,8 +166,10 @@ commands and what they wait for), `cli-text.ts` (help, errors and words, both
 languages), `cli-view.ts` (tables and the line of progress), `cli-complete.ts`
 (completion, made from the table of commands).
 
-- An answer is text on a terminal and JSON elsewhere: `{ ok, data }` or
-  `{ ok, error: { code, message, hint } }`. `data` is the answer of the function,
+- An answer is text, and JSON only with `--json`: `{ v, ok, data }` or
+  `{ v, ok, error: { code, message, hint } }`, one line when the output is no
+  terminal. The lines of progress carry only the fields the user's page names
+  (`shown` in `cli.ts`). The exit code comes from `exitOf` in `cli-text.ts`. `data` is the answer of the function,
   so outside text stays marked in it. Keys, codes and exit codes do not change
   once released.
 - The texts of `codes.ts` tell an assistant how to talk to a person. The
@@ -176,8 +178,15 @@ languages), `cli-view.ts` (tables and the line of progress), `cli-complete.ts`
 - `request` and `download` wait for a file or card that has to be chosen in the
   app, and plan again. A request ends with its connection, so the command stays
   until the end, or until Start with `--until-started`.
-- `wait` belongs to no request: it follows whatever runs in the app.
-- `open` starts the window. No other command starts the app.
+- `wait` belongs to no request: it follows whatever runs in the app. Once it
+  saw the write running, an app that stops answering is asked again for 30
+  seconds (the client connects again by itself); then the command ends with
+  `APP_CLOSED_DURING_JOB` and `partly_written: null`, not with "not reachable".
+- `wait board` asks `get_status` every two seconds.
+- `open` starts the window, and `install` and `request` do when the app is
+  closed. No other command starts the app. On Linux without `DISPLAY` and
+  `WAYLAND_DISPLAY` nothing is started: `NO_DISPLAY`.
+- `install` is `request` under the name people type first. It confirms nothing.
 - The language comes with the app's answer at login.
 
 `doctor` says how far it gets: whether
