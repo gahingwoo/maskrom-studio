@@ -11,7 +11,7 @@ export const boardLog = (log) => (existsSync(log) ? readFileSync(log, 'utf8').sp
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 /**
- * After the app was closed: how the board ended (`code`, null when it was killed, as Windows does with it), and whether
+ * Waits until the board has gone: how it ended (`code`, null when it was killed or still runs), and whether
  * its file is all it has: saved after the last write, and as long as the board said. The storage is looked at only then.
  */
 export async function boardGone(log, file, ms = 30000) {

@@ -117,11 +117,11 @@ async function session(o, run) {
     console.log(await body(page).catch(() => ''));
     throw e;
   } finally {
-    await app.close();
-    // Windows kills the board's process as the app closes: it saved its storage before that, or nothing is looked at.
+    // The board ends with its job. Waited for before the app is closed: Windows kills what still runs of it then.
     const g = await boardGone(log, saved);
-    note(`board ${n}: ${g.pid === null ? 'none was started' : `${g.code === null ? 'killed with the app' : `exit code ${g.code}`}, ${g.size} bytes saved, last: ${JSON.stringify(g.last)}`}`);
-    if (g.pid !== null) check(g.whole && (g.code === 0 || g.code === null), `board ${n}: its storage was saved whole after the last write`);
+    await app.close();
+    note(`board ${n}: ${g.pid === null ? 'none was started' : `exit code ${g.code}, ${g.size} bytes saved, last: ${JSON.stringify(g.last)}`}`);
+    if (g.pid !== null) check(g.code === 0 && g.whole, `board ${n}: it ended by itself before the app was closed, its storage saved whole after the last write`);
     if (evidence) {
       if (existsSync(log)) copyFileSync(log, join(evidence, `board-${n}.jsonl`));
       writeFileSync(join(evidence, `map-${n}.txt`), `${JSON.stringify(g)}\n${rangeMap(log, saved)}\n`);
