@@ -51,6 +51,8 @@ describe('the answer file', () => {
   });
   it('refuses accounts Windows would not take', () => {
     expect(accountProblem({ ...a, user: 'Administrator' })).toBe('account.user.reserved');
+    for (const user of ['Administrators', 'users', 'GUESTS', 'Power Users', 'Remote Desktop Users', 'Everyone']) expect(accountProblem({ ...a, user })).toBe('account.user.reserved');
+    expect(accountProblem({ ...a, user: 'user' })).toBeNull();
     expect(accountProblem({ ...a, user: 'a/b' })).toBe('account.user.bad');
     expect(accountProblem({ ...a, password: '' })).toBe('account.password.empty');
     expect(accountProblem({ ...a, computerName: 'this-name-is-too-long' })).toBe('account.computer.bad');

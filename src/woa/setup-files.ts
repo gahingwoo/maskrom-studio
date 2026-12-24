@@ -123,11 +123,24 @@ export interface SetupOptions {
 /** The setup page's starting point: SSH on, Charsiu Desktop on (decided 2026-11-25). */
 export const DEFAULT_SETUP: SetupOptions = { skipSetup: null, ssh: true, sshKey: '', charsiuDesktop: true };
 
+/**
+ * Names Windows already uses: the built-in accounts, and the built-in groups (an account cannot have a
+ * group's name: Windows would refuse it in the middle of its setup).
+ */
+const RESERVED_NAMES = new Set([
+  'administrator', 'guest', 'defaultaccount', 'wdagutilityaccount', 'system',
+  'administrators', 'users', 'guests', 'power users', 'backup operators', 'replicator', 'remote desktop users',
+  'network configuration operators', 'performance monitor users', 'performance log users', 'distributed com users',
+  'iis_iusrs', 'cryptographic operators', 'event log readers', 'hyper-v administrators', 'access control assistance operators',
+  'remote management users', 'device owners', 'system managed accounts group', 'everyone', 'network', 'local service', 'network service',
+  'none', 'authenticated users', 'interactive',
+]);
+
 /** Why an account cannot be used, or null. Messages are keys for the page's translations. */
 export function accountProblem(a: Account): string | null {
   if (!a.user) return 'account.user.empty';
   if (a.user.length > 20 || /["/\\[\]:;|=,+*?<>@%]/.test(a.user) || /^\.+$|^\s|\s$/.test(a.user)) return 'account.user.bad';
-  if (/^(administrator|guest|defaultaccount|wdagutilityaccount|system)$/i.test(a.user)) return 'account.user.reserved';
+  if (RESERVED_NAMES.has(a.user.toLowerCase())) return 'account.user.reserved';
   if (!a.password) return 'account.password.empty';
   if (a.password.length > 127 || /[\r\n]/.test(a.password)) return 'account.password.bad';
   if (a.computerName && (!/^[A-Za-z0-9-]{1,15}$/.test(a.computerName) || /^\d+$/.test(a.computerName))) return 'account.computer.bad';
