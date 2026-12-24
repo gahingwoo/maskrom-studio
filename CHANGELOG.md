@@ -41,6 +41,8 @@ New:
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the
   board, what is erased, what is installed and how long it takes.
+- Changing between Simple and Advanced mode keeps every choice. Simple mode
+  names the ones it has no field for and can go back to the recommended ones.
 - "Next" says what is still missing while it is grey, the steps to flashing
   mode start with what is on your board, and after a pulled cable the same
   steps and the photo are shown again.

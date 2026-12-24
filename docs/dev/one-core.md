@@ -1,9 +1,7 @@
 # One job model for every way to use the app
 
 Simple mode, Advanced mode, the AI assistant and the command line choose and
-start the same jobs. Today each has rules of its own for it, most of them in
-`App()`. This page says where they differ, what replaces them (`src/job/`,
-written and tested, not yet used by the pages) and in which order.
+start the same jobs. The rules for that are in `src/job/`, once.
 
 ## Where the copies differed
 
@@ -14,25 +12,17 @@ Armbian's firmware in the assistant's list, what its download gets, and the
 drives of the ROCK 4D that nobody listed (`test/choices.test.ts`,
 `test/assistant-flow.test.ts`).
 
-Left, for the job model to mend:
+Mended by the job model:
 
-1. **What is trimmed from Windows** is chosen twice, once in each mode, so it
-   changes in silence with the mode.
-2. **Another board.** Simple mode lets go of the card for Armbian and of
+1. **What is trimmed from Windows** was chosen twice, once in each mode.
+2. **Another board.** Simple mode let go of the card for Armbian and of
    "Windows and Armbian", Advanced mode of neither.
-3. **Why Start is off.** Advanced mode names the box that is not ticked,
-   Simple mode says nothing. For Next it is the other way round.
-4. **How far one can go.** Without a default system, a release list or the
-   firmware's release, Simple mode stops at the choice, Advanced mode on its
-   last page.
-5. **The smallest card.** The page lists cards from 600 MB, the assistant
-   takes them from 4 GB.
+3. **Why a button is off.** Each mode said it for the other's buttons only.
+4. **The smallest card** was 600 MB on the page and 4 GB for the assistant.
 
-3 and 4 are shown on the real page in `test/one-core/differences.test.ts`, and 1.
-
-The same rule is written several times: whether the board is needed over
-MaskROM, the number of steps, what is erased, which files a job needs, what is
-missing.
+Left: **how far one can go.** Without a default system, a release list or the
+firmware's release, Simple mode stops at the choice, Advanced mode on its last
+page (`test/one-core/differences.test.ts`).
 
 ## The structure
 
@@ -61,7 +51,7 @@ missing.
   named there (`hiddenChoices`), with a way to Advanced mode; nothing is applied
   or put back in silence.
 
-`missing.ts` has one table, `STOPS`, for difference 4. It goes when both
+`missing.ts` has one table, `STOPS`, for that. It goes when both
 modes stop in the same places.
 
 ## The tests
@@ -81,14 +71,11 @@ It runs our own components too, so a control may move into another file.
 
 ## The order
 
-Each step leaves the app working.
-
-1. The model and its tests. The pages do not use it yet, but for what an
-   assistant is told of a task.
-2. The page is made of the model: `use-job.ts` holds the one `Choices`,
+1. Done: the model and its tests.
+2. Done: the page is made of the model. `use-job.ts` holds the one `Choices`,
    `use-run.ts` does the job, `steps/` has a file for each step, and both modes
-   are a list of steps in `steps/pages.tsx`. This mends 1, 2, 3 and 5. It is one
-   step, because the state cannot be half in the old page.
-3. `STOPS` gets one column (4).
+   are a list of steps in `steps/pages.tsx`. It was one step, because the state
+   cannot be half in the old page.
+3. `STOPS` gets one column.
 4. The assistant asks the model for "who has to do what now" and for its
    downloads.

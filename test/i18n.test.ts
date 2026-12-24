@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickLang, translateMessage, translator } from '../src/shared/i18n';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
@@ -20,8 +20,8 @@ describe('i18n', () => {
 
   it('has every key the page uses, in both languages', () => {
     const used = new Set<string>();
-    for (const f of ['App.tsx', 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx', 'write-way.tsx', 'partitions-view.tsx', 'assistant.tsx', 'assistant-page.tsx', 'help.tsx', 'serial-page.tsx', 'usb-drive.tsx', 'repair-view.tsx']) {
-      for (const m of src(f).matchAll(/\btt?\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
+    for (const f of ['App.tsx', 'use-job.ts', 'use-run.ts', 'assistant-host.ts', 'ready-steps.tsx', ...readdirSync(join(__dirname, '..', 'src/renderer/steps')).map((x) => `steps/${x}`), ...readdirSync(join(__dirname, '..', 'src/job')).map((x) => `../job/${x}`), 'common.tsx', 'maskrom-live.tsx', 'uefi-settings-view.tsx', 'write-way.tsx', 'partitions-view.tsx', 'assistant.tsx', 'assistant-page.tsx', 'help.tsx', 'serial-page.tsx', 'usb-drive.tsx', 'repair-view.tsx']) {
+      for (const m of src(f).matchAll(/\b(?:tt?|m)\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
     }
     const missing = [...used].filter((k) => !MESSAGES[k] && !['win32', 'darwin', 'linux'].some((p) => MESSAGES[`${k}@${p}`]));
     expect(missing).toEqual([]);

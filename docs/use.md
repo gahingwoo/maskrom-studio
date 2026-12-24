@@ -41,7 +41,8 @@ The app then shows what it found on the board. Click **Erase and write** to go
 on. Leave the cable in until the page says it is done.
 
 **Advanced** mode, at the top of the window, has more choices: disk layout, SD
-cards, other firmware versions, partitions.
+cards, other firmware versions, partitions. Changing the mode keeps your
+choices; Simple mode names those it has no field for.
 
 ## MaskROM mode
 

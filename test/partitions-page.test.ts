@@ -25,7 +25,7 @@ describe('the words', () => {
       ...['backup', 'write', 'erase'].flatMap((k) => [`parts.action.${k}`, `parts.start.${k}`, `parts.run.${k}`, `parts.done.${k}`]),
       ...['write', 'erase', 'import'].flatMap((k) => [`parts.confirm.${k}`, `parts.go.${k}`])];
     expect(keys.filter((k) => !MESSAGES[k])).toEqual([]);
-    const view = read('renderer/partitions-view.tsx') + read('renderer/App.tsx');
+    const view = read('renderer/partitions-view.tsx') + ['renderer/App.tsx', 'renderer/steps/task.tsx', 'job/summary.ts', 'job/steps.ts'].map(read).join('');
     const literal = new Set([...view.matchAll(/'((?:parts|task|review|go)\.[a-zA-Z0-9.-]+)'/g)].map((m) => m[1]));
     expect(Object.keys(PARTITION_MESSAGES).filter((k) => !keys.includes(k) && !literal.has(k)), 'not used').toEqual([]);
   });

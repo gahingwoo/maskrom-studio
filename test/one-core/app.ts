@@ -56,9 +56,8 @@ const loaded = new Map<string, () => unknown>();
 
 const DONE = { type: 'result', result: { ok: true, written: 1, summary: null } };
 
-/** Next is off: in a footer of ours with what it says is missing, or in the library's own. */
+/** Next is off, with what the footer says is missing. */
 function stopped(footer: unknown): string {
-  if (!isEl(footer)) return (footer as Props).isNextDisabled ? ' stop' : '';
   const all = [...walk(footer)], why = all.find((e) => e.props.id === 's-next-why');
   return all.find((e) => nameOf(e) === 'Button' && e.props.variant === 'primary')!.props.isDisabled ? ` stop${why ? `: ${text(why.props.children)}` : ''}` : '';
 }
@@ -172,15 +171,10 @@ export class Page {
   async pickRow(id: string) { await this.use(id, this.find(id), (p) => (p.onRowClick as () => void)()); }
   async press(words: string) { await this.use(words, this.all((e) => nameOf(e) === 'Button' && text(e.props.children).startsWith(words))[0] ?? null, (p) => (p.onClick as () => void)()); }
 
-  /** The switch in the bar at the top, with the question it may ask answered by yes; returns what it says goes back. */
-  async switchTo(mode: Choices['mode']): Promise<string[]> {
+  /** The switch in the bar at the top. */
+  async switchTo(mode: Choices['mode']) {
     await this.use('Shell', this.all((e) => 'onMode' in e.props && 'mode' in e.props)[0] ?? null, (p) => (p.onMode as (m: string) => void)(mode));
     this.mode = mode;
-    const asked = this.all((e) => nameOf(e) === 'Modal' && e.props['aria-labelledby'] === 'mode-title')[0];
-    if (!asked?.props.isOpen) return [];
-    const list = [...walk(asked)].filter((e) => nameOf(e) === 'ListItem').map(text);
-    await this.press('@mode.reset.go');
-    return list;
   }
   /** Makes the choices of a case, in the order a person would. */
   async make(c: Choices) {
@@ -211,8 +205,6 @@ export class Page {
     if (Object.keys(c.settings).length) await this.use('settings', this.all((e) => nameOf(e) === 'FlashSettingsPicker')[0] ?? null, (p) => (p.onChange as (v: unknown) => void)(c.settings));
     for (const [group, device] of [['disk', c.disk], ['sd', c.sdDrive], ['stick', c.drive]] as const) {
       if (!device) continue;
-      // The ROCK 4D's first place for Windows is there without a click, and then nothing lists the drives (differences.test.ts).
-      if (!this.find(`${group}-${device}`)) await this.press('@refresh');
       await this.set(`${group}-${device}`);
     }
     if (c.understood) await this.set(this.tick);

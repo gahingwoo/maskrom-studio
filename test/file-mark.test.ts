@@ -136,7 +136,7 @@ describe('the checks of the main process and the writer', () => {
     expect(main.match(/build: ed\.build \?\? 0, mark: img\.mark \}/g)).toHaveLength(2);
     expect(main).toContain('image: f.path, mark: f.mark }');
     expect(main).not.toMatch(/[^k]serve\((img|f)\.path, (img|f)\.fileName\)/);
-    const app = readFileSync(join(__dirname, '..', 'src', 'renderer', 'App.tsx'), 'utf8');
+    const app = readFileSync(join(__dirname, '..', 'src', 'renderer', 'use-run.ts'), 'utf8');
     expect(app).toMatch(/api\.servedProblem\(\[\.\.\.servedTokens\.current, \.\.\.own\]\)[\s\S]{0,300}type: 'woa-confirm', ok: ok && !why/);
   });
 });
