@@ -12,6 +12,8 @@ New:
   starts, where it is or where it stopped, with search and save. The app only
   reads. An assistant can ask for it; you open the port, and you decide
   whether it may read.
+- The command line works beside an assistant, with the new commands `doctor`
+  and `withdraw`.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the

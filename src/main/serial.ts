@@ -66,10 +66,14 @@ export class SerialLog {
   private problem: Problem | null = null;
   private request_: SerialState['request'] = null;
   private requestTimer: ReturnType<typeof setTimeout> | undefined;
-  private readAsk: SerialState['readAsk'] = null;
+  /** The connection that asked: with its end the request ends. */
+  private requestBy = 0;
+  /** Who wants to read and has no answer yet, by program, with the connections that wait. The first one is on the screen; no other name takes its place under the person's hand. */
+  private readonly wants = new Map<string, { name: string; cli: boolean; clients: Set<number> }>();
   private readonly answers = new Map<string, { name: string; allowed: boolean }>();
   private readonly refusals = new Map<string, number>();
-  private readonly viewers = new Map<string, { client: number; leave(): void }>();
+  /** By connection. */
+  private readonly viewers = new Map<number, { key: string; leave(): void }>();
   private known: RawPort[] = [];
 
   private lines: Line[] = [];
@@ -88,7 +92,7 @@ export class SerialLog {
 
   state(): SerialState {
     const p = this.open_;
-    return { open: p && { port: p.port, speed: p.speed, dtr: p.dtr, since: p.since, askedBy: p.askedBy, status: p.status }, problem: this.problem, request: this.request_, readAsk: this.readAsk,
+    return { open: p && { port: p.port, speed: p.speed, dtr: p.dtr, since: p.since, askedBy: p.askedBy, status: p.status }, problem: this.problem, request: this.request_, readAsk: this.readAsk(),
       readers: [...this.answers].map(([key, a]) => ({ key, ...a })) };
   }
 
@@ -144,11 +148,12 @@ export class SerialLog {
   /** The person's answer to "may it read the log", or their change of mind on the page. */
   allowRead(key: unknown, yes: boolean): void {
     if (typeof key !== 'string') return;
-    const name = this.readAsk?.key === key ? this.readAsk.name : this.answers.get(key)?.name;
+    // The question on the screen, or an answer the person changes on the page.
+    const name = this.readAsk()?.key === key ? this.readAsk()!.name : this.answers.get(key)?.name;
     if (name === undefined) return;
     this.answers.set(key, { name, allowed: yes });
-    if (this.readAsk?.key === key) this.readAsk = null;
-    if (!yes) this.leave(key);
+    this.wants.delete(key);
+    if (!yes) this.leave((v) => v.key === key);
     this.o.log?.(`serial log: reading ${yes ? 'allowed' : 'refused'} for ${name}`);
     this.changed();
   }
@@ -206,7 +211,7 @@ export class SerialLog {
         const lease = this.o.resources.acquire({ kind: 'serial', id: back.path, owner: p.askedBy ?? WINDOW, purpose: 'boot log' });
         if (!lease.ok) continue;
         p.lease.release();
-        this.leaveAll();
+        this.leave(() => true);
         p.lease = lease;
         p.raw = back;
         p.port = this.portOf(back);
@@ -218,7 +223,7 @@ export class SerialLog {
   private gone(p: NonNullable<SerialLog['open_']>): void {
     if (this.open_ !== p) return;
     this.open_ = null;
-    this.leaveAll();
+    this.leave(() => true);
     p.lease.release();
     this.changed();
   }
@@ -284,8 +289,9 @@ export class SerialLog {
         const key = keyOf(client);
         const mine = this.request_?.key === key;
         if (mine) this.endRequest();
-        if (this.readAsk?.key === key) { this.readAsk = null; this.changed(); }
-        this.leave(key);
+        this.wants.delete(key);
+        this.leave((v) => v.key === key);
+        this.changed();
         return { ok: true, result: { withdrawn: mine, log: this.view(client), ...(this.open_ ? { note: WORDS.stays[this.o.lang()] } : {}) } };
       }
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
@@ -294,15 +300,15 @@ export class SerialLog {
 
   /** The connection ended: what it asked and the person has not answered is taken back. An open port stays the person's. */
   clientGone(client: Client): void {
-    const key = keyOf(client);
-    if (this.request_?.key === key) this.endRequest();
-    if (this.readAsk?.key === key) { this.readAsk = null; this.changed(); }
-    this.leave(key);
+    if (this.request_ && this.requestBy === client.id) this.endRequest();
+    const w = this.wants.get(keyOf(client));
+    if (w?.clients.delete(client.id) && !w.clients.size) { this.wants.delete(keyOf(client)); this.changed(); }
+    this.leave((_v, id) => id === client.id);
   }
 
   /** Assistants were switched off: the answers of this run end with it. */
   forget(): void {
-    this.answers.clear(); this.refusals.clear(); this.readAsk = null; this.leaveAll();
+    this.answers.clear(); this.refusals.clear(); this.wants.clear(); this.leave(() => true);
     if (this.request_) this.endRequest(); else this.changed();
   }
 
@@ -325,6 +331,8 @@ export class SerialLog {
     }
     if (this.open_) return { ok: true, result: { ...this.view(client), ...(port && port.id !== this.open_.port.id ? { note: 'Another port is open than the one you named. Only the person can change that.' } : {}) } };
     if ((this.refusals.get(key) ?? 0) >= REFUSALS) return { ok: false, code: 'SERIAL_REFUSED' };
+    if (this.request_ && this.request_.key !== key) return { ok: false, code: 'APP_BUSY', details: asData('app', 'Another program has asked for a serial port, and the person has not answered yet.') };
+    this.requestBy = client.id;
     this.request_ = { key, name: client.name, port, speed: speed ?? null };
     clearTimeout(this.requestTimer);
     this.requestTimer = setTimeout(() => this.endRequest(), REQUEST_MS);
@@ -343,12 +351,11 @@ export class SerialLog {
   private async read(client: Client, since: number | undefined, count: number, seconds: number): Promise<PageAnswer> {
     const key = keyOf(client);
     const end = Date.now() + seconds * 1000;
-    if (!this.answers.has(key) && this.readAsk?.key !== key) {
-      this.readAsk = { key, name: client.name, cli: client.role === 'cli' };
-      this.changed();
-      this.o.attention?.();
+    if (!this.answers.has(key)) {
+      const w = this.wants.get(key);
+      if (w) w.clients.add(client.id); else { this.wants.set(key, { name: client.name, cli: client.role === 'cli', clients: new Set([client.id]) }); this.changed(); this.o.attention?.(); }
     }
-    while (!this.answers.has(key) && this.readAsk?.key === key && Date.now() < end) await pause(100);
+    while (!this.answers.has(key) && this.wants.has(key) && Date.now() < end) await pause(100);
     const said = this.answers.get(key);
     if (!said) return { ok: false, code: 'SERIAL_READ_WAITING' };
     if (!said.allowed) return { ok: false, code: 'SERIAL_READ_REFUSED' };
@@ -377,12 +384,12 @@ export class SerialLog {
   }
 
   private look(client: Client): void {
-    const key = keyOf(client);
-    if (!this.open_ || this.viewers.get(key)?.client === client.id) return;
-    this.leave(key);
+    if (!this.open_ || this.viewers.has(client.id)) return;
     const v = this.o.resources.view({ kind: 'serial', id: this.open_.raw.path, viewer: client.name, client: client.id });
-    if (v) this.viewers.set(key, { client: client.id, leave: v.leave });
+    if (v) this.viewers.set(client.id, { key: keyOf(client), leave: v.leave });
   }
-  private leave(key: string): void { this.viewers.get(key)?.leave(); this.viewers.delete(key); }
-  private leaveAll(): void { for (const k of [...this.viewers.keys()]) this.leave(k); }
+  private leave(which: (v: { key: string }, client: number) => boolean): void {
+    for (const [id, v] of [...this.viewers]) if (which(v, id)) { this.viewers.delete(id); v.leave(); }
+  }
+  private readAsk(): SerialState['readAsk'] { const [first] = this.wants; return first ? { key: first[0], name: first[1].name, cli: first[1].cli } : null; }
 }

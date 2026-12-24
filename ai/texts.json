@@ -312,9 +312,9 @@
    ]
   },
   "TOO_MANY_CLIENTS": {
-   "meaning": "Another assistant is connected already. Only one can be.",
+   "meaning": "No place is free. One assistant and four command lines can be connected at a time.",
    "next_steps": [
-    "Ask the person to close the other one."
+    "Ask the person to close the other assistant, or wait until another command has ended."
    ]
   },
   "TOO_MANY_CALLS": {

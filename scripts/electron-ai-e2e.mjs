@@ -341,6 +341,27 @@ try {
     const w = await cli(config, 'write tspi3m upgrade');
     check(w.rc === 2 && w.json.error.code === 'BAD_ARGUMENTS', 'there is no command that writes');
     await person.plug();
+    const doc = await cli(config, 'doctor');
+    check(doc.rc === 0 && doc.json.app_running && doc.json.connected && doc.json.allowed && doc.json.app_version === doc.json.command_line_version, `doctor: all is well (${JSON.stringify(doc.json)})`);
+    // An assistant beside it: each is allowed by itself, one request at a time, and each takes back only its own.
+    const a = await assistant(config);
+    const first = cli(config, 'request tspi3m upgrade');
+    await person.window();
+    same((await a('plan_task', { board: 'tspi3m', task: 'upgrade' })).error?.code, 'APP_BUSY', 'an assistant has to wait while the command line asks');
+    same((await a('withdraw_request')).error?.code, 'APP_BUSY', 'and cannot take that request back');
+    const back = await cli(config, 'withdraw');
+    check(back.rc === 0 && back.json.withdrawn === true, 'withdraw takes it back');
+    const ended = await first;
+    check(ended.rc === 1 && ended.json.state === 'ended' && (await person.board()).writes === 0, `the command that asked is told, and nothing was written (${ended.json?.state})`);
+    await a.request();
+    await person.window();
+    const no = await cli(config, 'withdraw');
+    check(no.rc === 1 && no.json.error.code === 'APP_BUSY', 'the command line does not take back what an assistant asked');
+    a.kill();
+    await person.page.waitForSelector('#confirm-window', { state: 'detached' });
+    check((await person.board()).writes === 0, 'an assistant that crashes takes its own request with it');
+    // Two windows that came and went: the person allows more.
+    await person.page.click('#ai-requests-on');
     const req = cli(config, 'request tspi3m upgrade');
     await person.window();
     await person.tick();

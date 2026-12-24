@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runCli } from '../src/ai/cli';
 import type { Reply } from '../src/ai/client';
 import { TOOLS } from '../src/ai/tools';
+import type { Client } from '../src/main/ai-server';
 import { Resources, WINDOW } from '../src/main/resources';
 import { SerialLog, type RawPort, type Reader, type SerialOptions } from '../src/main/serial';
 import { linuxHolders, namedPorts, startReader } from '../src/main/serial-ports';
@@ -70,7 +71,7 @@ function rig(more: Partial<SerialOptions> = {}) {
     resources: r.resources, onState: (s) => { r.state = s; }, onLines: (l) => { r.lines.push(l); }, lang: () => 'en', retryMs: 5, batchMs: 1, ...more,
   });
   const id = async (path = ftdi.path) => (await r.log.ports()).find((p) => p.path === path)!.id;
-  const call = async (tool: string, args: object = {}, who = claude) => { const a = await r.log.answer(who, tool, args); return a.ok ? a.result : { code: a.code } as Record<string, unknown>; };
+  const call = async (tool: string, args: object = {}, who: Client = claude) => { const a = await r.log.answer(who, tool, args); return a.ok ? a.result : { code: a.code } as Record<string, unknown>; };
   return { ...r, r, id, call };
 }
 
@@ -190,8 +191,9 @@ describe('an assistant and the boot log', () => {
     const { r, call } = rig();
     for (let i = 0; i < 2; i++) { await call('request_port'); r.log.refuseRequest(r.state!.request!.key); }
     expect(await call('request_port')).toEqual({ code: 'SERIAL_REFUSED' });
-    const other = { ...claude, name: 'Other' };
+    const other = { ...claude, id: 9, name: 'Other' };
     await call('request_port', {}, other);
+    expect((await call('request_port', {}, { ...claude, id: 2, name: 'Third' })).code).toBe('APP_BUSY');
     r.log.refuseRequest('mcp:Claude');
     expect(r.state!.request).not.toBeNull();
     r.log.clientGone(other);
@@ -214,6 +216,27 @@ describe('an assistant and the boot log', () => {
     r.log.allowRead('mcp:Claude', false);
     r.readers[0].say('later\n');
     expect(await more).toEqual({ code: 'SERIAL_READ_REFUSED' });
+    expect(r.resources.list()[0].viewers).toEqual([]);
+  });
+  it('beside the command line: one question at a time, each program its own answer, each connection its own end', async () => {
+    const { r, id, call } = rig();
+    const one = { id: 5, name: 'command line', role: 'cli' as const }, two = { ...one, id: 6 };
+    await r.log.open(await id(), 1500000);
+    await call('read_serial'); await call('read_serial', {}, one); await call('read_serial', {}, two);
+    expect(r.state!.readAsk!.name).toBe('Claude');
+    r.log.allowRead('cli:command line', true);
+    expect(r.state!.readers).toEqual([]);
+    r.log.allowRead('mcp:Claude', false);
+    expect(r.state!.readAsk).toMatchObject({ name: 'command line', cli: true });
+    r.log.clientGone(one);
+    expect(r.state!.readAsk).not.toBeNull();
+    r.log.allowRead('cli:command line', true);
+    expect((await call('read_serial', {}, two)).state).toBe('open');
+    expect(await call('read_serial')).toEqual({ code: 'SERIAL_READ_REFUSED' });
+    expect(r.resources.list()[0].viewers).toEqual(['command line']);
+    r.log.clientGone(one);
+    expect(r.resources.list()[0].viewers).toHaveLength(1);
+    r.log.clientGone(two);
     expect(r.resources.list()[0].viewers).toEqual([]);
   });
   it('gets only what is new, in pieces, and hears what it missed', async () => {

@@ -20,6 +20,7 @@ assistant --stdio--> launcher --socket or named pipe--> main process --IPC--> pa
 | The question before a write | One for Simple mode, Advanced mode and an assistant's request | `src/renderer/confirm.tsx` |
 | Tables | Functions, error codes and their patterns | `src/ai/tools.ts`, `src/ai/codes.ts` |
 | Texts | What an assistant is told: the guide, functions, errors, hints added to answers | `ai/texts.json` |
+| Who holds what | The board, a disk, a serial port, the app's job: one table, in memory. What is held is refused to others; time or a lost connection never ends a write | `src/main/resources.ts` |
 | Settings of assistants | The button that adds the launcher | `src/main/ai-clients.ts` |
 
 **One way to the hardware.** The page answers a call by making the choice a
@@ -111,7 +112,7 @@ there. Nothing here chooses, ticks, confirms or opens a file dialog.
 Off by default. The switch on the page "AI assistant" (Help menu) opens a Unix socket (folder 0700,
 socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
-network port. One program is connected at a time. In each run of the app the
+network port. One assistant and up to four command lines are connected at a time. In each run of the app the
 person allows each program once, by the name it gives itself; until then
 `get_status` and `get_progress` say that they wait and everything else fails, and after two
 minutes the place is free for another. The launcher and the app each prove with an HMAC over two fresh
@@ -140,7 +141,10 @@ code of its own is `FAILED`, with the message as data.
 
 ## The command line
 
-The same functions with JSON answers. It cannot write without the click
+The same functions with JSON answers. `doctor` says how far it gets: whether
+the app runs (`null`: closed, or the switch is off), whether it connects, whether
+the person allowed it, and both versions. `withdraw` takes back a request of
+the command line, also one that another terminal waits for. It cannot write without the click
 either: an assistant with a shell could call it, and then the click would
 protect nothing. A station mode for factories needs what the
 [threat model](ai-control-security.md#a-command-line-for-factories-that-writes-without-a-click)

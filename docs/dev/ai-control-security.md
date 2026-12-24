@@ -95,8 +95,13 @@ These cannot be closed inside the app, and the user documentation says so:
     nonce and proves the secret with an HMAC over both nonces and its role. The
     secret itself is never sent. Nothing is said before that, not even the
     version.
-14. **One client.** A second one is refused while the first is connected, and
-    the first is not disturbed.
+14. **One assistant, four command lines.** One more of a kind is refused, and
+    those that are connected are not disturbed. The person allows the assistant
+    and the command line separately, one question at a time; the question on
+    the screen does not change while the program it names is connected. Rule 7
+    holds for all of them together. A plan belongs to its connection. A client
+    can take back its own request; one command also what another command asked
+    for, never the assistant's. A client that ends ends its own request only.
 15. **The launcher starts nothing.** It does not start the app and passes on
     no variables, arguments or working directory. If the app does not run it
     says so.
@@ -212,9 +217,11 @@ file tokens of the app.
 | I4 | A false app waits for the launcher | The launcher checks the app's proof first, and gives away nothing the false app can use | S: a scripted server that repeats the launcher's own proof back, and one that passes messages between both | High |
 | I5 | A recorded proof or message is sent again; the secret of the last run is used | Refused: fresh nonces, role in the HMAC, a new secret per run, constant time compare | S: record a session and send it again, in the same and the next run | High |
 | I6 | An old plan id, one of another client, a guessed one | "Unknown or ended". Ids have 128 random bits and belong to one connection | S | High |
-| I7 | A second client comes, or two at the same moment | Rule 14. It learns only "busy" | S: 20 at once, exactly one gets through | Medium |
+| I7 | More clients come than there are places, or several at the same moment | Rule 14. One too many learns only "no place" | S: 7 of each kind at once, one assistant and four command lines get through | Medium |
 | I8 | The first client is killed and another takes its place | The open plan ends. "Allow" is asked again unless it comes under a name allowed in this run (rule 12) | S | High |
 | I9 | The app ends or crashes | Socket and secret are removed; left-over ones are replaced at the next start and useless before | S: kill, start again | Medium |
+| I10 | One client acts on what another asked for: takes it back, asks at the same moment, waits for its end | Rules 7 and 14. One window. Each is told how its own request ended | U: the page with three clients; E: an assistant and the command line | High |
+| I11 | Two programs wait for "Allow" at once | The button never means another program than the one it named when the person moved to it | S: calls of three in turn, the question stays | High |
 | J1 | The launcher is replaced by another program | It gains nothing over I2: no rights, no secret inside, no confirmation. The setup text shows the full path of the installed launcher, from a place that needs administrator rights where there is one, never `npx` or a download at each start | S: a false launcher gets at most what a client gets | High |
 | J2 | The launcher loads code from the working directory, `PATH`, `NODE_OPTIONS` or a DLL next to it | It loads its own files only, by absolute path, and starts no other program | S: start it in a folder with planted files and variables that write a marker; no marker. W for DLLs | High |
 | J3 | A web page in a browser talks to the app | No TCP port, no HTTP, no URL scheme for this | S: the app's listening ports before and after: no new one | High |

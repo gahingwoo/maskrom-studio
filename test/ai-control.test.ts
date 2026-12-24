@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { Client } from './ai-control/client.mjs';
@@ -33,7 +34,7 @@ beforeAll(async () => {
   await build({ entryPoints: [join(__dirname, '..', 'src/ai/launcher.ts')], bundle: true, platform: 'node', target: 'node22', format: 'cjs', outfile: launcher, logLevel: 'warning', define: { __APP_VERSION__: '"9.9.9"' } });
 });
 
-interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; client(name?: string): Caller }
+interface Rig { server: AiServer; asked: PageRequest[]; states: AiState[]; log: string[]; dir: string; client(name?: string, role?: 'mcp' | 'cli'): Caller }
 interface Caller { call(tool: string, args?: unknown): Promise<Reply>; close(): void }
 const rigs: Array<{ stop(): void }> = [];
 afterEach(() => { for (const r of rigs.splice(0)) r.stop(); });
@@ -49,7 +50,7 @@ async function rig(page?: (req: PageRequest) => PageAnswer | Promise<PageAnswer>
   await server.start();
   const clients: AppClient[] = [];
   rigs.push({ stop: () => { clients.forEach((c) => c.close()); server.stop(); } });
-  return { server, asked, states, log, dir, client: (name = 'Test') => { const c = new AppClient(server.sessionFile, 'mcp'); clients.push(c); return { close: () => c.close(), call: async (t, a) => {
+  return { server, asked, states, log, dir, client: (name = 'Test', role = 'mcp') => { const c = new AppClient(server.sessionFile, role); clients.push(c); return { close: () => c.close(), call: async (t, a) => {
       // As an assistant: ask until the person has allowed it.
       for (let i = 0; i < 100 && !more.ask; i++) { const s = await c.call('get_status', {}, name); if (!s.ok || s.result.state !== 'waiting_for_person_to_allow') break; await new Promise((f) => { setTimeout(f, 5); }); }
       return c.call(t, a, name);
@@ -209,7 +210,7 @@ describe('the gate', () => {
     expect(r.server.state().clients.map((x) => x.name), 'an allowed one stays').toEqual(['B']);
   });
 
-  it('takes one client at a time, and a plan belongs to its connection', async () => {
+  it('takes one assistant at a time, and a plan belongs to its connection', async () => {
     const r = await rig();
     const a = r.client('A'), b = r.client('B');
     const p = await a.call('plan_task', { board: 'tspi3m', task: 'upgrade' });
@@ -247,11 +248,59 @@ describe('the gate', () => {
     expect(r.states.at(-1)).toMatchObject({ on: false, clients: [] });
   });
 
-  it('of many at once lets one in', async () => {
+  it('of many at once lets one assistant and four command lines in', async () => {
     const r = await rig();
-    const got = await Promise.all(Array.from({ length: 5 }, (_, i) => r.client(`C${i}`).call('get_status').then(code)));
-    expect(got.filter((x) => x === 'ok').length).toBe(1);
-    expect(got.filter((x) => x === 'TOO_MANY_CLIENTS').length).toBe(4);
+    const many = (role: 'mcp' | 'cli') => Array.from({ length: 7 }, () => r.client('Same', role));
+    const all = [...many('mcp'), ...many('cli')];
+    const got = await Promise.all(all.map((c) => c.call('get_status').then(code)));
+    expect(got.slice(0, 7).sort()).toEqual([...Array<string>(6).fill('TOO_MANY_CLIENTS'), 'ok']);
+    expect(got.slice(7).sort()).toEqual([...Array<string>(3).fill('TOO_MANY_CLIENTS'), ...Array<string>(4).fill('ok')]);
+    expect(r.server.state().clients.map((c) => c.role).sort()).toEqual(['cli', 'cli', 'cli', 'cli', 'mcp']);
+    // One that ends makes room for one of its kind.
+    const inside = all.filter((_c, i) => got[i] === 'ok');
+    inside[1].close();
+    await until(() => r.server.state().clients.length === 4);
+    expect(code(await r.client('Same', 'mcp').call('get_status'))).toBe('TOO_MANY_CLIENTS');
+    expect(code(await r.client('Same', 'cli').call('get_status'))).toBe('ok');
+  });
+
+  it('asks about one program at a time, and the question does not change under the hand of the person', async () => {
+    const r = await rig(undefined, { ask: true });
+    const a = r.client('Claude'), b = r.client('command line', 'cli'), c = r.client('other', 'cli');
+    const name = () => r.server.state().asks?.name;
+    for (const x of [a, b, c, b, a]) expect(code(await x.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
+    expect(name()).toBe('Claude');
+    r.server.allow('cli:command line', true);
+    expect(code(await b.call('list_boards')), 'an answer for one that is not shown counts for nothing').toBe('WAITING_FOR_ALLOW');
+    r.server.allow('mcp:Claude', true);
+    expect(name(), 'then the next, without another call').toBe('command line');
+    expect([code(await a.call('list_boards')), code(await b.call('list_boards'))]).toEqual(['ok', 'WAITING_FOR_ALLOW']);
+    // One that leaves does not keep the next one waiting.
+    b.close();
+    await until(() => name() === 'other');
+    r.server.allow('cli:other', false);
+    expect(r.server.state().asks).toBeNull();
+    expect([code(await a.call('list_boards')), code(await c.call('list_boards'))]).toEqual(['ok', 'REFUSED_CLIENT']);
+    // An assistant under the name of the command line is another program.
+    a.close();
+    await until(() => r.server.state().clients.length === 1);
+    expect(code(await r.client('other').call('list_boards'))).toBe('REQUESTS_OFF');
+  });
+
+  it('a client that is killed ends alone: the page is told which one, and the others go on', async () => {
+    const r = await rig((q) => ({ ok: true, result: q.method === 'progress' ? { state: 'running', change_key: 'x' } : {} }));
+    copyFileSync(launcher, join(r.dir, 'launcher.js'));
+    const other = r.client('command line', 'cli');
+    expect(code(await other.call('get_status'))).toBe('ok');
+    const c = new Client({ command: process.execPath, args: [join(r.dir, 'launcher.js'), 'mcp'], env: process.env }, { name: 'Crash' });
+    for (let i = 0; i < 50 && (await c.call('get_status')).result.structuredContent.state === 'waiting_for_person_to_allow'; i++) await new Promise((f) => { setTimeout(f, 10); });
+    const id = r.server.state().clients.find((x) => x.role === 'mcp')!.id;
+    c.start('tools/call', { name: 'get_progress', arguments: { wait_seconds: 20 } }).answer.catch(() => {});
+    const waits = other.call('get_progress', { wait_seconds: 1 });
+    c.kill();
+    await until(() => r.server.state().clients.length === 1);
+    expect(r.asked.filter((x) => x.method === 'dropped')).toMatchObject([{ client: { id } }]);
+    expect(await waits).toEqual({ ok: true, result: { state: 'running' } });
   });
 
   it('writes every call down, on one line, without what hides text', async () => {
@@ -335,6 +384,50 @@ describe('the command line', () => {
     expect((await run(['get_connection_steps', '{"board":"tspi3m"}'])).calls).toEqual([['get_status', {}], ['get_connection_steps', { board: 'tspi3m' }]]);
     expect((await run(['get_status'])).calls).toEqual([['get_status', {}]]);
     expect((await run(['get_status', '{'])).rc).toBe(2);
+  });
+});
+
+describe('the commands doctor and withdraw, by the launcher', () => {
+  const start = (dir: string, ...args: string[]) => new Promise<{ rc: number | null; json: Record<string, unknown> }>((resolve) => {
+    copyFileSync(launcher, join(dir, 'launcher.js'));
+    const p = spawn(process.execPath, [join(dir, 'launcher.js'), ...args], { env: process.env });
+    let out = '';
+    p.stdout.on('data', (b: Buffer) => { out += b.toString(); });
+    p.on('close', (rc) => resolve({ rc, json: JSON.parse(out) as Record<string, unknown> }));
+  });
+  const error = (c: string) => expect.objectContaining({ code: c, next_steps: expect.any(Array) });
+
+  it('doctor says how far it gets, and does not wait for the person', async () => {
+    const r = await rig(undefined, { ask: true });
+    expect(await start(r.dir, 'doctor')).toEqual({ rc: 1, json: { app_running: true, connected: true, allowed: false, app_version: '9.9.9', command_line_version: '9.9.9', error: error('WAITING_FOR_ALLOW') } });
+    // The question stays for the person after the command has ended.
+    expect(r.server.state().asks?.name).toBe('command line');
+    r.server.allow('cli:command line', true);
+    expect(await start(r.dir, 'doctor')).toEqual({ rc: 0, json: { app_running: true, connected: true, allowed: true, app_version: '9.9.9', command_line_version: '9.9.9' } });
+    const session = readFileSync(r.server.sessionFile, 'utf8');
+    r.server.stop();
+    const off = { connected: false, allowed: null, app_version: null, command_line_version: '9.9.9', error: error('APP_NOT_REACHABLE') };
+    expect(await start(r.dir, 'doctor'), 'closed, or the switch is off').toEqual({ rc: 1, json: { app_running: null, ...off } });
+    writeFileSync(r.server.sessionFile, JSON.stringify({ ...JSON.parse(session) as object, pid: 0x3ffffffe }));
+    expect(await start(r.dir, 'doctor'), 'left over from a crash').toEqual({ rc: 1, json: { app_running: false, ...off } });
+    expect((await start(r.dir, 'doctor', 'x')).rc).toBe(2);
+  });
+  it('doctor: refused by the person, or no place free', async () => {
+    const r = await rig(undefined, { ask: true });
+    await start(r.dir, 'doctor');
+    r.server.allow('cli:command line', false);
+    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { connected: true, allowed: false, error: { code: 'REFUSED_CLIENT' } } });
+    for (let i = 0; i < 4; i++) await r.client('command line', 'cli').call('list_boards');
+    expect(await start(r.dir, 'doctor')).toMatchObject({ rc: 1, json: { app_running: true, connected: false, allowed: null, error: { code: 'TOO_MANY_CLIENTS' } } });
+  });
+  it('withdraw passes on what the app says', async () => {
+    let answer: PageAnswer = { ok: true, result: { withdrawn: true } };
+    const r = await rig((q) => (q.method === 'withdraw' ? answer : { ok: true, result: {} }));
+    expect(await start(r.dir, 'withdraw')).toEqual({ rc: 0, json: { withdrawn: true } });
+    expect(r.asked.find((x) => x.method === 'withdraw')).toMatchObject({ client: { name: 'command line', role: 'cli' } });
+    answer = { ok: false, code: 'WRITE_GOES_ON' };
+    expect(await start(r.dir, 'withdraw')).toMatchObject({ rc: 1, json: { error: { code: 'WRITE_GOES_ON' } } });
+    expect((await start(r.dir, 'withdraw', '--force', '1')).rc).toBe(2);
   });
 });
 

@@ -10,6 +10,7 @@ import { tool } from './tools';
 
 export const USAGE = `maskrom-studio COMMAND [BOARD TASK] [OPTIONS]
 
+  doctor                is the app there, is this command line allowed, which versions
   status                the app, the connected board, what is running
   boards                boards and their tasks on this computer
   connect BOARD         how to connect the board
@@ -18,6 +19,7 @@ export const USAGE = `maskrom-studio COMMAND [BOARD TASK] [OPTIONS]
   plan BOARD TASK       what would be written and erased
   download BOARD TASK   download and check what the plan needs
   request BOARD TASK    ask in the app; a person confirms there; waits for the end
+  withdraw              take back a request of the command line that nobody confirmed yet
   progress              the state of the request or job
   log [--lines N]       the last lines of the job's log
   ports                 the serial ports, and whether the boot log is open
@@ -36,7 +38,7 @@ Answers are JSON. Exit code: 0 done, 1 not done (see error.code), 2 wrong usage.
 
 interface Io { out(s: string): void; err(s: string): void }
 const ENDED = new Set(['idle', 'succeeded', 'failed', 'refused', 'ended']);
-const TAKES: Record<string, number> = { ports: 0, status: 0, boards: 0, drives: 0, progress: 0, log: 0, connect: 1, releases: 1, explain: 1, plan: 2, download: 2, request: 2 };
+const TAKES: Record<string, number> = { doctor: 0, ports: 0, withdraw: 0, status: 0, boards: 0, drives: 0, progress: 0, log: 0, connect: 1, releases: 1, explain: 1, plan: 2, download: 2, request: 2 };
 
 /** The first time, the app asks the person whether to allow the command line: waits two minutes at most. */
 async function allowed(call: (name: string) => Promise<Reply>, io: Io): Promise<void> {
@@ -48,7 +50,21 @@ async function allowed(call: (name: string) => Promise<Reply>, io: Io): Promise<
   }
 }
 
-export async function runCli(argv: string[], app: Pick<AppClient, 'call'>, io: Io, lang: Lang = 'en'): Promise<number> {
+/** What works and what does not, one step after the other. It does not wait for the person; the app may show its question to them. */
+async function doctor(app: Partial<Pick<AppClient, 'check'>>, call: (name: string) => Promise<Reply>, json: (x: unknown) => void, version: string): Promise<number> {
+  const at = await app.check!();
+  const report = { app_running: at.running, connected: at.code === null, allowed: null as boolean | null, app_version: at.version, command_line_version: version };
+  if (at.code) { json({ ...report, error: (await call('get_status') as { error?: unknown }).error }); return 1; }
+  const r = await call('get_status');
+  const waits = r.ok && r.result.state === 'waiting_for_person_to_allow';
+  const no = !r.ok && ['REFUSED_CLIENT', 'REQUESTS_OFF'].includes(r.error.code);
+  report.allowed = waits || no ? false : r.ok ? true : null;
+  const { state: _state, ...why } = waits ? r.result : {} as Record<string, unknown>;
+  json({ ...report, ...(waits ? { error: why } : r.ok ? {} : { error: r.error }) });
+  return r.ok && !waits ? 0 : 1;
+}
+
+export async function runCli(argv: string[], app: Pick<AppClient, 'call'> & Partial<Pick<AppClient, 'check'>>, io: Io, lang: Lang = 'en', version = '0.0.0'): Promise<number> {
   const json = (x: unknown) => io.out(`${JSON.stringify(x, null, 2)}\n`);
   const usage = (why: string) => { json({ error: { ...explain('BAD_ARGUMENTS', lang), message: why } }); io.err(`${why}\n\n${USAGE}`); return 2; };
   const print = (r: Reply) => { json(r.ok ? r.result : { error: r.error }); return r.ok ? 0 : 1; };
@@ -77,8 +93,10 @@ export async function runCli(argv: string[], app: Pick<AppClient, 'call'>, io: I
   if (!cmd || !Object.hasOwn(TAKES, cmd)) return usage(cmd ? `There is no command ${cmd}.` : 'Which command?');
   if (words.length - 1 !== TAKES[cmd]) return usage(`${cmd} takes ${TAKES[cmd]} argument(s).`);
   const call = (name: string, args: Record<string, unknown> = {}) => app.call(name, args, 'command line');
+  if (cmd === 'doctor') return doctor(app, call, json, version);
   await allowed(call, io);
   switch (cmd) {
+    case 'withdraw': return print(await call('withdraw_request'));
     case 'status': return print(await call('get_status'));
     case 'boards': return print(await call('list_boards'));
     case 'ports': return print(await call('list_ports'));
