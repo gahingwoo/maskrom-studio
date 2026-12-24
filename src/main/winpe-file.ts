@@ -3,6 +3,8 @@
 
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, rmSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { diskFull, needSpace } from './files';
 import { buildLocalWinpe, type LocalWinpeInput } from '../woa/winpe-local';
 
 const STEP = 4 << 20;
@@ -14,6 +16,8 @@ export async function writeLocalWinpe(o: LocalWinpeInput & { out: string }, onPr
   let done = false;
   try {
     const pe = buildLocalWinpe(o);
+    // About 700 MB: said before the first byte, not as a write error in the middle.
+    await needSpace(dirname(o.out), pe.image.size, 'the WinPE made from your ISO');
     fd = openSync(o.out, 'w');
     const hash = createHash('sha256');
     for (let at = 0; at < pe.image.size; at += STEP) {
@@ -26,6 +30,8 @@ export async function writeLocalWinpe(o: LocalWinpeInput & { out: string }, onPr
     }
     done = true;
     return { size: pe.image.size, sha256: hash.digest('hex'), build: pe.build, spBuild: pe.spBuild, offline: pe.offline };
+  } catch (e) {
+    throw diskFull(e, o.out);
   } finally {
     if (fd !== null) closeSync(fd);
     if (!done) rmSync(o.out, { force: true });
