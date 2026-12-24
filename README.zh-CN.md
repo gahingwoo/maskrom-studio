@@ -34,6 +34,7 @@
 - [分区](docs/zh-CN/partitions.md)：备份、写入、清除。
 - [修复板子上的 Windows](docs/zh-CN/repair-windows.md)：日志、驱动、SSH 密钥。
 - 从串口读取[启动日志](docs/zh-CN/boot-log.md)，看启动停在哪一步。
+- [命令行](docs/zh-CN/command-line.md)：查看、做计划、提出请求，写入由你在应用里开始。
 - [AI 助手](docs/zh-CN/ai-assistant.md)可以带你操作。
 
 写入的内容都会读回检查，前提是开发板能读出那个位置。哪些功能要用 Linux 或 macOS：[Windows 上能用什么](docs/zh-CN/install.md#windows-上能用什么)。

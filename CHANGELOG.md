@@ -12,9 +12,10 @@ New:
   starts, where it is or where it stopped, with search and save. The app only
   reads. An assistant can ask for it; you open the port, and you decide
   whether it may read.
-- The same functions on the command line, with JSON answers:
-  `maskrom-studio status`, `boards`, `plan`, `progress`, `doctor`. It works
-  beside an assistant. A write still needs your click in the app.
+- A command line for a terminal and for scripts, also beside an assistant: it
+  looks, plans, asks and waits, with tables or JSON. You start the write in
+  the app:
+  [Command line](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/command-line.md).
 - Repair a Windows on the board that no longer starts: save its logs, turn
   drivers off and on, go back to the driver before, add an SSH key:
   [Repair Windows](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/repair-windows.md).

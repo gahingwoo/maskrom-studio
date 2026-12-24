@@ -1,0 +1,390 @@
+$ maskrom-studio help
+maskrom-studio COMMAND [OPTIONS]
+Look at boards, plan and ask from a terminal. Only a person in the window of Maskrom Studio starts a write.
+
+Commands
+  status                 the app, the board on USB, what is running
+  boards [BOARD]         the boards, or the tasks of one
+  connect BOARD          how to connect the board in MaskROM mode
+  devices                what is plugged in: board, cards and drives, serial ports
+  images BOARD           firmware, Windows and Armbian for the board
+  plan BOARD TASK        what would be written and erased
+  download BOARD TASK    download and check what the plan needs
+  request BOARD TASK     ask in the app to do it; a person starts it there
+  wait                   wait until the request or job in the app has ended
+  withdraw               take back a request nobody confirmed yet
+  log                    the last lines of the job's log
+  serial ports           the serial ports, and whether the boot log is open
+  serial request [PORT]  ask in the app to open a port; a person opens it there
+  serial read            what the board printed while it started
+  serial release         end the request; an open port stays open
+  doctor                 whether the command line reaches the app, and what to do if not
+  explain CODE           what an error code means
+  open                   open the window of Maskrom Studio
+  mcp                    the MCP server for an AI assistant, on stdin and stdout
+  completion SHELL       completion for bash, zsh, fish or powershell
+  version                the version
+  help [COMMAND]         this overview, or one command
+
+Options
+  --json           answer in JSON; the default when the output is no terminal
+  --text           answer in text; the default on a terminal
+  --lang en|zh-CN  the language; the app's when left out
+  --help           help for the command
+
+Exit code: 0 done, 1 not done, 2 wrong use, 130 stopped with Ctrl+C.
+Help for one command: maskrom-studio help COMMAND
+--- exit 0
+
+$ maskrom-studio help request
+maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+ask in the app to do it; a person starts it there
+A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
+What has to be chosen in the app, such as the Windows file, it waits for too.
+Ending the command before Start was clicked takes the request back.
+
+Options
+  --image ID         the Armbian image, from "images"; the recommended one when left out
+  --drive ID         the card or drive to write, from "devices"
+  --timeout SECONDS  give up after so long
+  --until-started    end when Start was clicked, not when the job is done
+  --json             answer in JSON; the default when the output is no terminal
+  --text             answer in text; the default on a terminal
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio request tspi3m windows
+  maskrom-studio request tspi3m upgrade --until-started --timeout 600
+--- exit 0
+
+$ maskrom-studio help serial
+maskrom-studio serial ports
+the serial ports, and whether the boot log is open
+
+Options
+  --json           answer in JSON; the default when the output is no terminal
+  --text           answer in text; the default on a terminal
+  --lang en|zh-CN  the language; the app's when left out
+  --help           help for the command
+
+Examples
+  maskrom-studio serial ports
+
+maskrom-studio serial request [PORT] [--speed BAUD] [--timeout SECONDS]
+ask in the app to open a port; a person opens it there
+
+Options
+  --speed BAUD       1500000 when left out
+  --timeout SECONDS  give up after so long
+  --json             answer in JSON; the default when the output is no terminal
+  --text             answer in text; the default on a terminal
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio serial request
+  maskrom-studio serial request p1 --speed 115200
+
+maskrom-studio serial read [--lines N] [--since N] [--follow] [--timeout SECONDS]
+what the board printed while it started
+A person allows it once in the app. Passwords, names and addresses the app recognises are taken out.
+
+Options
+  --lines N          so many lines, 200 at most
+  --since N          only lines after this number (next_since of the last answer)
+  --follow           go on until the port is closed or Ctrl+C
+  --timeout SECONDS  give up after so long
+  --json             answer in JSON; the default when the output is no terminal
+  --text             answer in text; the default on a terminal
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio serial read --lines 200
+  maskrom-studio serial read --follow
+
+maskrom-studio serial release
+end the request; an open port stays open
+
+Options
+  --json           answer in JSON; the default when the output is no terminal
+  --text           answer in text; the default on a terminal
+  --lang en|zh-CN  the language; the app's when left out
+  --help           help for the command
+
+Examples
+  maskrom-studio serial release
+--- exit 0
+
+$ maskrom-studio version
+Maskrom Studio 0.5.0
+--- exit 0
+
+$ maskrom-studio status
+App                Maskrom Studio 0.5.0
+Computer           Linux arm64
+Free space         40 GB
+Internet           yes
+Mode               Simple
+Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+Chosen in the app  TaishanPi 3M
+Now                nothing
+--- exit 0
+
+$ maskrom-studio boards
+Board   Name                      Chip    Tasks
+tspi3m  JLCLab (LCKFB) 泰山派 3M  RK3576  windows upgrade
+rock4d  Radxa ROCK 4D             RK3576  armbian
+--- exit 0
+
+$ maskrom-studio boards tspi3m
+Board  JLCLab (LCKFB) 泰山派 3M
+Chip   RK3576
+
+Task     What                 On this computer  Erases
+windows  Install Windows      yes               Everything on the eMMC
+upgrade  Update the firmware  no                Nothing else
+--- exit 0
+
+$ maskrom-studio connect tspi3m
+JLCLab (LCKFB) TaishanPi 3M
+1. Unplug power.
+2. Hold RECOVERY and plug in USB.
+
+Cable           USB-C, the port beside HDMI
+Driver          Nothing to install.
+When it worked  The app shows the board.
+--- exit 0
+
+$ maskrom-studio devices
+Board on USB  RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+
+Cards and drives
+ID   Name              Size     Kind
+d01  Generic SD/MMC    31.9 GB  card
+d02  金士顿 U 盘 (E:)  64 GB    USB drive
+
+Serial ports
+ID  Name
+p1  USB Serial[31m CH340
+
+Boot log  closed
+--- exit 0
+
+$ maskrom-studio images tspi3m
+Firmware       edk2-rk3576 0.6.3 (8 MB)
+Windows tools  woa-rockchip 0.8.1 (540 MB)
+
+Windows file
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+  Windows 11 24H2 ARM64  https://example.com/b.iso
+Download one yourself and choose it in the app. * recommended
+
+Armbian
+ID            Desktop  Kernel        Size
+gnome-edge *  GNOME    7.3 (edge)    1.2 GB
+cli-vendor    none     6.1 (vendor)  600 MB
+* recommended
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows
+Board              JLCLab (LCKFB) TaishanPi 3M
+Task               Windows
+Erases             Everything on the eMMC
+Written to         the board's eMMC
+Space needed here  3.1 GB (40 GB free)
+Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+Ready. Ask for it with: maskrom-studio request tspi3m windows
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows
+Board              JLCLab (LCKFB) TaishanPi 3M
+Task               Windows
+Erases             Everything on the eMMC
+Written to         the board's eMMC
+Space needed here  3.1 GB (40 GB free)
+Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+Still missing
+- the Windows file: choose it in the app, page "What to do"
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+--- exit 0
+
+$ maskrom-studio download tspi3m windows
+Done: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+Downloading 12%
+--- exit 0
+
+$ maskrom-studio request tspi3m windows
+Done: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+Still missing
+- the Windows file: choose it in the app, page "What to do"
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+Choose the Windows file (What to do, Choose)
+Preparing; nothing is written yet
+In the window of Maskrom Studio read what is erased, tick the box and click Start.
+Working: Write Windows 42%, 3 min left
+--- exit 0
+
+$ maskrom-studio request tspi3m windows
+--- stderr
+In the window of Maskrom Studio read what is erased, tick the box and click Start.
+Not done: "Do not start" was clicked in the app. Nothing was written. [REFUSED_BY_PERSON]
+Nothing to do. Run the command again when it is wanted.
+--- exit 1
+
+$ maskrom-studio request tspi3m upgrade --until-started
+Started. Wait for the end with: maskrom-studio wait
+--- stderr
+In the window of Maskrom Studio read what is erased, tick the box and click Start.
+--- exit 0
+
+$ maskrom-studio request tspi3m upgrade
+--- stderr
+Not done: No board in MaskROM mode is connected. [NO_BOARD]
+See how to connect it: maskrom-studio connect BOARD. Use a cable that carries data, and no hub.
+--- exit 1
+
+$ maskrom-studio request tspi3m upgrade
+--- stderr
+Not done: The app is busy with something else. [APP_BUSY]
+Details: A request is open already.
+See what it is with "maskrom-studio status", wait for it with "maskrom-studio wait". A request of the command line can be taken back: maskrom-studio withdraw.
+--- exit 1
+
+$ maskrom-studio wait
+--- stderr
+Not done: No request is open and no job is running. [NOTHING_RUNNING]
+Ask for one: maskrom-studio request BOARD TASK.
+--- exit 1
+
+$ maskrom-studio wait
+--- stderr
+Working: Write Windows 42%, 3 min left
+Not done: Writing broke off. What was on the board is lost, and it does not start for now, but it is not broken. [WRITE_FAILED]
+Details: USB error 5
+The storage is only partly written.
+Unplug power and USB, wait a few seconds and bring the board into MaskROM mode again: maskrom-studio connect BOARD.
+--- exit 1
+
+$ maskrom-studio withdraw
+The request was taken back.
+--- exit 0
+
+$ maskrom-studio log
+[5 earlier lines left out]
+first
+  indented
+--- exit 0
+
+$ maskrom-studio serial ports
+ID  Name
+p1  USB Serial[31m CH340
+
+Boot log  closed
+--- exit 0
+
+$ maskrom-studio serial request p1
+The port is open.
+--- stderr
+In Maskrom Studio, on the page Boot log (Help menu), choose the port and click Open.
+--- exit 0
+
+$ maskrom-studio serial read
+U-Boot SPL
+  BL31: ok
+--- stderr
+The board is at: The firmware runs.
+--- exit 0
+
+$ maskrom-studio serial release
+The request is over. The port stays open in the app.
+--- exit 0
+
+$ maskrom-studio doctor
+Maskrom Studio runs          yes
+The command line reaches it  yes
+The command line is allowed  yes
+Version of the app           0.5.0
+Version of the command line  0.5.0
+--- exit 0
+
+$ maskrom-studio explain NO_BOARD
+No board in MaskROM mode is connected.
+See how to connect it: maskrom-studio connect BOARD. Use a cable that carries data, and no hub.
+--- exit 0
+
+$ maskrom-studio status
+--- stderr
+Not done: Maskrom Studio is not running, or it does not let the command line in. [APP_NOT_REACHABLE]
+Start it with "maskrom-studio open". In its window turn on Help, AI assistant, "Let an AI assistant help": the command line uses the same switch.
+--- exit 1
+
+$ maskrom-studio boards
+Board   Name                      Chip    Tasks
+tspi3m  JLCLab (LCKFB) 泰山派 3M  RK3576  windows upgrade
+rock4d  Radxa ROCK 4D             RK3576  armbian
+--- stderr
+In the window of Maskrom Studio click Allow.
+--- exit 0
+
+$ maskrom-studio flash tspi3m
+--- stderr
+Wrong use: There is no command "flash".
+No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio request BOARD TASK"; a person clicks Start in the window.
+--- exit 2
+
+$ maskrom-studio bords
+--- stderr
+Wrong use: There is no command "bords".
+Did you mean "boards"?
+--- exit 2
+
+$ maskrom-studio plan tspi3m
+--- stderr
+Wrong use: TASK is missing.
+One of: windows, armbian, upgrade, uefi, uefi-keep, factory, factory-card
+--- exit 2
+
+$ maskrom-studio plan tspi9 windows
+--- stderr
+Wrong use: There is no board "tspi9".
+One of: tspi3m, cm5io, rock4d, tspi1m, tspi4m
+--- exit 2
+
+$ maskrom-studio log --lines 900
+--- stderr
+Wrong use: --lines takes a whole number from 1 to 200.
+See: maskrom-studio help log
+--- exit 2
+
+$ maskrom-studio serial send x
+--- stderr
+Wrong use: There is no command "serial send".
+Ask with "maskrom-studio serial request"; a person opens the port in the window. Nothing is ever sent to it.
+--- exit 2
+
+$ maskrom-studio request tspi3m upgrade --yes
+--- stderr
+Wrong use: There is no option --yes.
+No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio request BOARD TASK"; a person clicks Start in the window.
+--- exit 2
+

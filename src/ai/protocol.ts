@@ -38,7 +38,8 @@ export interface Challenge { nonce: string; proof: string }
  * another program that calls itself the same is not allowed by it, and is asked about.
  */
 export interface Login { proof: string; role: Role; pass?: string }
-export type LoginAnswer = { ok: true; app: string } | { ok: false; code: ErrorCode };
+/** `lang`: the app's language, for the command line's own words. */
+export type LoginAnswer = { ok: true; app: string; lang?: string } | { ok: false; code: ErrorCode };
 /** What a proof is made over: which end speaks, both nonces, and the address, so that a relay at another one fails. */
 export const proofText = (end: 'app' | Role, launcherNonce: string, appNonce: string, address: string): string => JSON.stringify(['maskrom-studio', PROTOCOL, end, launcherNonce, appNonce, address]);
 export const NONCE = /^[0-9a-f]{32}$/;

@@ -161,10 +161,31 @@ code of its own is `FAILED`, with the message as data.
 
 ## The command line
 
-The same functions with JSON answers. `doctor` says how far it gets: whether
+For users: [Command line](../command-line.md). The parts: `src/ai/cli.ts` (the
+commands and what they wait for), `cli-text.ts` (help, errors and words, both
+languages), `cli-view.ts` (tables and the line of progress), `cli-complete.ts`
+(completion, made from the table of commands).
+
+- An answer is text on a terminal and JSON elsewhere: `{ ok, data }` or
+  `{ ok, error: { code, message, hint } }`. `data` is the answer of the function,
+  so outside text stays marked in it. Keys, codes and exit codes do not change
+  once released.
+- The texts of `codes.ts` tell an assistant how to talk to a person. The
+  command line has its own for the same codes, with a command or a click as the
+  next step.
+- `request` and `download` wait for a file or card that has to be chosen in the
+  app, and plan again. A request ends with its connection, so the command stays
+  until the end, or until Start with `--until-started`.
+- `wait` belongs to no request: it follows whatever runs in the app.
+- `open` starts the window. No other command starts the app.
+- The language comes with the app's answer at login.
+
+`doctor` says how far it gets: whether
 the app runs (`null`: closed, or the switch is off), whether it connects, whether
 the person allowed it, and both versions. `withdraw` takes back a request of
-the command line, also one that another terminal waits for. It cannot write without the click
+the command line, also one that another terminal waits for.
+
+It cannot write without the click
 either: an assistant with a shell could call it, and then the click would
 protect nothing. A station mode for factories needs what the
 [threat model](ai-control-security.md#a-command-line-for-factories-that-writes-without-a-click)
@@ -187,7 +208,8 @@ astray.
 
 ## Tests
 
-`test/ai-control.test.ts` (gate, launcher, texts), `test/ai-control/`
+`test/ai-control.test.ts` (gate, launcher, texts), `test/cli.test.ts` (every
+command, whole outputs in `test/cli/`), `test/ai-control/`
 (acceptance, written from the rules and not from the code),
 `scripts/electron-ai-e2e.mjs` (the whole way in the real app with a pretend
 board, on Linux and Windows).
