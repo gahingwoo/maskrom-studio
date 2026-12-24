@@ -3,7 +3,8 @@
 // part of the app. ?board=tspi3m (a 62 GB eMMC) or rock4d (16 MiB SPI NOR);
 // ?has= what is on it: empty, linux (another system's GPT), ours (edk2-rk3576
 // 0.4.1 with saved settings), cm5io (that board's firmware), unreadable (ours,
-// but reads of the firmware's FIT fail). 'dump' tells what was written.
+// but reads of the firmware's FIT fail). ?pull= bytes: the cable is pulled when
+// so many were written, in the middle of the job. 'dump' tells what was written.
 import { FakeBoard } from '../fake-rockchip';
 import { edk2Image, spiImage, store } from '../edk2-fixture';
 import { buildGpt } from '../../src/woa/gpt';
@@ -14,7 +15,7 @@ const spi = q.get('board') === 'rock4d';
 const has = q.get('has') ?? 'empty';
 const EMMC = 62008590336;
 // ?pid= is another chip's USB product ID, in hex.
-const board = new FakeBoard({ ...(q.get('pid') ? { productId: parseInt(q.get('pid')!, 16) } : {}), storages: spi ? { 9: 16 << 20 } : { 1: EMMC }, defaultStorage: spi ? 9 : 1 });
+const board = new FakeBoard({ ...(q.get('pid') ? { productId: parseInt(q.get('pid')!, 16) } : {}), ...(q.get('pull') ? { pullAfterWritten: Number(q.get('pull')) } : {}), storages: spi ? { 9: 16 << 20 } : { 1: EMMC }, defaultStorage: spi ? 9 : 1 });
 const st = board.storages.get(spi ? 9 : 1)!;
 if (has === 'linux') {
   st.write(0, buildGpt({ diskSectors: EMMC / 512, diskGuid: '11111111-2222-3333-4444-555555555555', keep: null, parts: [

@@ -5,7 +5,8 @@
 // Settings say, over the real socket or named pipe. Covers: off by default;
 // list, plan, request; the person refuses, twice; the person confirms; the
 // assistant tries to confirm by itself; another board's firmware and another
-// chip; a board that goes away; stop; two clients; an assistant that dies
+// chip; a board that goes away; the cable pulled in the middle of a write,
+// with an assistant and from the command line; stop; two clients; an assistant that dies
 // during a write; a file name that gives orders; closed on Windows; the
 // command line.
 //   npm run build && node scripts/electron-ai-e2e.mjs [OUTPUT_DIR]
@@ -48,13 +49,13 @@ async function quit(app) {
 }
 
 /** One start of the app, control off; `body` gets what a person and an assistant can do. */
-async function run(title, { has = 'ours', pid = '', lang = 'en', env: more = {} }, body) {
+async function run(title, { has = 'ours', pid = '', pull = 0, lang = 'en', env: more = {} }, body) {
   console.log(`--- ${title}`);
   const home = mkdtempSync(join(tmp, 'home '));
   mkdirSync(join(home, '.cursor'));
   writeFileSync(join(home, '.cursor', 'mcp.json'), '{"mcpServers":{"other":{"command":"x"}}}');
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current',
-    WOA_IMAGER_TEST_FIRMWARE: image, WOA_IMAGER_TEST_WORKER: `fake-firmware-worker.js?board=tspi3m&has=${has}${pid ? `&pid=${pid}` : ''}`,
+    WOA_IMAGER_TEST_FIRMWARE: image, WOA_IMAGER_TEST_WORKER: `fake-firmware-worker.js?board=tspi3m&has=${has}${pid ? `&pid=${pid}` : ''}${pull ? `&pull=${pull}` : ''}`,
     // On Windows too, the way to the board is the pretend WebUSB one; the pipe and the launcher are Windows' own.
     WOA_IMAGER_SHOW_PLATFORM: 'linux', WOA_IMAGER_TEST_PICK: join(tmp, ORDERS), WOA_IMAGER_TEST_HOME: home, XDG_CONFIG_HOME: mkdtempSync(join(tmp, 'config-')),
     WOA_IMAGER_FAKE_DRIVES: JSON.stringify([
@@ -329,6 +330,41 @@ try {
     const p = await a.until('failed');
     check(p.code === 'WRONG_BOARD' && p.next_steps.length > 0 && p.partly_written === false, `the wrong board is refused (${p.code})`);
     same((await person.board()).writes, 0, 'nothing written');
+  });
+
+  // A failure in the middle: the cable is pulled when 2 MiB of the firmware were written.
+  const PARTLY = ['BOARD_GONE_PARTLY_WRITTEN', 'WRITE_FAILED'];
+  await run('the cable is pulled in the middle of a write, with an assistant', { pull: 2 << 20 }, async (person) => {
+    const config = await person.turnOn();
+    const a = await assistant(config);
+    await person.plug();
+    const { answer } = await a.request();
+    await person.window();
+    await person.tick();
+    await person.start();
+    const p = await a.until('failed');
+    const d = await person.board();
+    check(p.state === 'failed' && PARTLY.includes(p.code) && p.partly_written === true && p.next_steps?.length > 0 && d.writes > 0 && !d.firmware,
+      `the assistant is told that the write was cut, and that the board is partly written (${p.state}, ${p.code}, partly ${p.partly_written}, ${d.writes} writes)`);
+    const again = await a('get_progress');
+    check(!!answer.job_id && again.last_job?.job_id === answer.job_id && again.last_job.state === 'failed' && again.last_job.partly_written === true,
+      `and which job that was, when it asks again (${JSON.stringify(again.last_job)})`);
+  });
+  await run('the cable is pulled in the middle of a write, from the command line', { pull: 2 << 20 }, async (person) => {
+    const config = await person.turnOn();
+    const asking = cli(config, 'status');
+    await person.page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
+    await person.page.click('#ai-allow-yes');
+    await asking;
+    await person.plug();
+    const req = cli(config, 'request tspi3m upgrade');
+    await person.window();
+    await person.tick();
+    await person.start();
+    const r = await req;
+    const d = await person.board();
+    check(r.rc !== 0 && r.rc !== 2 && PARTLY.includes(r.json?.error?.code) && /partly_written":true/.test(JSON.stringify(r.json)) && d.writes > 0 && !d.firmware,
+      `the command ends with the reason and says that the board is partly written (rc ${r.rc}, ${r.json?.error?.code}, ${d.writes} writes)`);
   });
 
   await run('the command line', {}, async (person) => {
