@@ -435,7 +435,8 @@ describe('back to MaskROM', () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
     const h = d.helper.bind(d);
     d.helper = () => { const x = h(); return { ...x, ask: (q) => (q[0] === DISK_OP.write ? new Promise(() => {}) : x.ask(q)) }; };
-    expect(failed((await run({ disks: () => [d], deps: { answerMs: 20 } })).r).cause).toBe('bad-write');
+    // The write failed once; for the second try the rights would have to be asked for again, so MaskROM comes instead.
+    expect(failed((await run({ disks: () => [d], deps: { answerMs: 20 } })).r).cause).toBe('no-helper');
   });
 });
 
