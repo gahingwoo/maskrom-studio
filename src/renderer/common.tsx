@@ -24,7 +24,7 @@ import type { Theme } from './theme';
 import { AssistantPageContext, Help, Para, SerialPageContext } from './help';
 import { boardNames } from '../shared/board-name';
 import { useI18n } from './i18n';
-import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
+import { between, LANG_NAMES, LANGS, type T } from '../shared/i18n';
 import { WOA_BOARDS } from '../woa/boards';
 
 declare global {
@@ -66,14 +66,14 @@ export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }:
                 </ToolbarItem>
               )}
               <ToolbarItem>
-                <Button variant="plain" icon={<GlobeIcon />} aria-label={t('lang.dialog')} title={t('lang.dialog')}
+                <Button variant="plain" className="bar-button" icon={<GlobeIcon />} aria-label={t('lang.dialog')} title={t('lang.dialog')}
                   onClick={() => setLangOpen(true)}>
                   <span lang={lang}>{LANG_NAMES[lang]}</span>
                 </Button>
               </ToolbarItem>
               <ToolbarItem><HelpMenu onAbout={onAbout} onRepair={onRepair ?? null} /></ToolbarItem>
               <ToolbarItem>
-                <Button variant="plain" icon={<CogIcon />} onClick={onSettings}>{t('settings')}</Button>
+                <Button variant="plain" className="bar-button" icon={<CogIcon />} title={t('settings')} onClick={onSettings}>{t('settings')}</Button>
               </ToolbarItem>
             </ToolbarGroup>
           </ToolbarContent>
@@ -100,7 +100,7 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
   const docs = docsUrl(lang);
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen} onSelect={() => setOpen(false)} popperProps={{ position: 'end' }}
-      toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
+      toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" className="bar-button" title={t('menu.help')} variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
       <DropdownList>
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
         {serial && <DropdownItem id="help-serial" onClick={serial}>{t('serial.title')}</DropdownItem>}
@@ -140,8 +140,8 @@ function LangModal({ onClose }: { onClose: () => void }) {
         </Menu>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={apply}>{t('lang.select')}</Button>
         <Button variant="link" onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="primary" onClick={apply}>{t('lang.select')}</Button>
       </ModalFooter>
     </Modal>
   );
@@ -210,7 +210,7 @@ export function DriversNote() {
   }
   return (
     <Para>{t('drivers.note')} <Help id="usbDriver" />
-      {api.platform === 'win32' && <>{' '}<Button variant="link" isInline component="a" id="driver-how" href={`${docsUrl(lang)}install.md#windows`} target="_blank">{t('drivers.get')}</Button></>}
+      {api.platform === 'win32' && <>{between(t('drivers.note'))}<Button variant="link" isInline component="a" id="driver-how" href={`${docsUrl(lang)}install.md#windows`} target="_blank">{t('drivers.get')}</Button></>}
     </Para>
   );
 }
@@ -333,11 +333,11 @@ export function UpdateModal({ offer, onClose }: { offer: UpdateOffer | null; onC
         </Stack>
       </ModalBody>
       <ModalFooter>
+        {!busy && <Button variant="link" onClick={close}>{result?.ok && result.restart ? t('update.later') : result || !canInstall ? t('close') : t('cancel')}</Button>}
         {canInstall && !busy && !result && <Button variant="primary" onClick={start}>{t('update.install')}</Button>}
         {busy && canCancel && <Button variant="secondary" onClick={() => api.cancelUpdate?.()}>{t('cancel')}</Button>}
         {result?.ok && result.restart && <Button variant="primary" onClick={() => api.restartApp?.()}>{t('update.restart')}</Button>}
         {result && !result.ok && canInstall && <Button variant="secondary" onClick={start}>{t('update.retry')}</Button>}
-        {!busy && <Button variant="link" onClick={close}>{result?.ok && result.restart ? t('update.later') : result || !canInstall ? t('close') : t('cancel')}</Button>}
       </ModalFooter>
     </Modal>
   );
@@ -509,8 +509,8 @@ export function SettingsModal({ open, onClose, theme, setTheme, onOffer, onUpdat
           </Stack>
         </ModalBody>
         <ModalFooter>
-          <Button variant="danger" onClick={doClear} isDisabled={cacheBytes + (alsoNv ? cache.nvdata.bytes : 0) === 0}>{t('cache.ask.go', { size: formatBytes(cacheBytes + (alsoNv ? cache.nvdata.bytes : 0)) })}</Button>
           <Button variant="link" onClick={() => setClearAsk(false)}>{t('cancel')}</Button>
+          <Button variant="danger" onClick={doClear} isDisabled={cacheBytes + (alsoNv ? cache.nvdata.bytes : 0) === 0}>{t('cache.ask.go', { size: formatBytes(cacheBytes + (alsoNv ? cache.nvdata.bytes : 0)) })}</Button>
         </ModalFooter>
       </Modal>
     )}
@@ -564,16 +564,16 @@ export function AboutModal({ open, onClose }: { open: boolean; onClose: () => vo
   const rows: Array<[string, React.ReactNode]> = [
     [t('about.version'), t('about.version.value', { version: api.version, commit: BUILD.commit, date: BUILD.date })],
     [t('about.design'), `PatternFly ${BUILD.patternfly}`],
-    [t('about.network'), <>{t('about.network.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/${lang === 'en' ? '' : 'zh-CN/'}network.md`, t('about.network.list'))}</>],
+    [t('about.network'), <>{t('about.network.value')}{between(t('about.network.value'))}{link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/docs/${lang === 'en' ? '' : 'zh-CN/'}network.md`, t('about.network.list'))}</>],
     [t('about.kept'), <span className="selectable">{t('about.kept.value', { path: api.dataDir })}</span>],
     [t('about.images'), t('about.images.value')],
     [t('about.boards'), WOA_BOARDS.map((b) => boardNames(b.name, lang)).join(lang === 'en' ? ', ' : '、')],
     [t('about.licence'), t('about.licence.value')],
-    [t('about.pictures'), <>{t('about.pictures.value')} {link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/resources/desktops/README.md`, t('about.details'))}</>],
+    [t('about.pictures'), <>{t('about.pictures.value')}{between(t('about.pictures.value'))}{link(`https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/resources/desktops/README.md`, t('about.details'))}</>],
     [t('about.madeBy'), link('https://gahingwoo.com', 'Ga Hing Woo (Jiaxing Hu)')],
     [t('about.source'), link('https://github.com/gahingwoo/maskrom-studio', 'github.com/gahingwoo/maskrom-studio')],
     [t('report.open'), <Button variant="link" isInline id="about-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.about')}</Button>],
-    [t('about.basedOn'), <>{t('about.basedOn.value')} {link('https://github.com/roxora-os/imager', 'github.com/roxora-os/imager')}</>],
+    [t('about.basedOn'), <>{t('about.basedOn.value')}{between(t('about.basedOn.value'))}{link('https://github.com/roxora-os/imager', 'github.com/roxora-os/imager')}</>],
   ];
   // On the document body, as PatternFly's Modal does, so the backdrop covers the masthead too.
   return createPortal(

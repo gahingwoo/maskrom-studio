@@ -1,10 +1,11 @@
 import '@patternfly/patternfly/patternfly.css';
 import '@patternfly/patternfly/patternfly-addons.css';
-import './app.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { followSystem } from './theme';
 import { I18nProvider } from './i18n';
+// Last: the components bring PatternFly's CSS once more with them, and of two equal rules the later one counts.
+import './app.css';
 
 followSystem();
 // Ctrl+A (Cmd+A) selects the text of the field it is typed in, never the whole window.

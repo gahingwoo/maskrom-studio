@@ -8,6 +8,7 @@ import { MaskromOffNote } from '../common';
 import { useI18n } from '../i18n';
 import { errorOf, useJobView, type Asked } from '../use-job';
 import { onWebflash } from '../../shared/maskrom-host';
+import { sentences } from '../../shared/i18n';
 
 /** How much a step shows: what everybody needs, or everything there is. */
 export type Amount = 'basic' | 'full';
@@ -38,7 +39,7 @@ export function ListState() {
       title={failed ? t('list.failed.title') : t('list.saved.title', { date: new Date(x.saved!).toLocaleDateString(lang === 'en' ? 'en-GB' : 'zh-CN') })}
       actionLinks={<AlertActionLink id="list-retry" onClick={() => { void lists.load(true); }}>{t('task.retry')}</AlertActionLink>}>
       {lists.loading && <p id="list-trying" role="status"><strong>{t('list.loading')}</strong></p>}
-      <Content component="p">{t(`list.fault.${x.fault ?? 'offline'}`)} {t(failed ? 'list.failed.text' : 'list.saved.text')}</Content>
+      <Content component="p">{sentences(t(`list.fault.${x.fault ?? 'offline'}`), t(failed ? 'list.failed.text' : 'list.saved.text'))}</Content>
     </Alert>
   );
 }

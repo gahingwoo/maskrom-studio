@@ -29,11 +29,17 @@ input, textarea, [contenteditable="true"],
 /* The masthead column is min-content wide: keep the name on one line. */
 .brand-name { font-size: var(--pf-t--global--font--size--lg); color: var(--pf-t--global--text--color--regular); white-space: nowrap; }
 
+/* A narrow window (or a large zoom): the marks of the bar's buttons alone, their words stay for a screen reader. */
+@media (max-width: 36rem) {
+  .bar-button .pf-v6-c-button__text, .bar-button .pf-v6-c-menu-toggle__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
 /* Step content: regular-weight headings, and a readable measure on wide
    screens (the nav and footer still run the full width). */
 .step { max-width: 72rem; }
 /* A page is made of steps, and a step of parts; one with nothing to show leaves no gap. */
 .step-parts, .step-part { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); }
+.step-parts { gap: var(--pf-t--global--spacer--lg); }
 .step-part:empty { display: none; }
 /* A mark without words takes no gap. */
 #s-confirm-page { position: absolute; }
@@ -63,6 +69,47 @@ input, textarea, [contenteditable="true"],
 .pf-v6-c-form-control:focus-within {
   --pf-v6-c-form-control--after--BorderWidth: var(--pf-t--global--border--width--control--hover);
   --pf-v6-c-form-control--after--BorderColor: var(--pf-t--global--focus-ring--color--default);
+}
+
+/* One spacing scale for every form and page. A heading, label or control and the line that belongs to it: small (8 px).
+   Parts of one section: medium (16 px). Section to section: extra large (32 px). PatternFly gives the help line 4 px,
+   and a section its own margin on top of the form's gap (56 px together). */
+.pf-v6-c-form {
+  --pf-v6-c-form__helper-text--MarginBlockStart--base: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-form__section--Gap: var(--pf-t--global--spacer--md);
+  --pf-v6-c-form__section--MarginBlockStart: calc(var(--pf-t--global--spacer--xl) - var(--pf-v6-c-form--GridGap));
+}
+.step-lead { margin-block-start: var(--pf-t--global--spacer--sm); }
+/* Where the layout has a gap, a paragraph's own margin would come on top of it. */
+:is(.pf-v6-l-stack, .pf-v6-c-form, .pf-v6-c-form__section, .pf-v6-c-form__group-control, .step-part) > [class*="pf-v6-c-content--"] { margin-block-end: 0; }
+/* What stands in one group (a control, its help line, a button, a second control) has a gap, also where PatternFly's
+   isStack was forgotten; a group, box or gallery inside a group is a part of its own. */
+.pf-v6-c-form__group-control:not(.pf-m-inline) {
+  --pf-v6-c-form__helper-text--MarginBlockStart: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pf-t--global--spacer--sm);
+}
+.pf-v6-c-form__group-control > :is(.pf-v6-c-button, .pf-v6-c-switch, .pf-v6-c-toggle-group) { justify-self: start; }
+.pf-v6-c-form__group-control > :is(.pf-v6-c-form__group, .pf-v6-c-alert, .pf-v6-l-gallery):not(:first-child) { margin-block-start: var(--pf-t--global--spacer--sm); }
+/* An option with a line under its name: more room to the next option than to its own line. */
+.pf-v6-c-form__group-control > :is(.pf-v6-c-radio, .pf-v6-c-check):has(.pf-v6-c-radio__description, .pf-v6-c-check__description) + :is(.pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-form__helper-text) { margin-block-start: var(--pf-t--global--spacer--sm); }
+/* A card without a frame stands in line with the text above it. */
+.step .pf-v6-c-card.pf-m-plain { --pf-v6-c-card--first-child--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-card--child--PaddingInlineStart: 0; --pf-v6-c-card--child--PaddingInlineEnd: 0; --pf-v6-c-card--child--PaddingBlockEnd: 0; }
+/* A column's name takes a second line before it is cut. */
+.pf-v6-c-table__thead .pf-v6-c-table__th:not(.pf-m-nowrap) { --pf-v6-c-table--cell--Overflow: visible; --pf-v6-c-table--cell--TextOverflow: clip; --pf-v6-c-table--cell--WhiteSpace: normal; }
+
+/* Buttons in a row take a second line before they run out of the window. */
+.pf-v6-c-action-list, .pf-v6-c-action-list__group { flex-wrap: wrap; row-gap: var(--pf-t--global--spacer--sm); }
+
+/* A low window: the bars above and below the steps take less, so that a notice does not squeeze the page to nothing. The
+   steps scroll by themselves, so the wizard needs no height of its own (PatternFly's 250 px made a second scroll bar). */
+.pf-v6-c-wizard { --pf-v6-c-wizard__outer-wrap--MinHeight: 0; }
+@media (max-height: 640px) {
+  .pf-v6-c-page__main-section.update-notice { padding-block: var(--pf-t--global--spacer--sm); }
+  .update-notice .pf-v6-c-alert { --pf-v6-c-alert--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-alert--PaddingBlockEnd: var(--pf-t--global--spacer--sm); }
+  .pf-v6-c-wizard { --pf-v6-c-wizard__toggle--PaddingBlockStart: var(--pf-t--global--spacer--md); --pf-v6-c-wizard__toggle--PaddingBlockEnd: var(--pf-t--global--spacer--md);
+    --pf-v6-c-wizard__footer--PaddingBlockStart: var(--pf-t--global--spacer--md); --pf-v6-c-wizard__footer--PaddingBlockEnd: var(--pf-t--global--spacer--md); }
+  /* What is missing stands beside the buttons. */
+  .next-footer { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: var(--pf-t--global--spacer--md); }
 }
 
 /* The Windows setup form: fields at a readable width. */
@@ -145,8 +192,8 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 .page-away { display: none; }
 .assistant-form { max-width: 44rem; }
 .mono { font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); overflow-wrap: anywhere; }
-/* The question mark sits on the line of its word. */
-.help { vertical-align: baseline; }
+/* The question mark sits on the line of its word and does not make that line taller than the others. */
+.help.pf-v6-c-button { vertical-align: baseline; margin-block: calc(-1 * var(--pf-t--global--spacer--sm)); padding-block: var(--pf-t--global--spacer--xs); }
 
 /* The boot log (serial-page.tsx): the log takes the height that is left and scrolls by itself; the page scrolls when it is too low. */
 .serial-page { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); height: 100%; min-height: 0; }
@@ -174,18 +221,16 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 .confirm-footer { flex-wrap: wrap; row-gap: var(--pf-t--global--spacer--md); }
 .confirm-footer > .pf-v6-c-check { flex: 0 0 100%; }
 .confirm-buttons { display: flex; gap: var(--pf-t--global--spacer--md); }
-.confirm-body { --pf-v6-l-stack--m-gutter--Gap: var(--pf-t--global--spacer--md); }
-.confirm-facts .pf-v6-c-description-list { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; }
+.confirm-body { --pf-v6-l-stack--m-gutter--Gap: var(--pf-t--global--spacer--lg); }
+.confirm-facts .pf-v6-c-description-list.pf-m-compact { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm); }
 .confirm-body .pf-v6-c-description-list__description, .confirm-body .pf-v6-c-alert__description { overflow-wrap: anywhere; }
 
-.confirm-facts .pf-v6-c-description-list { --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm); }
 /* The smallest windows: the step's name stands above it already, and everything that counts has to be in sight. */
 @media (max-height: 640px) {
   .step:has(.confirm-body) > .pf-v6-l-stack__item:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   /* The box to tick stands right above it. */
   #why-tick { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .pf-v6-c-wizard__main-body:has(.confirm-body) { padding-block: var(--pf-t--global--spacer--sm); }
-  .pf-v6-c-wizard:has(.confirm-body) .pf-v6-c-wizard__footer { padding-block: var(--pf-t--global--spacer--md); }
   .pf-v6-c-modal-box:has(.confirm-body) { --pf-v6-c-modal-box--MaxHeight: calc(100% - var(--pf-t--global--spacer--lg)); }
 }
 /* A card is as tall as what it holds: it never scrolls by itself (a question mark in its title is a little taller than the line). */

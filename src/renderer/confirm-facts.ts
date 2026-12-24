@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { HelpId } from './messages-help';
 import { cleanText } from '../ai/protocol';
+import { sentences } from '../shared/i18n';
 
 /** Name, value, and the question mark beside the name. */
 export type Row = [string, ReactNode, HelpId?];
@@ -12,7 +13,7 @@ export function oncePerName(rows: Row[]): Row[] {
   for (const r of rows) {
     const there = out.find((x) => x[0] === r[0]);
     if (!there) out.push([...r]);
-    else if (there[1] !== r[1]) there[1] = typeof there[1] === 'string' && typeof r[1] === 'string' ? `${there[1]} ${r[1]}` : [there[1], ' ', r[1]];
+    else if (there[1] !== r[1]) there[1] = typeof there[1] === 'string' && typeof r[1] === 'string' ? sentences(there[1], r[1]) : [there[1], ' ', r[1]];
   }
   return out;
 }

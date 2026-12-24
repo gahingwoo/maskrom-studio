@@ -30,8 +30,8 @@ function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: 
           <Stack hasGutter>
             <Content component="p">{t('usb.code.text')}</Content>
             <ActionList><ActionListGroup>
-              <ActionListItem><Button variant="primary" onClick={() => onCode(true)}>{t('usb.code.same')}</Button></ActionListItem>
               <ActionListItem><Button variant="secondary" onClick={() => onCode(false)}>{t('usb.code.other')}</Button></ActionListItem>
+              <ActionListItem><Button variant="primary" onClick={() => onCode(true)}>{t('usb.code.same')}</Button></ActionListItem>
             </ActionListGroup></ActionList>
           </Stack>
         </CardBody>
@@ -171,8 +171,8 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           : (
             <ActionList>
               <ActionListGroup>
-                {!R.driveAgain && <ActionListItem><Button variant="primary" onClick={() => onLeave(true)}>{t('run.again')}</Button></ActionListItem>}
                 <ActionListItem><Button variant={R.driveAgain ? 'primary' : 'secondary'} onClick={() => onLeave(false)}>{t('run.backToSteps')}</Button></ActionListItem>
+                {!R.driveAgain && <ActionListItem><Button variant="primary" onClick={() => onLeave(true)}>{t('run.again')}</Button></ActionListItem>}
               </ActionListGroup>
               <ActionListGroup>
                 <ActionListItem><Button variant="link" id="report-problem" onClick={() => { R.report(); }}>{t('report.open')}</Button></ActionListItem>

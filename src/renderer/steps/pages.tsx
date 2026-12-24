@@ -52,7 +52,7 @@ function NextFooter({ on, why, first }: { on: boolean; why: string | null; first
   const { t } = useI18n();
   return (
     <WizardFooterWrapper>
-      <Stack hasGutter>
+      <Stack hasGutter className="next-footer">
         {!on && why && <Content component="p" className="footer-note" id="s-next-why">{why}</Content>}
         <ActionList>
           <ActionListGroup>

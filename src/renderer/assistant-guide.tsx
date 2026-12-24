@@ -8,6 +8,7 @@ import { useArmed } from './confirm';
 import { Rows } from './confirm';
 import { api } from './common';
 import { useI18n } from './i18n';
+import { sentences } from '../shared/i18n';
 
 /** The places of Simple mode an assistant may open (tools.ts show_step). */
 export type StepId = 'board' | 'task' | 'file' | 'drive' | 'connect';
@@ -49,8 +50,8 @@ function AllowClient({ ask }: { ask: NonNullable<AiState['asks']> }) {
   return (
     <PageSection aria-label={t('ai.settings')} className="update-notice" id="ai-allow">
       <Alert isInline variant="warning" title={t('ai.allow.title', { name: ask.name })}
-        actionLinks={<><Button id="ai-allow-yes" variant="primary" size="sm" isDisabled={!armed} onClick={say(true)}>{t('ai.allow.yes')}</Button>
-          <Button id="ai-allow-no" variant="secondary" size="sm" onClick={say(false)}>{t('ai.allow.no')}</Button></>}>
+        actionLinks={<><Button id="ai-allow-no" variant="secondary" size="sm" onClick={say(false)}>{t('ai.allow.no')}</Button>
+          <Button id="ai-allow-yes" variant="primary" size="sm" isDisabled={!armed} onClick={say(true)}>{t('ai.allow.yes')}</Button></>}>
         {t(ask.key.startsWith('cli:') ? 'ai.allow.cli' : ask.again ? 'ai.allow.again' : 'ai.allow.text')}
       </Alert>
     </PageSection>
@@ -76,7 +77,7 @@ export function AssistantBanner({ state, off, guide, onAllow }: { state: AiState
           {off && <AlertActionLink id="ai-requests-on" onClick={onAllow}>{t('ai.requests.allow')}</AlertActionLink>}
           <AlertActionLink id="ai-calls" onClick={() => setCalls(!calls)}>{t('ai.calls')}</AlertActionLink>
           <AlertActionLink id="ai-stop" onClick={() => { void api.ai?.set(false); }}>{t('ai.stop')}</AlertActionLink></>}>
-        {[n?.more, state.clients.length ? t('ai.on', { names }) : '', off && state.clients.length ? t('ai.requests.off') : ''].filter(Boolean).join(' ')}
+        {[n?.more ?? '', state.clients.length ? t('ai.on', { names }) : '', off && state.clients.length ? t('ai.requests.off') : ''].reduce(sentences, '')}
         {calls && <Calls state={state} />}
       </Alert>
     </PageSection>
@@ -121,8 +122,8 @@ export function ChangeWindow({ name, from, to, onYes, onNo }: { name: string; fr
         <Content component="p">{t('af.change.text')}</Content>
       </ModalBody>
       <ModalFooter>
-        <Button id="ai-change-yes" variant="primary" isDisabled={!armed} onClick={click(onYes)}>{t('af.change.yes')}</Button>
         <Button id="ai-change-no" variant="secondary" onClick={click(onNo)}>{t('af.change.no')}</Button>
+        <Button id="ai-change-yes" variant="primary" isDisabled={!armed} onClick={click(onYes)}>{t('af.change.yes')}</Button>
       </ModalFooter>
     </Modal>
   );

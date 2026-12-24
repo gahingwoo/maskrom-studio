@@ -29,13 +29,30 @@ export function format(text: string, vars?: Record<string, string | number>): st
   return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
+const HAN = '\u4e00-\u9fff', FULL = '\u3001-\u3011\uff01-\uff1f\u201d';
+const NO_SPACE_AFTER = new RegExp(`[${FULL}]$`);
+/** What stands between two sentences: nothing after Chinese punctuation, which has its own room, else a space. */
+export const between = (before: string): '' | ' ' => (NO_SPACE_AFTER.test(before) ? '' : ' ');
+/** Two sentences after one another; either may be empty. For reduce() too. */
+export const sentences = (a: string, b: string): string => (a && b ? a + between(a) + b : a || b);
+
+/** The Chinese texts have a space around a value for Latin names; a value that is Chinese itself needs none. */
+const OPEN = new RegExp(`([${HAN}${FULL}]) \\{(\\w+)\\}`, 'g'), CLOSE = new RegExp(`\\{(\\w+)\\} (?=[${HAN}${FULL}])`, 'g');
+const STARTS = new RegExp(`^[${HAN}\u3001-\u3011\uff01-\uff1f\u201c]`), ENDS = new RegExp(`[${HAN}${FULL}]$`);
+export function formatChinese(text: string, vars?: Record<string, string | number>): string {
+  if (!vars) return text;
+  return format(text
+    .replace(OPEN, (all, c: string, k: string) => (k in vars && STARTS.test(String(vars[k])) ? `${c}{${k}}` : all))
+    .replace(CLOSE, (all, k: string) => (k in vars && ENDS.test(String(vars[k])) ? `{${k}}` : all)), vars);
+}
+
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 
 export function translator(dict: Dict, lang: Lang): T {
   return (key, vars) => {
     const e = dict[key];
     if (!e) return format(key, vars);
-    return format(e[lang] || e.en, vars);
+    return lang === 'zh-CN' && e[lang] ? formatChinese(e[lang], vars) : format(e[lang] || e.en, vars);
   };
 }
 

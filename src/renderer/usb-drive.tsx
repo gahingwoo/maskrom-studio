@@ -8,6 +8,7 @@ import type { DriveNow } from '../main/usb-drive';
 import { api } from './common';
 import { Help } from './help';
 import { useI18n } from './i18n';
+import { between } from '../shared/i18n';
 
 export function DriveChoice({ changes, onChanges }: { changes: boolean; onChanges: (v: boolean) => void }) {
   const { t } = useI18n();
@@ -85,7 +86,7 @@ export function DriveCard({ token, changes, onState, onDone, onStop }: {
           <Content component="p">{t('ud.wait')}</Content>
           {now?.vm && <Alert isInline variant="info" id="ud-vm" title={t('ud.vm')} />}
           {now?.state === 'several' && <Alert isInline variant="warning" id="ud-several" title={t('ud.wait.several')} />}
-          <Content component="p"><strong>{t('ud.see')}:</strong> {t('ud.see.text')}</Content>
+          <Content component="p"><strong>{t('ud.see')}</strong>{between(t('ud.see'))}{t('ud.see.text')}</Content>
           {long && <Alert isInline variant="warning" id="ud-long" title={t('ud.wait.long')} />}
           <ActionList><ActionListItem><Button id="ud-stop" variant="secondary" onClick={onStop}>{t('ud.stop')}</Button></ActionListItem></ActionList>
         </Stack></CardBody>
@@ -97,7 +98,7 @@ export function DriveCard({ token, changes, onState, onDone, onStop }: {
       <CardTitle>{t('ud.open.title', { size: formatBytes(open.bytes) })}</CardTitle>
       <CardBody><Stack hasGutter>
         <Alert isInline variant={changes ? 'warning' : 'info'} title={t(changes ? 'ud.open.changes' : 'ud.open.read')} />
-        <Content component="p"><strong>{t('ud.see')}:</strong> {t('ud.see.text')}</Content>
+        <Content component="p"><strong>{t('ud.see')}</strong>{between(t('ud.see'))}{t('ud.see.text')}</Content>
         {open.places.length > 0
           ? <ActionList>{open.places.map((p) => (
             <ActionListItem key={p.path}><Button variant="secondary" className="ud-place" onClick={() => { api.showUsbDrive(token, p.path).catch(() => {}); }}>{t('ud.show', { place: p.label ? `${p.label} (${p.path})` : p.path })}</Button></ActionListItem>

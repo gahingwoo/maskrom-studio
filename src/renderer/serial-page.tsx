@@ -7,6 +7,7 @@ import { DEFAULT_SPEED, QUIET_MS, SPEEDS, type Line, type Lines, type Port, type
 import { api, CopyBlock } from './common';
 import { useArmed } from './confirm';
 import { useI18n } from './i18n';
+import { between, sentences } from '../shared/i18n';
 
 /** The page shows so many lines at once; the search goes through all of them, and "Save" has them all. */
 const SHOWN = 1000;
@@ -76,7 +77,7 @@ export function SerialBar({ serial: { state }, here, onShow }: { serial: Serial;
           <Flex columnGap={{ default: 'columnGapMd' }} rowGap={{ default: 'rowGapXs' }}>
             <FlexItem grow={{ default: 'grow' }} role="status">
               {[t(o.status === 'open' ? 'serial.bar.open' : 'serial.bar.waiting', { port: portName(o.port) }), o.askedBy === null ? t('serial.bar.you') : t('serial.bar.asked', { name: o.askedBy }),
-                names ? t('serial.bar.reads', { names }) : t('serial.bar.nobody')].join(' ')}
+                names ? t('serial.bar.reads', { names }) : t('serial.bar.nobody')].reduce(sentences)}
             </FlexItem>
             {!here && <FlexItem><Button id="serial-bar-show" variant="link" isInline onClick={onShow}>{t('serial.bar.show')}</Button></FlexItem>}
             <FlexItem><Button id="serial-bar-close" variant="link" isInline onClick={trusted(() => { void api.serial!.close(); })}>{t('serial.close')}</Button></FlexItem>
@@ -93,8 +94,8 @@ function Ask({ id, title, text, yes, no }: { id: string; title: string; text: st
   return (
     <PageSection aria-label={title} className="update-notice" id={id}>
       <Alert isInline isLiveRegion variant="warning" title={title}
-        actionLinks={<>{yes && <Button id={`${id}-yes`} variant="primary" size="sm" isDisabled={!armed} onClick={trusted(yes.act)}>{yes.label}</Button>}
-          <Button id={`${id}-no`} variant="secondary" size="sm" onClick={trusted(no.act)}>{no.label}</Button></>}>
+        actionLinks={<><Button id={`${id}-no`} variant="secondary" size="sm" onClick={trusted(no.act)}>{no.label}</Button>
+          {yes && <Button id={`${id}-yes`} variant="primary" size="sm" isDisabled={!armed} onClick={trusted(yes.act)}>{yes.label}</Button>}</>}>
         {text}
       </Alert>
     </PageSection>
@@ -230,9 +231,9 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
       {o?.status === 'waiting' && <Alert isInline isPlain variant="warning" id="serial-waiting" title={t('serial.waiting')} />}
       {stage && (
         <div id="serial-stage" className="selectable" role="status">
-          {!['nothing', 'unsure', 'garbled'].includes(stage.stage) && <>{t('serial.stage')} </>}<strong>{where}</strong>
-          {quiet >= QUIET_MS && <> <span id="serial-quiet">{t('serial.quiet', { n: quiet < 120_000 ? `${Math.floor(quiet / 1000)} s` : `${Math.floor(quiet / 60_000)} min` })}</span></>}
-          {hint && <div className="muted">{hint}{['uboot-prompt', 'grub'].includes(stage.stage) ? ` ${t('serial.typing')}` : ''}</div>}
+          {!['nothing', 'unsure', 'garbled'].includes(stage.stage) && <>{t('serial.stage')}{between(t('serial.stage'))}</>}<strong>{where}</strong>
+          {quiet >= QUIET_MS && <>{between(where ?? '')}<span id="serial-quiet">{t('serial.quiet', { n: quiet < 120_000 ? `${Math.floor(quiet / 1000)} s` : `${Math.floor(quiet / 60_000)} min` })}</span></>}
+          {hint && <div className="muted">{sentences(hint, ['uboot-prompt', 'grub'].includes(stage.stage) ? t('serial.typing') : '')}</div>}
         </div>
       )}
       <Flex columnGap={{ default: 'columnGapMd' }} rowGap={{ default: 'rowGapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -245,7 +246,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
       </Flex>
       {saved && <Alert isInline variant={'path' in saved ? 'success' : 'danger'} id="serial-saved" className="selectable" title={'path' in saved ? t('serial.saved', { path: saved.path }) : t('serial.notSaved', { why: saved.error })}>{'path' in saved ? t('serial.saved.private') : null}</Alert>}
       {(paused || find || match.length > SHOWN || log.dropped) && (
-        <div className="muted" id="serial-note">{[paused ? t('serial.paused', { n: missed }) : '', find ? t('serial.found', { n: match.length }) : '', match.length > SHOWN ? t('serial.older', { n: log.lines.length }) : '', log.dropped ? t('serial.dropped') : ''].filter(Boolean).join(' ')}</div>
+        <div className="muted" id="serial-note">{[paused ? t('serial.paused', { n: missed }) : '', find ? t('serial.found', { n: match.length }) : '', match.length > SHOWN ? t('serial.older', { n: log.lines.length }) : '', log.dropped ? t('serial.dropped') : ''].reduce(sentences)}</div>
       )}
       <pre className="serial-log selectable" id="serial-log" ref={box} tabIndex={0} aria-label={t('serial.title')}
         onScroll={(e) => { const b = e.currentTarget; const end = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (end !== atEnd) setAtEnd(end); }}>
@@ -257,7 +258,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
         <div id="serial-readers">
           <Title headingLevel="h3" size="md">{t('serial.readers')}</Title>
           {state.readers.map((r) => (
-            <div key={r.key}>{t(r.allowed ? 'serial.readers.yes' : 'serial.readers.no', { name: r.name })}{' '}
+            <div key={r.key}>{t(r.allowed ? 'serial.readers.yes' : 'serial.readers.no', { name: r.name })}{between(t('serial.readers.yes'))}
               <Button variant="link" isInline onClick={trusted(() => { void api.serial!.allowRead(r.key, !r.allowed); })}>{t(r.allowed ? 'serial.readers.stop' : 'serial.read.yes')}</Button></div>
           ))}
         </div>
