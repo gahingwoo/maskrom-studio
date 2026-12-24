@@ -65,12 +65,19 @@ export function layoutRows(f: Facts): Row[] {
 }
 
 /** How what was written is checked, in the same words on the page, in the window and for an assistant. */
-export function checkedHow(c: Choices, f: Facts): Msg {
+export function checkedHow(c: Choices, f: Facts): Text {
   if (f.task === 'usb-drive') return m('ud.checked');
   if (f.task === 'upgrade') return m('review.upgrade.checked');
   if (f.fn && (f.task === 'uefi' || f.task === 'uefi-keep')) return m(f.board?.spi ? 'review.checked.fw.spi' : 'review.checked.fw.maskrom');
-  const whole = !f.fn || f.windowsToDrive || f.driveTask || (f.usbDisk && c.writeWay === 'auto');
-  return m(whole ? 'cf.checked.full' : f.task === 'windows' ? 'cf.checked.maskrom' : 'cf.checked.maskrom.other');
+  if (!f.fn || f.windowsToDrive || f.driveTask) return m('cf.checked.full');
+  const usb = f.usbDisk && c.writeWay === 'auto', built = f.task === 'windows' && !f.staged;
+  // Over MaskROM (woa-worker.ts): with a new firmware, and for a whole image, all of the first 32 MiB; else the partition
+  // table. What lies behind is only sampled, and the loader of most boards answers those samples with filler.
+  const maskrom: Text[] = [m(f.fresh || f.restoreTask ? 'cf.checked.head' : 'cf.checked.table'), ' ', m('cf.checked.rest'),
+    ...(f.task === 'windows' && !built ? [' ', m('cf.checked.windows')] : []), ...(f.hybridEmmc ? [' ', m('cf.checked.armbian')] : [])];
+  const dism: Text[] = built ? [m('review.checked.host.disk'), ' '] : [];
+  if (usb) return [...dism, m('cf.checked.usb'), ' ', ...maskrom];
+  return [...dism, ...maskrom, ...(f.usbDisk ? [' ', m('cf.checked.useUsb')] : [])];
 }
 
 /** The release the driver package comes from. */
@@ -174,10 +181,10 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
       [m('review.hybrid.check'), f.fresh && f.hybridSdEmmc ? m('review.hybrid.check.fresh') : m('review.hybrid.check.value', { board: board.name })] as Row] : []),
     ...(f.staged ? [
       [m('review.written'), [m(emmc ? 'review.written.windows' : `review.written.windows.${dest}`, { size: c.windows ? formatBytes(c.windows.imageSize + 560e6) : '' }), f.onBoard || !emmc ? '' : m('review.written.maskrom')]] as Row,
-      [m('review.checked'), m(!emmc ? 'review.checked.disk' : f.onBoard ? 'review.checked.here' : 'review.checked.maskrom')] as Row,
+      [m('review.checked'), !emmc ? m('review.checked.disk') : f.onBoard ? m('review.checked.here') : checkedHow(c, f)] as Row,
       [m('review.then'), [m(emmc ? 'review.then.windows' : dest === 'board-nvme' ? 'review.then.windows.board-nvme' : 'review.then.windows.disk'), ...then]] as Row,
     ] : [
-      [m('review.checked'), m(emmc ? 'review.checked.host.emmc' : 'review.checked.host.disk')] as Row,
+      [m('review.checked'), emmc ? checkedHow(c, f) : m('review.checked.host.disk')] as Row,
       ...(f.hybridSd ? [[m('review.then'), m('review.then.armbian.sd')] as Row] : []),
     ]),
   ];
@@ -225,10 +232,10 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       ...(f.fresh ? [[m('review.fresh.settings'), [m(f.freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset'), ' ', m('review.fresh.settings.boot')]] as Row] : []),
       [m('review.hybrid.default'), m('review.keep.default')],
       [m('review.hybrid.check'), f.fresh ? m('review.keep.check.fresh') : m('review.keep.check', { board: board.name })],
-      erasedRow, [checked, m('review.restore.checked')], [then, m('review.keep.then')]];
+      erasedRow, [checked, checkedHow(c, f)], [then, m('review.keep.then')]];
     if (f.restoreTask) return [
       [written, task === 'armbian' ? armbian('review.restore.written.armbian') : factory('review.restore.written.factory', { n: p?.partitions.filter((x) => x.lba !== null).length ?? 0 })],
-      erasedRow, [checked, m('review.restore.checked')], [then, m(task === 'armbian' ? 'review.restore.then.armbian' : 'review.restore.then.factory')]];
+      erasedRow, [checked, checkedHow(c, f)], [then, m(task === 'armbian' ? 'review.restore.then.armbian' : 'review.restore.then.factory')]];
     if (task === 'stick') return [
       [written, r?.winpe ? m('review.stick.written', { tag: r.winpe.tier.label, file: r.winpe.file }) : unavailable], erasedRow, [checked, m('review.stick.checked')]];
     if (board.otherUefi) return [

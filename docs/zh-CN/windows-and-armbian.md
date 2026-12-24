@@ -25,7 +25,7 @@
 9. 开发板安装 Windows，需要 20 到 40 分钟。
 10. CM5-IO 和 ROCK 4D：Windows 装好后，再插上 Armbian 卡。如果 Windows 提示格式化，选“否”。
 
-在泰山派 3M 上，Armbian 占 24 GB。开始之前可以改 **Armbian 占用的 eMMC 空间**，之后不能改。
+在泰山派 3M 上，Armbian 占 24 GB。开始之前可以改 **Armbian 占用的 eMMC 空间**，之后不能改。在 MaskROM 模式下，Armbian 部分写入之后没有检查（[详见](use.md#写入之后检查什么)）。如果 Armbian 不能启动，请把两个系统再写一次。
 
 ### 使用自己的 Armbian 映像
 

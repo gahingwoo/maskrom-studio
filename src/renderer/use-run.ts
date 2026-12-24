@@ -7,6 +7,7 @@ import type { BoardRead, Task } from '../job';
 import { firmwareText } from '../job/erased';
 import { driverLabel } from '../job/summary';
 import { formatBytes } from '../shared/format';
+import { sentences } from '../shared/i18n';
 import { EtaBoard, etaMessage } from '../shared/eta';
 import type { EditionInfo, ExtraFile, ExtrasWanted, HostBuildRequest, JobProgress, JobResult, Served } from '../shared/ipc';
 import { MASKROM_OFF } from '../shared/maskrom-host';
@@ -132,14 +133,17 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       let few = false;
       if ('usb' in r && r.usb && 'speed' in r.usb) text = t('usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
       else if ('checks' in r && r.checks) {
-        const c = r.checks;
+        const c = r.checks, c_ = J.c;
         const head = c.headBytes ? `${t('result.samples.head', { size: formatBytes(c.headBytes) })} ` : '';
         // The loader answers past 32 MiB with filler (0xCC) on purpose: nothing was compared there (maskrom-regions.ts).
         few = (c.filler + c.unsure) * 2 > c.samples;
         if (few) addLog(`${c.matched} of ${c.samples} samples equal, ${c.filler} came back as 0xCC filler, ${c.unsure} not readable or different.`);
-        text = few ? head + t(task === 'windows' ? 'result.few.text' : 'result.few.text.other') : head + (c.samples === 0 ? '' : c.matched === c.samples
+        const unread = c.matched < c.samples, own = task === 'windows' && f.staged;
+        text = few ? head + t('result.few.text') : head + (c.samples === 0 ? '' : c.matched === c.samples
           ? t('result.samples.all', { n: c.samples })
           : t('result.samples.some', { m: c.matched, n: c.samples, k: c.filler + c.unsure, filler: c.filler ? t('result.samples.filler', { n: c.filler }) : '' }));
+        // What nobody has read is said as it is: Windows is checked by the board, Armbian beside it by nothing.
+        if (unread) text = [text, own ? t('result.few.windows') : '', hybridEmmc ? t('result.few.armbian') : own ? '' : t('result.few.other'), f.usbDisk && c_.writeWay === 'maskrom' ? t('cf.checked.useUsb') : ''].reduce(sentences);
       }
       return { ok: true, title: okTitle, ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
