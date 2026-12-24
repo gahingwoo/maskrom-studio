@@ -27,6 +27,8 @@ export interface Feature {
   default?: string;
   /** usbDiskWrite: the highest request version its image takes (usbdisk/contract.ts). */
   request?: number;
+  /** usbDiskWrite: the USB ID its disk has, "1d6b:0104" (usbdisk/identity.ts). */
+  usbId?: string;
 }
 
 export interface BoardFeatures {
@@ -66,9 +68,10 @@ export function parseFeatures(text: string): ReleaseFeatures['boards'] {
     if (!e || typeof e !== 'object' || !e.features || typeof e.features !== 'object') continue;
     const features: BoardFeatures['features'] = {};
     for (const k of [...FEATURE_KEYS, ...QUIET_KEYS]) {
-      const f = e.features[k] as { built?: unknown; default?: unknown; request?: unknown } | undefined;
+      const f = e.features[k] as { built?: unknown; default?: unknown; request?: unknown; usbId?: unknown } | undefined;
       if (!f || typeof f.built !== 'boolean') continue;
-      features[k] = { built: f.built, ...(typeof f.default === 'string' && f.built ? { default: f.default } : {}), ...(Number.isInteger(f.request) && f.built ? { request: f.request as number } : {}) };
+      features[k] = { built: f.built, ...(typeof f.default === 'string' && f.built ? { default: f.default } : {}), ...(Number.isInteger(f.request) && f.built ? { request: f.request as number } : {}),
+        ...(typeof f.usbId === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(f.usbId) && f.built ? { usbId: f.usbId } : {}) };
     }
     out[b.id] = { features, firmwareVersion: typeof e.firmwareVersion === 'string' ? e.firmwareVersion : null, ...(e.settings !== undefined ? { settings: e.settings } : {}) };
   }

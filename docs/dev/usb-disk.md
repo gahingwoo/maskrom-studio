@@ -54,6 +54,17 @@ region was touched.
 
 ## Whose disk it is, and who else can reach it
 
+`src/usbdisk/identity.ts` decides which disks are looked at at all. The USB
+device behind the disk (`src/main/usb-identity.ts`: sysfs, Plug and Play, the
+macOS registry; no rights needed) has to have the maker `Rockchip`, the product
+`USB Disk eMMC`, `SD` or `NVMe`, a serial number of the firmware's form, and one
+of the firmware's USB IDs: 1209:0001 (test builds), 1d6b:0104 (edk2-rk3576 0.7.0
+and later, until it has a number of its own), 1209:ED2D, or what a firmware
+release names as `usbDiskWrite.usbId` in its `FEATURES.json`. The session's token
+in the serial number stands for an ID that is not known yet. The ID alone is
+never enough, since every Linux gadget may have 1d6b:0104. The name in the list
+of drives counts only where the computer does not tell the device.
+
 The token of the request is in the disk's serial number and in the info block,
 and the helper compares it on the handle it writes to. So nobody has to compare
 the number on the screen, except in a session from the board's own menu.

@@ -5,7 +5,9 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import { BOARD_IDS, candidates, namedLikeBoard, type Info } from '../usbdisk/contract';
+import { BOARD_IDS, candidates, type Info } from '../usbdisk/contract';
+import { couldBeBoard, knownUsbIds, namedLikeBoard } from '../usbdisk/identity';
+import type { Identities } from './usb-identity';
 import type { Cause } from '../usbdisk/fallback';
 import { DISK_OP, encodeOpen, NOT_THIS_DISK, openedInfo, type OpenRequest } from '../usbdisk/frames';
 import type { FromMain, OpenMessage, ToMain } from '../usbdisk/port';
@@ -31,6 +33,10 @@ export interface DiskDeps {
   /** The privileged helper, for this device (macOS asks per disk). Throws NoRights when it is refused. */
   helper(device: string, description: string, bytes: number): Promise<Helper>;
   platform: string;
+  /** The USB devices behind these disks (usb-identity.ts); without it only the names are known. */
+  identities?(disks: DriveInfo[]): Promise<Identities>;
+  /** The USB IDs the firmware may have (identity.ts knownUsbIds). */
+  usbIds?(): string[];
   /** The app runs in a virtual machine (virtual.ts). */
   virtual?(): Promise<boolean>;
   waitMs?: number;
@@ -72,7 +78,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   const stop = () => { over = true; release(); dropHelper(); };
 
   /** Goes through the disks that could be the board until one answers as it must. `bytes` null: any size. */
-  async function find(o: { board: number; bytes: number | null; again?: boolean; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
+  async function find(o: { board: number; bytes: number | null; again?: boolean; token?: Uint8Array; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
     device = null;
     ended = false;
     const virtual = await d.virtual?.() ?? false;
@@ -93,7 +99,11 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       // Never a system disk, a built-in one or a read-only one, whatever its name says.
       const offered = new Set(classifyDrives(all, { platform: d.platform }).targets.map((x) => x.device));
       const could = candidates(all.filter((x) => offered.has(x.device)), o.bytes);
-      const list = could.some(namedLikeBoard) || now() < others ? could.filter(namedLikeBoard) : could;
+      // A disk that says it is something else is never looked at, whatever its name, size and USB ID.
+      const who = await d.identities?.(could) ?? {};
+      const ids = d.usbIds?.() ?? knownUsbIds();
+      const board = could.filter((x) => couldBeBoard(x, who[x.device], ids, o.token));
+      const list = board.length || now() < others || o.bytes === null ? board : could.filter((x) => !who[x.device]);
       seen = Math.max(seen, list.length);
       const line = `USB disk: ${list.length} of ${all.length} disks could be the board${list.length ? ` (${list.map((x) => x.device).join(', ')})` : ''}.`;
       if (line !== said) { said = line; log(line); }
@@ -134,7 +144,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     const board = BOARD_IDS[boardId as BoardId];
     if (!board) { failed('no-mode', `unknown board ${boardId}`); return; }
     if (o) {
-      await find({ board, bytes: o.bytes, again: o.again, take: () => null,
+      await find({ board, bytes: o.bytes, again: o.again, token: o.token, take: () => null,
         ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
     } else {
       await find({ board, bytes: null, take: (i) => (i.running && (any || !i.byRequest) && i.boardId === board ? null : 'another disk'),

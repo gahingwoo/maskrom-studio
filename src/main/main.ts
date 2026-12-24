@@ -50,7 +50,9 @@ import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode 
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { serveUsbDisk } from './usb-disk';
 import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
+import { usbIdentities } from './usb-identity';
 import { inVirtualMachine } from './virtual';
+import { knownUsbIds } from '../usbdisk/identity';
 import { SerialLog, type RawPort } from './serial';
 import { linuxHolders, PortList, startReader } from './serial-ports';
 import { asFile } from '../shared/serial';
@@ -1763,6 +1765,9 @@ const USB_DISK_TEST = !app.isPackaged && process.env.MASKROM_STUDIO_USB_DISK_TES
 /** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
 const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
 let usbDiskRun: { stop(): void } | null = null;
+/** Which disk is the board (usbdisk/identity.ts), and the USB IDs its firmware may have. */
+const whichUsb = usbIdentities();
+const usbIds = (): string[] => knownUsbIds(firmware?.features);
 ipcMain.on('maskrom:usbdisk', async (e) => {
   const port = e.ports[0];
   if (!port) return;
@@ -1783,7 +1788,8 @@ ipcMain.on('maskrom:usbdisk', async (e) => {
     helper: (device, description, bytes) => (FAKE_USB_DISK ? pipedDiskHelper(FAKE_USB_DISK.helper, { ...process.env, ELECTRON_RUN_AS_NODE: '1' })
       : process.platform === 'darwin' ? macDiskHelper({ path: writerPath(RAWDISK), device, bytes, description })
         : elevatedDiskHelper({ launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }), elevate: sudoPromptElevate })),
-    platform: process.platform,
+    platform: process.platform, usbIds,
+    identities: async (disks) => (FAKE_USB_DISK ? {} : whichUsb(disks)),
     virtual: async () => !FAKE_USB_DISK && inVirtualMachine(),
   });
 });
@@ -1793,7 +1799,7 @@ app.on('will-quit', () => usbDiskRun?.stop());
 const DRIVE_DEPS: DriveDeps = {
   platform: process.platform, run: runProgram,
   drives: async () => (FAKE_USB_DISK ? JSON.parse(readFileSync(FAKE_USB_DISK.drives, 'utf8')) as DriveInfo[] : withDiskFacts(await drivelist.list() as unknown as DriveInfo[])),
-  serials: async (drives) => (FAKE_USB_DISK ? {} : Object.fromEntries(Object.entries(await readDriveIds(drives)).map(([k, v]) => [k, v.serial]))),
+  identities: async (drives) => (FAKE_USB_DISK ? {} : whichUsb(drives)), usbIds,
 };
 const driveToken = (x: unknown): Uint8Array => { if (!(x instanceof Uint8Array) || x.length !== 16) throw new Error('bad token'); return x; };
 let isVirtual: Promise<boolean> | null = null;

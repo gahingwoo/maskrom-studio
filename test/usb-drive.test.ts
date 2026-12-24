@@ -15,6 +15,7 @@ import { createRockusbRunner } from '../src/rockusb/runner';
 import { HelperTransport } from '../src/rockusb/transport';
 import { personRequestBlock, PLACE } from '../src/usbdisk/contract';
 import { driveOffered, sessionDisk } from '../src/usbdisk/drive';
+import { knownUsbIds } from '../src/usbdisk/identity';
 import { woaBoard } from '../src/woa/boards';
 import { parseFeatures, type ReleaseFeatures } from '../src/woa/firmware-features';
 import { crc32 } from '../src/woa/gpt';
@@ -114,18 +115,23 @@ describe('which drive it is', () => {
     const a = disk('/dev/sda'), b = disk('/dev/sdb'), stick = disk('/dev/sdc', { description: 'SanDisk Ultra' });
     const other = `${'A'.repeat(24)}${'0'.repeat(32)}`;
     const mine = `${'A'.repeat(24)}${HEX}`;
-    expect(sessionDisk([stick, a, b], { '/dev/sda': other, '/dev/sdb': mine }, TOKEN)).toBe(b);
-    expect(sessionDisk([a], { '/dev/sda': other }, TOKEN)).toBeNull();
-    expect(sessionDisk([a, stick], {}, TOKEN)).toBe(a);
-    expect(sessionDisk([a, b], {}, TOKEN)).toBe('several');
-    expect(sessionDisk([stick], { '/dev/sdc': mine }, TOKEN)).toBeNull();
+    const ids = knownUsbIds();
+    const usb = (serial: string, more = {}) => ({ id: '1d6b:0104', maker: 'Rockchip', product: 'USB Disk eMMC', serial, ...more });
+    expect(sessionDisk([stick, a, b], { '/dev/sda': usb(other), '/dev/sdb': usb(mine) }, TOKEN, ids)).toBe(b);
+    expect(sessionDisk([a], { '/dev/sda': usb(other) }, TOKEN, ids)).toBeNull();
+    expect(sessionDisk([a, stick], {}, TOKEN, ids)).toBe(a);
+    expect(sessionDisk([a, b], {}, TOKEN, ids)).toBe('several');
+    expect(sessionDisk([stick], {}, TOKEN, ids)).toBeNull();
+    // Sticks are often called so, and a Linux gadget has the same USB ID.
+    expect(sessionDisk([disk('/dev/sdd', { description: 'General USB DISK 3.0' })], {}, TOKEN, ids)).toBeNull();
+    expect(sessionDisk([a], { '/dev/sda': usb('0123456789', { maker: 'Linux 6.1 with dwc3-gadget', product: 'Mass Storage Gadget' }) }, TOKEN, ids)).toBeNull();
   });
 });
 
 function deps(platform: string, d: ReturnType<typeof disk>, answer: (cmd: string, args: string[]) => { ok: boolean; out: string } | void) {
   const ran: string[][] = [];
   let there = true;
-  const x: DriveDeps = { platform, drives: async () => (there ? [d] : []) as never, serials: async () => ({}), sleep: async () => {},
+  const x: DriveDeps = { platform, drives: async () => (there ? [d] : []) as never, identities: async () => ({}), sleep: async () => {},
     run: async (cmd, args) => { ran.push([cmd, ...args]); const r = answer(cmd, args) ?? { ok: true, out: '' }; if (r.ok && /eject|powershell/i.test([cmd, ...args].join(' '))) there = false; return r; } };
   return { x, ran };
 }

@@ -7,7 +7,8 @@
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import { woaBoard, type BoardId } from '../woa/boards';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { namedLikeBoard, PERSON_REQUEST } from './contract';
+import { PERSON_REQUEST } from './contract';
+import { couldBeBoard, type UsbIdentity } from './identity';
 
 /** The boards whose request and storage are the eMMC; the ROCK 4D starts from its SPI NOR flash. */
 export const driveBoard = (id: BoardId): boolean => { const b = woaBoard(id); return !!b?.emmc && !b.spi; };
@@ -32,19 +33,19 @@ export interface OpenDrive {
 
 export interface SeenDisk { device: string; description: string; size: number | null; isUSB: boolean | null; isReadOnly?: boolean; mountpoints: Array<{ path: string; label?: string | null }> }
 
-/** What a drive's serial number says: this session's, another board's, or nothing (macOS does not tell it, and a bridge may cut it). */
+/** What a drive's serial number says: this session's, another board's, or nothing (the computer did not tell it). */
 export function serialSays(serial: string | null | undefined, token: Uint8Array): 'mine' | 'other' | 'unknown' {
   const s = (serial ?? '').toUpperCase();
   if (s.includes(bytesToHex(token).toUpperCase())) return 'mine';
   return /^[0-9A-F]{56}$|^[0-9A-F]{16}$/.test(s) ? 'other' : 'unknown';
 }
 
-/** The disk of this session; 'several' when more than one could be it, null when none is there. */
-export function sessionDisk<T extends SeenDisk>(all: T[], serials: Record<string, string | null>, token: Uint8Array): T | 'several' | null {
-  const named = all.filter((d) => d.isUSB !== false && !!d.size && namedLikeBoard(d));
-  const says = (d: T) => serialSays(serials[d.device], token);
-  const mine = named.find((d) => says(d) === 'mine');
+/** The disk of this session; 'several' when more than one could be it, null when none is there. `who`: the USB devices behind them, null or missing when not known. */
+export function sessionDisk<T extends SeenDisk>(all: T[], who: Record<string, UsbIdentity | null | undefined>, token: Uint8Array, ids: string[]): T | 'several' | null {
+  const could = all.filter((d) => d.isUSB !== false && !!d.size && couldBeBoard(d, who[d.device], ids, token));
+  const says = (d: T) => serialSays(who[d.device]?.serial, token);
+  const mine = could.find((d) => says(d) === 'mine');
   if (mine) return mine;
-  const maybe = named.filter((d) => says(d) === 'unknown');
+  const maybe = could.filter((d) => says(d) === 'unknown');
   return maybe.length > 1 ? 'several' : maybe[0] ?? null;
 }
