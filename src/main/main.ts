@@ -1009,9 +1009,10 @@ async function fileSha256(path: string, signal?: AbortSignal): Promise<string> {
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
 async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string; picked?: LocalArmbian }, device: string, drive: DriveId | null): Promise<JobResult> {
   // Tests (unpackaged builds): a file stands for the card, so that what gets onto it can be looked at.
-  if (!app.isPackaged && process.env.WOA_IMAGER_TEST_CARD) {
-    copyFileSync(img.path, process.env.WOA_IMAGER_TEST_CARD);
-    return await fileSha256(process.env.WOA_IMAGER_TEST_CARD) === img.sha256 ? { ok: true, sha256: img.sha256 } : { ok: false, reason: 'The card does not hold the image.' };
+  const card = !app.isPackaged ? process.env.WOA_IMAGER_TEST_CARD : undefined;
+  if (card) {
+    copyFileSync(img.path, card);
+    return await fileSha256(card) === img.sha256 ? { ok: true, sha256: img.sha256 } : { ok: false, reason: 'The card does not hold the image.' };
   }
   // Before the password is asked for; the writer looks again.
   const other = await otherDrive(device, await driveSize(device), drive);
