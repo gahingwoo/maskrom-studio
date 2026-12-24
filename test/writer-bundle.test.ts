@@ -7,7 +7,8 @@
 // no pkg and takes a second.
 //   npx vitest run test/writer-bundle.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -41,4 +42,17 @@ describe.skipIf(process.platform !== 'linux')('the writer before pkg packs it', 
     expect(dynamicImports('a = import("x"); b = "import(y)"; // import(z)')).toEqual(['import("x"); b = "import(y)"; ']);
     expect(dynamicImports(code)).toEqual([]);
   });
+  // pkexec starts it with an environment of its own: PATH, HOME, USER and little more.
+  it('starts by its arguments alone, without a variable of the app', async () => {
+    const at = join(dir, 'helper.sock');
+    const said = await new Promise<string>((done, no) => {
+      const server = createServer((s) => { s.once('data', (d) => { done(d.toString()); s.destroy(); server.close(); }); });
+      server.listen(at, () => {
+        const w = spawn(process.execPath, [join(dir, 'build', 'writer', 'writer.js'), '--socket', at, '--token', 'abc', '--disk-session'], { cwd: root, env: { PATH: process.env.PATH }, stdio: ['ignore', 'inherit', 'inherit'] });
+        w.on('error', no);
+        w.on('exit', (c) => { server.close(); no(new Error(`the writer ended (${c}) without a word`)); });
+      });
+    });
+    expect(JSON.parse(said)).toEqual({ type: 'hello', token: 'abc' });
+  }, 60000);
 });

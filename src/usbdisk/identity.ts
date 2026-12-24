@@ -49,3 +49,7 @@ export const namedLikeBoard = (d: { description: string }): boolean => /(^|\s)Ro
 /** What is known of a disk: `identity` undefined or null when the computer did not say. */
 export const couldBeBoard = (d: { description: string }, identity: UsbIdentity | null | undefined, ids: string[], token?: Uint8Array): boolean =>
   (identity ? isBoardDisk(identity, ids, token) : namedLikeBoard(d));
+
+/** The serial number names another session than the one with this token: another board, or an older session. */
+export const ofAnotherSession = (u: UsbIdentity | null | undefined, token?: Uint8Array): boolean =>
+  !!token && /^[0-9A-F]{56}$/i.test(u?.serial ?? '') && !u!.serial!.toUpperCase().endsWith(bytesToHex(token).toUpperCase());

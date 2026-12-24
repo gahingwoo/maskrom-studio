@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linuxIdentity, parseMacUsb, parseWindowsUsb, usbIdentities, type Identities } from '../src/main/usb-identity';
-import { couldBeBoard, isBoardDisk, knownUsbIds, namedLikeBoard, type UsbIdentity } from '../src/usbdisk/identity';
+import { couldBeBoard, isBoardDisk, knownUsbIds, namedLikeBoard, ofAnotherSession, type UsbIdentity } from '../src/usbdisk/identity';
 import { parseFeatures } from '../src/woa/firmware-features';
 
 const MENU = '44C456441F145273';
@@ -41,6 +41,10 @@ describe('is it the board', () => {
     const other = new Uint8Array(16).fill(9);
     expect(isBoardDisk(board({ id: '1234:5678' }), ids, token)).toBe(true);
     for (const [u, k] of [[{ id: '1234:5678' }, other], [{ id: '1234:5678', serial: MENU }, token], [{ maker: 'Linux Foundation' }, token], [{ product: 'File-Stor Gadget' }, token]] as const) expect(isBoardDisk(board(u), ids, k)).toBe(false);
+  });
+  it('another board of the same kind is not asked about: its serial number has another token', () => {
+    const token = Uint8Array.from({ length: 16 }, (_x, i) => 0x10 + i);
+    expect([ofAnotherSession(board(), token), ofAnotherSession(board({ serial: `3576000144C456441F145273${'0'.repeat(32)}` }), token), ofAnotherSession(board({ serial: MENU }), token), ofAnotherSession(null, token), ofAnotherSession(board())]).toEqual([false, true, false, false, false]);
   });
   it('the name counts only while the device is not known', () => {
     for (const x of ['Rockchip USB Disk eMMC', 'Rockchip USB Disk eMMC USB Device', 'Rockchip USB Disk NVMe Media', 'Rockchip USB Disk eMMC (ESP, Windows)', 'Rockchip USB_Disk_eMMC']) expect(namedLikeBoard({ description: x }), x).toBe(true);

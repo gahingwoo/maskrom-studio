@@ -38,7 +38,7 @@ import { largestImage } from '../woa/image-room';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice, type RestUse } from '../woa/windows-layout';
 import { applyTheme, readTheme, type Theme } from './theme';
 import { ReadySteps, readyWords } from './ready-steps';
-import { look, MaskromLive } from './maskrom-live';
+import { look, MaskromLive, useBoardDisk } from './maskrom-live';
 import { usbOffered, useWriteWay, WriteWayPicker } from './write-way';
 import { FALLBACK } from '../usbdisk/fallback';
 import { TIMEOUT_S } from '../usbdisk/contract';
@@ -343,6 +343,8 @@ export function App() {
   const etas = useRef(new EtaBoard());
   /** Stop was pressed: what runs between two downloads or writes looks here, since there is nothing to end then. */
   const stopped = useRef(false);
+  /** No board in MaskROM mode was found, and a board shows its disk: that is why. */
+  const boardDisk = useBoardDisk(run?.result?.help === 'noBoard');
   /** This run has written something, or been told to over MaskROM. */
   const writing = useRef(false);
   // A drive of this computer was written to in this run: its partition table is another one now.
@@ -3220,6 +3222,7 @@ export function App() {
                   {/* On Windows the line names the driver when that is the reason. */}
                   {api.platform === 'win32' && board && <MaskromLive board={board.name} soc={board.soc} pid={board.maskromPid} loaderModeOff={loaderModeOff} />}
                   <List>
+                    {boardDisk && <ListItem id="noboard-disk"><strong>{t('live.disk')}</strong><br />{t('live.disk.text')}</ListItem>}
                     <ListItem>{t('noboard.mode')}</ListItem>
                     <ListItem>{t('noboard.cable')}</ListItem>
                     {api.platform !== 'darwin' && <ListItem>{t('noboard.driver')}</ListItem>}

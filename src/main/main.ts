@@ -49,7 +49,7 @@ import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
-import { serveUsbDisk } from './usb-disk';
+import { boardShowsDisk, serveUsbDisk } from './usb-disk';
 import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
 import { usbIdentities } from './usb-identity';
 import { inVirtualMachine } from './virtual';
@@ -1852,6 +1852,7 @@ const DRIVE_DEPS: DriveDeps = {
 };
 const driveToken = (x: unknown): Uint8Array => { if (!(x instanceof Uint8Array) || x.length !== 16) throw new Error('bad token'); return x; };
 let isVirtual: Promise<boolean> | null = null;
+ipcMain.handle('usbdisk:shown', () => boardShowsDisk(DRIVE_DEPS).catch(() => false));
 ipcMain.handle('usbdrive:now', async (_e, token: unknown) => ({ ...await driveNow(driveToken(token), DRIVE_DEPS), vm: !FAKE_USB_DISK && await (isVirtual ??= inVirtualMachine()) }));
 ipcMain.handle('usbdrive:eject', (_e, token: unknown) => ejectDrive(driveToken(token), DRIVE_DEPS));
 ipcMain.handle('usbdrive:show', async (_e, token: unknown, path: unknown) => {

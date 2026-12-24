@@ -15,9 +15,9 @@ const kit = createRequire(import.meta.url)(resolve('build/e2e/kit.cjs'));
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 const why = async (p) => { try { kit.answerData(await p); return null; } catch (e) { return e.message; } };
-const launch = () => ({ exec: resolve('build-res/writer/maskrom-studio-writer'), env: { WOA_IMAGER_HELPER: '1' } });
+const launch = () => ({ exec: resolve('build-res/writer/maskrom-studio-writer'), env: {} });
 let ended = false;
-const elevate = (cmd, env) => new Promise((r, no) => { exec(cmd, { env: { ...process.env, ...env } }, (e, _out, err) => { ended = true; if (err) console.log(`helper: ${err.trim()}`); if (e) no(e); else r(); }); });
+const elevate = (cmd, env) => new Promise((r, no) => { exec(cmd, { env: { PATH: process.env.PATH, HOME: process.env.HOME } }, (e, _out, err) => { ended = true; if (err) console.log(`helper: ${err.trim()}`); if (e) no(e); else r(); }); });
 
 const h = await kit.elevatedDiskHelper({ launch, elevate });
 const disks = execFileSync('lsblk', ['-dnpo', 'NAME'], { encoding: 'utf8' }).split('\n').filter(Boolean);

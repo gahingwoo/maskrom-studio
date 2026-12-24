@@ -85,7 +85,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
     platform, version: '0.5.0', dataDir: '~/data', systemLocale: 'en-NZ', timeZone: 'Pacific/Auckland',
     ...(platform === 'win32' ? { rockusb: { test: null, blockSectors: 128 } } : {}),
     releases: async () => releases(), pickWindows: async (soc) => windowsFile(soc), getSettings: async () => settings as never, setSettings: async (s) => { Object.assign(settings, s); },
-    listDrives: async () => ({ targets: [], hidden: [] }), checkUpdate: async () => null, boardHere: async () => ({ rk3576: false, boardId: null, boardName: null, compatible: [], smbiosProduct: null, emmc: null, emmcRefusal: null, mtd: [], noMtdHelp: '' }), maskromPnp: async () => [], servedProblem: async () => null,
+    listDrives: async () => ({ targets: [], hidden: [] }), checkUpdate: async () => null, boardHere: async () => ({ rk3576: false, boardId: null, boardName: null, compatible: [], smbiosProduct: null, emmc: null, emmcRefusal: null, mtd: [], noMtdHelp: '' }), maskromPnp: async () => [], boardShowsDisk: async () => false, servedProblem: async () => null,
     settingsSchema: async () => ({ tag: null, section: null, firmwareVersion: null }) as never,
     listArmbian: async () => ({ offers: [] }), cacheInfo: async () => ({ images: { dir: '~/data/images', bytes: 5e8, files: 2, names: ['a'] }, loaders: { dir: '', bytes: 0, files: 0, names: [] }, nvdata: { dir: '~/data/nvdata-backups', bytes: 0, files: 0, names: [] } }),
     onProgress: off, onUsbChoice: off, commandLine: { state: async () => null, set: async () => ({ now: null, error: null }) },
