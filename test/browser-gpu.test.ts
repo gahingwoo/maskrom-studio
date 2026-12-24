@@ -32,7 +32,7 @@ describe('the script', () => {
 
 describe('the first start', () => {
   const base = { skipSetup: null, ssh: false, sshKey: '' };
-  it('installs it from SetupComplete.cmd, after Chrome and the RK3576 tools, then deletes the copy', () => {
+  it('installs it from SetupComplete.cmd, after Chrome and the Rockchip Tools, then deletes the copy', () => {
     const sc = setupComplete({ ...base, trim: RECOMMENDED_TRIM, rkTools: true });
     const run = `-File "%WINDIR%\\Setup\\Scripts\\${BROWSER_GPU_FILE}" -Action Install`;
     expect(sc).toContain(run);

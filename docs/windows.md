@@ -108,5 +108,5 @@ Advanced mode has more:
 - "Test Mode" on the desktop is normal. Leave test signing on.
 - Windows tests its devices once. You see a message only if something needs a
   look.
-- The folder **RK3576 Tools** (**RK3566 Tools** on the TaishanPi 1M) has
+- The folder **Rockchip Tools** has
   **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.

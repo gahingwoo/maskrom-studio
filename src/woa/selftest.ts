@@ -20,10 +20,10 @@
 //     (on the system disk), read back, compared by SHA-256, deleted.
 // What the user sees:
 //   - first run, nothing to act on: nothing. The report is saved to
-//     %LOCALAPPDATA%\Maskrom Studio\RK3576-selftest.txt, not the desktop;
+//     %LOCALAPPDATA%\Maskrom Studio\Rockchip-selftest.txt, not the desktop;
 //   - a real problem: a short message box with the problems only, and a
 //     button that opens a prefilled GitHub issue in the browser; the full
-//     report is also saved as RK3576-selftest.txt on the desktop;
+//     report is also saved as Rockchip-selftest.txt on the desktop;
 //   - -Now (the desktop folder's "Self-test" shortcut): always a message
 //     box, with the whole report;
 //   - -Console (for SSH): no window and no waiting, the report and a last
@@ -34,7 +34,7 @@
 
 import { WOA_BOARDS, type BoardId } from './boards';
 import { BROADCOM_FILES, SCRIPT_FILES, WIFI_CHIP } from './driver-firmware';
-import { forSoc } from './desktop-tools';
+import { SOC } from './desktop-tools';
 
 /**
  * Devices that have no Windows driver on purpose: woa-rk3576's
@@ -97,11 +97,7 @@ function firmwareTable(): string {
 }
 
 /** The script. Saved with a UTF-8 BOM so Windows PowerShell 5.1 reads the Chinese text right. */
-export function selfTestScript(o: { appVersion: string; soc?: string }): string {
-  return forSoc(selfTestText(o), o.soc ?? 'RK3576');
-}
-
-function selfTestText(o: { appVersion: string }): string {
+export function selfTestScript(o: { appVersion: string }): string {
   return `﻿# Written by Maskrom Studio (src/woa/selftest.ts). Runs once on the first desktop;
 # -Now (the desktop folder's shortcut) runs it again without the wait, and always shows the report.
 param([switch]$Now, [switch]$Console, [string]$Board = '')
@@ -112,7 +108,8 @@ $Build = [int](Get-CimInstance Win32_OperatingSystem).BuildNumber
 $AppVersion = ${psString(o.appVersion)}
 $zh = (Get-Culture).Name -like 'zh*'
 function T($en, $cn) { if ($zh) { $cn } else { $en } }
-if ($Console) { } elseif ($Now) { Write-Host (T 'RK3576 self-test: running, about a minute...' 'RK3576 自检：正在运行，大约一分钟...') } else { Start-Sleep -Seconds 90 }
+${SOC}
+if ($Console) { } elseif ($Now) { Write-Host (T "$Soc self-test: running, about a minute..." "$Soc 自检：正在运行，大约一分钟...") } else { Start-Sleep -Seconds 90 }
 
 $problems = New-Object System.Collections.Generic.List[string]
 $known = New-Object System.Collections.Generic.List[string]
@@ -222,7 +219,7 @@ $lines += if ($problems.Count) { @('Problems:') + ($problems | ForEach-Object { 
 if ($known.Count) { $lines += @('', 'Known, no action needed:') + ($known | ForEach-Object { "- $_" }) }
 if ($notes.Count) { $lines += @('', 'Notes:') + ($notes | ForEach-Object { "- $_" }) }
 $report = $lines -join "\`r\`n"
-$title = T 'RK3576 self-test' 'RK3576 自检'
+$title = T "$Soc self-test" "$Soc 自检"
 $nl = "\`r\`n"
 
 if ($Console) {
@@ -238,7 +235,7 @@ if ($problems.Count -eq 0) {
   try {
     $dir = Join-Path $env:LOCALAPPDATA 'Maskrom Studio'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Set-Content -Path (Join-Path $dir 'RK3576-selftest.txt') -Value $report -Encoding UTF8
+    Set-Content -Path (Join-Path $dir 'Rockchip-selftest.txt') -Value $report -Encoding UTF8
   } catch {}
   if ($Now) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -250,11 +247,11 @@ if ($problems.Count -eq 0) {
 # Something to look at: the report on the desktop, a short message, and the issue link.
 # The message holds what matters, since opening the .txt needs a working Notepad app,
 # which some images do not have (trim.ts, notepadFixCmd).
-try { Set-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'RK3576-selftest.txt') -Value $report -Encoding UTF8 } catch {}
+try { Set-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Rockchip-selftest.txt') -Value $report -Encoding UTF8 } catch {}
 $list = ($problems | ForEach-Object { "- $_" }) -join $nl
 $body = if ($Now) { $report } else { $list }
 $text = (T 'The self-test found something that may need a look:' '自检发现以下可能需要检查的地方：') + $nl + $nl + $body + $nl + $nl +
-  (T 'The other checks passed. The full report is on the desktop (RK3576-selftest.txt).' '其他检查都通过了。完整报告在桌面上（RK3576-selftest.txt）。') + $nl + $nl +
+  (T 'The other checks passed. The full report is on the desktop (Rockchip-selftest.txt).' '其他检查都通过了。完整报告在桌面上（Rockchip-selftest.txt）。') + $nl + $nl +
   (T 'Open a prefilled report on GitHub? Nothing is sent until you submit it there.' '要在 GitHub 上打开预先填好的问题报告吗？在那里提交之前不会发送任何内容。')
 Add-Type -AssemblyName System.Windows.Forms
 $r = [System.Windows.Forms.MessageBox]::Show($text, $title, 'YesNo', 'Information')

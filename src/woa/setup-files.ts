@@ -90,7 +90,7 @@ export interface SetupOptions {
   layout?: LayoutChoice;
   /** What is trimmed while Windows is installed (trim.ts); absent: nothing. */
   trim?: TrimOptions;
-  /** Install the RK3576 tools bundle (rk-monitor, NPU tools) from the woa-rk3576 release. */
+  /** Install the Rockchip Tools bundle (rk-monitor, NPU tools) from the woa-rk3576 release. */
   rkTools?: boolean;
   /** Install Charsiu Desktop (charsiu-desktop.ts) for the first user who signs in; no model. */
   charsiuDesktop?: boolean;
@@ -421,7 +421,7 @@ export function setupComplete(o: SetupOptions): string {
   step('timesync', [
     'rem The clock: the RTC is not to be trusted, so sync over the network a minute',
     'rem after every start. Test-signed drivers are refused while the clock is behind.',
-    'schtasks.exe /create /f /tn "WoA RK3576 time sync" /sc onstart /delay 0001:00 /ru SYSTEM /tr "%WINDIR%\\System32\\w32tm.exe /resync /force" >> "%LOG%" 2>&1',
+    'schtasks.exe /create /f /tn "WoA time sync" /sc onstart /delay 0001:00 /ru SYSTEM /tr "%WINDIR%\\System32\\w32tm.exe /resync /force" >> "%LOG%" 2>&1',
     'rem w32tm /resync fails while the service is stopped (0x80070426, TaishanPi 3M 2026-11-29).',
     'sc.exe start w32time >nul 2>&1',
     'w32tm.exe /resync /force >> "%LOG%" 2>&1',
@@ -430,8 +430,11 @@ export function setupComplete(o: SetupOptions): string {
   if (o.trim?.chrome) step('chrome', chromeFirstStart());
   if (o.rkTools) {
     step('rk3576-tools', [
-      'rem The RK3576 tools (woa-rk3576 tools/rk3576-tools): shortcuts, the counters task, counter registration.',
-      'if exist "%ProgramFiles%\\RK3576\\setup\\firstboot.cmd" call "%ProgramFiles%\\RK3576\\setup\\firstboot.cmd" >> "%LOG%" 2>&1',
+      'rem The Rockchip Tools (woa-rockchip tools/rockchip-tools): shortcuts, the counters task, counter registration.',
+      'rem Up to woa-rockchip 0.8.1 they are in Program Files\\RK3576.',
+      'set "RKT=%ProgramFiles%\\Rockchip Tools\\setup\\firstboot.cmd"',
+      'if not exist "%RKT%" set "RKT=%ProgramFiles%\\RK3576\\setup\\firstboot.cmd"',
+      'if exist "%RKT%" call "%RKT%" >> "%LOG%" 2>&1',
     ]);
   }
   if (o.browserGpu !== false) step('browser-gpu', browserGpuFirstStart());

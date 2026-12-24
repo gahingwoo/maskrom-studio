@@ -111,11 +111,11 @@ try {
   expect(/cannot run on RK3576/.test(t.winAlert), `TaishanPi 3M: 24H2 and later cannot run on RK3576 (${t.winAlert})`);
   // The made-up releases carry no Charsiu Desktop installer, so the box is off here for that reason, never for the NPU.
   expect(t.charsiu && !/NPU driver/.test(t.charsiu.desc), `TaishanPi 3M: Charsiu Desktop is not refused for the NPU (${JSON.stringify(t.charsiu)})`);
-  // TaishanPi 1M (RK3566): no NPU driver, so no Charsiu Desktop; no RK3576 tools; 24H2 is taken; the package is worded for the RK3566.
+  // TaishanPi 1M (RK3566): no NPU driver, so no Charsiu Desktop; no Rockchip Tools; 24H2 is taken; the package is worded for the RK3566.
   const m = await setupText(page, 'tspi1m', 'en');
   expect(/24H2 and 25H2 can run on the RK3566/.test(m.winAlert), `TaishanPi 1M: 24H2 and 25H2 can run on the RK3566 (${m.winAlert})`);
   expect(m.charsiu && m.charsiu.disabled && !m.charsiu.checked && /RK3566 has no NPU driver/.test(m.charsiu.desc), `TaishanPi 1M: Charsiu Desktop off and not offered, with the reason (${JSON.stringify(m.charsiu)})`);
-  expect(m.tools && m.tools.disabled && !m.tools.checked && /Only for RK3576 boards/.test(m.tools.desc), `TaishanPi 1M: no RK3576 tools, with the reason (${JSON.stringify(m.tools)})`);
+  expect(m.tools && m.tools.disabled && !m.tools.checked && /Only for RK3576 boards/.test(m.tools.desc), `TaishanPi 1M: no Rockchip Tools, with the reason (${JSON.stringify(m.tools)})`);
   expect(/\(RK3566\)/.test(m.auto) && !/NPU|video decoder|RK3576/.test(m.auto), `TaishanPi 1M: the package is worded for the RK3566, without NPU or decoder (${m.auto})`);
   const mz = await setupText(page, 'tspi1m', 'zh-CN');
   expect(mz.charsiu?.disabled && /没有 NPU 驱动/.test(mz.charsiu.desc), `TaishanPi 1M in Chinese: Charsiu Desktop not offered (${mz.charsiu?.desc})`);

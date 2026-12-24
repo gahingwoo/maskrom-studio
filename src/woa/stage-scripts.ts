@@ -246,7 +246,7 @@ if exist "%STAGE%\woa-oobe-updates.cmd" (
 )
 rem The first-boot steps at every sign-in until they are finished (firstboot.ts): Windows 10
 rem with an OEM key never runs SetupComplete.cmd, and a RunOnce value written here never ran
-rem there; the RK3576 tools' Run value, written the same way, did.
+rem there; the Rockchip Tools' Run value, written the same way, did.
 ${firstBootRunLine()}
 rem The drivers' test certificates in Root and TrustedPublisher, so Plug and
 rem Play installs them without asking (woa-rk3576 docs/INSTALL.md).
@@ -309,18 +309,18 @@ if exist "%STAGE%\openssh\sshd.exe" (
 
 rem --- 4c. Notepad: only on images whose Notepad app cannot start (trim.ts, notepadFixCmd)
 ${notepadFixCmd()}
-rem --- 4d. trimming, the RK3576 tools and Charsiu Desktop (each optional; none stops the install)
+rem --- 4d. trimming, the Rockchip Tools and Charsiu Desktop (each optional; none stops the install)
 if exist "%STAGE%\woa-trim.cmd" (
   echo Trimming Windows: apps and background services, as chosen.
   call "%STAGE%\woa-trim.cmd"
 )
 if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
-  echo Installing the RK3576 tools.
+  echo Installing the Rockchip Tools.
   rem Its own cmd: the bundle's script keeps its variables to itself. No /hook:
   rem SetupComplete.cmd above already calls its first-boot step.
   cmd /c ""%STAGE%\rk3576-tools\offline-install.cmd" W:\" >> "%LOG%" 2>&1 || (
-    echo The RK3576 tools could not be installed ^(exit !errorlevel!^); Windows goes on without them. >> "%LOG%"
-    >> "%LEFT%" echo The RK3576 tools: their installer failed.
+    echo The Rockchip Tools could not be installed ^(exit !errorlevel!^); Windows goes on without them. >> "%LOG%"
+    >> "%LEFT%" echo The Rockchip Tools: their installer failed.
   )
 )
 if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (

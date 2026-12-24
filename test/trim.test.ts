@@ -125,9 +125,9 @@ describe('the first start and the install scripts', () => {
     expect(sc.indexOf('Get-AuthenticodeSignature')).toBeLessThan(sc.indexOf('msiexec.exe /i'));
     expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '' })).not.toContain('msiexec');
   });
-  it('runs the RK3576 tools\' first-boot step only when they are installed', () => {
-    expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '', rkTools: true })).toContain('call "%ProgramFiles%\\RK3576\\setup\\firstboot.cmd"');
-    expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '' })).not.toContain('RK3576\\setup');
+  it('runs the Rockchip Tools\' first-boot step only when they are installed', () => {
+    expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '', rkTools: true })).toMatch(/set "RKT=%ProgramFiles%\\Rockchip Tools\\setup\\firstboot\.cmd"\n.*RK3576\\setup\\firstboot\.cmd"\n *if exist "%RKT%" call "%RKT%"/);
+    expect(setupComplete({ skipSetup: null, ssh: false, sshKey: '' })).not.toContain('firstboot.cmd"');
   });
   it('calls the trimming and the offline tools install after the hives are unloaded, without /hook', () => {
     const at = (s: string) => CONFIGURE.indexOf(s);

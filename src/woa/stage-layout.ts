@@ -282,7 +282,7 @@ export function planStage(o: StageInput): StagePlan {
   }
   if (setup.ssh && !extras.some((e) => e.path === 'openssh/sshd.exe')) throw new StageError('SSH is on, but the OpenSSH files are missing.');
   if (setup.trim?.chrome && !extras.some((e) => e.path === CHROME_MSI.path)) throw new StageError('Chrome is chosen, but its installer is missing.');
-  if (setup.rkTools && !extras.some((e) => e.path === 'rk3576-tools/offline-install.cmd')) throw new StageError('The RK3576 tools are chosen, but the bundle is missing.');
+  if (setup.rkTools && !extras.some((e) => e.path === 'rk3576-tools/offline-install.cmd')) throw new StageError('The Rockchip Tools are chosen, but the bundle is missing.');
   if (setup.charsiuDesktop && !extras.some((e) => e.path === CHARSIU_SETUP_PATH)) throw new StageError('Charsiu Desktop is chosen, but its installer is missing.');
   if (setup.charsiuDesktop && !o.board.npu) throw new StageError(`Charsiu Desktop runs on the NPU, and the ${o.board.name} (${o.board.soc}) has no NPU driver. Turn it off. Nothing was written.`);
   const catalogs = [
@@ -296,8 +296,8 @@ export function planStage(o: StageInput): StagePlan {
     ...(setup.skipOobeUpdates !== false ? [{ name: OOBE_UPDATES_FILE, source: bytesSource(crlf(oobeUpdatesCmd())) }] : []),
     { name: 'SetupComplete.cmd', source: bytesSource(crlf(setupComplete(setup))) },
     { name: FIRSTBOOT_FILE, source: bytesSource(crlf(firstBootScript())) },
-    { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion, soc: o.board.soc }))) },
-    ...desktopScripts(o.board.soc).map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
+    { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion }))) },
+    ...desktopScripts().map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
     ...(setup.browserGpu !== false ? [{ name: BROWSER_GPU_FILE, source: bytesSource(crlf(browserGpuScript())) }] : []),
     ...(setup.charsiuDesktop ? charsiuGenerated(extras).map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })) : []),
     { name: 'unattend.xml', source: bytesSource(crlf(answerFile(setup))) },

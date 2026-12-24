@@ -11,17 +11,17 @@ import { CONFIGURE } from '../src/woa/stage-scripts';
 import { selfTestScript } from '../src/woa/selftest';
 import { tempDir } from './temp';
 
-describe('the RK3576 Tools desktop folder', () => {
+describe('the Rockchip Tools desktop folder', () => {
   it('lists the same shortcuts in English and Chinese', () => {
     expect(desktopListing('en').map((e) => e.file)).toEqual([
-      'Self-test.lnk', 'RK3576 Monitor.lnk', 'Drivers, install and update.url', 'Collect diagnostics.lnk',
+      'Self-test.lnk', 'Rockchip Monitor.lnk', 'Drivers, install and update.url', 'Collect diagnostics.lnk',
       'Fix SSH.lnk', 'User guide.url',
     ]);
     expect(desktopListing('zh-CN').map((e) => e.file)).toEqual([
-      '自检.lnk', 'RK3576 监视器.lnk', '驱动安装与更新.url', '收集诊断信息.lnk',
+      '自检.lnk', 'Rockchip 监视器.lnk', '驱动安装与更新.url', '收集诊断信息.lnk',
       '修复 SSH.lnk', '使用说明.url',
     ]);
-    expect(DESKTOP_FOLDER).toEqual({ en: 'RK3576 Tools', 'zh-CN': 'RK3576 工具' });
+    expect(DESKTOP_FOLDER).toEqual({ en: 'Rockchip Tools', 'zh-CN': 'Rockchip 工具' });
   });
 
   it('links the docs in the folder\'s language', () => {
@@ -36,8 +36,8 @@ describe('the RK3576 Tools desktop folder', () => {
   it('makes shortcuts only, on the Public Desktop, each only when its target is there', () => {
     const ps = desktopToolsScript();
     expect(ps).toContain("GetFolderPath('CommonDesktopDirectory')");
-    expect(ps).toContain("'RK3576 Tools'");
-    expect(ps).toContain("'RK3576 工具'");
+    expect(ps).toContain("'Rockchip Tools'");
+    expect(ps).toContain("'Rockchip 工具'");
     for (const zh of ['自检', '收集诊断信息', '修复 SSH']) expect(ps).toContain(`'${zh}'`);
     // Nothing is copied into the folder: only .lnk and .url files are written there.
     expect(ps).not.toMatch(/Copy-Item|Move-Item/);
@@ -49,7 +49,7 @@ describe('the RK3576 Tools desktop folder', () => {
     expect(ps).toContain("Join-Path $Scripts 'woa-selftest.ps1') + '\" -Now')");
   });
 
-  it('is run by SetupComplete.cmd after the RK3576 tools and the browser switch cleanup, and staged with its scripts', () => {
+  it('is run by SetupComplete.cmd after the Rockchip Tools and the browser switch cleanup, and staged with its scripts', () => {
     const sc = setupComplete({ skipSetup: null, ssh: true, sshKey: '', rkTools: true });
     const at = sc.indexOf(desktopToolsFirstStart()[1]);
     expect(at).toBeGreaterThan(sc.indexOf('firstboot.cmd'));
@@ -66,19 +66,19 @@ describe('the RK3576 Tools desktop folder', () => {
   });
 });
 
-describe('the folder and the self-test on another SoC', () => {
-  it('names them for the RK3566 on the TaishanPi 1M, and keeps the RK3576 tools bundle\'s own folder', () => {
-    const [tools, diag] = desktopScripts('RK3566');
-    expect(tools.text).toContain("'RK3566 Tools'");
-    expect(tools.text).toContain("'RK3566 工具'");
-    expect(tools.text).not.toContain("'RK3576 Tools'");
-    expect(tools.text).toContain("$Rk = Join-Path $env:ProgramFiles 'RK3576'");
-    expect(diag.text).toContain("'RK3566-diag-'");
-    const st = selfTestScript({ appVersion: 't', soc: 'RK3566' });
-    expect(st).toContain("'RK3566 self-test'");
-    expect(st).toContain('RK3566-selftest.txt');
-    expect(st).not.toMatch(/RK3576 self-test|RK3576-selftest/);
-    expect(desktopScripts()[0].text).toBe(desktopToolsScript());
+describe('the names on every SoC', () => {
+  it('are Rockchip\'s; the chip itself is read from Windows, and an older tools bundle is found', () => {
+    const [tools, diag] = desktopScripts();
+    const st = selfTestScript({ appVersion: 't' });
+    expect(tools.text).toContain("$Rk = Join-Path $env:ProgramFiles 'Rockchip Tools'");
+    expect(tools.text).toContain("if (-not (Test-Path $Rk)) { $Rk = Join-Path $env:ProgramFiles 'RK3576' }");
+    expect(st).toContain('Rockchip-selftest.txt');
+    expect(st).toContain('$title = T "$Soc self-test" "$Soc 自检"');
+    for (const t of [diag.text, st]) {
+      expect(t).toContain(String.raw`CentralProcessor\0`);
+      expect(t.indexOf("$Soc = 'Rockchip'")).toBeLessThan(t.indexOf('$Soc +') > 0 ? t.indexOf('$Soc +') : t.indexOf('$Soc self-test'));
+      expect(t).not.toMatch(/RK35\d\d[ -](self-?test|diag|自检)/);
+    }
   });
 });
 
@@ -100,7 +100,7 @@ describe('the scripts behind the shortcuts', () => {
       'pnputil.exe /enum-drivers', 'Win32_VideoController', 'ThermalZoneInformation', 'Get-Service sshd', 'bcdedit.exe /enum all', 'woa-setupcomplete.log']) {
       expect(d).toContain(s);
     }
-    expect(d).toContain("'RK3576-diag-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt'");
+    expect(d).toContain("'Rockchip-diag-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt'");
     // The elevated copy writes to the desktop of whoever started it.
     expect(d).toContain(`Invoke-Elevated (' -OutDir "' + $OutDir + '"')`);
     expect(d).not.toMatch(/Set-Service|Set-NetFirewallRule|New-NetFirewallRule|Remove-Item|reg add|bcdedit\.exe \/set|Invoke-WebRequest/);

@@ -68,7 +68,7 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   changed UEFI setting; "keep the partitions" on the factory eMMC is
   refused; the copy of the settings on the PC; "Reset to MaskROM" in the
   Boot Manager gives 2207:350a; Armbian written afterwards replaces it.
-- **RK3576 tools**: tray monitor and widget at first sign-in, counters task,
+- **Rockchip Tools**: tray monitor and widget at first sign-in, counters task,
   listed in Settings, Apps.
 - **Pulling the cable during a write** (loader and wl, both boards): "The
   board was disconnected", the live line green again after re-entering

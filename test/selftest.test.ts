@@ -13,7 +13,7 @@ describe('first-desktop self-test', () => {
 
   it('is UTF-8 with a BOM, so Windows PowerShell 5.1 reads the Chinese text', () => {
     expect(ps.charCodeAt(0)).toBe(0xfeff);
-    expect(ps).toContain('RK3576 自检');
+    expect(ps).toContain('$Soc 自检');
   });
 
   it('checks what was decided', () => {

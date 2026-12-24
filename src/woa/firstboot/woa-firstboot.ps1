@@ -6,7 +6,7 @@
 # ":step_<name>" sections hold what each machine step runs.
 #
 # Every step is checked by its end state (the sshd service and its firewall
-# rule, chrome.exe, the RK3576 tools' tasks, ...), never by one "done" flag:
+# rule, chrome.exe, the Rockchip Tools' tasks, ...), never by one "done" flag:
 # a step whose end state is there is recorded as done and not run again, a
 # missing one is run, and a step that fails is tried again at the next start
 # or sign-in, at most 3 times (the firmware downloads 30, also when a
@@ -85,7 +85,7 @@ $MaxNetworkAttempts = 30
 $MainLog = Join-Path $env:WINDIR 'Logs\woa-firstboot.log'
 $UserLog = Join-Path $DataDir 'woa-firstboot-user.log'
 $SshRule = 'OpenSSH Server (sshd)'
-$TimeTask = 'WoA RK3576 time sync'
+$TimeTask = 'WoA time sync'
 # A native cmd (its sc, netsh, schtasks and reg are native too); PowerShell is whatever this Windows has.
 $Native = @{ cmd = (Join-Path $Sys 'cmd.exe'); ps = (Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe') }
 
@@ -462,10 +462,11 @@ $MachineSteps = [ordered]@{
     }
     'rk3576-tools' = @{
         Timeout = 600
-        Needs = { Test-Path (Join-Path $PF 'RK3576\setup\firstboot.cmd') }
+        # Program Files\RK3576 and the task folder \RK3576\: woa-rockchip 0.8.1 and earlier
+        Needs = { (Test-Path (Join-Path $PF 'Rockchip Tools\setup\firstboot.cmd')) -or (Test-Path (Join-Path $PF 'RK3576\setup\firstboot.cmd')) }
         Check = {
             (Test-RegKey 'HKLM\SOFTWARE\RK3576') -and ($null -eq (Get-RegValue 'HKLM\SOFTWARE\RK3576' 'FirstBootPending')) -and
-                [bool](Get-ScheduledTask -TaskPath '\RK3576\' -ErrorAction SilentlyContinue)
+                [bool](Get-ScheduledTask -TaskPath '\Rockchip Tools\', '\RK3576\' -ErrorAction SilentlyContinue)
         }
     }
     'browser-gpu' = @{
@@ -476,7 +477,7 @@ $MachineSteps = [ordered]@{
     'desktop-tools' = @{
         Timeout = 120
         Needs = { Test-Path (Join-Path $Scripts 'woa-desktop-tools.ps1') }
-        Check = { [bool](Get-ChildItem -LiteralPath (Join-Path $env:PUBLIC 'Desktop') -Directory -Filter 'RK3576*' -ErrorAction SilentlyContinue) }
+        Check = { [bool](Get-ChildItem -LiteralPath (Join-Path $env:PUBLIC 'Desktop') -Directory -Filter 'Rockchip *' -ErrorAction SilentlyContinue) }
     }
     'autologon' = @{
         Timeout = 120
@@ -719,7 +720,7 @@ $StepWords = @{
     'charsiu-desktop' = @('Charsiu Desktop', 'Charsiu Desktop')
     'selftest' = @('self-test (it has its own window)', '\u81ea\u68c0\uff08\u7ed3\u679c\u53e6\u5916\u663e\u793a\uff09')
     'chrome' = @('Google Chrome', 'Google Chrome')
-    'rk3576-tools' = @('RK3576 tools', 'RK3576 \u5de5\u5177')
+    'rk3576-tools' = @('Rockchip Tools', 'Rockchip \u5de5\u5177')
     'wifi-firmware' = @('Wi-Fi and Bluetooth firmware', 'Wi-Fi \u548c\u84dd\u7259\u56fa\u4ef6')
     'driver-firmware' = @('driver firmware', '\u9a71\u52a8\u56fa\u4ef6')
     'ssh' = @('SSH', 'SSH')
@@ -727,7 +728,7 @@ $StepWords = @{
 $StepPlaces = @{
     'charsiu-desktop' = @('Charsiu Desktop (Start menu)', 'Charsiu Desktop\uff08\u5f00\u59cb\u83dc\u5355\uff09')
     'chrome' = @('Google Chrome (Start menu)', 'Google Chrome\uff08\u5f00\u59cb\u83dc\u5355\uff09')
-    'rk3576-tools' = @('RK3576 tools (Start menu)', 'RK3576 \u5de5\u5177\uff08\u5f00\u59cb\u83dc\u5355\uff09')
+    'rk3576-tools' = @('Rockchip Tools (Start menu)', 'Rockchip \u5de5\u5177\uff08\u5f00\u59cb\u83dc\u5355\uff09')
 }
 $Lang = if ((Get-Culture).Name -like 'zh*') { 1 } else { 0 }
 function Say([string]$Key) { return [regex]::Unescape($Words[$Key][$Lang]) }
