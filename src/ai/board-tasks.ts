@@ -1,10 +1,11 @@
 // What an assistant is told about a board's tasks before anything is chosen,
 // from the same tables as the pages: whether a task is open on this computer
 // (maskrom-host.ts), what the person has to choose, and where it writes.
-import { armbianKeepOffered, armbianTargets } from '../woa/armbian-alone';
+// The answers are the job model's (src/job).
 import { woaBoard, type WoaBoard, type BoardId } from '../woa/boards';
-import { simpleTasks, simpleWindowsTarget, type SimpleTask } from '../woa/simple-mode';
-import { maskromFunction, maskromOff, type MaskromFunction, type TestMode, type WindowsGate } from '../shared/maskrom-host';
+import { facts, NOTHING_KNOWN, pickBoard, pickTask, start } from '../job';
+import { simpleTasks, type SimpleTask } from '../woa/simple-mode';
+import { maskromOff, type MaskromFunction, type TestMode, type WindowsGate } from '../shared/maskrom-host';
 import type { Target } from '../shared/targets';
 
 export interface TaskFacts {
@@ -14,18 +15,20 @@ export interface TaskFacts {
   needs: Array<'windows_file' | 'factory_file' | 'drive'>;
 }
 
-/** The task as Simple mode does it, Windows alone; null when Simple mode does not have it for the board. `keeps`: the board's firmware can start Armbian, so it stays. */
+/**
+ * The task as Simple mode begins it, from the job model (src/job): Windows alone; null when Simple mode does not have it for
+ * the board. `keeps`: the board's firmware can start Armbian, so it stays.
+ */
 export function taskFacts(b: WoaBoard, task: SimpleTask, keeps = true): TaskFacts | null {
   if (!simpleTasks(b).includes(task)) return null;
-  const target = simpleWindowsTarget(b);
-  const to = armbianTargets(b)[0] ?? 'emmc';
-  const toDrive = (task === 'armbian' && to === 'drive') || task === 'factory-card';
-  const windowsToDrive = task === 'windows' && target !== 'emmc';
-  const keep = task === 'armbian' && keeps && armbianKeepOffered(b, to);
+  // Before a release list or a drive is looked at: what the board and the task say by themselves.
+  const begun = pickTask(pickBoard(start('simple'), NOTHING_KNOWN, b.id), task);
+  const f = facts(keeps ? begun : { ...begun, armbianBoot: 'replace' }, NOTHING_KNOWN);
+  const toDrive = f.driveTask || f.windowsToDrive;
   return {
-    fn: maskromFunction({ task, onBoard: false, toDrive, windowsToDrive, boardFirst: toDrive && keep, keep }),
-    storage: toDrive || windowsToDrive ? 'drive' : b.firmwareStorage === 'spinor' ? 'spinor' : 'emmc',
-    needs: [...(task === 'windows' ? ['windows_file' as const] : []), ...(task === 'factory' || task === 'factory-card' ? ['factory_file' as const] : []), ...(toDrive || windowsToDrive ? ['drive' as const] : [])],
+    fn: f.fn,
+    storage: toDrive ? 'drive' : b.firmwareStorage === 'spinor' ? 'spinor' : 'emmc',
+    needs: [...(task === 'windows' ? ['windows_file' as const] : []), ...(f.factoryTask ? ['factory_file' as const] : []), ...(toDrive ? ['drive' as const] : [])],
   };
 }
 
