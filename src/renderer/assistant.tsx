@@ -80,7 +80,7 @@ export interface Host {
   /** The job as chosen uses the board over MaskROM. */
   usesBoard: boolean;
   /** The file the person chose, why it is refused, or null. */
-  file: { name: string; refuse: string | null; code?: ErrorCode; /** Named by a program: the path as it gave it, and which reading of the file this is. */ named?: { asked: string; token: string } } | null;
+  file: { name: string; refuse: string | null; code?: ErrorCode; /** The Windows file: which reading of it this is. */ token?: string; /** Named by a program: the path as it gave it, and which reading of the file this is. */ named?: { asked: string; token: string } } | null;
   imageIds: string[];
   image: ArmbianChoice | null;
   usesFresh: boolean;
@@ -317,9 +317,10 @@ export function useAssistant(host: Host) {
     if (!await settled() || h().listMissing) return no('LISTS_NOT_LOADED');
     if (c.iso !== undefined) {
       const there = h().file;
-      // A file the person picked themselves is not replaced without a question.
-      if (there && !there.named && !agreed) return askChange(client, c, { from: cleanText(there.name, 120), to: cleanText(c.iso.split(/[\\/]/).pop() ?? '', 120) });
-      if (there?.named?.asked !== c.iso || !(await api.ai!.windowsSame(there.named.token))) {
+      // The very file the person picked themselves stays theirs; another one does not replace it without a question.
+      const theirs = !!there?.token && !there.named && await api.ai!.windowsSame(there.token, c.iso);
+      if (there && !there.named && !theirs && !agreed) return askChange(client, c, { from: cleanText(there.name, 120), to: cleanText(c.iso.split(/[\\/]/).pop() ?? '', 120) });
+      if (!theirs && (there?.named?.asked !== c.iso || !(await api.ai!.windowsSame(there.named.token)))) {
         const r = await api.ai!.windowsAt(c.iso, b.soc, client.name);
         h().takeWindows(r);
         await pause(200);
@@ -531,7 +532,9 @@ export function useAssistant(host: Host) {
         ...once(client, 'running', { ...(h.aside?.free ? {} : { keep: tt('run.keep') }), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}) }), change_key: `run${at}${h.aside?.text ?? ''}` };
     }
     if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...once(client, 'succeeded', h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
-    const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
+    const found = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
+    // The reason of a cable that was pulled does not always say so: "before anything was written" would be wrong.
+    const code: ErrorCode = found === 'BOARD_GONE' && r.result.partly ? 'BOARD_GONE_PARTLY_WRITTEN' : found;
     return { state: code === 'REFUSED_BY_PERSON' ? 'refused' : code === 'REQUEST_ENDED' ? 'ended' : 'failed', ...why(code), message: asData('app and tools', r.result.title), ...(r.result.detail ? { detail: asData('tools', r.result.detail) } : {}),
       partly_written: !!r.result.partly, ...(code === 'REFUSED_BY_PERSON' || code === 'REQUEST_ENDED' ? {} : failedView(r)), change_key: 'failed' };
   };

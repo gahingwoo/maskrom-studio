@@ -93,7 +93,7 @@ import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-d
 import { unzip } from '../woa/zip';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
-import { readFile, statfs } from 'node:fs/promises';
+import { readFile, realpath, statfs } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -1764,7 +1764,17 @@ ipcMain.handle('ai:windows-at', async (_e, path: unknown, soc: unknown, by: unkn
     return r.container === 'iso' ? { ...r, named: { asked: path, path: file, by: clientName(by) } } : { error: ISO_PATH.ending };
   } catch (e) { return { error: e instanceof IsoPathError ? e.message : ISO_PATH.gone }; }
 });
-ipcMain.handle('ai:windows-same', async (_e, token: unknown) => { const x = windowsImages.get(String(token)); return !!x && await pickedProblem(x.path, x.mark) === null; });
+ipcMain.handle('ai:windows-same', async (_e, token: unknown, path: unknown) => {
+  const x = windowsImages.get(String(token));
+  if (!x) return false;
+  if (typeof path === 'string') {
+    if (!ai.state().on) return false;
+    // Both as the system writes them: Windows has short names and does not mind the case.
+    const [a, b] = await Promise.all([isoFile(path).then((p) => realpath(p)), realpath(x.path)].map((p) => p.catch(() => null)));
+    if (a === null || a !== b) return false;
+  }
+  return await pickedProblem(x.path, x.mark) === null;
+});
 ipcMain.on('ai:reply', (e, n: number, answer: PageAnswer) => { if (e.sender === aiPage()) aiAsked.get(n)?.(answer); });
 ipcMain.on('ai:lang', (_e, l: unknown) => { pageLang.now = typeof l === 'string' ? l : null; });
 ipcMain.on('ai:attention', () => { if (!HIDDEN && aiPage()) win?.flashFrame(true); });

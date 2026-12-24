@@ -272,8 +272,8 @@ export interface AiApi {
   allow(key: string, yes: boolean): Promise<void>;
   /** The Windows ISO at a path an allowed program named (main/iso-path.ts); `by`: its name. */
   windowsAt(path: string, soc: Soc, by: string): Promise<WindowsChoice | { error: string }>;
-  /** Whether that file is still the one that was read. */
-  windowsSame(token: string): Promise<boolean>;
+  /** Whether that file is still the one that was read; with a path, also whether the path leads to it. */
+  windowsSame(token: string, path?: string): Promise<boolean>;
   onState(cb: (s: AiState) => void): () => void;
   /** The page answers each request once. */
   onRequest(cb: (n: number, req: PageRequest) => void): () => void;

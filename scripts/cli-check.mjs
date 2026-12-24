@@ -39,7 +39,7 @@ async function closed(sh, name) {
 }
 
 /** Starts the app, turns the switch on, answers "Allow" as a person does, and gives `body` the page. */
-async function opened(start, sh, name, body = async () => {}) {
+async function opened(start, sh, name, body = async () => {}, shAfter = sh) {
   const { chromium } = await import('playwright-core');
   const port = 9300 + Math.floor(Math.random() * 500);
   const child = start(`--remote-debugging-port=${port}`);
@@ -60,7 +60,7 @@ async function opened(start, sh, name, body = async () => {}) {
   if (child.exitCode === null) await Promise.race([new Promise((ok) => { child.on('exit', ok); }), sleep(15000)]);
   if (child.exitCode === null) { if (process.platform === 'win32') spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]); else child.kill('SIGKILL'); }
   await sleep(2000);
-  const after = await sh('status');
+  const after = await shAfter('status');
   check(after.code === 3, `${name}: status, app closed again (${said(after)})`);
 }
 const cardOf = (page) => page.evaluate(() => window.imager.commandLine.state());
@@ -156,15 +156,17 @@ async function windows(setup, zip) {
   check(entries().length === 1, `installer over the old version: still one entry (${entries()})`);
 
   const exe = join(dir, 'maskrom-studio.exe');
+  const byPath = (...a) => run(CMD, ['/d', '/s', '/c', `""${join(dir, 'bin', 'maskrom-studio.cmd')}" ${a.join(' ')}"`]);
   await opened((arg) => spawn(exe, [arg], { stdio: ['ignore', 'ignore', 'pipe'] }), shells.cmd, 'cmd', async (page) => {
     for (const name of ['PowerShell', 'PowerShell 7']) { const r = await shells[name]('status'); check(r.code === 0, `${name}: status, app open (${said(r)})`); }
     check((await cardOf(page)).state === 'installed', 'Windows: the card says installed');
     const off = await setCard(page, false);
     check(off.error === null && off.now.state === 'off' && rawPath('user') === before, `Windows: the button takes the entry out (${JSON.stringify(off)})`);
-  });
+    // Its name is gone from the PATH now.
+  }, byPath);
   install('/currentuser');
   check(entries().length === 0, 'installer: an entry the person removed does not come back with an update');
-  await opened((arg) => spawn(exe, [arg], { stdio: ['ignore', 'ignore', 'pipe'] }), (...a) => run(CMD, ['/d', '/s', '/c', `""${join(dir, 'bin', 'maskrom-studio.cmd')}" ${a.join(' ')}"`]), 'full path', async (page) => {
+  await opened((arg) => spawn(exe, [arg], { stdio: ['ignore', 'ignore', 'pipe'] }), byPath, 'full path', async (page) => {
     const on = await setCard(page, true);
     check(on.error === null && on.now.state === 'installed' && entries().length === 1, `Windows: the button puts it back (${JSON.stringify(on)})`);
   });

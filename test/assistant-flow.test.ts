@@ -313,4 +313,13 @@ describe('a Windows ISO named by its path', () => {
     expect(await plan(p, 'tspi3m', 'windows', { iso: '/home/me/other.iso' })).toMatchObject({ ok: true, result: { state: 'waiting_for_person' } });
     expect(calls(p, 'ai.windowsAt')).toBe(0);
   });
+  it('the very file the person picked is no contradiction, and stays theirs', async () => {
+    const p = await page({ lang: 'en' });
+    p.plug(0x350e);
+    await p.assistant.connect();
+    await pickBoard(p, 'tspi3m');
+    await p.next(); await p.click('#s-task-windows'); await p.click('#s-win'); await p.until(() => p.$('#s-win-ok'), 'the file');
+    expect((await plan(p, 'tspi3m', 'windows', { iso: '/home/me/picked.iso' })).result.digest).toBeTruthy();
+    expect(calls(p, 'ai.windowsAt')).toBe(0);
+  });
 });
