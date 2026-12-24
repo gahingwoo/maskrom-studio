@@ -79,6 +79,18 @@ describe('the registry hive editor', () => {
     expect(h.deleteValue('k', 'v')).toBe(false);
     expect(new Hive(h.bytes()).values('k')).toEqual([]);
   });
+  it('replaces a path in every text, where it stands', () => {
+    const h = new Hive(emptyHive());
+    h.setValue('Classes\\CLSID\\{1}\\InprocServer32', '', REG_SZ, regSz('X:\\$Windows.~BT\\Windows\\System32\\vbscript.dll'));
+    h.setValue('Classes', 'data', REG_BINARY, regSz('X:\\$windows.~bt\\'));
+    h.setValue('Classes', 'other', REG_SZ, regSz('X:\\Windows'));
+    const size = h.bytes().length;
+    expect(h.replaceText('X:\\$windows.~bt\\', 'X:\\')).toBe(1);
+    const again = new Hive(h.bytes());
+    expect(again.value('Classes\\CLSID\\{1}\\InprocServer32', '')!.data).toEqual(regSz('X:\\Windows\\System32\\vbscript.dll'));
+    expect(str(again.value('Classes', 'data')!.data)).toBe('X:\\$windows.~bt\\');
+    expect(h.bytes()).toHaveLength(size);
+  });
   it('refuses what is not a clean hive', () => {
     expect(() => new Hive(new Uint8Array(9000))).toThrow(/not a registry hive/);
     const dirty = emptyHive(); dirty[4] = 9;

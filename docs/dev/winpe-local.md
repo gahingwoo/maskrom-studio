@@ -26,6 +26,11 @@ RK3588), the drivers' test certificates, `startnet.cmd`. The TaishanPi 1M's USB
 driver goes to `X:\woa-boot\usbehci` when the person agreed to its download.
 All other drivers are loaded from the medium.
 
+Two things in Microsoft's image are changed so that the scripts work: the COM
+classes of image 1 point to `X:\$windows.~bt`, which breaks wmic, and get
+`X:\` instead; and in an image in another language diskpart speaks English,
+because the scripts read what it says.
+
 A `.wim` or `.esd` file has no `boot.wim`: installing on the board needs the
 ISO. Building Windows on a Windows PC works with all of them.
 
