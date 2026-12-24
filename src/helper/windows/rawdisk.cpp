@@ -353,7 +353,7 @@ static void Handle(const Bytes &f)
 	case 'E':
 		// The handles stay open: Windows shall not look at the new partitions before the board has left.
 		if (g_disk == INVALID_HANDLE_VALUE || f.size() != 2 || f[1] < 1 || f[1] > 2) { Fail("end: no disk is open", ERROR_INVALID_HANDLE); return; }
-		FlushFileBuffers(g_disk);
+		if (!FlushFileBuffers(g_disk)) { Fail("end: flush", GetLastError()); return; }
 		memset(g_buf, 0, kPlaceBytes);
 		memcpy(g_buf, "USBDCMD", 7);
 		g_buf[8] = 1;
