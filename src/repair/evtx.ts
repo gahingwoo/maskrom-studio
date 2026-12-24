@@ -5,6 +5,8 @@
 
 const CHUNK = 65536;
 const HEAD = 4096;
+/** Tokens read in one chunk of 64 KiB, templates counted each time they are used. */
+const MAX_WORK = 1_000_000;
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const wide = (b: Uint8Array, at: number, chars: number) => new TextDecoder('utf-16le').decode(b.subarray(at, at + chars * 2));
@@ -21,6 +23,7 @@ function time(v: DataView, at: number): string {
 class Chunk {
   private v: DataView;
   private names = new Map<number, { name: string; size: number }>();
+  private work = 0;
   constructor(private b: Uint8Array) { this.v = view(b); }
 
   private name(at: number) {
@@ -78,6 +81,8 @@ class Chunk {
     let attr: string | null = null;
     const put = (s: string) => { const n = open[open.length - 1]; if (attr !== null) n.attrs[attr] = (n.attrs[attr] ?? '') + s; else n.text += s; };
     for (let at = start; at < end;) {
+      // Templates that hold templates multiply: eight levels of a hundred each never end.
+      if (++this.work > MAX_WORK) throw new Error('too much in one chunk');
       const tok = this.b[at], base = tok & 0x1f;
       const nameHere = (p: number) => { const o = v.getUint32(p, true); const n = this.name(o); return { name: n.name, next: p + 4 + (o === p + 4 ? n.size : 0) }; };
       switch (base) {

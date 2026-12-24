@@ -12,7 +12,7 @@ import { withHelp } from './help';
 import { useI18n } from './i18n';
 import { oncePerName, shortPath, type Row } from './confirm-facts';
 
-export { whatIsThere, type Row } from './confirm-facts';
+export { partName, whatIsThere, type Row } from './confirm-facts';
 
 export interface ConfirmFacts {
   board: string;

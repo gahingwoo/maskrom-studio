@@ -160,7 +160,8 @@ export class Hive {
   private kids(off: number, lists?: number[]): number[] {
     const k = this.nk(off);
     const out: number[] = [];
-    if (!this.v.getUint32(k + 20, true)) return out;
+    const count = this.v.getUint32(k + 20, true);
+    if (!count) return out;
     const leaf = (l: number, deep: number) => {
       const { at, size } = this.cell(l);
       lists?.push(l);
@@ -169,11 +170,12 @@ export class Hive {
       if (4 + n * step > size) bad('a list of keys');
       for (let i = 0; i < n; i++) {
         const o = this.v.getUint32(at + 4 + i * step, true);
-        if (sig === 0x6972) { if (deep) bad('a list of keys'); leaf(o, 1); } else if (step === 8 || sig === 0x696c) out.push(o); else bad('a list of keys');
+        // Never more than the key says it has: a list of lists may name one list thousands of times.
+        if (sig === 0x6972) { if (deep) bad('a list of keys'); leaf(o, 1); } else if (step === 8 || sig === 0x696c) { if (out.length >= count) bad('a count of keys'); out.push(o); } else bad('a list of keys');
       }
     };
     leaf(this.v.getUint32(k + 28, true), 0);
-    if (out.length !== this.v.getUint32(k + 20, true)) bad('a count of keys');
+    if (out.length !== count) bad('a count of keys');
     return out;
   }
 

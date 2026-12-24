@@ -1,7 +1,7 @@
 // The question before a write (renderer/confirm.tsx): what it says, for every board and task of Simple mode in both
 // languages. That the box and the buttons are in sight at the smallest window is scripts/electron-confirm-e2e.mjs's.
 import { afterEach, describe, expect, it } from 'vitest';
-import { oncePerName, shortPath, whatIsThere } from '../src/renderer/confirm-facts';
+import { oncePerName, partName, shortPath, whatIsThere } from '../src/renderer/confirm-facts';
 import { MESSAGES } from '../src/renderer/messages';
 import { SIMPLE_BOARDS, simpleTasks } from '../src/woa/simple-mode';
 import { woaBoard } from '../src/woa/boards';
@@ -66,6 +66,16 @@ describe('its parts', () => {
     expect(whatIsThere([p('firmware', 64e6), p('Armbian', 57.7e9)])).toEqual(['Armbian']);
     expect(whatIsThere([p('EFI', 1e9), p('Basic data partition', 50e9), p('userdata', 100e9), p('recovery', 2e9), p('misc', 4e6)])).toEqual(['userdata', 'Windows']);
     expect(whatIsThere([])).toEqual([]);
+  });
+
+  it('a name from the disk cannot pass for a sentence of the app, nor hide or turn text round', () => {
+    expect(partName('rootfs')).toBe('rootfs');
+    expect(partName('Nothing is erased. Old backups')).toBe('"Nothing is erased. Old backups"');
+    expect(partName('x\u202edesare ton si atad ruoY')).toBe('"xdesare ton si atad ruoY"');
+    expect(partName('a\nb\u200b\u{e0041}\u2066c')).toBe('"a bc"');
+    expect(partName('say "yes"')).toBe('"say \'yes\'"');
+    expect(partName('x'.repeat(36 * 2)).length).toBeLessThanOrEqual(36 + 3 + 2);
+    expect(whatIsThere([{ name: 'Nothing is erased. Old backups', bytes: 30e9 }])).toEqual(['"Nothing is erased. Old backups"']);
   });
   it('shortens a path in its middle', () => {
     const p = '/home/me/.config/Maskrom Studio/nvdata-backups/2026-12-24-09-53-11-tspi3m';

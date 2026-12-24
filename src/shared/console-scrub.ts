@@ -13,6 +13,8 @@ import { scrub, type Who } from './report';
 export const MAX_LINE = 4096;
 /** So much of a cut line is given out: well before the cut, where a secret could be torn. */
 const KEPT_OF_CUT = 1024;
+/** So many pieces of one line are looked at, the last ones: a line written over thousands of times costs the app its time. */
+export const MAX_PIECES = 64;
 
 const R = '<removed>', U = '<user>', N = '<network>', T = '<typed>';
 
@@ -67,7 +69,8 @@ const LINES: Array<[RegExp, string]> = [
   // connman: the network's name in hex
   [/(\bwifi_)[0-9a-f]{12}_[0-9a-f]{2,}(?=_)/gi, `$1${N}`],
   [/(\baccess-points:(?:\\n|\s)*\\?["']?)[^"'\\:\s][^"'\\:]*/, `$1${N}`],
-  // Settings files that are shown
+  // Settings files that are shown; a Wi-Fi profile of Windows (netsh wlan export)
+  [/(<keyMaterial>)[^<]*/i, `$1${R}`],
   [/^(\s*(?:wpa-(?:psk|ssid|password|identity|passphrase)|wireless-(?:key\d?|essid)|password|passwd|passphrase|psk)\s+)(?![:=])\S+\s*$/i, `$1${R}`],
   [/^(id=).+$/, `$1${N}`],
   // Who logs in
@@ -128,7 +131,7 @@ export function asSeen(raw: string, screen: Screen = { mode: 'off' }): Seen[] {
         case 'G': at = Math.min(line.length, n - 1); break;
         case 'K': if (!m[1] || m[1] === '0') line.length = Math.min(line.length, at); break;
         case 'P': line.splice(at, n); break;
-        case '@': line.splice(at, 0, ...Array<string>(Math.min(n, 256)).fill(' ')); break;
+        case '@': if (line.length < MAX_LINE) line.splice(at, 0, ...Array<string>(Math.min(n, 256)).fill(' ')); break;
         case 'A': case 'B': case 'E': case 'F': case 'H': case 'd': case 'f': case 'J': brk(true); break;
         case 'r': if (m[1]) { screen.mode = 'full'; brk(true); } break;
         case 'h': case 'l': {
@@ -213,7 +216,10 @@ export class ConsoleScrub {
     // The board was started anew, or the program ended without a word: its screen is over.
     if (this.screen.mode === 'full' && AFTER_SCREEN.test(raw.replace(/^\r+/, ''))) this.screen.mode = 'off';
     let hidden = false;
-    for (const x of asSeen(cut ? raw.slice(0, MAX_LINE) : raw, this.screen)) {
+    let seen = asSeen(cut ? raw.slice(0, MAX_LINE) : raw, this.screen);
+    // The end of the line is what stays on the screen, and where a prompt stands.
+    if (seen.length > MAX_PIECES) { out.push('<a line written over many times>'); seen = seen.slice(-MAX_PIECES); }
+    for (const x of seen) {
       if (x.drawn) {
         if (!this.told && x.text.trim()) { this.told = true; out.push('<a full-screen program>'); }
         continue;

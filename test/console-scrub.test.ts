@@ -1,6 +1,6 @@
 // What is taken out of a board's console before anybody but the person reads it (shared/console-scrub.ts). All names, keys and numbers here are made up.
 import { describe, expect, it } from 'vitest';
-import { ConsoleScrub, MAX_LINE, scrubLines } from '../src/shared/console-scrub';
+import { asSeen, ConsoleScrub, MAX_LINE, MAX_PIECES, scrubLines } from '../src/shared/console-scrub';
 import { scrub } from '../src/shared/report';
 
 const who = { home: '/home/ann', user: 'ann' };
@@ -9,6 +9,7 @@ const all = (text: string) => { const c = new ConsoleScrub(who); return [...c.pu
 /** [where it comes from, the text, what may not be left of it] */
 const SECRETS: Array<[string, string, string[]]> = [
   // Typed commands
+  ['Wi-Fi profile of Windows', '\t\t\t\t<keyType>passPhrase</keyType>\n\t\t\t\t<protected>false</protected>\n\t\t\t\t<keyMaterial>correct horse 42</keyMaterial>', ['correct', 'horse 42']],
   ['nmcli without --', 'root@board:~# nmcli dev wifi connect HomeNet password 12345678', ['HomeNet', '12345678']],
   ['nmcli, short words and quotes', "$ sudo nmcli d w c 'Home Net 5' password 'pass word,1' hidden yes ifname wlan0", ['Home', 'Net 5', 'pass word', 'word,1']],
   ['nmcli, options with a value', 'nmcli -w 30 device wifi connect "HomeNet" password hunter22', ['HomeNet', 'hunter22']],
@@ -253,6 +254,18 @@ describe('at random', () => {
       const out = [...c.push(text.slice(0, cut)), ...c.push(text.slice(cut))].join('\n');
       expect(out, JSON.stringify(text)).not.toContain(mark);
     }
+  });
+
+  it('a line written over thousands of times costs no more than its end', () => {
+    const c = new ConsoleScrub(who);
+    const out = c.push(`${'a\r'.repeat(2000)}Password: \nhunter2secret\nhello\n`);
+    expect(out[0]).toBe('<a line written over many times>');
+    expect(out.length).toBeLessThanOrEqual(1 + MAX_PIECES + 2);
+    // The prompt at the end of such a line still hides what is typed after it.
+    expect(out.join('\n')).not.toContain('hunter2secret');
+    expect(out.at(-1)).toBe('hello');
+    // Inserted blanks do not make a line longer than a line may be.
+    expect(asSeen('\x1b[256@'.repeat(680))[0].text.length).toBeLessThanOrEqual(MAX_LINE + 256);
   });
 
   it('noise neither breaks it nor takes long', () => {

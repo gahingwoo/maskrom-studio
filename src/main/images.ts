@@ -2,7 +2,7 @@
 // release, and for Maskrom decompress it (rkdeveloptool writes files as
 // they are; RKDevelopTool-GUI decompresses first for the same reason).
 
-import { net } from 'electron';
+import { app, net } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ export type { Progress, ReleaseFile } from './release-download';
  * A release file in the cache, downloaded if needed (an image in parts part
  * after part), always checked against the catalog's sha256 before it is used.
  */
-export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progress, signal?: AbortSignal, fetchFn: FetchFn = httpsOnly((url, init) => net.fetch(url, init))): Promise<string> {
+export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progress, signal?: AbortSignal, fetchFn: FetchFn = httpsOnly((url, init) => net.fetch(url, init), () => !app.isPackaged)): Promise<string> {
   return downloadReleaseFile(img, cacheDir, progress, signal, fetchFn);
 }
 
