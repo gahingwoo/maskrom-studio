@@ -66,7 +66,7 @@ export type WoaJob =
       image: FileRef & { extents: Extent[] | null; name: 'install.wim' | 'install.esd'; imageSize: number;
         sha256: string | null; index: number; edition: string; build: number };
       appVersion: string; spotCheck: boolean; resetAfter: boolean;
-      setup: SetupOptions; extras: Array<{ path: string; data: Uint8Array }>;
+      setup: SetupOptions; extras: Array<{ path: string; data: Uint8Array } | { path: string; url: string; size: number }>;
       /** Armbian next to Windows: Armbian's disk image (decompressed) and the size of its partition. */
       armbian?: FileRef & { partitionBytes: number; label: string };
       /** The default system and the boot list's timeout, set in the board's UEFI settings (boot-choice.ts). */
@@ -225,6 +225,19 @@ const firmwareSummary = (s: { fresh: { summary: FreshSummary } | null; kept: str
   ? { mode: 'fresh' as const, ...s.fresh.summary }
   : { mode: 'kept' as const, installed: s.kept });
 
+/** The other files of the install, one after the other from the app (main/extras-store.ts). */
+async function loadExtras(files: Extract<WoaJob, { kind: 'stage' }>['extras']): Promise<Array<{ path: string; data: Uint8Array }>> {
+  const out: Array<{ path: string; data: Uint8Array }> = [];
+  for (const f of files) {
+    if ('data' in f) { out.push(f); continue; }
+    const r = await fetch(f.url);
+    const data = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+    if (data?.length !== f.size) throw new Error(`${f.path} could not be read from the app. Nothing was written.`);
+    out.push({ path: f.path, data });
+  }
+  return out;
+}
+
 self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
   if (m.type === 'woa-confirm') { refused = m.ok ? null : m.why ?? null; answer?.(m.ok); answer = null; return; }
@@ -337,6 +350,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     if (job.kind === 'stage') {
       const winpe = xhrSource(job.winpe.url, job.winpe.size);
       const file = xhrSource(job.image.url, job.image.size);
+      const extras = await loadExtras(job.extras);
       const imageSrc: ByteSource = job.image.extents
         ? extentSource(file, { path: job.image.name, size: job.image.imageSize, extents: job.image.extents })
         : file;
@@ -356,7 +370,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
             if (slot) return { stop: slot };
             const plan = planStage({
               board, diskBytes: p.capacity, head: p.head, winpe, rand: random, appVersion: job.appVersion,
-              setup: job.setup, extras: job.extras, ...(armbian ? { armbian } : {}), ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}),
+              setup: job.setup, extras, ...(armbian ? { armbian } : {}), ...(fw.fresh ? { firmware: fw.fresh.firmware } : {}),
               image: { source: imageSrc, name: job.image.name, sha256: job.image.sha256, index: job.image.index, edition: job.image.edition, build: job.image.build },
             });
             // A fresh install sets the default system in the settings written with the firmware.

@@ -33,6 +33,18 @@ import type { HelperMessage } from './write-helper';
 import { differs, FileChanged, type FileMark } from './file-mark';
 import { changedText } from '../shared/file-changed';
 
+/** The files of the install besides the image, one after the other in one file (main/extras-store.ts packExtras). */
+export interface JobExtras { file: string; sha256: string; list: Array<{ path: string; size: number }> }
+
+/** Read once and compared: what is used is what was compared, whatever lies at the path by then. */
+export function readExtras(x: JobExtras): Array<{ path: string; data: Uint8Array }> {
+  if (!x.list.length) return [];
+  const all = readFileSync(x.file);
+  if (all.length !== x.list.reduce((n, f) => n + f.size, 0) || createHash('sha256').update(all).digest('hex') !== x.sha256) throw new FileChanged('The files for the install are not the ones the app prepared. Nothing was written.');
+  let at = 0;
+  return x.list.map((f) => ({ path: f.path, data: new Uint8Array(all.buffer, all.byteOffset + (at += f.size) - f.size, f.size) }));
+}
+
 /**
  * `mark`: the file the user chose, as it was checked (file-mark.ts).
  * `expect`: which drive was confirmed as `device` (shared/drive-id.ts), looked at again before it is opened.
@@ -41,7 +53,7 @@ export type BoardJob =
   | { kind: 'stage'; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number; mark?: FileMark };
-      setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
+      setup: SetupOptions; extras: JobExtras }
   | { kind: 'firmware'; device: string; expect: DriveId | null; boardId: string; targetId: string; image: string }
   /** The SPI NOR flash with flashcp; targetId "uefi-keep" writes only up to the saved UEFI settings (default "uefi"). */
   | { kind: 'spinor'; device: string; boardId: string; image: string; targetId?: string }
@@ -49,7 +61,7 @@ export type BoardJob =
   | { kind: 'stage-disk'; target: DriveTarget; device: string; expect: DriveId | null; boardId: string; winpe: string; appVersion: string;
       image: { path: string; extents: Extent[] | null; name: 'install.wim' | 'install.esd'; size: number;
         sha256: string | null; index: number; edition: string; build: number; mark?: FileMark };
-      setup: SetupOptions; extras: Array<{ path: string; base64: string }> }
+      setup: SetupOptions; extras: JobExtras }
   /** A factory update.img as a card that starts the maker's system (factory-card.ts), attached to this computer. */
   | { kind: 'factory-card'; device: string; expect: DriveId | null; boardId: string; image: string; mark?: FileMark };
 
@@ -129,7 +141,7 @@ export function planDiskStage(job: Extract<BoardJob, { kind: 'stage-disk' }>, di
       board, target: job.target, diskBytes, head: new Uint8Array(34 * 512), winpe,
       image: { source, name: job.image.name, sha256: job.image.sha256, index: job.image.index, edition: job.image.edition, build: job.image.build },
       rand: (n) => new Uint8Array(randomBytes(n)), appVersion: job.appVersion,
-      setup: job.setup, extras: job.extras.map((e) => ({ path: e.path, data: new Uint8Array(Buffer.from(e.base64, 'base64')) })),
+      setup: job.setup, extras: readExtras(job.extras),
     }).regions;
     return { regions, changed: () => file.changed(), close };
   } catch (e) {
@@ -371,7 +383,7 @@ async function boardJob(job: BoardJob, send: (m: HelperMessage) => void): Promis
           board, diskBytes: capacity, head: new Uint8Array(head), winpe,
           image: { source, name: job.image.name, sha256: job.image.sha256, index: job.image.index, edition: job.image.edition, build: job.image.build },
           rand: (n) => new Uint8Array(randomBytes(n)), appVersion: job.appVersion,
-          setup: job.setup, extras: job.extras.map((e) => ({ path: e.path, data: new Uint8Array(Buffer.from(e.base64, 'base64')) })),
+          setup: job.setup, extras: readExtras(job.extras),
         }).regions;
       } catch (e) {
         if (e instanceof StageError) return fail(e.message);

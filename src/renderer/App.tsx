@@ -14,7 +14,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { boardNames } from '../shared/board-name';
 import { formatBytes, sizeWords } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
-import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ListState, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { HostBuildRequest, ArmbianChoice, FactoryChoice, ListState, ReleaseTier, UpgradeImage, BoardHereInfo, DriverFolder, EditionInfo, ExtraFile, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import type { Target } from '../shared/targets';
 import type { UpdateOffer } from '../shared/update';
 import { firmwareTargets, hasUefi, hasWindows, hybridOnSd, maskromSteps as boardMaskrom, minDiskBytes, WOA_BOARDS, woaBoard, type BoardId, type DriveTarget, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -864,7 +864,7 @@ export function App() {
     return stopped.current;
   };
 
-  const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
+  const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: ExtraFile[]) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
     if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
@@ -877,16 +877,17 @@ export function App() {
       servedTokens.current.push(s.token);
       setStage(p.id, { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
     }
-    let extraFiles: Array<{ path: string; data: Uint8Array }> = [];
+    let extraFiles: ExtraFile[] = [];
     if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId || extras.ehci)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
+      if ('token' in x && x.token) servedTokens.current.push(x.token);
       if (stopHere()) return;
       if ('error' in x) { finish({ ok: false, title: errorText(x.error), reason: x.error }); return; }
       extraFiles = x.files;
       if (x.audit) { const audit = x.audit; update((r) => ({ ...r, audit })); }
       if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile }));
-      setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
+      setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.size, 0)) });
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
     const loader = await api.getLoader(board!.loader, loaderJob);
@@ -3088,7 +3089,7 @@ export function App() {
     toSimple: () => { requestMode('simple'); },
     fetchMore: async () => {
       if (task !== 'windows' || !windows || !edition || !board) return null;
-      const x = await api.prepareExtras({ ...extrasFor(board, edition), ...(packageThere || releases?.driversNeeded !== false ? { target: dest } : {}) });
+      const x = await api.prepareExtras({ check: true, ...extrasFor(board, edition), ...(packageThere || releases?.driversNeeded !== false ? { target: dest } : {}) });
       if ('error' in x) return x.error;
       const h = onPc ? null : await api.hashWindows(windows.token);
       return h && 'error' in h ? h.error : null;

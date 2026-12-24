@@ -7,7 +7,7 @@
 // the file it has open, not the path, and reads from that one only: replacing the path later changes nothing.
 
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, openSync, readSync, statfsSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, read, readSync, statfsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { open, type FileHandle } from 'node:fs/promises';
 import type { ReadStream } from 'node:fs';
@@ -65,6 +65,29 @@ export function differs(fd: number, mark: FileMark, whole = true): boolean {
   return s.id !== mark.id || s.size !== mark.size || s.time !== mark.time || (whole && ends(fd, s.size) !== mark.ends);
 }
 
+/** differs(), whole, with the reads off the thread that asks: a USB stick may take a second for them. */
+export async function differsLater(fd: number, mark: FileMark): Promise<boolean> {
+  if (differs(fd, mark, false)) return true;
+  const h = createHash('sha256');
+  const n = Math.min(END, mark.size);
+  for (const at of mark.size > END ? [0, mark.size - n] : [0]) {
+    const b = Buffer.alloc(n);
+    for (let got = 0; got < n;) {
+      const k = await new Promise<number>((done, fail) => { read(fd, b, got, n - got, at + got, (e, x) => (e ? fail(e) : done(x))); });
+      if (k === 0) return true;
+      got += k;
+    }
+    h.update(b);
+  }
+  return h.digest('hex') !== mark.ends || differs(fd, mark, false);
+}
+
+/** checkFile() with differsLater(). */
+export async function checkFileLater(path: string, mark: FileMark): Promise<void> {
+  const f = await open(path, 'r');
+  try { if (await differsLater(f.fd, mark)) throw new FileChanged(changedText(basename(path))); } finally { await f.close(); }
+}
+
 /** Throws FileChanged when the file at the path is not the one marked; a file that is gone throws what opening it does. */
 export function checkFile(path: string, mark: FileMark): void {
   const fd = openSync(path, 'r');
@@ -77,7 +100,7 @@ export class ChosenFile {
 
   static async open(path: string, mark: FileMark): Promise<ChosenFile> {
     const file = await open(path, 'r');
-    if (!differs(file.fd, mark)) return new ChosenFile(path, mark, file);
+    if (!await differsLater(file.fd, mark)) return new ChosenFile(path, mark, file);
     await file.close();
     throw new FileChanged(changedText(basename(path)));
   }
@@ -86,6 +109,9 @@ export class ChosenFile {
   problem(whole = true): string | null {
     return differs(this.file.fd, this.mark, whole) ? changedText(basename(this.path)) : null;
   }
+
+  /** The same, with the reads off this thread. */
+  async problemLater(): Promise<string | null> { return await differsLater(this.file.fd, this.mark) ? changedText(basename(this.path)) : null; }
 
   stream(start: number, end: number): ReadStream {
     return this.file.createReadStream({ start, end, autoClose: false });
