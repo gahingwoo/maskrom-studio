@@ -74,7 +74,7 @@ function StartFooter({ onStart }: { onStart: () => void }) {
     <WizardFooterWrapper>
       <Stack hasGutter>
         {j.facts.erases && j.question && <Checkbox id={c.mode === 'simple' ? 's-understand' : 'review-understood'} label={say(j.question.tick)} isChecked={c.understood} onChange={(_e, v) => change({ understood: v })} />}
-        {j.start.why !== null && <Content component="p" className="footer-note">{say(j.start.why)}</Content>}
+        {j.start.why !== null && <Content component="p" className="footer-note" {...(j.missing[0].id === 'tick' ? { id: 'why-tick' } : {})}>{say(j.start.why)}</Content>}
         <ActionList>
           <ActionListGroup>
             <ActionListItem><Button variant="secondary" onClick={goToPrevStep}>{t('back')}</Button></ActionListItem>
