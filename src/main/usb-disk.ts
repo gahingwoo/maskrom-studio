@@ -5,8 +5,8 @@
 
 import type { DriveInfo } from '../shared/targets';
 import { classifyDrives } from '../shared/targets';
-import { BOARD_IDS, candidates, type Info } from '../usbdisk/contract';
-import { couldBeBoard, knownUsbIds, namedLikeBoard } from '../usbdisk/identity';
+import { BOARD_IDS, candidates, END, type Info } from '../usbdisk/contract';
+import { couldBeBoard, knownUsbIds, namedLikeBoard, ofAnotherSession } from '../usbdisk/identity';
 import type { Identities } from './usb-identity';
 import type { Cause } from '../usbdisk/fallback';
 import { DISK_OP, encodeOpen, NOT_THIS_DISK, openedInfo, type OpenRequest } from '../usbdisk/frames';
@@ -51,12 +51,25 @@ export interface DiskPort { post(m: FromMain): void; onMessage(cb: (m: ToMain) =
 
 /** After the end command the board leaves in about 1.5 s; until then the disk stays open, so that nothing mounts it. */
 const LEAVES_MS = 10_000;
+/** A request that still runs when the job is stopped, and then the end command. */
+const ENDS_MS = 15_000;
+
+/** Does a board show its storage to this computer right now? Asked where no board in MaskROM mode is found. */
+export async function boardShowsDisk(d: Pick<DiskDeps, 'drives' | 'identities' | 'usbIds'>): Promise<boolean> {
+  const could = candidates(await d.drives(), null);
+  const who = await d.identities?.(could) ?? {};
+  return could.some((x) => couldBeBoard(x, who[x.device], d.usbIds?.() ?? knownUsbIds()));
+}
 
 export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = d.now ?? Date.now;
   let helper: { h: Helper; device: string } | null = null;
+  /** The person was asked for the rights: once in a job, whatever becomes of the helper that got them. */
+  let asked = false;
   let device: string | null = null;
+  /** The session was looked at first: somebody else started it (the board's menu, or the USB drive task). */
+  let looked = false;
   let over = false;
   let busy = false;
   let ended = false;
@@ -75,7 +88,25 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     const until = now() + LEAVES_MS;
     (async () => { while (now() < until && await present(at)) await sleep(500); })().catch(() => {}).finally(() => mine.h.close());
   };
-  const stop = () => { over = true; release(); dropHelper(); };
+  /** An installer's session that this port asked for is open: not one from the board's menu, and not a person's. */
+  let ours = false;
+  /**
+   * The job was stopped or its window closed while the disk was open. The board would show it for minutes more, and
+   * the next try over MaskROM would find no board: so it is sent there, with the rights that were given for this job.
+   */
+  const sendBack = async (h: Helper) => {
+    for (const until = now() + ENDS_MS; busy && now() < until;) await sleep(100);
+    const end = h.ask(Uint8Array.of(DISK_OP.end, END.maskrom)).then(() => {}, () => {});
+    await Promise.race([end, new Promise<void>((r) => { setTimeout(r, ENDS_MS); })]);
+    h.close();
+  };
+  const stop = () => {
+    if (over) return;
+    over = true;
+    if (helper && device && ours && !ended) { const h = helper.h; helper = null; device = null; void sendBack(h); return; }
+    release();
+    dropHelper();
+  };
 
   /** Goes through the disks that could be the board until one answers as it must. `bytes` null: any size. */
   async function find(o: { board: number; bytes: number | null; again?: boolean; token?: Uint8Array; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
@@ -94,6 +125,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     let seen = 0;
     let wrong = false;
     let said = '';
+    let shut = '';
     while (!over && now() < until) {
       const all = await d.drives();
       // Never a system disk, a built-in one or a read-only one, whatever its name says.
@@ -102,7 +134,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       // A disk that says it is something else is never looked at, whatever its name, size and USB ID.
       const who = await d.identities?.(could) ?? {};
       const ids = d.usbIds?.() ?? knownUsbIds();
-      const board = could.filter((x) => couldBeBoard(x, who[x.device], ids, o.token));
+      const board = could.filter((x) => couldBeBoard(x, who[x.device], ids, o.token) && !ofAnotherSession(who[x.device], o.token));
       const list = board.length || now() < others || o.bytes === null ? board : could.filter((x) => !who[x.device]);
       seen = Math.max(seen, list.length);
       const line = `USB disk: ${list.length} of ${all.length} disks could be the board${list.length ? ` (${list.map((x) => x.device).join(', ')})` : ''}.`;
@@ -114,6 +146,8 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
         try {
           if (!helper || (d.platform === 'darwin' && helper.device !== c.device)) {
             dropHelper();
+            if (asked) { failed('no-helper', shut || 'the disk helper is gone, and the rights are asked for only once'); return; }
+            asked = true;
             port.post({ tell: 'usb.rights' });
             helper = { h: await d.helper(c.device, c.description, c.size!), device: c.device };
             if (over) { dropHelper(); return; }
@@ -123,20 +157,25 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
           if (no) throw new UsbError(NOT_THIS_DISK, 0, 0);
           device = c.device;
           log(`USB disk: ${c.device} answered as the board.`);
+          ours = !!o.token && openedInfo(answer).byRequest && !looked;
           port.post({ opened: answer });
           return;
         } catch (e) {
           if (e instanceof NoRights) { dropHelper(); failed('no-rights', e.message); return; }
-          if (!(e instanceof UsbError)) { log(`USB disk: ${c.device}: ${(e as Error).message}`); dropHelper(); continue; }
+          // The helper did not start, or it is gone. Another one would be another question.
+          if (!(e instanceof UsbError)) { log(`USB disk: ${c.device}: ${(e as Error).message}`); dropHelper(); failed('no-helper', (e as Error).message); return; }
           if (!refused.has(c.device)) log(`USB disk: ${c.device}: ${e.message}`);
           if (e.step === NOT_THIS_DISK) { refused.add(c.device); if (namedLikeBoard(c)) wrong = true; }
+          else shut = e.message;
           // macOS: the descriptor belongs to a disk that may have left and come back.
-          else if (d.platform === 'darwin') dropHelper();
+          if (e.step !== NOT_THIS_DISK && d.platform === 'darwin') dropHelper();
         }
       }
       await sleep(LOOK_MS);
     }
     if (over) return;
+    // The board is there and proved nothing wrong, but its disk could not be opened to the end.
+    if (shut && !wrong) { failed('no-helper', shut); return; }
     failed(wrong ? 'wrong-disk' : 'no-disk', seen ? 'no disk proved to be the board' : `no disk${o.bytes === null ? '' : ` of ${o.bytes} bytes`} appeared`);
   }
 
@@ -147,6 +186,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
       await find({ board, bytes: o.bytes, again: o.again, token: o.token, take: () => null,
         ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
     } else {
+      looked = true;
       await find({ board, bytes: null, take: (i) => (i.running && (any || !i.byRequest) && i.boardId === board ? null : 'another disk'),
         ask: (at, bytes) => ({ device: at, bytes, board, token: new Uint8Array(16), wholeDisk: false, look: true }) });
     }

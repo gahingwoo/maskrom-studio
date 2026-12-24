@@ -61,6 +61,7 @@ const api: ImagerApi = {
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
   onProgress: (cb) => on<JobProgress>('job:progress', cb),
   getLoader: (name, job) => ipcRenderer.invoke('maskrom:loader', name, job),
+  boardShowsDisk: () => ipcRenderer.invoke('usbdisk:shown'),
   maskromPnp: () => ipcRenderer.invoke('maskrom:pnp'),
   servedProblem: (tokens) => ipcRenderer.invoke('woa:served-problem', tokens),
   releaseServed: (token) => ipcRenderer.invoke('woa:release', token),

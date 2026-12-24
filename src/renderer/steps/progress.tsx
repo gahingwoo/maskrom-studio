@@ -10,6 +10,7 @@ import type { SettingsRequest } from '../../woa/uefi-settings';
 import { api } from '../common';
 import { withHelp } from '../help';
 import { useI18n } from '../i18n';
+import { useBoardDisk } from '../maskrom-live';
 import { InstallSummary } from '../install-summary';
 import { SettingsEditor } from '../uefi-settings-view';
 import { useJobView } from '../use-job';
@@ -82,6 +83,8 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
   /** The board installs Windows after this computer is done: "Done" alone made people switch it off. */
   const boardGoesOn = c.task === 'windows' && c.dest === 'emmc' && f.staged && c.via !== 'here' && !f.hybridSd;
   const { run, savedLog } = R;
+  /** No board in MaskROM mode was found, and a board shows its disk: that is why. */
+  const boardDisk = useBoardDisk(run?.result?.help === 'noBoard');
   if (!run) return null;
   return (
     <Stack hasGutter className="step">
@@ -146,6 +149,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
             {/* On Windows the line names the driver when that is the reason. */}
             {api.platform === 'win32' && board && <Live />}
             <List>
+              {boardDisk && <ListItem id="noboard-disk"><strong>{t('live.disk')}</strong><br />{t('live.disk.text')}</ListItem>}
               <ListItem>{t('noboard.mode')}</ListItem>
               <ListItem>{t('noboard.cable')}</ListItem>
               {api.platform !== 'darwin' && <ListItem>{t('noboard.driver')}</ListItem>}

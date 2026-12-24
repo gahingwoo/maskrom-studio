@@ -218,7 +218,7 @@
    ]
   },
   "NO_BOARD": {
-   "meaning": "The computer does not see the board. Nothing is broken and nothing was written.",
+   "meaning": "The computer does not see the board. Nothing is broken.",
    "next_steps": [
     "Find out one thing at a time, in this order: does the cable carry data (one that came with a power bank often does not)? Is it in the right port of the board, straight into the computer and not through a hub? Does the board's screen show a picture? Then it is not in flashing mode: unplug and do the steps again."
    ]

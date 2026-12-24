@@ -6,6 +6,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, constants, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fail } from '../src/rockusb/frames';
 import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, personRequestBlock, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS, USB_DISK_IN_DOCS, usbMayWrite } from '../src/usbdisk/contract';
 import { FALLBACK, nextStep, type Cause } from '../src/usbdisk/fallback';
 import { writeOverUsb, type FlowResult } from '../src/usbdisk/flow';
@@ -13,7 +14,7 @@ import { decodeOpen, diskOver, DISK_OP, encodeOpen, openedInfo } from '../src/us
 import { openOver, type FromMain, type ToMain } from '../src/usbdisk/port';
 import { rangesOf, splitRegions, usbOrder } from '../src/usbdisk/split';
 import { DiskSession } from '../src/helper/disk-session';
-import { DISK_WAIT_MS, NoRights, serveUsbDisk, VM_WAIT_MS, type DiskDeps } from '../src/main/usb-disk';
+import { boardShowsDisk, DISK_WAIT_MS, NoRights, serveUsbDisk, VM_WAIT_MS, type DiskDeps } from '../src/main/usb-disk';
 import { namesVirtualMachine } from '../src/main/virtual';
 import { buildGpt, parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
@@ -340,18 +341,38 @@ describe('back to MaskROM', () => {
     expect(failed((await run({ disks: () => [d] })).r).cause).toBe('wrong-disk');
     expect(d.writes).toBe(0);
   });
-  it('no administrator rights: asks again, then MaskROM', async () => {
+  it('no administrator rights: MaskROM at once, without a second question', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
-    const { r, told } = await run({ disks: () => [d], deps: { helper: async () => { throw new NoRights('User did not grant permission.'); } } });
+    let asked = 0;
+    const { r, told } = await run({ disks: () => [d], deps: { helper: async () => { asked++; throw new NoRights('User did not grant permission.'); } } });
     expect(failed(r).cause).toBe('no-rights');
-    expect(told.filter((x) => x === 'usb.rights').length).toBe(2);
-    expect(d.writes).toBe(0);
+    expect([asked, told.filter((x) => x === 'usb.rights').length, d.writes]).toEqual([1, 1, 0]);
   });
-  it('the rights given at the second question', async () => {
+  // 2026-12-24, a TaishanPi 3M: seven password windows, each with the right password.
+  it('a helper that ends at once after the password: one question, then MaskROM', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
-    let n = 0;
-    const { r } = await run({ disks: () => [d], deps: { helper: async () => { if (n++ === 0) throw new NoRights('no'); return d.helper(); } } });
-    expect(r.ok).toBe(true);
+    let asked = 0;
+    const { r, log } = await run({ disks: () => [d], deps: { helper: async () => { asked++; throw new Error('the disk helper ended at once'); } } });
+    expect(failed(r)).toMatchObject({ cause: 'no-helper', partly: false, boot: false });
+    expect([asked, d.writes]).toEqual([1, 0]);
+    expect(log.join('\n')).toMatch(/the disk helper ended at once/);
+  });
+  it('a helper that dies at any request: never a second question', async () => {
+    for (const op of [DISK_OP.open, DISK_OP.write, DISK_OP.read, DISK_OP.flush]) {
+      const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+      let asked = 0;
+      const { r } = await run({ disks: () => [d], deps: { helper: async () => { asked++; const h = d.helper(); let dead = false;
+        return { ...h, ask: async (q) => { dead ||= q[0] === op; if (dead) throw new Error('the disk helper is gone'); return h.ask(q); } }; } } });
+      expect(failed(r).cause, String.fromCharCode(op)).toBe('no-helper');
+      expect(asked, String.fromCharCode(op)).toBe(1);
+    }
+  });
+  it('a disk that the helper cannot open: the same helper tries again, and the reason is kept', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    let asked = 0;
+    const { r } = await run({ disks: () => [d], deps: { helper: async () => { asked++; return { close: () => {}, ask: async () => fail('open: target is busy', 16) }; } } });
+    expect(failed(r)).toMatchObject({ cause: 'no-helper', detail: expect.stringContaining('target is busy') });
+    expect(asked).toBe(1);
   });
   it('the cable is pulled and does not come back: a half-written disk', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
@@ -415,6 +436,58 @@ describe('back to MaskROM', () => {
     const h = d.helper.bind(d);
     d.helper = () => { const x = h(); return { ...x, ask: (q) => (q[0] === DISK_OP.write ? new Promise(() => {}) : x.ask(q)) }; };
     expect(failed((await run({ disks: () => [d], deps: { answerMs: 20 } })).r).cause).toBe('bad-write');
+  });
+});
+
+describe('a job that is stopped', () => {
+  /** One port as the worker has it: an open or a look first, then `close` as when the worker is ended. */
+  async function session(first: object, d: FakeDisk, ask?: (h: ReturnType<FakeDisk['helper']>) => ReturnType<FakeDisk['helper']>) {
+    const got: FromMain[] = [];
+    let send: (m: ToMain) => void = () => {};
+    let close = () => {};
+    let closed = 0;
+    let asked = 0;
+    serveUsbDisk({ post: (m) => got.push(m), onMessage: (cb) => { send = cb; }, onClose: (cb) => { close = cb; } }, {
+      drives: async () => (d.ended ? [] : [d.drive('/dev/sdx')]) as never, platform: 'linux', sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))),
+      helper: async () => { asked++; const h = d.helper(); const x = ask?.(h) ?? h; return { ...x, close: () => { closed++; x.close(); } }; } });
+    send(first as ToMain);
+    for (let i = 0; i < 200 && !got.some((m) => 'opened' in m || 'failed' in m); i++) await new Promise((r) => setTimeout(r, 5));
+    return { got, send: (m: ToMain) => send(m), close: () => close(), closed: () => closed, asked: () => asked };
+  }
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const openIt = { open: { token: TOKEN, boardId: 'tspi4m', wholeDisk: false, bytes: BYTES, again: false } };
+  it('sends the board into MaskROM with the rights it has, then lets the helper go', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    const s = await session(openIt, d);
+    s.close();
+    await wait();
+    expect([d.ended, s.asked(), s.closed()]).toEqual(['maskrom', 1, 1]);
+  });
+  it('in the middle of a write: after its answer', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    const order: number[] = [];
+    const s = await session(openIt, d, (h) => ({ ...h, ask: async (q) => { if (q[0] === DISK_OP.write) await new Promise((r) => setTimeout(r, 100)); const a = await h.ask(q); order.push(q[0]); return a; } }));
+    const w = new Uint8Array(9 + 512);
+    w[0] = DISK_OP.write;
+    new DataView(w.buffer).setBigUint64(1, BigInt(20000 * S), true);
+    s.send({ frame: w });
+    s.close();
+    await wait();
+    expect(order.slice(-2)).toEqual([DISK_OP.write, DISK_OP.end]);
+    expect(d.ended).toBe('maskrom');
+  });
+  it('leaves a session alone that the person started at the board', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    d.info = infoBlock({ board: 'tspi4m', bytes: BYTES, token: TOKEN, link: 5000, flags: 3 });
+    const s = await session({ look: { boardId: 'tspi4m' } }, d, (h) => ({ ...h, ask: async (q) => (q[0] === DISK_OP.open ? Uint8Array.of(0, ...d.info.subarray(0, 512)) : h.ask(q)) }));
+    s.close();
+    await wait();
+    expect([d.ended, s.closed()]).toEqual([null, 1]);
+  });
+  it('a board that still shows its disk is known, a stick is not one', async () => {
+    const d = new FakeDisk({ board: 'tspi3m', bytes: BYTES });
+    expect(await boardShowsDisk({ drives: async () => [d.drive('/dev/sdx')] as never })).toBe(true);
+    expect(await boardShowsDisk({ drives: async () => [{ ...d.drive('/dev/sdx'), description: 'General USB DISK 3.0' }] as never })).toBe(false);
   });
 });
 

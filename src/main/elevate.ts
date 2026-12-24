@@ -27,7 +27,8 @@ export interface HelperLaunch {
  * first.
  */
 export function helperLaunch(o: { writerPath: string; appImage?: string; dir: string }): HelperLaunch {
-  const env: Record<string, string> = { WOA_IMAGER_HELPER: '1' };
+  // For Windows and tests. pkexec drops every variable: what the writer has to know goes into its arguments.
+  const env: Record<string, string> = {};
   if (!o.appImage) return { exec: o.writerPath, env };
   const exec = join(o.dir, basename(o.writerPath));
   copyFileSync(o.writerPath, exec);

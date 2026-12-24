@@ -19,6 +19,20 @@ export async function look(pid: number): Promise<MaskromStatus> {
   return maskromStatus(list.map((d) => ({ vendorId: d.vendorId, productId: d.productId, opens: null, loader: d.usbVersionSubminor % 2 === 1 })), pid);
 }
 
+/** While `on`: does a board show its storage as a USB disk? It is in no flashing mode then, and the person has to know why. */
+export function useBoardDisk(on: boolean): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!on) { setShown(false); return undefined; }
+    let alive = true;
+    const tick = () => { if (document.visibilityState === 'visible') api.boardShowsDisk().then((x) => { if (alive) setShown(x); }, () => {}); };
+    tick();
+    const id = setInterval(tick, 5000);
+    return () => { alive = false; clearInterval(id); };
+  }, [on]);
+  return shown;
+}
+
 /** `soc` and `pid`: the chosen board's SoC ("RK3576") and its MaskROM product ID; `loaderModeOff`: Loader mode is closed for it (Windows). */
 export function MaskromLive({ board, soc, pid, loaderModeOff, onStatus }: { board: string; soc: string; pid: number; loaderModeOff?: boolean; onStatus?: (s: MaskromStatus) => void }) {
   const { t } = useI18n();
@@ -43,18 +57,19 @@ export function MaskromLive({ board, soc, pid, loaderModeOff, onStatus }: { boar
       document.removeEventListener('visibilitychange', tick);
     };
   }, [pid]);
+  const disk = useBoardDisk(status?.kind === 'none');
   if (!status) return null;
   const s = status;
   const inLoader = s.kind === 'ready' && s.loader === true;
   return (
-    <Alert isInline isLiveRegion id="maskrom-live" variant={inLoader && loaderModeOff ? 'warning' : s.kind === 'ready' ? 'success' : s.kind === 'none' ? 'info' : 'warning'}
+    <Alert isInline isLiveRegion id="maskrom-live" variant={inLoader && loaderModeOff ? 'warning' : s.kind === 'ready' ? 'success' : s.kind === 'none' && !disk ? 'info' : 'warning'}
       title={inLoader ? t('live.loader', { board, soc }) : s.kind === 'ready' ? t('live.ready', { board, soc })
         : s.kind === 'no-driver' ? t('live.win.noDriver')
         : s.kind === 'wrong-driver' ? t('live.win.wrongDriver', { service: s.service })
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
-        : t('live.none')}>
-      {inLoader ? t(loaderModeOff ? 'live.loader.off' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'other-soc' ? t('live.other.text') : s.kind === 'none' ? t('live.none.text') : null}
+        : t(disk ? 'live.disk' : 'live.none')}>
+      {inLoader ? t(loaderModeOff ? 'live.loader.off' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'other-soc' ? t('live.other.text') : s.kind === 'none' ? t(disk ? 'live.disk.text' : 'live.none.text') : null}
     </Alert>
   );
 }
