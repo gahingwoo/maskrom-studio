@@ -84,6 +84,8 @@ input, textarea, [contenteditable="true"],
 :is(.pf-v6-l-stack, .pf-v6-c-form, .pf-v6-c-form__section, .pf-v6-c-form__group-control, .step-part) > [class*="pf-v6-c-content--"] { --pf-v6-c-content--MarginBlockEnd: 0; --pf-v6-c-content--small--MarginBlockEnd: 0; }
 /* Several things in one item of a stack belong together. */
 .pf-v6-l-stack__item > * + * { margin-block-start: var(--pf-t--global--spacer--sm); }
+/* A stack without hasGutter: a heading, a value and what belongs to it. */
+.step .pf-v6-l-stack:not(.pf-m-gutter) { gap: var(--pf-t--global--spacer--sm); }
 /* Two sentences or a list in one box. */
 .pf-v6-c-alert__description > :is(p, ul, div) + :is(p, ul, div) { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* What stands in one group (a control, its help line, a button, a second control) has a gap, also where PatternFly's
@@ -190,7 +192,7 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 
 /* The boot order (uefi-settings-view.tsx): entries the firmware skips or hides are grey; the move buttons side by side. */
 .boot-order .boot-off td { color: var(--pf-t--global--text--color--subtle); }
-.boot-order .boot-move { display: flex; gap: var(--pf-t--global--spacer--xs); }
+.boot-order .boot-move { display: flex; gap: var(--pf-t--global--spacer--sm); }
 .boot-order .boot-file { overflow-wrap: anywhere; }
 
 /* The assistant's page in front of the steps or a run: those stay in the document, out of sight and out of the tab order. */

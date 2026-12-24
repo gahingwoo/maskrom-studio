@@ -205,7 +205,7 @@ export function ArmbianCards({ chosen, onChoose }: { chosen: string | null; onCh
 export function ImageLine({ there }: { there: string | null }) {
   const { t } = useI18n();
   const { armbian, errorText } = useJobView(), e = errorOf(armbian.image);
-  if (e) return <HelperTextItem variant="error">{errorText(e)} <Button variant="link" isInline className="armbian-again" onClick={armbian.again}>{t('task.retry')}</Button></HelperTextItem>;
+  if (e) return <HelperTextItem variant="error">{errorText(e)}{between(errorText(e))}<Button variant="link" isInline className="armbian-again" onClick={armbian.again}>{t('task.retry')}</Button></HelperTextItem>;
   return armbian.image === 'looking' ? <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem> : there ? <HelperTextItem>{there}</HelperTextItem> : null;
 }
 

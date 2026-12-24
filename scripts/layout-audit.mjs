@@ -146,7 +146,7 @@ export function coveredControls() {
   const bad = [];
   for (const el of root.querySelectorAll('button, a, input, textarea, .pf-v6-c-content--p, .pf-v6-c-alert')) {
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || el.closest('.page-away, .pf-v6-c-menu, .pf-v6-screen-reader') || !el.getClientRects().length || onlySpoken(el)) continue;
-    const at = el.matches('input') && el.closest('.pf-v6-c-switch, .pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-card') || el;
+    const at = el.matches('input') && el.closest('.pf-v6-c-switch, .pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-card.pf-m-selectable') || el;
     at.scrollIntoView({ block: 'nearest' });
     const r = at.getClientRects()[0];
     const y = Math.min(r.top + r.height / 2, r.top + 12), hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 12), y);
