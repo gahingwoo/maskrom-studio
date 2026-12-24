@@ -91,6 +91,7 @@ export const HELP_MESSAGES: Dict = {
   'menu.help': d('Help', '帮助'),
   'menu.help.ai': d('AI assistant', 'AI 助手'),
   'menu.help.guide': d('Guide', '使用指南'),
+  'menu.help.noStart': d('The board does not start, or a black screen', '板子不启动或黑屏'),
   'menu.help.trouble': d('Troubleshooting', '排错'),
 
   // The page (assistant-page.tsx).

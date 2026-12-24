@@ -2,6 +2,8 @@
 
 [简体中文](zh-CN/troubleshooting.md). How to do each job: [using the app](use.md).
 
+The board does not start, or the screen stays black or white: [start from the picture you see](no-start.md).
+
 ## The board is not found
 
 | Sign | Cause | What to do |
