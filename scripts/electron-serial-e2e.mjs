@@ -208,7 +208,7 @@ try {
 
   console.log('--- the command line');
   const cli = async (...args) => { const x = spawn(config.command, [config.args[0], ...args], { env: { ...process.env, ...config.env } }); let out = ''; x.stdout.on('data', (d) => { out += d; }); const code = await new Promise((r) => x.once('close', r)); return { code, out }; };
-  const waiting = cli('serial', 'read', '--lines', '3');
+  const waiting = cli('serial', 'read', '--lines', '3', '--json');
   await p.waitForSelector('#ai-allow-yes');
   await p.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
   await p.click('#ai-allow-yes');
