@@ -56,7 +56,7 @@ import { asFile } from '../shared/serial';
 import { Resources, THE_BOARD, WINDOW, type Lease } from './resources';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
 import { DEFAULT_BLOCK, MAX_BLOCK_SECTORS } from '../rockusb/runner';
-import { installUsbHandlers, ROCKCHIP_VID, type UsbChoice } from './usb';
+import { installUsbHandlers, originOf, ROCKCHIP_VID, type UsbChoice } from './usb';
 import { boardHere, NO_MTD_HELP } from './board-here';
 import { hashWindowsImage, inspectWindowsImage, type WindowsImage } from './windows-image';
 import { rockchipPnp } from './pnp-rockchip';
@@ -107,7 +107,7 @@ const HIDDEN = !app.isPackaged && process.env.WOA_IMAGER_HIDDEN === '1';
 // Unpackaged builds only: a pretend board for the screenshots (a folder laid out like / with proc and sys).
 const FAKE_ROOT = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_ROOT : undefined;
 
-const fetchHttps = httpsOnly((url, init) => net.fetch(url, init));
+const fetchHttps = httpsOnly((url, init) => net.fetch(url, init), () => !app.isPackaged);
 
 const appDir = app.getAppPath();
 const resourcesDir = join(appDir, 'resources');
@@ -116,8 +116,9 @@ const loaderDir = () => join(app.getPath('userData'), 'loaders');
 /** This system; for tests and screenshots (unpackaged builds only), another one. */
 const shownPlatform = (): string => (!app.isPackaged && process.env.WOA_IMAGER_SHOW_PLATFORM) || process.platform;
 /** The way through the Rockusb driver, still under test: it opens the MaskROM functions on Windows (shared/maskrom-host.ts). */
-// The variable, or a test build: rockusb-app.yml puts this file into its installer, release.yml never does.
-const ROCKUSB_TEST: TestMode = process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
+// The variable (unpackaged runs only: an installed app takes no variable that opens functions), or a test build:
+// rockusb-app.yml puts this file into its installer, release.yml never does.
+const ROCKUSB_TEST: TestMode = !app.isPackaged && process.env.MASKROM_STUDIO_ROCKUSB_TEST === '1' ? 'dev'
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && ((process.arch === 'x64' && !app.runningUnderARM64Translation) || process.platform !== 'win32');
@@ -184,7 +185,7 @@ function createWindow() {
     if (LINKS.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) e.preventDefault(); });
+  win.webContents.on('will-navigate', (e, url) => { if (originOf(url) !== ORIGIN) e.preventDefault(); });
   // Closing the window in the middle of a write leaves the board, card or drive half written: ask first.
   win.on('close', (e) => {
     if (!busy || HIDDEN || !win) return;
@@ -1729,7 +1730,7 @@ ipcMain.on('maskrom:rockusb', async (e) => {
 app.on('will-quit', () => rockusbRun?.stop());
 
 // The board's storage as a USB disk (usbdisk/): the worker's port, one session per job (usb-disk.ts).
-const USB_DISK_TEST = process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
+const USB_DISK_TEST = !app.isPackaged && process.env.MASKROM_STUDIO_USB_DISK_TEST === '1';
 /** Tests (unpackaged builds): a file with the list of drives, and a pretend helper (JSON array, program and arguments). */
 const FAKE_USB_DISK = !app.isPackaged && process.env.WOA_IMAGER_FAKE_USB_DISK ? JSON.parse(process.env.WOA_IMAGER_FAKE_USB_DISK) as { drives: string; helper: string[] } : null;
 let usbDiskRun: { stop(): void } | null = null;

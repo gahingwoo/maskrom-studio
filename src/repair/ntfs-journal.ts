@@ -37,8 +37,14 @@ export interface Journal {
   changes: Change[];
 }
 
-/** Reads the whole journal. Null when it is not in a form that is known here; then nothing may be changed. */
-export function readJournal(log: Uint8Array, cluster: number, volume: number): Journal | null {
+/**
+ * More than a journal of Windows holds (at most 256 MiB is read, with entries of 88 bytes and more). One made up to have
+ * an entry every 8 bytes, each for 512 clusters, would take all memory: it is not known here.
+ */
+const MAX_ENTRIES = 4_000_000, MAX_CHANGES = 8_000_000;
+
+/** Reads the whole journal. Null when it is not in a form that is known here; then nothing may be changed. `most`: for the tests. */
+export function readJournal(log: Uint8Array, cluster: number, volume: number, most = MAX_CHANGES): Journal | null {
   if (log.length < 16 * PAGE) return null;
   if (log.subarray(0, 2 * PAGE).every((x) => x === 0xff)) return { clean: true, changes: [] };
   const r = [restart(log.subarray(0, PAGE)), restart(log.subarray(PAGE, 2 * PAGE))].filter((x) => x !== null).sort((a, b) => (a.lsn < b.lsn ? 1 : -1))[0];
@@ -71,6 +77,7 @@ export function readJournal(log: Uint8Array, cluster: number, volume: number): J
     const had = pages.get(place);
     if (!had || newest > had.newest) pages.set(place, { b, newest });
     for (const e of s) found.push({ b, ...e });
+    if (found.length > MAX_ENTRIES) return null;
   }
 
   const changes: Change[] = [];
@@ -98,6 +105,7 @@ export function readJournal(log: Uint8Array, cluster: number, volume: number): J
       const lcn = Number(w.getBigUint64(32 + 8 * i, true));
       const at = volume + lcn * cluster;
       // Where in the first cluster the change begins is known; how far it goes is not needed so exactly.
+      if (changes.length >= most) return null;
       changes.push(i === 0 ? { lsn: e.lsn, at: at + into, bytes: Math.max(512, cluster - into), op } : { lsn: e.lsn, at, bytes: cluster, op });
     }
   }

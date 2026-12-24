@@ -325,12 +325,12 @@ export class BoardWindows {
     log('Windows\\inf\\setupapi.setup.log', 'setupapi.setup.log');
     for (const [dir, as] of [['Windows\\Panther', 'Panther'], ['Windows\\Panther\\UnattendGC', 'Panther/UnattendGC'], ['Windows\\System32\\Sysprep\\Panther', 'Sysprep'], ['ProgramData\\MaskromStudio', 'MaskromStudio'], ['Windows\\Setup\\Scripts', 'Scripts']]) {
       // Only logs: unattend.xml has accounts and passwords.
-      for (const f of await this.vol.list(dir) ?? []) if (!f.folder && /\.log$/i.test(f.name)) log(`${dir}\\${f.name}`, `${as}/${f.name}`);
+      for (const f of await this.vol.list(dir) ?? []) if (!f.folder && /\.log$/i.test(f.name)) log(`${dir}\\${f.name}`, `${as}/${plain(f.name)}`);
     }
     const events = 'Windows\\System32\\winevt\\Logs';
-    for (const f of await this.vol.list(events) ?? []) if (EVENT_LOGS.test(f.name)) jobs.push({ path: `${events}\\${f.name}`, as: `events/${f.name.replace(/%4/g, '-').replace(/\.evtx$/i, '.txt')}`, kind: 'events', max: 64 << 20 });
+    for (const f of await this.vol.list(events) ?? []) if (EVENT_LOGS.test(f.name)) jobs.push({ path: `${events}\\${f.name}`, as: `events/${plain(f.name.replace(/%4/g, '-').replace(/\.evtx$/i, '.txt'))}`, kind: 'events', max: 64 << 20 });
     const dumps = (await this.vol.list('Windows\\Minidump') ?? []).filter((f) => /\.dmp$/i.test(f.name)).sort((a, b) => (a.name < b.name ? 1 : -1)).slice(0, 5);
-    for (const f of dumps) jobs.push({ path: `Windows\\Minidump\\${f.name}`, as: `Minidump/${f.name}`, kind: 'dump', max: 8 << 20 });
+    for (const f of dumps) jobs.push({ path: `Windows\\Minidump\\${f.name}`, as: `Minidump/${plain(f.name)}`, kind: 'dump', max: 8 << 20 });
 
     for (const [i, j] of jobs.entries()) {
       progress(i, jobs.length);
@@ -394,6 +394,11 @@ export class BoardWindows {
 /** What helps with a driver or a start that fails. Not: Security, WLAN, PowerShell, network profiles, accounts, OpenSSH. */
 const EVENT_LOGS = /^(System|Application|Setup|HardwareEvents|Microsoft-Windows-(Kernel-(PnP|Boot|Dump|WHEA|Power|ShimEngine)|UserPnp|DeviceSetupManager|DriverFrameworks|Dxg|Display|Ntfs|Partition|Storage|Storport|CodeIntegrity|Audio|Diagnosis-DPS|Resource-Exhaustion|AppReadiness|Winlogon|User Profile Service|ModernDeployment|Provisioning-Diagnostics|WindowsUpdateClient)[^\\]*)\.evtx$/i;
 
+/**
+ * A file name of the board's Windows as a name in the report's archive. NTFS made by somebody else can hold a name
+ * with a slash or of dots only, which would leave the folder when the archive is unpacked.
+ */
+export const plain = (name: string): string => name.replace(/[^\w.%+() -]/g, '_').replace(/^\.+/, '_').slice(0, 120) || '_';
 const keys = (h: Hive | null, path: string): string[] => (h?.keys(path) ?? []).map((k) => `${path}\\${k}`);
 const isWide = (b: Uint8Array) => b.length > 64 && b.subarray(0, 64).filter((x, i) => i % 2 === 1 && x === 0).length > 16;
 const sameInf = (a: string, b: string) => a.toLowerCase().split('.inf_')[0] === b.toLowerCase().split('.inf_')[0];

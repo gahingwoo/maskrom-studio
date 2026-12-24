@@ -37,7 +37,7 @@ import {
 const owns = (cmd: string, args: string[]) => {
   try { execFileSync(cmd, args, { stdio: 'ignore', timeout: 10000 }); return true; } catch { return false; }
 };
-const fetchHttps: Fetch = httpsOnly((url, init) => net.fetch(url, init));
+const fetchHttps: Fetch = httpsOnly((url, init) => net.fetch(url, init), () => !app.isPackaged);
 
 /** What a command prints, in the C locale; empty when it fails or is missing. */
 const output = (cmd: string, args: string[]) => {

@@ -83,6 +83,9 @@ describe('downloads', () => {
     await expect(httpsOnly(answer('http://mirror.example/x'))('https://github.com/x')).rejects.toThrow(/mirror\.example without https/);
     for (const u of ['http://github.com/x', 'file:///etc/passwd', 'http://127.0.0.1.example/x', 'x']) await expect(httpsOnly(answer('https://x/'))(u), u).rejects.toThrow(/not an https address/);
     expect((await httpsOnly(answer('http://127.0.0.1:99/x'))('http://127.0.0.1:99/x')).ok).toBe(true);
+    // An installed app: not this computer either, as the address or as where the answer came from.
+    await expect(httpsOnly(answer('http://127.0.0.1:99/x'), () => false)('http://127.0.0.1:99/x')).rejects.toThrow(/not an https address/);
+    await expect(httpsOnly(answer('http://127.0.0.1:99/x'), () => false)('https://github.com/x')).rejects.toThrow(/without https/);
   });
 });
 

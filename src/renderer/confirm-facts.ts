@@ -1,6 +1,7 @@
 // What the question before a write says, put into words (confirm.tsx shows it).
 import type { ReactNode } from 'react';
 import type { HelpId } from './messages-help';
+import { cleanText } from '../ai/protocol';
 
 /** Name, value, and the question mark beside the name. */
 export type Row = [string, ReactNode, HelpId?];
@@ -16,10 +17,19 @@ export function oncePerName(rows: Row[]): Row[] {
   return out;
 }
 
+/**
+ * A partition's name as the question shows it. Whoever made the disk chose it: one line, nothing hidden or turned
+ * round, cut, and in quotes unless it is a plain word, so that it cannot pass for a sentence of the app.
+ */
+export function partName(raw: string): string {
+  const s = cleanText(String(raw).replace(/\s+/g, ' '), 36).trim();
+  return /^[\w.-]*$/.test(s) ? s : `"${s.replace(/"/g, "'")}"`;
+}
+
 /** The partitions a person would miss, the largest first; firmware and start partitions are nobody's files. */
 export function whatIsThere(parts: Array<{ name: string; bytes: number }>): string[] {
   const own = parts.filter((p) => p.bytes >= 1e9 && !/^(firmware|uboot|u-boot|loader\d?|trust|efi|esp|boot|misc|recovery)$/i.test(p.name.trim()));
-  const names = own.sort((a, b) => b.bytes - a.bytes).map((p) => (/^(basic data partition|windows)$/i.test(p.name.trim()) ? 'Windows' : p.name.trim())).filter(Boolean);
+  const names = own.sort((a, b) => b.bytes - a.bytes).map((p) => (/^(basic data partition|windows)$/i.test(p.name.trim()) ? 'Windows' : partName(p.name))).filter(Boolean);
   return [...new Set(names)].slice(0, 3);
 }
 

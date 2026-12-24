@@ -63,7 +63,7 @@ import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 import { useAssistant, type Host } from './assistant';
-import { ConfirmBody, ConfirmWindow, Rows, whatIsThere, type ConfirmFacts, type Row } from './confirm';
+import { ConfirmBody, ConfirmWindow, partName, Rows, whatIsThere, type ConfirmFacts, type Row } from './confirm';
 import { AssistantPage } from './assistant-page';
 import { AssistantPageContext, Help, Para, SerialPageContext, withHelp } from './help';
 import { SerialBar, SerialPage, useSerial } from './serial-page';
@@ -2899,7 +2899,7 @@ export function App() {
       : f?.mode === 'kept' ? t('confirm.kept.checked', { v: f.installed || '?' }) : t('confirm.kept.value')],
   ]);
   const lostText = (l: Lost): string => (l.table === 'gpt' || l.table === 'mbr'
-    ? (l.partitions.length ? l.partitions.map((p) => `${p.name} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
+    ? (l.partitions.length ? l.partitions.map((p) => `${partName(p.name)} (${formatBytes(p.bytes)})`).join(', ') : t('s.fresh.found.table.empty'))
     : t(l.table === 'damaged' ? 'confirm.lost.damaged' : 'confirm.lost.none'));
   const lostRow = (l: Lost | undefined): Array<[string, string]> => (l ? [[t('confirm.lost'), lostText(l)]] : []);
   const usbRow: Array<[string, string]> = c && (c as { usb?: boolean }).usb ? [[t('way.label'), t('confirm.usb')]] : [];
@@ -2923,7 +2923,7 @@ export function App() {
       ...usbRow,
   ] : c.kind === 'armbian-keep' ? [
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${partName(p.name)} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.armbian'), t('confirm.keep.armbian', { size: GB(c.armbian.bytes), lba: c.armbian.firstLba, file: c.armbian.label })],
         [t('confirm.boot'), c.boot.variables.length ? t('confirm.boot.value', { vars: c.boot.variables.join(', ') }) : t('confirm.boot.same')],
         [t('confirm.sent'), formatBytes(c.totalBytes)],
@@ -2936,7 +2936,7 @@ export function App() {
       [t('review.erased'), t('review.restore.erased')],
   ] : c.kind === 'stage' ? [
         ...firmwareRows(c.firmware),
-        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
+        [t('confirm.removed'), c.removed.length ? c.removed.map((p) => `${partName(p.name)} (${GB(p.bytes)})`).join(', ') : c.lost && c.lost.table !== 'gpt' ? lostText(c.lost) : t('confirm.removed.none')],
         [t('confirm.windowsGets'), c.chosen && c.layout ? t('confirm.windowsGets.chosen', {
           size: GB(c.windowsBytes), win: GB(c.layout.windowsBytes),
           data: c.layout.data ? t('confirm.layout.data', { size: GB(c.layout.data.bytes), fs: c.layout.data.fs === 'ntfs' ? 'NTFS' : 'exFAT', label: c.layout.data.label }) : '',
@@ -2958,7 +2958,7 @@ export function App() {
       ...(c.settings ? [[t('confirm.spi.settings'), c.settings.kept ? t('confirm.uefi.settings.kept', { a: c.settings.first, b: c.settings.last }) : t('confirm.uefi.settings.reset')] as [string, string]] : []),
       // A GPT's partitions are the ones dropped; any other table, or none, is named here.
       ...(c.lost && c.lost.table !== 'gpt' ? lostRow(c.lost) : []),
-      ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${p.name} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
+      ...(c.dropped.length ? [[t('confirm.dropped'), c.dropped.map((p) => `${partName(p.name)} (${GB(p.bytes)})`).join(', ')] as [string, string]] : []),
       ...(c.applied?.length ? [[t('review.uefiSettings'), c.applied.join(', ')] as [string, string]] : []),
   ];
 

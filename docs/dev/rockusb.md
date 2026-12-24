@@ -80,7 +80,8 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
 ## Test mode
 
 `MASKROM_STUDIO_ROCKUSB_TEST=1`, for developers, opens every function on every
-chip.
+chip. Only a run from the source tree takes it: an installed app takes no
+variable that opens functions.
 `MASKROM_STUDIO_ROCKUSB_BLOCK` sets the sectors per command (1 to 2048). The
 workflow `rockusb-app.yml` builds an ordinary installer for x64 whose app has
 the test mode on (a file

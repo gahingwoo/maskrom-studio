@@ -86,7 +86,7 @@ The app offers it when both are true, and says nothing about it otherwise:
 So a firmware release switches it on, without an update of the app. A firmware
 kept on the board that is older has no card, and the job goes over MaskROM in
 the same session. `MASKROM_STUDIO_USB_DISK_TEST=1` offers it for every board and
-firmware.
+firmware, in a run from the source tree only.
 
 With that firmware release, set `USB_DISK_IN_DOCS` and run `scripts/gen-docs`:
 the sections "Writing over USB 3" of the user pages come from
