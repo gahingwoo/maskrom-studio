@@ -2,7 +2,7 @@
 // is, what was checked, and what comes next.
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, CodeBlock, CodeBlockCode, Content, ExpandableSection, Flex, FlexItem, HelperText, HelperTextItem,
-  List, ListItem, OrderType, Progress, ProgressMeasureLocation, Stack, StackItem, Title,
+  List, ListItem, OrderType, Progress, ProgressMeasureLocation, ProgressSize, Stack, StackItem, Title,
 } from '@patternfly/react-core';
 import { TIMEOUT_S } from '../../usbdisk/contract';
 import type { WoaBoard } from '../../woa/boards';
@@ -61,10 +61,10 @@ function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: 
 
 function ProgressList({ stages, waiting }: { stages: Stage[]; waiting: string }) {
   return (
-    <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsXl' }}>
+    <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsLg' }}>
       {stages.map((s) => (
         <FlexItem key={s.id}>
-          <Progress title={s.label} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.top} aria-label={s.label}
+          <Progress size={ProgressSize.sm} title={s.label} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.top} aria-label={s.label}
             {...(s.percent === null ? { label: s.note ?? waiting, valueText: s.note ?? waiting } : s.note ? { label: s.note } : {})}
             {...(s.eta && s.percent !== null && s.percent < 100 ? {
               'aria-describedby': `eta-${s.id}`,
@@ -88,8 +88,10 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
   if (!run) return null;
   return (
     <Stack hasGutter className="step">
-      <Title headingLevel="h2">{run.result ? (run.result.ok ? t(boardGoesOn ? 'run.done.board' : 'run.done') : t('run.stopped')) : run.title}</Title>
-      {!run.result && !run.confirm && !run.settings && !run.drive && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
+      <StackItem>
+        <Title headingLevel="h2">{run.result ? (run.result.ok ? t(boardGoesOn ? 'run.done.board' : 'run.done') : t('run.stopped')) : run.title}</Title>
+        {!run.result && !run.confirm && !run.settings && !run.drive && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
+      </StackItem>
       {run.settings && !run.result && (
         <SettingsEditor options={run.settings.options} why={run.settings.why} read={run.settings.read} release={run.settings.release}
           pickBackup={() => api.pickSettingsBackup()}
@@ -112,7 +114,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           onDone={() => { R.setStage('drive', { percent: 100 }); R.finish({ ok: true, title: t('ud.done') }); }}
           onStop={() => R.finish({ ok: false, title: t('ud.stopped'), detail: t('ud.stopped.text'), reason: 'The board did not appear as a USB drive.' })} />
       )}
-      <ProgressList stages={run.stages} waiting={t('run.waiting')} />
+      {!run.result && <ProgressList stages={run.stages} waiting={t('run.waiting')} />}
       {run.result && (
         <Alert isInline isLiveRegion variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
           {run.result.few && <p><strong>{t('result.few')}</strong></p>}
@@ -185,6 +187,8 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
         <Alert isInline variant={'path' in savedLog ? 'success' : 'danger'} id="log-saved" className="selectable" title={'path' in savedLog
           ? t(run.result.ok ? 'report.saved' : 'report.saved.failed', { path: savedLog.path }) : t('report.notSaved', { why: savedLog.error })} />
       )}
+      {/* How it ended and what to do come first; how far each part was, after that. */}
+      {run.result && <ProgressList stages={run.stages} waiting={t('run.waiting')} />}
       {run.log.length > 0 && (
         <ExpandableSection toggleText={t('log')} className="log">
           <CodeBlock><CodeBlockCode>{run.log.slice(-400).join('\n')}</CodeBlockCode></CodeBlock>

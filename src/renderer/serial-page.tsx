@@ -7,6 +7,7 @@ import { DEFAULT_SPEED, QUIET_MS, SPEEDS, type Line, type Lines, type Port, type
 import { api, CopyBlock } from './common';
 import { useArmed } from './confirm';
 import { useI18n } from './i18n';
+import { PageHead } from './page-head';
 import { between, sentences } from '../shared/i18n';
 
 /** The page shows so many lines at once; the search goes through all of them, and "Save" has them all. */
@@ -139,9 +140,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
   const [paused, setPaused] = useState<{ lines: Line[]; tail: string } | null>(null);
   const [saved, setSaved] = useState<{ path: string } | { error: string } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
-  const back = useRef<HTMLButtonElement | null>(null);
   const box = useRef<HTMLPreElement | null>(null);
-  useEffect(() => { back.current?.focus(); }, []);
 
   const o = state.open;
   const closed = !o;
@@ -190,11 +189,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
   const doOpen = () => { if (!port) return; setSaved(null); setOpening(true); toEnd(); api.serial!.open(port.id, speed, dtr).finally(() => setOpening(false)); };
   return (
     <div className="serial-page" id="serial-page">
-      <div><Button id="serial-back" ref={back} variant="link" isInline onClick={onBack}>{t('serial.back')}</Button></div>
-      <div>
-        <Title headingLevel="h2">{t('serial.title')}</Title>
-        <Content component="p" className="step-lead">{t('serial.lead')}</Content>
-      </div>
+      <PageHead id="serial-back" title={t('serial.title')} lead={t('serial.lead')} onBack={onBack} />
       <Form isHorizontal={false} onSubmit={(e) => e.preventDefault()}>
         <Flex alignItems={{ default: 'alignItemsFlexEnd' }} columnGap={{ default: 'columnGapMd' }} rowGap={{ default: 'rowGapSm' }}>
           <FlexItem className="serial-port">

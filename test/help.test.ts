@@ -84,7 +84,7 @@ describe('the page for an AI assistant', () => {
     const ways: Array<() => Promise<void>> = [
       async () => { await p.click('[data-help="windowsVersion"]'); await p.until(() => popover(p), 'the popover'); await p.click('.help-ai'); },
       async () => { await p.click('#help-toggle'); await p.click('#help-assistant'); },
-      async () => { await p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === 'Settings')!); await p.click('#open-assistant'); },
+      async () => { await p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === 'Settings')!); await p.click('#pf-tab-ai-settings'); },
     ];
     for (const way of ways) {
       p.calls.length = 0;
@@ -94,7 +94,7 @@ describe('the page for an AI assistant', () => {
       expect(p.$<HTMLInputElement>('#set-ai')!.checked).toBe(false);
       await p.until(() => !p.$('.pf-v6-c-popover, .pf-v6-c-modal-box'), 'the popover and the dialog gone');
       expect(p.calls.map(([n]) => n)).not.toContain('addToClient');
-      await p.click('#assistant-back');
+      await p.click('#settings-back');
       await p.until(() => p.$('.page-here .pf-v6-c-wizard'), 'the step');
       expect(step()).toBe(at);
       expect([true, p.$<HTMLInputElement>('#s-task-windows')!.checked, !!p.$('#s-win-ok')]).toEqual([true, true, true]);

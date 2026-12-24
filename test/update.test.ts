@@ -71,7 +71,7 @@ describe('what a check says', () => {
     const r = judgeReleases('0.1.3', [rel('0.1.4'), rel('0.1.3', { prerelease: true })], o);
     expect(r).toEqual({ state: 'newer', offer: {
       version: '0.1.4', url: 'https://github.com/gahingwoo/maskrom-studio/releases/tag/v0.1.4', beta: false,
-      notes: 'Fix: something that broke.', kind: 'appimage', asset: { name: 'maskrom-studio-0.1.4-linux-x86_64.AppImage', size: 1000 },
+      notes: 'Fix: something that broke.', changes: ['Fix: something that broke.', 'More.'], kind: 'appimage', asset: { name: 'maskrom-studio-0.1.4-linux-x86_64.AppImage', size: 1000 },
     } });
   });
   it('says the newest version is installed', () => {
@@ -110,7 +110,7 @@ describe('what a check says', () => {
     const r = judgeReleases('0.1.9', [rel('0.1.10'), rel('0.1.9')], { beta: false, kind: 'apt', arch: 'arm64' });
     expect(r).toEqual({ state: 'newer', offer: {
       version: '0.1.10', url: 'https://github.com/gahingwoo/maskrom-studio/releases/tag/v0.1.10', beta: false,
-      notes: 'Fix: something that broke.', kind: 'apt', asset: null,
+      notes: 'Fix: something that broke.', changes: ['Fix: something that broke.', 'More.'], kind: 'apt', asset: null,
     } });
   });
   it('shortens the notes to one line', () => {

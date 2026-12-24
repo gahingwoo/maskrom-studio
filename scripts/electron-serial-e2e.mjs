@@ -164,7 +164,7 @@ try {
   await p.click('label[for="set-ai"]');
   await p.click('#ai-config button');
   const config = JSON.parse(await p.textContent('#ai-config code, #ai-config pre')).mcpServers['maskrom-studio'];
-  await p.click('#assistant-back');
+  await p.click('#settings-back');
   const c = new Client(config, { name: 'Claude' });
   await c.hello();
   const call = async (name, args) => (await c.call(name, args)).result.structuredContent;

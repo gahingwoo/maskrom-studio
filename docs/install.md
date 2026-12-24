@@ -97,10 +97,10 @@ a DMG or the AppImage.
 
 ## Updates
 
-The app looks for a new version once a day. Click **Update**, then **Download
-and install**, and restart the app. The Windows zip does not update itself:
-download the new one.
+The app looks for a new version once a day. Click **Update**, or open
+**Settings**, **Updates**. **Upgrade to** installs the new version; then restart
+the app. The Windows zip does not update itself: download the new one.
 
-In **Settings** you can turn the check off, or choose **Prerelease** or **CI**
+On the same page you can turn the check off, or choose **Prerelease** or **CI**
 builds. With Homebrew the casks for these are `maskrom-studio@beta` and
 `maskrom-studio@nightly`; install only one.

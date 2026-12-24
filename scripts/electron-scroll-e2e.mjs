@@ -97,18 +97,16 @@ for (const [w, h] of [[900, 600], [1024, 700], [720, 560]]) {
   await check(page, tag('restore'));
   await back();
 
-  // Dialogs: Settings, About.
+  // Settings and its tab About.
   await page.click('.pf-v6-c-masthead button:has-text("Settings")');
-  await page.waitForSelector('.pf-v6-c-modal-box');
-  await page.waitForTimeout(300);
-  await check(page, tag('settings'), [w / 2, h / 2], '.pf-v6-c-modal-box');
-  await page.click('#about-open');
-  await page.waitForSelector('#about-title');
-  await page.waitForTimeout(500);
-  await check(page, tag('about'), [w / 2, h / 2], '.about-backdrop');
-  const aboutSel = await page.evaluate(() => getComputedStyle(document.querySelector('.about-backdrop .pf-v6-c-description-list__description')).userSelect);
+  await page.waitForSelector('#settings-page #language');
+  await check(page, tag('settings'));
+  if (await page.isVisible('.pf-v6-c-tabs__toggle-button button')) await page.click('.pf-v6-c-tabs__toggle-button button');
+  await page.click('#pf-tab-about-settings');
+  await page.waitForSelector('#about-page');
+  await check(page, tag('about'));
+  const aboutSel = await page.evaluate(() => getComputedStyle(document.querySelector('#about-page .pf-v6-c-description-list__description')).userSelect);
   if (aboutSel === 'none') failures.push(`${tag('about')}: the About values cannot be selected`);
-  await page.keyboard.press('Escape');
   await app.close();
 }
 rmSync(tmp, { recursive: true, force: true });

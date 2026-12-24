@@ -62,7 +62,7 @@ export function auditLayout({ loose = false } = {}) {
   const texts = [];
   const range = document.createRange();
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const free = '.mono, .detail, .ai-calls, .serial-log, .pf-v6-c-code-block, .boot-file, .sources, input, textarea';
+  const free = '.mono, .detail, .ai-calls, .serial-log, .pf-v6-c-code-block, .pf-v6-c-clipboard-copy, .path, .boot-file, .sources, input, textarea';
   while (walk.nextNode()) {
     const node = walk.currentNode, el = node.parentElement;
     if (!node.data.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el instanceof SVGElement || !seen(el)) continue;

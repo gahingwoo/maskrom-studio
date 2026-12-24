@@ -81,6 +81,6 @@ maskrom-studio status
 
 ## 更新
 
-应用每天检查一次新版本。点**更新**，再点**下载并安装**，然后重启应用。Windows 的 zip 版不会自己更新，请下载新的。
+应用每天检查一次新版本。点**更新**，或打开**设置**、**更新**，再点**升级到**新版本，然后重启应用。Windows 的 zip 版不会自己更新，请下载新的。
 
-在**设置**里可以关闭检查，或选择**预发布版**、**CI 构建**。用 Homebrew 时，对应的是 `maskrom-studio@beta` 和 `maskrom-studio@nightly`，只装其中一个。
+在同一页可以关闭检查，或选择**预发布版**、**CI 构建**。用 Homebrew 时，对应的是 `maskrom-studio@beta` 和 `maskrom-studio@nightly`，只装其中一个。

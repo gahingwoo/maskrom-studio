@@ -102,7 +102,7 @@ async function run(title, { has = 'ours', pid = '', pull = 0, lang = 'en', env: 
         await page.click('#help-assistant');
         await page.waitForSelector('#set-ai');
         await f();
-        await page.click('#assistant-back');
+        await page.click('#settings-back');
         await page.waitForSelector('#set-ai', { state: 'detached' });
       },
       /** Turns control on and returns what Settings says to put into the assistant. */

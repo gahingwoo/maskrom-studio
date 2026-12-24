@@ -20,7 +20,7 @@ export function BoardStep({ amount }: StepProps) {
   const { c, w: { here }, pickBoard, change, say } = useJobView();
   if (amount === 'basic') {
     return (
-      <Gallery hasGutter minWidths={{ default: '14rem' }} id="s-boards">
+      <Gallery hasGutter minWidths={{ default: '13rem' }} id="s-boards">
         {SIMPLE_BOARDS.map((id) => (
           <Card key={id} id={`s-board-${id}`} isSelectable isSelected={c.board === id} isCompact>
             <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board', variant: 'single', isChecked: c.board === id, onChange: () => pickBoard(id) }}>
@@ -41,7 +41,7 @@ export function BoardStep({ amount }: StepProps) {
         </Alert>
       )}
       <Form onSubmit={(e) => e.preventDefault()}>
-        <FormGroup role="radiogroup" fieldId="board" label={t('board.label')} isStack>
+        <FormGroup role="radiogroup" fieldId="board" aria-label={t('board.label')} isStack>
           {WOA_BOARDS.map((b) => <Radio key={b.id} id={`board-${b.id}`} name="board" label={boardNames(b.name, lang)} isChecked={c.board === b.id} description={say(about(b))} onChange={() => pickBoard(b.id)} />)}
         </FormGroup>
         {c.board && here?.boardId === c.board && (

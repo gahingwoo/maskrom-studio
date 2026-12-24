@@ -10,13 +10,12 @@ html, body, #root { height: 100%; overflow: hidden; }
 /* A desktop app, not a web page: the chrome and static text are not
    selectable by a stray drag or a double click, and Ctrl+A in it selects
    nothing. What people copy stays selectable: fields, code and logs, file
-   paths and details, error messages, the About values. */
+   paths and details, error messages, lists of facts. */
 body { user-select: none; -webkit-user-select: none; }
 input, textarea, [contenteditable="true"],
-.pf-v6-c-code-block, .pf-v6-c-code-block *, .detail, .mono, .selectable,
+.pf-v6-c-code-block, .pf-v6-c-code-block *, .pf-v6-c-clipboard-copy__text, .detail, .mono, .selectable,
 .pf-v6-c-alert__title, .pf-v6-c-alert__description,
 .pf-v6-c-helper-text__item.pf-m-error,
-.about-backdrop .pf-v6-c-description-list__description,
 .pf-v6-c-description-list__description {
   user-select: text; -webkit-user-select: text;
 }
@@ -43,7 +42,7 @@ input, textarea, [contenteditable="true"],
 .step-part:empty { display: none; }
 /* A mark without words takes no gap. */
 #s-confirm-page { position: absolute; }
-:is(.step, .serial-page) .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
+:is(.step, .serial-page, .settings-page) .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
 .step-lead { color: var(--pf-t--global--text--color--subtle); }
 .muted { color: var(--pf-t--global--text--color--subtle); font-size: var(--pf-t--global--font--size--sm); }
 .footer-note { color: var(--pf-t--global--text--color--subtle); }
@@ -97,7 +96,7 @@ input, textarea, [contenteditable="true"],
 .pf-v6-c-form__group-control > :is(.pf-v6-c-button, .pf-v6-c-switch, .pf-v6-c-toggle-group) { justify-self: start; }
 .pf-v6-c-form__group-control > :is(.pf-v6-c-form__group, .pf-v6-c-alert, .pf-v6-l-gallery):not(:first-child) { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* An option with a line under its name: more room to the next option than to its own line. */
-.pf-v6-c-form__group-control > :is(.pf-v6-c-radio, .pf-v6-c-check):has(.pf-v6-c-radio__description, .pf-v6-c-check__description) + :is(.pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-form__helper-text) { margin-block-start: var(--pf-t--global--spacer--sm); }
+.pf-v6-c-form__group-control > :is(.pf-v6-c-radio, .pf-v6-c-check):has(.pf-v6-c-radio__description, .pf-v6-c-check__description) + :is(.pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-form__helper-text, .pf-v6-c-content--p) { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* A card without a frame stands in line with the text above it. */
 .step .pf-v6-c-card.pf-m-plain { --pf-v6-c-card--first-child--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-card--child--PaddingInlineStart: 0; --pf-v6-c-card--child--PaddingInlineEnd: 0; --pf-v6-c-card--child--PaddingBlockEnd: 0; }
 /* A list of facts is one part: its rows closer together than it stands to its neighbours. */
@@ -125,43 +124,32 @@ input, textarea, [contenteditable="true"],
 /* Long ISO file names in the places to get Windows wrap instead of widening the page. */
 .sources { overflow-wrap: anywhere; }
 
-/* About Maskrom Studio: PatternFly's about modal box, as gahingwoo.com's
-   "About this site" lays it out (its site.css, adapted). */
-.about-backdrop .pf-v6-c-about-modal-box {
-  /* Sized to its rows, as gahingwoo.com's About this site: about 44rem wide,
-     as tall as the content, no artwork behind the text, the PatternFly
-     product layout's large paddings and right-hand column taken out. */
-  --pf-v6-c-about-modal-box--BackgroundImage: none;
-  --pf-v6-c-about-modal-box--Height: auto;
-  --pf-v6-c-about-modal-box--lg--Height: auto;
-  --pf-v6-c-about-modal-box--sm--GridTemplateColumns: 1fr auto;
-  --pf-v6-c-about-modal-box--lg--GridTemplateColumns: 1fr auto;
-  --pf-v6-c-about-modal-box__brand--PaddingBlockStart: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__brand--sm--PaddingBlockEnd: var(--pf-t--global--spacer--md);
-  --pf-v6-c-about-modal-box__brand--sm--PaddingInlineStart: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__brand--sm--PaddingInlineEnd: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__close--PaddingBlockStart: var(--pf-t--global--spacer--lg);
-  --pf-v6-c-about-modal-box__close--lg--PaddingInlineEnd: var(--pf-t--global--spacer--lg);
-  --pf-v6-c-about-modal-box__close--sm--PaddingBlockEnd: var(--pf-t--global--spacer--md);
-  --pf-v6-c-about-modal-box__header--sm--PaddingInlineStart: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__header--sm--PaddingInlineEnd: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__content--sm--MarginBlockStart: var(--pf-t--global--spacer--md);
-  --pf-v6-c-about-modal-box__header--PaddingBlockEnd: 0;
-  --pf-v6-c-about-modal-box__content--sm--MarginInlineStart: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__content--sm--MarginInlineEnd: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__content--sm--MarginBlockEnd: var(--pf-t--global--spacer--xl);
-  --pf-v6-c-about-modal-box__strapline--sm--PaddingBlockStart: var(--pf-t--global--spacer--lg);
-  border-radius: var(--pf-t--global--border--radius--large);
-  width: min(44rem, calc(100vw - 2 * var(--pf-t--global--spacer--lg)));
-  max-height: calc(100dvh - 2 * var(--pf-t--global--spacer--lg));
-  overflow: auto;
+/* Settings (settings-page.tsx): PatternFly's page section, tabs, sidebar and cards. The head stays where the boot log has
+   its own; the facts' names and the forms' labels take the same column in every card. */
+.pf-v6-c-page__main-section.pf-m-limit-width { --pf-v6-c-page--section--m-limit-width--MaxWidth: 72rem; }
+.page-head { margin-block-end: var(--pf-t--global--spacer--lg); }
+.serial-page .page-head { margin-block-end: 0; }
+.settings-page .pf-v6-c-sidebar { height: auto; }
+.settings-page .pf-v6-c-sidebar__content { min-width: 0; }
+.settings-page .pf-v6-c-sidebar { --pf-v6-c-sidebar__panel--md--FlexBasis: 11rem; --pf-v6-c-sidebar__panel--BoxShadow--base: none; --pf-v6-c-sidebar__panel--m-sticky--InsetBlockStart: var(--pf-t--global--spacer--md); }
+/* The tabs start under the title and level with the page beside them; PatternFly gives tabs that can fold a margin of their own. */
+.settings-page .pf-v6-c-tabs.pf-m-vertical { padding: 0; }
+/* Folded, the tabs show the page's name themselves. */
+@media (max-width: 47.99rem) {
+  .settings-panel h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .settings-panel .no-lead { position: absolute; }
+  /* Unfolded in a low window they would cover the page. */
+  .settings-page .pf-v6-c-sidebar__panel { position: static; }
 }
-.about-backdrop .pf-v6-c-description-list {
-  --pf-v6-c-description-list--m-horizontal__term--width: 9rem;
-  --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm);
-}
-.about-backdrop .pf-v6-c-description-list__description a { overflow-wrap: anywhere; }
-/* Every dialog's backdrop (PatternFly's, the About box's) covers the whole
+.settings-page .pf-v6-c-description-list { --pf-v6-c-description-list--m-horizontal__term--width: 10rem; --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm); overflow-wrap: anywhere; }
+.settings-page .pf-v6-c-form.pf-m-horizontal { --pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 10rem; }
+
+/* A line to copy: room around it as in PatternFly's code block, the button at its end, and room to what stands around it. */
+.pf-v6-c-clipboard-copy.pf-m-inline.pf-m-block { display: flex; justify-content: space-between; column-gap: var(--pf-t--global--spacer--md); padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md); border-radius: var(--pf-t--global--border--radius--small); }
+:is(.pf-v6-c-clipboard-copy, .pf-v6-c-button) + .pf-v6-c-helper-text, .pf-v6-c-helper-text + .pf-v6-c-clipboard-copy { margin-block-start: var(--pf-t--global--spacer--sm); }
+.settings-page .pf-v6-c-data-list__cell > .pf-v6-c-helper-text { margin-block-start: var(--pf-t--global--spacer--xs); }
+
+/* Every dialog's backdrop covers the whole
    window, masthead included, and blurs what is behind it. */
 .pf-v6-c-backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 @media (prefers-reduced-transparency: reduce) {
@@ -198,7 +186,6 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 /* The assistant's page in front of the steps or a run: those stay in the document, out of sight and out of the tab order. */
 .page-here { display: contents; }
 .page-away { display: none; }
-.assistant-form { max-width: 44rem; }
 .mono { font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); overflow-wrap: anywhere; }
 /* The question mark sits on the line of its word and does not make that line taller than the others. */
 .help.pf-v6-c-button { vertical-align: baseline; margin-block: calc(-1 * var(--pf-t--global--spacer--sm)); padding-block: var(--pf-t--global--spacer--xs); }

@@ -44,6 +44,9 @@ New:
   at the end, what is there and where, or what did not work.
 - The Windows tools have one name on every board: "Rockchip Tools", with
   "Rockchip Monitor". The self-test and the diagnostics name the board's chip.
+- Settings are one page with General, Downloads, AI assistant, Updates and About
+  on the left. Updates shows the installed version, the last check, what is new
+  and the download; About has the same button to upgrade.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the
@@ -97,6 +100,8 @@ Safer:
 
 Fixed:
 
+- After a run the page says first how it ended and what to do next, then how far
+  each part was. While it runs, "Cancel" is in sight.
 - The pages and dialogs have the same gaps everywhere, in small windows too:
   no headings stuck to their text, no options, boxes or buttons that touch, no
   second scroll bar beside a notice. The button that goes on is always the last
