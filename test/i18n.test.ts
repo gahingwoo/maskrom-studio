@@ -35,7 +35,7 @@ describe('i18n', () => {
   it('has a sentence for every way back from USB disk mode', () => {
     const keys = Object.values(FALLBACK).flatMap((f) => [f.say, ...(f.tries > 1 ? [`${f.say}.again`] : [])]);
     expect(keys.filter((k) => !MESSAGES[k])).toEqual([]);
-    for (const k of ['usb.wait', 'usb.rights', 'usb.usb2', 'usb.stage.firmware', 'usb.stage.write', 'usb.stage.check']) expect(MESSAGES[k], k).toBeTruthy();
+    for (const k of ['usb.wait', 'usb.wait.vm', 'usb.rights', 'usb.usb2', 'usb.stage.firmware', 'usb.stage.write', 'usb.stage.check']) expect(MESSAGES[k], k).toBeTruthy();
   });
 
   it('has the board keys App.tsx builds from boards.ts', () => {

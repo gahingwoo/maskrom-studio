@@ -14,6 +14,8 @@ import type { BoardId } from '../woa/boards';
 
 /** The board restarts, trains its memory and starts the firmware first. Asked again it is most likely the cable. */
 export const DISK_WAIT_MS = 90_000;
+/** In a virtual machine somebody has to hand the new device over first. Twice this is less than TIMEOUT_S. */
+export const VM_WAIT_MS = 140_000;
 const LOOK_MS = 1000;
 /** An eMMC may stop for seconds to clean up. */
 const ANSWER_MS = 60_000;
@@ -29,6 +31,8 @@ export interface DiskDeps {
   /** The privileged helper, for this device (macOS asks per disk). Throws NoRights when it is refused. */
   helper(device: string, description: string, bytes: number): Promise<Helper>;
   platform: string;
+  /** The app runs in a virtual machine (virtual.ts). */
+  virtual?(): Promise<boolean>;
   waitMs?: number;
   answerMs?: number;
   sleep?(ms: number): Promise<void>;
@@ -68,14 +72,18 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   const stop = () => { over = true; release(); dropHelper(); };
 
   /** Goes through the disks that could be the board until one answers as it must. `bytes` null: any size. */
-  async function find(o: { board: number; bytes: number | null; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
+  async function find(o: { board: number; bytes: number | null; again?: boolean; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
     device = null;
     ended = false;
-    const until = now() + (d.waitMs ?? DISK_WAIT_MS);
+    const virtual = await d.virtual?.() ?? false;
+    const waitMs = d.waitMs ?? (virtual ? VM_WAIT_MS : DISK_WAIT_MS);
+    const until = now() + waitMs;
     // A disk of the user's own with the size of the board's: on macOS a look unmounts it and asks for the password. So
     // one without the board's name is looked at only when the board has had time to come and nothing has the name.
-    const others = now() + (d.waitMs ?? DISK_WAIT_MS) / 2;
-    port.post({ tell: 'usb.wait' });
+    const others = now() + waitMs / 2;
+    // The second time the page says what went wrong and what to do; that stays.
+    if (virtual) port.post({ tell: 'usb.wait.vm' });
+    else if (!o.again) port.post({ tell: 'usb.wait' });
     const refused = new Set<string>();
     let seen = 0;
     let wrong = false;
@@ -126,7 +134,7 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
     const board = BOARD_IDS[boardId as BoardId];
     if (!board) { failed('no-mode', `unknown board ${boardId}`); return; }
     if (o) {
-      await find({ board, bytes: o.bytes, take: () => null,
+      await find({ board, bytes: o.bytes, again: o.again, take: () => null,
         ask: (at, bytes) => ({ device: at, bytes, board, token: o.token, wholeDisk: o.wholeDisk }) });
     } else {
       await find({ board, bytes: null, take: (i) => (i.running && !i.byRequest && i.boardId === board ? null : 'another disk'),

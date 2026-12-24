@@ -53,6 +53,8 @@ Safer:
   image that does not fit the TaishanPi 1M, are refused with the reason
   before anything is written.
 - Stop works at any time, and the page says whether anything was written.
+- TaishanPi 3M and CM5-IO: an install on the eMMC also takes the old system out
+  of the firmware's settings, so the board no longer tries to start it.
 - "Report a problem" also removes network names, passwords, product keys and
   access tokens.
 

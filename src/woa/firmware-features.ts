@@ -17,7 +17,9 @@ export const FEATURES_SCHEMA = 1;
 
 /** The features the app looks at, in the order they are listed on the page. */
 export const FEATURE_KEYS = ['windows', 'armbianOnce', 'hdmi', 'dsi', 'usbcDp', 'cpuIdle', 'fanControl', 'networkBoot', 'httpBoot', 'secureBoot'] as const;
-export type FeatureKey = typeof FEATURE_KEYS[number];
+/** Read, but not in the list on the page: writing over USB disk mode (usbdisk/contract.ts), which nothing promises before a release has it. */
+export const QUIET_KEYS = ['usbDiskWrite'] as const;
+export type FeatureKey = typeof FEATURE_KEYS[number] | typeof QUIET_KEYS[number];
 
 export interface Feature {
   built: boolean;
@@ -61,7 +63,7 @@ export function parseFeatures(text: string): ReleaseFeatures['boards'] {
     const e = raw[featuresName(b.id)] as { features?: Record<string, unknown>; firmwareVersion?: unknown; settings?: unknown } | undefined;
     if (!e || typeof e !== 'object' || !e.features || typeof e.features !== 'object') continue;
     const features: BoardFeatures['features'] = {};
-    for (const k of FEATURE_KEYS) {
+    for (const k of [...FEATURE_KEYS, ...QUIET_KEYS]) {
       const f = e.features[k] as { built?: unknown; default?: unknown } | undefined;
       if (!f || typeof f.built !== 'boolean') continue;
       features[k] = typeof f.default === 'string' && f.built ? { built: f.built, default: f.default } : { built: f.built };

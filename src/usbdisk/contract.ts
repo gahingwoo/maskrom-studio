@@ -85,6 +85,19 @@ export function requestBlock(r: Omit<DiskRequest, 'boardId'>, card: Uint8Array |
   return b;
 }
 
+/**
+ * A request for a person who uses the disk with the computer's own tools (version 2, "A session for a person"): the
+ * app never opens that disk, an eject ends it, and at a timeout the board restarts. Only for a firmware whose card
+ * says that it takes version 2 (Info.takes).
+ */
+export const PERSON_REQUEST = 2;
+export const PERSON_TIMEOUT_S = 600;
+export function personRequestBlock(r: { token: Uint8Array; storage: StorageKind; write: boolean }, card: Uint8Array): Uint8Array {
+  const b = block('USBDAUTO', [PERSON_REQUEST, STORAGE[r.storage], 8 | (r.write ? 1 : 0), PERSON_TIMEOUT_S], 24, r.token);
+  b.set(card.subarray(0, CARD_SECTORS * SECTOR), (CARD_LBA - PLACE_LBA) * SECTOR);
+  return b;
+}
+
 export const END = { restart: 1, maskrom: 2 } as const;
 export type End = keyof typeof END;
 
@@ -171,10 +184,31 @@ export interface BoardUsb {
 }
 const OFF: BoardUsb = { on: false, wholeDisk: false };
 
-/** Switched on for a board when a firmware with the mode is published and its board test has passed. */
-export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {};
+/**
+ * The boards the app's way over USB is made and tested for. It is offered only when the firmware release says that
+ * its image takes it too (usbMayWrite), so a firmware release switches it on. The TaishanPi 4M comes after a full
+ * write on a board whose eMMC may be erased.
+ */
+export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {
+  tspi3m: { on: true, wholeDisk: false },
+};
+
+/** The user pages describe it (scripts/gen-docs). Only with a firmware release that has it; until then no text promises it. */
+export const USB_DISK_IN_DOCS = false;
 
 export const boardUsb = (id: BoardId, all = false): BoardUsb => (all ? { on: true, wholeDisk: true } : USB_DISK_BOARDS[id] ?? OFF);
 
-/** Where MaskROM's own speed lies (about this many bytes a second): a USB 2 link below it is not worth staying on. */
-export const MASKROM_SPEED = 25e6;
+/**
+ * May this board and job use the USB disk mode? `released`: the firmware release says so (FEATURES.json usbDiskWrite);
+ * not known is no. `whole`: the image replaces the firmware too. `test`: the developers' switch, for every board.
+ */
+export function usbMayWrite(id: BoardId, whole: boolean, released: boolean | null, test = false): boolean {
+  const b = boardUsb(id, test);
+  return (test || released === true) && (whole ? b.wholeDisk : b.on);
+}
+
+/**
+ * A USB 2 link below this many bytes a second is not worth staying on. MaskROM wrote about 12 MB/s to a TaishanPi 3M;
+ * a USB 2 disk comes to 30 and more.
+ */
+export const MASKROM_SPEED = 15e6;

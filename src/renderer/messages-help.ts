@@ -8,7 +8,7 @@ const d = (en: string, zh: string) => ({ en, 'zh-CN': zh });
 
 /** The question marks: help.<id> is the word, help.<id>.text what is said. */
 export const HELP_IDS = ['maskrom', 'loaderMode', 'uefi', 'keepParts', 'uefiSettings', 'driverPackage', 'winpe', 'windowsVersion', 'windowsSetup', 'storage',
-  'usbDriver', 'dualBoot', 'armbian', 'kernel', 'updateImg', 'partitions', 'readBack', 'layout', 'fresh', 'tier', 'trim', 'ssh', 'chosenPlace'] as const;
+  'usbDriver', 'dualBoot', 'armbian', 'kernel', 'updateImg', 'partitions', 'readBack', 'layout', 'fresh', 'tier', 'trim', 'ssh', 'chosenPlace', 'writeWay'] as const;
 export type HelpId = typeof HELP_IDS[number];
 
 export const HELP_MESSAGES: Dict = {
@@ -19,6 +19,9 @@ export const HELP_MESSAGES: Dict = {
   'help.maskrom': d('Flashing mode (MaskROM)', '刷机模式（MaskROM）'),
   'help.maskrom.text': d('A mode built into the board\'s chip. In it this computer can write the board over USB. It always works, also when the board no longer starts.',
     '开发板芯片自带的模式，这台电脑可以在这个模式下通过 USB 写入开发板。即使板子已经不能启动，也总能进入。'),
+  'help.writeWay': d('USB 3 or MaskROM', 'USB 3 还是 MaskROM'),
+  'help.writeWay.text': d('Two ways to the same result. Over USB 3 it is faster, and everything is read back and compared. If you are unsure, keep Automatic: the app changes to MaskROM by itself when USB 3 does not work.',
+    '两种方式结果相同。USB 3 更快，并且会全部读回比较。不确定时保持“自动”：USB 3 不行时，软件会自己改用 MaskROM。'),
   'help.loaderMode': d('Loader mode', 'Loader 模式'),
   'help.loaderMode.text': d('A similar mode, started by the program that boots the factory system. If you are unsure, use the steps for MaskROM mode.',
     '类似的模式，由启动出厂系统的程序提供。不确定时，按 MaskROM 模式的步骤做。'),

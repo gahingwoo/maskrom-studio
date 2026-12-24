@@ -16,7 +16,7 @@ docs/zh-CN/ and *.zh-CN.md get Chinese headers.
 
 Sources: src/woa/boards.ts (WOA_BOARDS) and the edk2-webflash board list it
 builds on, src/web/webflash/boards.js (BOARDS, the firmware choices and
-their sectors), and src/usbdisk/contract.ts (USB_DISK_BOARDS).  All are read
+their sectors), and src/usbdisk/contract.ts (USB_DISK_IN_DOCS).  All are read
 as object literals, without Node.
 
 Sector numbers of the firmware writes may appear in the user pages (README,
@@ -189,7 +189,7 @@ ZH = {
     "Board": "开发板", "Firmware on": "固件位置", "Windows on": "Windows 装到", "MaskROM": "MaskROM",
     "Windows and Armbian": "Windows 和 Armbian 同时装", "Choice": "选项", "Writes": "写入",
     "eMMC": "eMMC", "SPI NOR": "SPI NOR", "SD card": "SD 卡", "NVMe": "NVMe", "NVMe in the board (from an SD card)": "板上的 NVMe（用 SD 卡安装）", "NVMe (USB enclosure)": "NVMe（USB 硬盘盒）",
-    "button": "按键", "pads": "短接 MSK 焊盘；固件 0.6.3 或更新版本可以按住 RECOVERY 键上电",
+    "button": "按键", "pads": "按住 RECOVERY 键上电（固件 0.6.3 或更新版本），否则短接 MSK 焊盘",
     "one-emmc": "都装在 eMMC 上", "nvme-and-sd": "Windows 在 NVMe，Armbian 在 SD 卡",
     "windows-and-sd": "Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡",
     "no": "不支持",
@@ -206,7 +206,7 @@ ZH = {
     "UEFI firmware, keep the settings": "UEFI 固件，保留设置",
 }
 EN = {
-    "pads": "short the MSK pads; with firmware 0.6.3 or later hold RECOVERY while powering on",
+    "pads": "hold RECOVERY while powering on (firmware 0.6.3 or later), else short the MSK pads",
     "none": "no UEFI firmware (Armbian only)",
     "other": "eMMC ({project})",
     "skip": "{what}, without the saved settings (sectors {first} to {last})",
@@ -266,11 +266,10 @@ def sec_firmware_writes(lang):
 
 def usb_disk_section(page):
     """Writing over USB 3: the text in docs/dev/usb-disk/, on the page only
-    once a board is switched on, as the choice in the app is."""
+    once USB_DISK_IN_DOCS says so: a firmware release with the mode is out."""
     def section(lang):
         ts = open(os.path.join(ROOT, "src/usbdisk/contract.ts"), encoding="utf-8").read()
-        boards = js_literal(block(ts, "export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> ="), {})
-        if not any(b["on"] or b["wholeDisk"] for b in boards.values()):
+        if "export const USB_DISK_IN_DOCS = true;" not in ts:
             return ""
         with open(os.path.join(ROOT, f"docs/dev/usb-disk/{page}.{'zh-CN' if lang == 'zh' else 'en'}.txt"), encoding="utf-8") as f:
             return f.read().strip()

@@ -6,17 +6,19 @@ import { mkdtempSync, openSync, readFileSync, rmSync, constants, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, PLACE, readCard, requestBlock, USB_DISK_BOARDS } from '../src/usbdisk/contract';
+import { BOARD_IDS, boardUsb, candidates, commandBlock, MASKROM_SPEED, parseInfo, personRequestBlock, PLACE, readCard, requestBlock, TIMEOUT_S, USB_DISK_BOARDS, USB_DISK_IN_DOCS, usbMayWrite } from '../src/usbdisk/contract';
 import { FALLBACK, nextStep, type Cause } from '../src/usbdisk/fallback';
 import { writeOverUsb, type FlowResult } from '../src/usbdisk/flow';
 import { decodeOpen, diskOver, DISK_OP, encodeOpen, openedInfo } from '../src/usbdisk/frames';
 import { openOver, type FromMain, type ToMain } from '../src/usbdisk/port';
 import { rangesOf, splitRegions, usbOrder } from '../src/usbdisk/split';
 import { DiskSession } from '../src/helper/disk-session';
-import { NoRights, serveUsbDisk, type DiskDeps } from '../src/main/usb-disk';
+import { DISK_WAIT_MS, NoRights, serveUsbDisk, VM_WAIT_MS, type DiskDeps } from '../src/main/usb-disk';
+import { namesVirtualMachine } from '../src/main/virtual';
 import { buildGpt, parsePrimaryGpt } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
 import { WOA_BOARDS } from '../src/woa/boards';
+import { builtinFeatures, FEATURE_KEYS, hasFeature, parseFeatures } from '../src/woa/firmware-features';
 import type { Region } from '../src/woa/stage-layout';
 import { FakeDisk, infoBlock, REGIONS, S, TOKEN } from './fake-usb-disk';
 
@@ -54,6 +56,12 @@ describe('the contract', () => {
     expect(await readCard(read, 'tspi4m')).toBeNull();
     expect(await readCard(async () => null, 'tspi4m')).toBeNull();
   });
+  it('makes the request for a person as the document does', () => {
+    const r = personRequestBlock({ token: TOKEN, storage: 'emmc', write: false }, new Uint8Array(2048).fill(7));
+    expect(used(r)).toBe('555342444155544f02000000010000000800000058020000101112131415161718191a1b1c1d1e1f');
+    expect(crc(r)).toBe('CD944343');
+    expect([r[16], personRequestBlock({ token: TOKEN, storage: 'nvme', write: true }, new Uint8Array(2048))[16], r[2048]]).toEqual([8, 9, 7]);
+  });
   it('puts the card behind the request', () => {
     const r = requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false }, new Uint8Array(2048).fill(7));
     expect([r.length, r[2047], r[2048], r[4095]]).toEqual([4096, 0, 7, 7]);
@@ -62,9 +70,29 @@ describe('the contract', () => {
     expect(() => requestBlock({ token: new Uint8Array(16), storage: 'emmc', wholeDisk: false })).toThrow(/not all zero/);
     expect(() => commandBlock('restart', new Uint8Array(8))).toThrow();
   });
-  it('knows every board, and has none switched on yet', () => {
-    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id]).toBeGreaterThan(0); expect(boardUsb(b.id)).toEqual({ on: false, wholeDisk: false }); }
-    expect(USB_DISK_BOARDS).toEqual({});
+  it('is made for the TaishanPi 3M only, not for images that replace the firmware', () => {
+    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id]).toBeGreaterThan(0); expect(boardUsb(b.id)).toEqual({ on: b.id === 'tspi3m', wholeDisk: false }); }
+    expect(Object.keys(USB_DISK_BOARDS)).toEqual(['tspi3m']);
+  });
+  it('is offered when the firmware release says so, and not before', () => {
+    const release = (usbDiskWrite?: unknown) => parseFeatures(JSON.stringify({ schema: 1, boards: Object.fromEntries(['TaishanPi3M', 'CM5IO'].map((b) => [b, { features: { windows: { built: true }, ...(usbDiskWrite ? { usbDiskWrite } : {}) } }])) }));
+    const says = (f?: unknown, id: 'tspi3m' | 'cm5io' = 'tspi3m') => usbMayWrite(id, false, hasFeature({ from: 'release', boards: release(f) }, id, 'usbDiskWrite'));
+    expect(says({ built: true, request: 1 })).toBe(true);
+    expect([says(), says({ built: false }), says({ built: 'yes' }), says({ built: true, request: 1 }, 'cm5io')]).toEqual([false, false, false, false]);
+    expect(usbMayWrite('tspi3m', false, hasFeature(builtinFeatures('0.4.1'), 'tspi3m', 'usbDiskWrite'))).toBe(false);
+    expect(usbMayWrite('tspi3m', false, hasFeature(null, 'tspi3m', 'usbDiskWrite'))).toBe(false);
+    expect([usbMayWrite('tspi3m', true, true), usbMayWrite('tspi4m', false, true)]).toEqual([false, false]);
+    expect([usbMayWrite('tspi4m', false, null, true), usbMayWrite('tspi1m', true, null, true)]).toEqual([true, true]);
+  });
+  it('no user page and no changelog names it before that, and the list of what a firmware has does not either', () => {
+    expect((FEATURE_KEYS as readonly string[]).includes('usbDiskWrite')).toBe(false);
+    if (USB_DISK_IN_DOCS) return;
+    for (const f of ['CHANGELOG.md', 'README.md', 'README.zh-CN.md', ...['use', 'troubleshooting', 'install'].flatMap((n) => [`docs/${n}.md`, `docs/zh-CN/${n}.md`])]) {
+      expect(readFileSync(join(__dirname, '..', f), 'utf8'), f).not.toMatch(/writing over USB|written over USB|USB disk mode|通过 USB 3 写入|USB 磁盘模式/i);
+    }
+  });
+  it('two waits end before the board gives up', () => {
+    for (const ms of [DISK_WAIT_MS, VM_WAIT_MS]) expect(2 * ms).toBeLessThan(TIMEOUT_S * 1000);
   });
   it('looks only at USB disks of the right size, the likely ones first', () => {
     const d = (description: string, size: number, isUSB: boolean) => ({ description, size, isUSB });
@@ -258,7 +286,13 @@ describe('back to MaskROM', () => {
   it('no disk appears: asks once to look at the cable, then MaskROM', async () => {
     const { r, told } = await run({ disks: () => [] });
     expect(failed(r)).toMatchObject({ cause: 'no-disk', partly: false, boot: false, ended: false });
-    expect(told).toEqual(['usb.wait', 'usb.back.noDisk.again', 'usb.wait']);
+    expect(told).toEqual(['usb.wait', 'usb.back.noDisk.again']);
+  });
+  it('in a virtual machine: says that a new device has to be handed over, each time', async () => {
+    const { told } = await run({ disks: () => [], deps: { virtual: async () => true } });
+    expect(told).toEqual(['usb.wait.vm', 'usb.back.noDisk.again', 'usb.wait.vm']);
+    for (const name of ['Parallels International GmbH.\nParallels ARM Virtual Machine', 'VMware, Inc.', 'QEMU', 'SystemProductName    REG_SZ    Virtual Machine']) expect(namesVirtualMachine(name)).toBe(true);
+    for (const name of ['LENOVO\n21HMCTO1WW', 'ASUSTeK COMPUTER INC.', '']) expect(namesVirtualMachine(name)).toBe(false);
   });
   it('only a disk of the same size that is not the board: never written', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES, token: new Uint8Array(16).fill(9) });
