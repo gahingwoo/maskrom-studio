@@ -19,7 +19,7 @@ const WORDS: Record<System, RegExp> = {
 };
 /** Texts that are shown on one system only, by where the page uses them; the pages below show that it holds. */
 const ONLY: Array<[RegExp, System]> = [
-  [/^update\.(brewManual|plan\.brew|plan\.dmg)$/, 'darwin'], [/^update\.(apt|plan\.pkg|plan\.appimage)$/, 'linux'], [/^update\.plan\.windows$/, 'win32'],
+  [/^update\.(brewManual|plan\.brew|plan\.dmg)$/, 'darwin'], [/^cli\.brew$/, 'darwin'], [/^update\.(apt|plan\.pkg|plan\.appimage)$/, 'linux'], [/^update\.plan\.windows$/, 'win32'],
   [/^drivers\.linux(\.|$)/, 'linux'], [/^live\.win\./, 'win32'], [/^maskrom\.test/, 'win32'], [/^(method\.host|ask\.host)/, 'win32'],
 ];
 /** About the Windows that is installed on the board, and nothing to do on this computer. */
