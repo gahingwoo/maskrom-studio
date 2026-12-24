@@ -178,7 +178,11 @@ jobs:
         run: xvfb-run -a node scripts/electron-scroll-e2e.mjs
       - name: The layout of the pages and dialogs from the smallest window to a large one, both languages, inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: xvfb-run -a node scripts/electron-layout-e2e.mjs
+        env: { SHOW: '^(125|200)% screen' }
+        run: xvfb-run -a node scripts/electron-layout-e2e.mjs layout-shots
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: layout-shots, path: layout-shots, if-no-files-found: ignore }
       - name: Language, keyboard and time zone pickers of the setup step inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-setup-pickers-e2e.mjs

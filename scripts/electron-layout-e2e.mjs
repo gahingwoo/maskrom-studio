@@ -2,7 +2,7 @@
 // 150 % and with larger letters: no text over another, cut or broken letter by letter, no neighbours without a gap,
 // no sideways scroll bar, nothing a person cannot scroll to (layout-audit.mjs says how each is found).
 // A new page or dialog: one more `look('its name')` below.
-//   npm run build && node scripts/electron-layout-e2e.mjs [SCREENSHOT_DIR]     only the faults; ALL=1: every page
+//   npm run build && node scripts/electron-layout-e2e.mjs [SCREENSHOT_DIR]     only the faults; ALL=1: every page; SHOW=125: these sizes
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -39,7 +39,9 @@ delete env.ELECTRON_RUN_AS_NODE;
 const main = readFileSync('src/main/main.ts', 'utf8');
 const W = Number(/minWidth: Math\.min\((\d+)/.exec(main)[1]), H = Number(/minHeight: Math\.min\((\d+)/.exec(main)[1]);
 /** Name, width, height, letters (16 is the usual size). The frame and the title bar take a little from the smallest window, more on one system than on another. */
-const SIZES = [['smallest', W - 16, H - 40], ['small', W, H - 32], ['usual', 1100, 750], ['wide', 1280, 800], ['large', 1900, 1000], ['150%', Math.round(W / 1.5), Math.round(H / 1.5)], ['large letters', 900, 600, 20]];
+const SIZES = [['smallest', W - 16, H - 40], ['small', W, H - 32], ['usual', 1100, 750], ['wide', 1280, 800], ['large', 1900, 1000], ['150%', Math.round(W / 1.5), Math.round(H / 1.5)], ['large letters', 900, 600, 20],
+  // What is left on a whole small screen: 1366 x 768 at 125 %, 1920 x 1080 at 200 %; and the usual window zoomed to 200 %.
+  ['125% screen', 1093, 540], ['200% screen', 960, 488], ['200%', 550, 375]];
 const failures = [];
 let app, page, lang, views = 0;
 
@@ -67,7 +69,7 @@ async function look(name) {
     await size(w, h, letters);
     const found = [...await page.evaluate(auditLayout, { loose: w < W - 16 || !!letters }), ...await page.evaluate(coveredControls)];
     for (const f of found) { const k = f.replace(/\d+(\.\d+)?/g, '#'); if (!all.has(k)) all.set(k, `${lang}, ${name}, ${what} (${w}x${h}): ${f}`); }
-    if (shots && (found.length || process.env.ALL)) {
+    if (shots && (found.length || process.env.ALL || (process.env.SHOW && new RegExp(process.env.SHOW).test(what)))) {
       // A picture can fail while the window is being resized.
       const take = () => app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
       const png = await take().catch(() => page.waitForTimeout(500).then(take));
