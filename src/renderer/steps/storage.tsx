@@ -88,7 +88,7 @@ export function DrivesStep({ amount }: StepProps) {
         chosen={c.drive} onChoose={(drive) => change({ drive })} list={w.drives} need={f.driveMin} />}
     </>
   );
-  if (amount === 'full') return pickers;
+  if (amount === 'full') return <Controls>{pickers}</Controls>;
   return (
     <Card isPlain id="s-ready-drives">
       <CardTitle>{withHelp(t('s.ready.drives.title'), 'chosenPlace')}</CardTitle>

@@ -139,8 +139,8 @@ export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
             <Stack hasGutter>
               <Content component="p">{t('repair.code.text')}</Content>
               <ActionList><ActionListGroup>
-                {button('repair-code-same', t('usb.code.same'), () => { setCode(null); setBusy(t('repair.looking')); post({ type: 'repair-code', same: true }); }, 'primary')}
                 {button('repair-code-other', t('usb.code.other'), () => { setCode(null); post({ type: 'repair-code', same: false }); })}
+                {button('repair-code-same', t('usb.code.same'), () => { setCode(null); setBusy(t('repair.looking')); post({ type: 'repair-code', same: true }); }, 'primary')}
               </ActionListGroup></ActionList>
             </Stack>
           </CardBody>
@@ -167,8 +167,8 @@ export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
             </CardBody>
           </Card>
           <ActionList><ActionListGroup>
-            {button('repair-connect', t('repair.connect'), () => { void connect(); }, 'primary')}
             {button('repair-close', t('repair.back'), onClose, 'link')}
+            {button('repair-connect', t('repair.connect'), () => { void connect(); }, 'primary')}
           </ActionListGroup></ActionList>
         </>
       )}

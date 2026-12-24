@@ -43,7 +43,7 @@ input, textarea, [contenteditable="true"],
 .step-part:empty { display: none; }
 /* A mark without words takes no gap. */
 #s-confirm-page { position: absolute; }
-.step .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
+:is(.step, .serial-page) .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
 .step-lead { color: var(--pf-t--global--text--color--subtle); }
 .muted { color: var(--pf-t--global--text--color--subtle); font-size: var(--pf-t--global--font--size--sm); }
 .footer-note { color: var(--pf-t--global--text--color--subtle); }
