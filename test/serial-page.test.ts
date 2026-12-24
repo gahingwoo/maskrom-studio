@@ -89,15 +89,15 @@ describe('the page "Boot log"', () => {
     await visit(p);
     expect(p.$('#serial-dtr')).toBeTruthy();
     await p.serial.state({ problem: { code: 'busy' } });
-    expect(p.$('#serial-problem')!.textContent).toContain(MESSAGES['serial.bad.busy.text'].en);
+    await p.until(() => p.$('#serial-problem')?.textContent?.includes(MESSAGES['serial.bad.busy.text'].en), MESSAGES['serial.bad.busy.text'].en);
     const q = await page();
     await visit(q);
     await q.serial.state({ problem: { code: 'busy', holder: 'picocom' } });
-    expect(q.$('#serial-problem')!.textContent).toContain('It is picocom.');
+    await q.until(() => q.$('#serial-problem')?.textContent?.includes('It is picocom.'), 'It is picocom.');
     await q.serial.state({ problem: { code: 'busy', modemManager: true } });
-    expect(q.$('#serial-problem')!.textContent).toContain('ModemManager');
+    await q.until(() => q.$('#serial-problem')?.textContent?.includes('ModemManager'), 'ModemManager');
     await q.serial.state({ problem: { code: 'denied' } });
-    expect(q.$('#serial-problem')!.textContent).toContain('dialout');
+    await q.until(() => q.$('#serial-problem')?.textContent?.includes('dialout'), 'dialout');
   });
 });
 

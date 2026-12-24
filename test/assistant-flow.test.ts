@@ -241,6 +241,7 @@ describe('an assistant and command lines at once', () => {
     const { digest } = (await say(CLI, 'plan', { choice })).result;
     const got = await Promise.all([CLI, CLI2, MCP].map((c) => say(c, 'request', { choice, digest })));
     expect(got.map((r) => r.ok ? r.result.state : r.code).sort()).toEqual(['APP_BUSY', 'APP_BUSY', 'waiting_for_person']);
+    await p.until(() => p.$('#confirm-window'), 'the window');
     expect(p.doc.querySelectorAll('#confirm-window').length).toBe(1);
   });
 
