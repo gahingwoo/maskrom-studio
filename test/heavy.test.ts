@@ -19,7 +19,7 @@ const data = (n: number, x: number) => new Uint8Array(n).fill(x);
 describe('a thread for the heavy work', () => {
   it('unpacks, and says what is wrong; the thread that asks goes on meanwhile', async () => {
     const file = join(dir, 'a.zip');
-    writeFileSync(file, await zip([{ name: 'a/one.sys', data: data(40 << 20, 1) }, { name: 'two.inf', data: data(9, 2) }]));
+    writeFileSync(file, await zip([{ path: 'a/one.sys', data: data(40 << 20, 1) }, { path: 'two.inf', data: data(9, 2) }]));
     let beats = 0;
     const id = setInterval(() => { beats++; }, 5);
     const r = await heavy('unzip', { zip: file }, worker);
