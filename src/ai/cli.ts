@@ -10,6 +10,7 @@ import { completion, SHELLS } from './cli-complete';
 import { cliError, COMMANDS, isCliCode, word, type CliCode, type Command, type Word } from './cli-text';
 import { fit, helpFor, list, live, overview, red, say, VIEWS, type Look } from './cli-view';
 import { MAX_LOG_LINES, type Data } from './protocol';
+import { goesOn, WAITS, type State } from './states';
 import type { Lang } from '../shared/i18n';
 import { SIMPLE_BOARDS } from '../woa/simple-mode';
 import { TASKS, tool } from './tools';
@@ -40,8 +41,6 @@ const RANGES: Record<string, [number, number]> = { lines: [1, MAX_LOG_LINES], si
 const LANG = /^(?:(en)|(zh)(?:[-_](?:CN|SG|Hans))?)(?:[-_][A-Z]{2})?(?:\..*)?$/i;
 /** Words somebody may try who wants to write from here, and what there is instead. */
 const WRITES = /^(write|flash|start|install|confirm|yes|burn|erase)$/i;
-const WAITS = ['waiting_for_choice', 'waiting_for_person'];
-const RUNS = ['preparing', 'running', 'downloading'];
 
 /** The nearest command to a mistyped one. */
 function nearest(x: string, all: string[]): string | null {
@@ -194,7 +193,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
     for (;;) {
       const r = await step();
       if (started && r.state === 'running') return r;
-      if (!WAITS.includes(String(r.state)) && !RUNS.includes(String(r.state))) return result(r);
+      if (!goesOn(r.state)) return result(r);
       progress(r);
     }
   };
@@ -211,7 +210,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       else if (list(p.missing).length) { clear(); io.err(VIEWS.plan({ missing: p.missing }, look())); }
       const key = (r: Obj) => JSON.stringify([r.state, r.person_must, r.page, r.change_to, r.chosen_now]);
       let r = await step(0);
-      for (const was = key(r); WAITS.includes(String(r.state)) && key(r) === was;) { progress(r); r = await step(); }
+      for (const was = key(r); WAITS.includes(r.state as State) && key(r) === was;) { progress(r); r = await step(); }
       if (r.code === 'CHOICE_KEPT') throw new Stop('CHOICE_KEPT');
       if (r.state === 'preparing' || r.state === 'running') return null;
       // Something was chosen, or the page has nothing to say: plan again, without haste.
@@ -331,7 +330,7 @@ export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en'
       case 'wait': {
         const r = await step(0);
         if (r.state === 'idle' && !r.code) throw new Stop('NOTHING_RUNNING');
-        return show(WAITS.includes(String(r.state)) || RUNS.includes(String(r.state)) ? (progress(r), await follow()) : result(r), 'end');
+        return show(goesOn(r.state) ? (progress(r), await follow()) : result(r), 'end');
       }
       default:
     }
