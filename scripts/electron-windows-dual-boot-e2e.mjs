@@ -139,7 +139,7 @@ async function toReview(page, o = {}) {
   }
   if (!o.card) { await page.waitForSelector('#hybrid-size'); await page.fill('#hybrid-size', String(ARMBIAN_GB)); }
   await page.click(`label[for="hybrid-default-${o.card ? 'windows' : 'armbian'}"]`);
-  await page.fill('#hybrid-timeout', '7');
+  if (!o.card) await page.fill('#hybrid-timeout', '7');
   await page.click(PRIMARY);
   for (let i = 0; i < 4 && !(await page.$('#review-understood')); i++) { await page.click(PRIMARY); await page.waitForTimeout(300); }
   await page.waitForSelector('#review-understood');
