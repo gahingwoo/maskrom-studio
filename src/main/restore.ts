@@ -108,6 +108,42 @@ export async function findArmbian(board: BoardId, id: string, fetchFn: FetchFn, 
   };
 }
 
+/** What the index says of an image, as far as it says it. */
+export type Offered = Partial<Pick<ArmbianOffer, 'size' | 'version' | 'nightly'>>;
+
+/**
+ * What tells the file that was found from the one the index offers: "size", "version", or null. The signature only
+ * says that Armbian signed the file, and its name comes from the unsigned .sha: any other image of Armbian, an older
+ * one or another board's, would pass under the expected name. The index is read from github.armbian.com over TLS,
+ * not from the mirror. What the index does not say is not compared.
+ */
+export function offerDifference(found: { size: number; version: string }, offer: Offered | undefined): 'size' | 'version' | null {
+  if (!offer) return null;
+  if (typeof offer.size === 'number' && offer.size > 0 && offer.size !== found.size) return 'size';
+  if (offer.version && offer.version !== found.version) return 'version';
+  return null;
+}
+
+/** Builds that are replaced without a new name in the index: there the index may be older than the file for a while. */
+const rolling = (o: Offered) => o.nightly === true || /trunk/.test(o.version ?? '');
+
+/**
+ * findArmbian, and the file must be the one the index offers. A release that differs is refused. For a build that is
+ * replaced often the index is read once more (`reread`), and the file must be the one of the new index.
+ */
+export async function findOfferedArmbian(board: BoardId, id: string, offer: ArmbianOffer | undefined, fetchFn: FetchFn, signal?: AbortSignal,
+  nightly = offer?.nightly ?? false): Promise<{ image: ArmbianImage; reread: boolean }> {
+  const image = await findArmbian(board, id, fetchFn, signal, nightly);
+  let what = offerDifference(image, offer);
+  if (!what) return { image, reread: false };
+  if (rolling(offer!)) {
+    const fresh = (await listArmbian(board, fetchFn, signal)).find((o) => o.id === id && o.nightly === offer!.nightly);
+    what = fresh ? offerDifference(image, fresh) : what;
+    if (fresh && !what) return { image, reread: true };
+  }
+  throw new Error(`The download server offers ${image.file} with another ${what} than Armbian's list of images names for ${id}. Nothing was downloaded. Try again later, or choose another image.`);
+}
+
 /** Check the downloaded .img.xz against Armbian's signature; a sentence when it does not match. */
 export async function checkArmbianSignature(path: string, asc: string, onBytes?: (done: number) => void, signal?: AbortSignal,
   /** Another key only for the tests. */

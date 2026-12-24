@@ -7,7 +7,8 @@ an error means. It prepares the job in Maskrom Studio. You start it.
 
 ## Turn it on
 
-1. Click **Help**, **AI assistant**. Turn on **Let an AI assistant help**.
+1. Click **Help**, **AI assistant**. Turn on **Let an AI assistant help**. It
+   is off again each time the app starts.
 2. Click **Add to Claude Desktop**, **Add to ChatGPT** or **Add to Cursor**.
    Quit that program completely and open it again. For Claude Code or VS Code,
    copy the command shown there and run it in a terminal.

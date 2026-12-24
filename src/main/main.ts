@@ -1,9 +1,9 @@
 // The Electron main process: the window, the app:// protocol, WebUSB access
 // for the Maskrom worker, and everything that touches disks or the network.
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, powerSaveBlocker, screen, session, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain as everyIpc, nativeTheme, net, powerSaveBlocker, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { CHROME_MSI, chromeAssociations } from '../woa/trim';
 import { homedir, release as osRelease, tmpdir, type as osType, userInfo } from 'node:os';
 import { fullLog, issueUrl, scrub, type ReportFacts, type Who } from '../shared/report';
@@ -14,7 +14,7 @@ import { withDiskFacts } from './linux-disks';
 import { packDriveId, type DriveId } from '../shared/drive-id';
 import { driveLeft, otherDrive, readDriveIds } from './drive-ids';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
-import { checkArmbianSignature, checkFactoryMd5, findArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
+import { checkArmbianSignature, checkFactoryMd5, findOfferedArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
 import { factoryCardMinBytes, factoryCardProblem } from '../woa/factory-card';
 import { checkNewImage } from '../woa/upgrade-plan';
@@ -35,6 +35,7 @@ import { releaseStore } from './release-store';
 import { CATALOG_URL, ListError, releaseSource, type ListFault, type ReleaseSource } from '../woa/release-source';
 import type { ListState } from '../shared/ipc';
 import { handleProtocol, ORIGIN, registerScheme } from './protocol';
+import { guardIpc } from './ipc-guard';
 import { migrateOldData } from './migrate';
 import { cacheInfo, clearCache } from './cache';
 import { macWrite, macWriteRegions } from './mac-write';
@@ -139,6 +140,8 @@ const OWN_LINKS = /^https:\/\/(github\.com\/gahingwoo\/|flash\.gahingwoo\.com\/|
 const LINKS = { test: (url: string) => OWN_LINKS.test(url) || isWindowsSourceUrl(url) };
 
 let win: BrowserWindow | null = null;
+/** Messages count only from the main frame of this window, at the app's own address (ipc-guard.ts). */
+const ipcMain = guardIpc<IpcMainEvent & IpcMainInvokeEvent>(everyIpc, () => win, ORIGIN);
 /** Who holds what (resources.ts). Whoever wants the board, a disk or a serial port asks here. */
 const resources = new Resources();
 /** The one job of exclusive(), for the person's cancel. */
@@ -824,6 +827,8 @@ const armbianFound = new Map<string, ArmbianImage>();
 const armbianKey = (board: BoardId, id: string) => `${board}:${id}`;
 /** The offers last listed that are nightly builds (looked up on dl.armbian.com/nightly/). */
 const armbianNightly = new Set<string>();
+/** What the list said of each image, to compare with the file that is found. */
+const armbianOffered = new Map<string, ArmbianOffer>();
 
 /** Screenshots: Armbian's offers as the index had them on 2026-11-24, no network. */
 function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
@@ -845,7 +850,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
 ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }> => {
   try {
     const offers = FAKE_ARMBIAN ? fakeArmbianOffers(board) : await listArmbian(board, armbianFetch);
-    for (const o of offers) armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id));
+    for (const o of offers) { armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id)); armbianOffered.set(armbianKey(board, o.id), o); }
     return { offers };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -863,7 +868,12 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
       a = { board, id, branch: o.branch, file: `Armbian_community_${o.version}_${slugName}_${o.distro}_${o.branch}_${o.kernel}_${o.variant}${o.desktop ? '_desktop' : ''}.img.xz`,
         url: 'https://example.invalid/a.img.xz', size: o.size, sha256: '0'.repeat(64), asc: '', version: o.version, kernel: o.kernel, distro: o.distro,
         variant: o.variant, signed: o.date, desktop: o.desktop, imageBytes, minBytes: minimumDiskBytes(imageBytes, o.desktop) };
-    } else a = await findArmbian(board, id, armbianFetch, undefined, armbianNightly.has(armbianKey(board, id)));
+    } else {
+      // The file must be the one of the list that was shown (restore.ts): size and version.
+      const r = await findOfferedArmbian(board, id, armbianOffered.get(armbianKey(board, id)), armbianFetch, undefined, armbianNightly.has(armbianKey(board, id)));
+      if (r.reread) console.log(`armbian: ${id} was not the image of the list any more; the list was read again and names it`);
+      a = r.image;
+    }
     armbianFound.set(armbianKey(board, id), a);
     return { id, branch: a.branch, file: a.file, size: a.size, version: a.version, kernel: a.kernel, distro: a.distro, variant: a.variant,
       signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes };
@@ -909,11 +919,23 @@ async function ended(r: { ok: true; sha256?: string } | { ok: false; reason: str
   return { ok: false, reason, ...(detail ? { detail } : {}) };
 }
 
+/** SHA-256 of a whole file, read in pieces. */
+async function fileSha256(path: string, signal?: AbortSignal): Promise<string> {
+  const h = createHash('sha256');
+  for await (const piece of createReadStream(path, { signal, highWaterMark: 4 << 20 })) h.update(piece as Buffer);
+  return h.digest('hex');
+}
+
 /** Write an image file to a removable drive of this computer (the Roxora path: elevated helper or authopen), read back and compared. */
 async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { path: string; size: number; sha256: string }, device: string, drive: DriveId | null): Promise<JobResult> {
   // Before the password is asked for; the writer looks again.
   const other = await otherDrive(device, await driveSize(device), drive);
   if (other) return { ok: false, reason: other };
+  // The file as it is now, which was checked: the writer with administrator rights takes no other one (write-helper.ts).
+  let imageSum = '';
+  try { if (process.platform !== 'darwin') imageSum = await fileSha256(img.path, signal); } catch (e) {
+    return { ok: false, reason: signal.aborted ? 'Cancelled. Nothing was written.' : 'The image file cannot be read. Nothing was written.', ...(signal.aborted ? {} : { detail: String((e as Error).message) }) };
+  }
   const out = process.platform === 'darwin'
     ? await macWrite({
       signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
@@ -922,7 +944,7 @@ async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { pa
     : await runHelper({
       signal,
       launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
-      args: (socket, token) => ['--socket', socket, '--token', token, '--image', img.path, '--device', device,
+      args: (socket, token) => ['--socket', socket, '--token', token, '--image', img.path, '--image-sha256', imageSum, '--device', device,
         '--extract-size', String(img.size), '--extract-sha256', img.sha256, '--expect', packDriveId(drive!)],
       onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed }); },
       elevate: sudoPromptElevate,
@@ -1048,7 +1070,7 @@ ipcMain.handle('woa:serve-windows', (_e, token: string) => {
 /** The OpenSSH release files, from the pinned Win32-OpenSSH zip (downloaded once, checked). */
 async function opensshFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const zip = await fetchImage({ ...OPENSSH, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
-  return unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)))
+  return unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d, { maxOutputLength: 1 << 30 })))
     .filter((e) => e.path.startsWith(OPENSSH.root) && e.data.length > 0)
     .map((e) => ({ path: `openssh/${e.path.slice(OPENSSH.root.length)}`, data: e.data }));
 }
@@ -1105,7 +1127,7 @@ async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{
   const a = toolsAsset();
   if (!a) throw new Error('The woa-rockchip release has no Rockchip Tools bundle. Turn the Rockchip Tools off, or try again later.');
   const zip = await fetchListed(toolsAsset, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
-  const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
+  const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d, { maxOutputLength: 1 << 30 })));
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
   if (!marker) throw new Error('The Rockchip Tools bundle has no offline-install.cmd.');
   const root = marker.path.slice(0, marker.path.length - 'offline-install.cmd'.length);
@@ -1144,7 +1166,7 @@ async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: B
     throw new Error(`The woa-rockchip release ${winpeTier?.label ?? winpe?.tag ?? ''} has no driver package this app can use${why ? ` (${why})` : ''}, so Windows would lack most of the board's drivers. If the release was just being updated, try again in a few minutes; or choose another release in Settings. Nothing was written.`);
   }
   const zip = await fetchListed(async () => (await packageAsset(tag))?.asset, 'The woa-rockchip release could not be read again.', (x) => sendProgress(wc, x), signal);
-  const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d)));
+  const entries = unzip(new Uint8Array(readFileSync(zip)), (d) => new Uint8Array(inflateRawSync(d, { maxOutputLength: 1 << 30 })));
   const selection = selectPackage(entries, board, build, opts);
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
   return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }, ...await firmwareFor(wc, signal, board, selection)];
@@ -1261,7 +1283,7 @@ async function ehciFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ 
   const e = EHCI_NOINTERLOCKED;
   const zip = await fetchImage({ file: e.file, url: e.url, size: e.size, sha256: e.sha256, sample: false }, cacheDir(), (p) => sendProgress(wc, p), signal);
   const bytes = new Uint8Array(readFileSync(zip));
-  return selectEhci(unzip(bytes, (d) => new Uint8Array(inflateRawSync(d))), createHash('sha256').update(bytes).digest('hex'));
+  return selectEhci(unzip(bytes, (d) => new Uint8Array(inflateRawSync(d, { maxOutputLength: 1 << 30 }))), createHash('sha256').update(bytes).digest('hex'));
 }
 
 ipcMain.handle('woa:pick-drivers', async () => {
@@ -1440,9 +1462,12 @@ async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, 
 async function runJobFile(wc: WebContents, signal: AbortSignal, job: BoardJob, total: number): Promise<JobResult> {
   const dir = mkdtempSync(join(tmpdir(), 'maskrom-studio-job-'));
   const jobFile = join(dir, 'job.json');
-  writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
+  const text = JSON.stringify(job);
+  writeFileSync(jobFile, text, { mode: 0o600 });
+  // The writer takes the job only when it is this text: the file lies in a folder of the user until the password is given.
+  const sum = createHash('sha256').update(text).digest('hex');
   try {
-    const r = await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile], () => total);
+    const r = await runElevated(wc, signal, (socket, token) => ['--socket', socket, '--token', token, '--job', jobFile, '--job-sha256', sum], () => total);
     return job.kind === 'stage-disk' || job.kind === 'factory-card' ? await ended(r, job.device) : r;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1706,8 +1731,8 @@ ipcMain.handle('ai:add-client', (_e, id: unknown) => { try { return addToClient(
 ipcMain.handle('ai:state', () => aiInfo());
 ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
   try {
+    // For this run of the app only: nothing is kept, so that no file can turn the interface on (rule 12).
     if (on === true) await aiStart(); else ai.stop();
-    saveSettings({ ...loadSettings(), aiControl: on === true });
     return aiInfo();
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -1924,7 +1949,6 @@ app.whenReady().then(() => {
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb, portList);
   createWindow();
   cliRenew();
-  if (loadSettings().aiControl) aiStart().catch((e: Error) => console.log(`assistant control: ${e.message}`));
 });
 
 app.on('window-all-closed', () => app.quit());

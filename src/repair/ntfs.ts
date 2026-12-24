@@ -9,6 +9,8 @@ export type Read = (offset: number, length: number) => Promise<Uint8Array>;
 export interface Run { from: number; bytes: number; at: number | null }
 
 export class NtfsError extends Error {}
+/** Nothing here is read whole that is larger: a registry, a log, a driver. The size comes from the disk. */
+const MAX_READ = 1 << 30;
 const bad = (why: string): never => { throw new NtfsError(`The Windows partition cannot be read (${why}).`); };
 
 const SECTOR = 512;
@@ -276,6 +278,7 @@ export class Ntfs {
   /** The contents, or a part. */
   async read(f: File, from = 0, length = f.size - from): Promise<Uint8Array> {
     if (f.packed) throw new NtfsError(`${f.name} is compressed or encrypted.`);
+    if (length > MAX_READ) throw new NtfsError(`${f.name} is too large to be read at once.`);
     if (f.inline) return f.inline.slice(from, from + length);
     const out = await this.readRuns(f.runs, from, length);
     if (from + length > f.written) out.fill(0, Math.max(0, f.written - from));
@@ -288,6 +291,7 @@ export class Ntfs {
    */
   async readAll(f: File): Promise<Uint8Array> {
     if (f.inline || f.packed || !f.runs.length) return this.read(f);
+    if (f.runs[f.runs.length - 1].from + f.runs[f.runs.length - 1].bytes > MAX_READ) throw new NtfsError(`${f.name} is too large to be read at once.`);
     return this.readRuns(f.runs, 0, f.runs[f.runs.length - 1].from + f.runs[f.runs.length - 1].bytes);
   }
 

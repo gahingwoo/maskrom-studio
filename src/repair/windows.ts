@@ -119,6 +119,7 @@ export class BoardWindows {
   private async hive(name: string): Promise<Loaded> {
     const file = await this.vol.file(CONFIG + name);
     if (!file) throw new HiveRefused(`${name} is not there`);
+    if (file.size > 1 << 30) throw new HiveRefused(`${name} is larger than a registry can be`);
     const raw = await this.vol.read(file);
     const logs = [];
     const head = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);

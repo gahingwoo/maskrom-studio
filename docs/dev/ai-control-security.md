@@ -42,6 +42,21 @@ These cannot be closed inside the app, and the user documentation says so:
 - An assistant with a shell can start other flashing tools. This interface
   must not make that easier, and must not be the way around a rule here.
 
+- **Where the app and its lists come from.** Updates of the app, the catalog
+  and the release lists are taken from the project's GitHub account over TLS,
+  and every file is compared with the SHA-256 that GitHub gives for it. File
+  and hash have the same origin: whoever controls that account or a token that
+  may publish releases can give out another app, or a catalog that offers an
+  older real firmware (there is no lowest version). No key of our own signs
+  them yet. Open until releases are signed (branch `release-signing`).
+- **Files in the user's own folders on their way to the writer with
+  administrator rights.** The writer compares the job and the image with the
+  SHA-256 it was started with, on the file it has open. The writer's own
+  program in an AppImage (a copy in the temporary folder), the script for
+  building Windows on a PC and a downloaded update package are still read by
+  path after the question for the password: a program of the same user can
+  replace them in that moment.
+
 ## Rules
 
 1. **No tool confirms.** No tool, argument, resource, prompt, notification or
@@ -93,7 +108,8 @@ These cannot be closed inside the app, and the user documentation says so:
     address or token leaves. Outside text sits in its own field, marked as not
     trusted, never inside a sentence of ours.
 12. **Off until allowed.** The interface is off by default. It is turned on in
-    the window, not by a file, variable or argument. Every new client waits for
+    the window, not by a file, variable or argument, and it is off again at
+    every start of the app: the settings file does not hold it. Every new client waits for
     "Allow", for this run of the app only. "Allow" holds for that very program,
     also when it connects again: it gets a random key then, keeps it in memory
     and proves it like the secret of rule 13. The name alone opens nothing. The

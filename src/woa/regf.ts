@@ -307,8 +307,10 @@ export class Hive {
       if (len > c.size) bad('the data of a value');
       return this.b.slice(c.at, c.at + len);
     }
-    const out = new Uint8Array(len);
     const n = this.v.getUint16(c.at + 2, true);
+    // Before the memory is taken: a length of 2 GiB in a hive of a few kilobytes.
+    if (len > n * BIG) bad('the data of a value');
+    const out = new Uint8Array(len);
     const list = this.cell(this.v.getUint32(c.at + 4, true));
     if (n * 4 > list.size) bad('the data of a value');
     for (let i = 0, at = 0; i < n && at < len; i++) {
