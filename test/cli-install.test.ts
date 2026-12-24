@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { dataFolder, sessionFile } from '../src/ai/session-file';
 import { commandLine, setCommandLine, type CliPlace } from '../src/main/cli-install';
+import { WINDOWS_UNINSTALLER } from '../src/shared/update';
 import { tempDir } from './temp';
 
 const unix = process.platform !== 'win32';
@@ -28,6 +29,9 @@ describe('the session file', () => {
 });
 
 describe('Windows', () => {
+  it('an installed copy is known by the uninstaller electron-builder makes', () => {
+    expect(WINDOWS_UNINSTALLER).toBe(`Uninstall ${JSON.parse(readFileSync('package.json', 'utf8')).build.executableName}.exe`);
+  });
   const win = (kind: CliPlace['kind'], out = 'off', code = 0) => {
     const ran: string[][] = [];
     return { ran, p: place({ kind, platform: 'win32', exe: 'C:\\Users\\a b\\Maskrom Studio\\maskrom-studio.exe', resources: 'C:\\Users\\a b\\Maskrom Studio\\resources', run: async (_f, a) => { ran.push(a); return { code, out }; } }) };

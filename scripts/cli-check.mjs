@@ -178,7 +178,7 @@ async function windows(setup, zip) {
   spawnSync('taskkill', ['/f', '/t', '/im', 'maskrom-studio.exe']);
   await sleep(3000);
 
-  const uninstall = async (at) => { spawnSync(join(at, 'Uninstall Maskrom Studio.exe'), ['/S'], { stdio: 'inherit' }); await until(() => !existsSync(join(at, 'maskrom-studio.exe'))); await sleep(5000); };
+  const uninstall = async (at) => { spawnSync(join(at, 'Uninstall maskrom-studio.exe'), ['/S'], { stdio: 'inherit' }); await until(() => !existsSync(join(at, 'maskrom-studio.exe'))); await sleep(5000); };
   await uninstall(dir);
   check(rawPath('user') === before, `uninstaller: the PATH is as before (${rawPath('user')})`);
   check((await shells.cmd('version')).code !== 0, 'uninstaller: the command is gone');

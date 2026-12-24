@@ -64,6 +64,8 @@ Safer:
 
 Fixed:
 
+- The app from the Windows installer now updates itself. Before, it took itself
+  for the zip and sent you to the release page.
 - Another board after the Windows file was chosen: the file is checked again
   for that board. Before, a file its chip cannot run could be written.
 - A card that is too small for the image you choose later is not kept.
