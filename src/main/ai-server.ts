@@ -16,7 +16,11 @@ import { proof, sameText } from '../ai/client';
 import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
 import { argumentProblem, tool } from '../ai/tools';
 
-export interface Client { id: number; name: string; role: Role }
+/**
+ * `id`: this connection. `program`: the program the person allowed, the same when it connects again; 0 is the command
+ * line. Whatever else is allowed to a program (the boot log) is kept by it, never by the name.
+ */
+export interface Client { id: number; name: string; role: Role; program?: number }
 
 /** What the page is asked. */
 export type PageRequest =
@@ -102,7 +106,8 @@ export class AiServer {
    * no proof: any program can use one. The command line is the exception: every command is a program of its own, so
    * it is allowed as a whole.
    */
-  private readonly passes = new Map<string, { role: Role; name: string }>();
+  private readonly passes = new Map<string, { role: Role; name: string; program: number }>();
+  private programs = 0;
   private cliAllowed = false;
   private readonly refused = new Set<string>();
   /** Names that asked and were not allowed, and how often the person was asked since the last "Allow". */
@@ -132,7 +137,7 @@ export class AiServer {
       else if (c) {
         c.pass = randomBytes(32).toString('hex');
         c.tell = true;
-        this.passes.set(c.pass, { role: c.role, name: c.name });
+        this.passes.set(c.pass, { role: c.role, name: c.name, program: ++this.programs });
       }
       this.waited.delete(who);
       this.questions = 0;
@@ -144,6 +149,8 @@ export class AiServer {
   }
 
   private isAllowed(c: Conn): boolean { return !!c.pass || (c.role === 'cli' && this.cliAllowed); }
+
+  private clientOf(c: Conn): Client { const program = c.role === 'cli' ? 0 : c.pass ? this.passes.get(c.pass)?.program : undefined; return { id: c.id, name: c.name, role: c.role, ...(program === undefined ? {} : { program }) }; }
 
   /** Null when the person allowed this program; else what it is told. */
   private notYet(c: Conn): ErrorCode | null {
@@ -253,7 +260,7 @@ export class AiServer {
       if (this.asks?.conn === id && role !== 'cli') this.asks = null;
       conn.queue.shift()?.();
       this.o.log(`assistant control: ${name} disconnected`);
-      void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
+      void this.o.page({ method: 'dropped', client: this.clientOf(conn) }).catch(() => {});
       this.changed();
     });
   }
@@ -374,7 +381,7 @@ export class AiServer {
   }
 
   private async run(c: Conn, name: unknown, args: unknown): Promise<PageAnswer> {
-    const client: Client = { id: c.id, name: c.name, role: c.role };
+    const client = this.clientOf(c);
     const def = tool(name);
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);

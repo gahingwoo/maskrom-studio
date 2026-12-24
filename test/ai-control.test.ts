@@ -151,6 +151,9 @@ describe('the gate', () => {
     r.drop();
     await until(() => r.server.state().clients.length === 0);
     expect(code(await c.call('list_boards')), 'the same one again').toBe('ok');
+    const boards = r.asked.filter((x) => x.method === 'boards').map((x) => x.client);
+    expect(boards.map((x) => x.program)).toEqual([1, 1]);
+    expect(boards[0].id).not.toBe(boards[1].id);
     c.close();
     await until(() => r.server.state().clients.length === 0);
     const got: string[] = [];
@@ -208,6 +211,9 @@ describe('the gate', () => {
       c.close();
       await until(() => r.server.state().clients.length === 0);
     }
+    // What else a program may do is kept by its number: the same after a lost connection, another for another program.
+    const seen = r.asked.filter((x) => x.method === 'boards').map((x) => x.client.program);
+    expect(new Set(seen).size).toBe(14);
     const last: string[] = [];
     for (let i = 0; i < 12; i++) {
       const c = r.client('Claude');
