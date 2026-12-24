@@ -31,6 +31,17 @@ macOS computer.
 | After a failed write the board does not start | The eMMC is only partly written | Write again. MaskROM mode always works: it is in the chip |
 
 <!-- generated:usb-disk-troubleshooting -->
+
+## Writing over USB 3
+
+| Sign | Cause | What to do |
+|---|---|---|
+| "The board did not appear as a USB disk" | Cable, port, or a computer without USB 3 | Plug the cable in again, or use another USB 3 port |
+| Your computer offers to format or initialize a disk | It is the board | Choose **Ignore** or close the window. Do not eject it |
+| "The board is connected over USB 2" | Cable or port is USB 2 | It works, but slower. Use a USB 3 cable and port |
+| "The computer did not allow writing to the board's disk" | The permission was refused | Allow it when the computer asks again |
+| "The app now writes everything again over MaskROM" | USB did not work | Follow the steps on the page. To skip USB next time, choose **MaskROM only** |
+
 <!-- /generated -->
 
 ## Which Windows image

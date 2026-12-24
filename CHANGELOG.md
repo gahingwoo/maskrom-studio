@@ -18,6 +18,13 @@ New:
   [Command line](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/command-line.md).
 - After an installation, type `maskrom-studio status` in a terminal. On a Mac
   and for the AppImage a button on the page "AI assistant" installs the command.
+- Writing Windows or Armbian to the eMMC of the TaishanPi 3M can go over USB 3,
+  with edk2-rk3576 0.7.0 or later: the app writes the firmware over MaskROM, the
+  board restarts and shows its storage as a USB disk, and the rest is written
+  there, read back whole and compared. When that does not work the app goes back
+  to MaskROM by itself and writes everything again. "How to write" has the
+  choice, in both modes:
+  [Writing over USB 3](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/use.md#writing-over-usb-3).
 - Repair a Windows on the board that no longer starts: save its logs, turn
   drivers off and on, go back to the driver before, add an SSH key:
   [Repair Windows](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/repair-windows.md).

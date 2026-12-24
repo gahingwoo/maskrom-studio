@@ -190,7 +190,7 @@ export const USB_DISK_BOARDS: Partial<Record<BoardId, BoardUsb>> = {
 };
 
 /** The user pages describe it (scripts/gen-docs). Only with a firmware release that has it; until then no text promises it. */
-export const USB_DISK_IN_DOCS = false;
+export const USB_DISK_IN_DOCS = true;
 
 export const boardUsb = (id: BoardId, all = false): BoardUsb => (all ? { on: true, wholeDisk: true } : USB_DISK_BOARDS[id] ?? OFF);
 
