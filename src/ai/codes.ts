@@ -14,7 +14,7 @@ const CODES = {
   APP_NOT_REACHABLE: { zh: ['Maskrom Studio 没有打开，或者没有打开助手开关。', ['请使用者打开 Maskrom Studio，点“帮助”里的“AI 助手”，打开“允许 AI 助手协助”。']] },
   NOT_ALLOWED: { zh: ['应用没有接受这个连接。', ['请使用者关闭助手程序后重新打开。']] },
   TOO_MANY_CALLS: { zh: ['短时间内调用太多。', ['等半分钟。用 get_progress 的 wait_seconds。']] },
-  TOO_MANY_CLIENTS: { zh: ['已经连接了另一个助手，一次只能连接一个。', ['请使用者关闭另一个助手。']] },
+  TOO_MANY_CLIENTS: { zh: ['连接已满：同时只能连接一个助手和四个命令行。', ['请使用者关闭另一个助手，或等另一个命令结束。']] },
   WAITING_FOR_ALLOW: { zh: ['应用正在等使用者允许你。', ['只说这一件事：Maskrom Studio 窗口顶部有一个问题，请点“允许”。点了之后调用 get_status。']] },
   REFUSED_CLIENT: { zh: ['使用者没有允许你使用这个应用。', ['尊重这个决定，不要再问，只用文字帮忙。']] },
   UNKNOWN_TOOL: { zh: ['没有这个功能，也没有任何功能可以开始写入。', ['请使用列出的功能。']] },

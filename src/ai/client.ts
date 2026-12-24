@@ -19,6 +19,8 @@ export class AppClient {
   private opening: Promise<ErrorCode | null> | null = null;
   private readonly pending = new Map<number, (r: Reply) => void>();
   private nextId = 1;
+  /** The version of the app it is or was connected to. */
+  private version: string | null = null;
 
   constructor(private readonly sessionFile: string, private readonly role: Role, private readonly lang: Lang = 'en') {}
 
@@ -26,6 +28,18 @@ export class AppClient {
   ready(): Promise<ErrorCode | null> {
     if (this.socket) return Promise.resolve(null);
     return (this.opening ??= this.open().finally(() => { this.opening = null; }));
+  }
+
+  /** For "doctor": connects, asks nothing. `running` is null when it cannot be told: the app is closed, or its switch is off. */
+  async check(): Promise<{ running: boolean | null; code: ErrorCode | null; version: string | null }> {
+    const code = await this.ready();
+    let running: boolean | null = true;
+    if (code === 'APP_NOT_REACHABLE') {
+      running = null;
+      // A file left over from an app that crashed names a process that is gone.
+      try { process.kill((JSON.parse(readFileSync(this.sessionFile, 'utf8')) as SessionFile).pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') running = false; }
+    }
+    return { running, code, version: this.version };
   }
 
   async call(tool: string, args: unknown = {}, client?: string): Promise<Reply> {
@@ -71,7 +85,7 @@ export class AppClient {
         if (step === 'login') {
           const h = m as LoginAnswer;
           step = 'in';
-          if (h.ok) this.socket = socket;
+          if (h.ok) { this.socket = socket; this.version = h.app; }
           resolve(h.ok ? null : h.code);
           return;
         }

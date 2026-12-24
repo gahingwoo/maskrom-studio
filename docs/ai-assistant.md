@@ -16,6 +16,7 @@ an error means. It prepares the job in Maskrom Studio. You start it.
    assistant. This holds until you close Maskrom Studio.
 
 Keep Maskrom Studio open, in Simple mode. It takes one assistant at a time.
+Up to four commands of the command line can run beside it.
 
 ChatGPT means the desktop app and Codex, in a chat that runs on this computer.
 ChatGPT in the browser cannot reach programs on your computer.
@@ -27,6 +28,17 @@ file", with a button for it, or "Nothing to do here".
 
 What you chose stays. If the assistant wants something else, a window asks you:
 **Change to this** or **Keep mine**.
+
+## Command line
+
+The page **AI assistant** shows the command under **Another assistant, or by
+hand**. Add one of these words to it:
+
+| Word | Does |
+|---|---|
+| `doctor` | Says whether the app runs, is connected and has allowed the command line |
+| `withdraw` | Takes back a request you have not confirmed |
+| `help` | Lists all commands |
 
 ## Start a write
 

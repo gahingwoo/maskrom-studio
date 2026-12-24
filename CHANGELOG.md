@@ -8,6 +8,8 @@ New:
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- The command line works beside an assistant, with the new commands `doctor`
+  and `withdraw`.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the

@@ -103,12 +103,16 @@ interface RunView {
  * the files are got and the board is read ("prepare"), and the window shows what the board said. "over": taken back.
  */
 interface Request { client: Client; choice: Choice; digest: string; drive: Target | null; phase: 'ask' | 'prepare' | 'over' }
+/** How a client's last request or download ended. `covered`: since then another client has used the pages, which show it no more. */
+interface Done { view: Record<string, unknown>; covered: number | null }
 type Outcome = { state: 'refused' | 'ended' | 'failed' | 'kept'; code: ErrorCode } | { state: 'succeeded'; title: string };
 interface Download { client: Client; percent: number; stop: boolean }
 /** The question whether an assistant's plan replaces what the person chose. `key` is that question: once answered with no it is not asked again. */
 interface Change { client: Client; choice: Choice; from: string; to: string; key: string }
 
 const PLAN_WAIT = 45_000;
+/** So long a client that waits for the end of its own job is told it, though another client goes on already. */
+const COVERED_MS = 60_000;
 const ASK_MINUTES = 10;
 /** After this many refusals in a row the app takes no more requests until the person allows them again. */
 const REFUSALS = 2;
@@ -116,6 +120,8 @@ const REFUSALS = 2;
 const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', several: 'SEVERAL_BOARDS', other_chip: 'WRONG_BOARD', unknown_chip: 'WRONG_BOARD', no_driver: 'NO_DRIVER', wrong_driver: 'NO_DRIVER' } as Record<string, ErrorCode>)[state] ?? null);
 /** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
 const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
+/** What a client may take back: its own, and one command what another command asked for. An assistant's is the assistant's. */
+const ownOf = (of: Client, by: Client): boolean => of.id === by.id || (of.role === 'cli' && by.role === 'cli');
 const pause = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const no = (code: ErrorCode, details?: Data): PageAnswer => ({ ok: false, code, ...(details ? { details } : {}) });
 const yes = (result: Record<string, unknown>): PageAnswer => ({ ok: true, result });
@@ -196,7 +202,15 @@ export function useAssistant(host: Host) {
     now.current.start();
   };
 
-  const ended = (o: Outcome) => { last.current = o; };
+  const outcomeView = (o: Outcome): Record<string, unknown> => (o.state === 'succeeded' ? { state: o.state, message: o.title, change_key: 'done' } : { state: o.state, ...explain(o.code, words.current.lang), change_key: o.state });
+  const done = useRef(new Map<number, Done>());
+  /** Whose request the open window or the run came from, until it is over. */
+  const runOf = useRef<Client | null>(null);
+  const ended = (o: Outcome, client = runOf.current) => {
+    last.current = o;
+    if (client) done.current.set(client.id, { view: outcomeView(o), covered: null });
+    runOf.current = null;
+  };
   /** Why nothing new can begin, in words, or null. get_progress says the same. */
   const busyWith = (): string | null => (asked.current ? 'A request is open already. get_progress says what it waits for.'
     : now.current.toolsOpen ? 'The page "Partitions" is open. Ask the person to close it.'
@@ -324,7 +338,7 @@ export function useAssistant(host: Host) {
   };
   const usbNow = useRef<string | null>(null);
   usbNow.current = usb;
-  const quoted = () => { const n = [...new Set(state?.clients.map((x) => x.name) ?? [])].join(', '); return words.current.lang === 'en' ? `"${n}"` : `“${n}”`; };
+  const quoted = (of: Client[] = state?.clients ?? []) => { const n = [...new Set(of.map((x) => x.name))].join(', '); return words.current.lang === 'en' ? `"${n}"` : `“${n}”`; };
   /** Opens the page of what the person has to do, once for each such thing, and never from the last page or under an open window. */
   const lead = () => {
     const h = now.current, need = needNow();
@@ -403,6 +417,8 @@ export function useAssistant(host: Host) {
     const h = now.current;
     const tt = words.current.t;
     const why = (code: ErrorCode) => explain(code, words.current.lang);
+    const own = done.current.get(client.id);
+    if (own?.covered && Date.now() - own.covered < COVERED_MS) return own.view;
     const q = asked.current;
     if (q && (q.phase === 'ask' || h.run?.confirm)) {
       return { state: 'waiting_for_person', yours: q.client.id === client.id, on_the_screen: tt('ai.see.ask'), ...(h.run?.confirm ? { board_read: boardRead(h.run.confirm) } : {}), change_key: 'ask' };
@@ -419,7 +435,7 @@ export function useAssistant(host: Host) {
       if (!o && need) return { state: 'waiting_for_choice', ...needView(need), change_key: `need:${need.id}:${chosenNow()}` };
       if (!o && helping && atConfirm()) return { state: 'waiting_for_choice', page: tt('s.step.confirm'), person_must: tt('af.confirm.text'), change_key: 'confirm' };
       if (!o) return { state: 'idle', ...(helping ? { chosen_now: asData('app', chosenNow(), 200), next: 'Nothing waits for the person in the app. Go on: plan_task again if something was chosen, else ask in the chat.' } : {}), change_key: `idle:${chosenNow()}` };
-      return o.state === 'succeeded' ? { state: o.state, message: o.title, change_key: 'done' } : { state: o.state, ...why(o.code), change_key: o.state };
+      return outcomeView(o);
     }
     const stages = r.stages.map((s) => ({ step: asData('app and chosen names', s.label, 200), ...(s.percent === null ? {} : { percent: s.percent }), ...(s.note ? { note: asData('app and board', s.note, 200) } : {}), ...(s.eta ? { time_left: s.eta } : {}) }));
     if (!r.result) {
@@ -454,20 +470,21 @@ export function useAssistant(host: Host) {
     const d: Download = { client, percent: 0, stop: false };
     loading.current = d;
     last.current = null;
+    const over = (o: Outcome) => ended(o, client);
     const off = api.onProgress((p) => { d.percent = p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0; });
     loadingDone.current = (async () => {
       try {
         for (const get of files(c)) {
           if (d.stop) break;
           const s = await get();
-          if ('error' in s) { ended(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'failed', code: codeOf(s.error) }); return; }
+          if ('error' in s) { over(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'failed', code: codeOf(s.error) }); return; }
           // Only the cache was wanted; the job asks for the file again.
           await api.releaseServed(s.token);
         }
         const bad = d.stop ? null : await now.current.fetchMore();
-        if (bad) { ended(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'failed', code: codeOf(bad) }); return; }
-        ended(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'succeeded', title: words.current.t('ai.downloaded') });
-      } catch (e) { ended({ state: 'failed', code: codeOf(String((e as Error)?.message ?? e)) }); } finally { off(); loading.current = null; }
+        if (bad) { over(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'failed', code: codeOf(bad) }); return; }
+        over(d.stop ? { state: 'ended', code: 'REQUEST_ENDED' } : { state: 'succeeded', title: words.current.t('ai.downloaded') });
+      } catch (e) { over({ state: 'failed', code: codeOf(String((e as Error)?.message ?? e)) }); } finally { off(); loading.current = null; }
     })();
   };
   /** The person comes first: a download an assistant began ends before a job of theirs starts. */
@@ -539,15 +556,17 @@ export function useAssistant(host: Host) {
       case 'log': return yes({ lines: (h.run?.log ?? []).slice(-req.lines).map((l) => asData('log', l, 400)) });
       case 'progress': return yes(progress(req.client));
       case 'withdraw':
-        if (changing.current?.client.id === req.client.id) { setChange(null); refused(); return yes({ withdrawn: true }); }
+        if (changing.current && ownOf(changing.current.client, req.client)) { setChange(null); refused(); return yes({ withdrawn: true }); }
         // Also after the click there is nothing left to take back: a write that runs is the person's.
         if (!asked.current) return h.run && !h.run.result ? no('WRITE_GOES_ON') : yes({ withdrawn: false, note: tt('ai.withdraw.none') });
-        if (asked.current.client.id !== req.client.id) return no('APP_BUSY');
+        if (!ownOf(asked.current.client, req.client)) return no('APP_BUSY');
         takeBack('REQUEST_ENDED');
         return yes({ withdrawn: true });
       case 'dropped':
+        done.current.delete(req.client.id);
         if (changing.current?.client.id === req.client.id) setChange(null);
         if (asked.current?.client.id === req.client.id) takeBack('REQUEST_ENDED');
+        if (runOf.current?.id === req.client.id) runOf.current = null;
         if (loading.current?.client.id === req.client.id) await makeWay();
         return yes({});
       case 'plan': case 'download': case 'request': {
@@ -560,6 +579,8 @@ export function useAssistant(host: Host) {
         if (changing.current) return changing.current.client.id === req.client.id ? yes(changeView()) : no('APP_BUSY');
         if (req.method === 'request' && refusals.current >= REFUSALS) return no('REQUESTS_OFF');
         planning.current = true;
+        done.current.delete(req.client.id);
+        for (const x of done.current.values()) x.covered ??= Date.now();
         try {
           if (req.method === 'plan') {
             last.current = null;
@@ -579,6 +600,7 @@ export function useAssistant(host: Host) {
           last.current = null;
           endedBy.current = null;
           const first = !!p.drive;
+          runOf.current = req.client;
           setAsk({ client: req.client, choice: req.choice, digest: p.digest, drive: p.drive, phase: first ? 'ask' : 'prepare' });
           if (first) api.ai?.attention(); else go();
           return yes({ state: first ? 'waiting_for_person' : 'preparing', on_the_screen: tt('ai.see.ask'), ...(first ? {} : { note: tt('ai.preparing') }) });
@@ -624,6 +646,10 @@ export function useAssistant(host: Host) {
   };
   const question = !!ask && ask.phase !== 'ask' && !!host.run?.confirm;
   useEffect(() => {
+    if (host.run?.result && runOf.current) {
+      done.current.set(runOf.current.id, { view: progress(runOf.current), covered: null });
+      runOf.current = null;
+    }
     if (host.run?.result?.ok && host.task === 'uefi' && host.board) hasFirmware.current.add(host.board.id);
     if (host.run) starting.current = false; else if (!asked.current) endedBy.current = null;
     const q = asked.current;
@@ -718,7 +744,7 @@ export function useAssistant(host: Host) {
   const element = (
     <>
       <AssistantBanner state={state} off={off} guide={guide} onAllow={() => { refusals.current = 0; kept.current.clear(); setOff(false); }} />
-      {asksChange && <ChangeWindow key={`${lang}${change.key}`} name={name} from={change.from} to={change.to} onYes={() => { void personChanges(true); }} onNo={() => { void personChanges(false); }} />}
+      {asksChange && <ChangeWindow key={`${lang}${change.key}`} name={quoted([change.client])} from={change.from} to={change.to} onYes={() => { void personChanges(true); }} onNo={() => { void personChanges(false); }} />}
       {ask && shown && host.facts && <ConfirmWindow key={lang} facts={host.facts} who={ask.client.name} onGo={() => { void personStarts(); }} onStop={personRefuses} />}
     </>
   );
