@@ -48,6 +48,10 @@ New:
 
 Safer:
 
+- "Allow" for an AI assistant now holds for that program itself. Another program
+  that uses its name is asked about.
+- Logs lose more private data before they go to a report or an assistant: Wi-Fi
+  names and keys in typed commands, tokens, private keys, MAC addresses.
 - A write goes to the very drive you confirmed. A drive that took its place in
   the meantime is left alone.
 - A Windows image, factory image or other file you chose is compared again

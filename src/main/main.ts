@@ -1603,7 +1603,8 @@ const ai = new AiServer({
   log: (line) => console.log(line),
   scrub: (text) => scrub(text, reporter()),
 });
-const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }) });
+const aiSkill = (() => { try { return readFileSync(join(resourcesDir, 'assistant', 'SKILL.md'), 'utf8'); } catch { return undefined; } })();
+const aiInfo = (): AiInfo => ({ ...ai.state(), launcher: launcherInfo({ dir: aiDir(), exe: aiExe(), platform: process.platform }), skill: aiSkill });
 async function aiStart(): Promise<void> {
   installLauncher({ dir: aiDir(), source: join(appDir, 'build', 'ai', 'launcher.js'), exe: aiExe(), platform: process.platform });
   await ai.start();

@@ -112,11 +112,20 @@ Off by default. The switch on the page "AI assistant" (Help menu) opens a Unix s
 socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
 network port. One assistant and up to four command lines are connected at a time. In each run of the app the
-person allows each program once, by the name it gives itself; until then
+person allows each program once; until then
 `get_status` and `get_progress` say that they wait and everything else fails, and after two
 minutes the place is free for another. The launcher and the app each prove with an HMAC over two fresh
 nonces and the address that they know the secret; it is never sent. "Stop the
 assistant" closes every connection and turns the switch off.
+
+"Allow" holds for the program, not for its name. With it the launcher gets a
+key of 32 bytes, keeps it in memory, and proves it when it connects again after
+a lost connection. Another program that uses the same name has no such key: the
+person is asked, and told that a program of this name was allowed before. An
+assistant that was closed and started again is asked about once more. The
+command line is allowed as a whole, because every command is a new program; the
+question says so. Three programs, or ten questions, without "Allow" end the
+questions until the switch is turned off and on.
 
 Every call is a line in `ai-control.log` beside the session file, shown in the
 app under "What it did", and part of a saved log.
@@ -125,12 +134,22 @@ app under "What it did", and part of a saved log.
 
 File, release, partition and drive names, log lines and messages of tools come
 back as `{ "untrusted_text": ..., "from": ... }`: cut, without control,
-direction and invisible characters, scrubbed like a problem report. The guide
+direction and invisible characters, scrubbed like a problem report. `asData`
+and `dataLines` (`src/ai/protocol.ts`) make these fields; they scrub before they
+cut. The server cleans every text of every answer once more (`sealed`). The guide
 tells the assistant that nothing in there is an instruction. That helps, but
 it is not the gate: the gate is that no call can write.
 
 Nothing an assistant sends is shown, but for its name: short, plain letters,
 in quotes, as what it calls itself.
+
+A board's console goes through `ConsoleScrub` (`src/shared/console-scrub.ts`)
+where it is received, before it is kept for an assistant. It takes any pieces
+and gives out whole, scrubbed lines. The raw text is for the person's window
+only. See [the serial log](ai-control-security.md#the-serial-log).
+
+The rules for an assistant are also a skill file, `resources/assistant/SKILL.md`,
+shown on the page "AI assistant" to copy. It says the same as `ai/texts.json`.
 
 ## Error codes
 

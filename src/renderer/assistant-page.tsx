@@ -32,6 +32,7 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
   const [clients, setClients] = useState<ClientEntry[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [byHand, setByHand] = useState(false);
+  const [rules, setRules] = useState(false);
   const [calls, setCalls] = useState(false);
   const back = useRef<HTMLButtonElement | null>(null);
   const look = () => { api.ai?.clients().then(setClients).catch(() => {}); };
@@ -98,6 +99,14 @@ export function AssistantPage({ onBack, running, simple, onSimple }: {
                   <Content component="p">{t('aip.hand.files')}</Content>
                   <List isPlain>{(FILES[api.platform] ?? []).map(([name, path]) => <ListItem key={name}>{name}: <span className="mono selectable">{path}</span></ListItem>)}</List>
                   <Content component="p">{t('ai.settings.cli')}: <span className="mono selectable">{info.launcher.cli}</span><br />{t('ai.settings.cli.help')}</Content>
+                </Stack>
+              </ExpandableSection>
+            )}
+            {info.skill && (
+              <ExpandableSection id="ai-skill" toggleText={t('aip.skill')} isExpanded={rules} onToggle={(_e, v) => setRules(v)}>
+                <Stack hasGutter>
+                  <Content component="p">{t('aip.skill.text')}</Content>
+                  <CopyBlock text={info.skill} />
                 </Stack>
               </ExpandableSection>
             )}

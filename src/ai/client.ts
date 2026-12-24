@@ -21,6 +21,8 @@ export class AppClient {
   private nextId = 1;
   /** The version of the app it is or was connected to. */
   private version: string | null = null;
+  /** What the app gave when the person allowed this program: shown again when the connection was lost. Never written down. */
+  private pass: string | null = null;
 
   constructor(private readonly sessionFile: string, private readonly role: Role, private readonly lang: Lang = 'en') {}
 
@@ -79,7 +81,8 @@ export class AppClient {
           // The app proves itself first: a false one gets nothing it could use.
           if (typeof c.nonce !== 'string' || !NONCE.test(c.nonce) || !sameText(c.proof, proof(s.token, proofText('app', nonce, c.nonce, s.address)))) { resolve('NOT_ALLOWED'); socket.destroy(); return; }
           step = 'login';
-          socket.write(`${JSON.stringify({ proof: proof(s.token, proofText(this.role, nonce, c.nonce, s.address)), role: this.role })}\n`);
+          const text = proofText(this.role, nonce, c.nonce, s.address);
+          socket.write(`${JSON.stringify({ proof: proof(s.token, text), role: this.role, ...(this.pass ? { pass: proof(this.pass, text) } : {}) })}\n`);
           return;
         }
         if (step === 'login') {
@@ -90,6 +93,7 @@ export class AppClient {
           return;
         }
         const a = m as Answer;
+        if (typeof a.pass === 'string' && /^[0-9a-f]{64}$/.test(a.pass)) this.pass = a.pass;
         const f = this.pending.get(a.id);
         this.pending.delete(a.id);
         f?.(a.ok ? { ok: true, result: a.result } : { ok: false, error: a.error });
