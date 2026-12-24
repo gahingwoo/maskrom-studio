@@ -10,7 +10,9 @@ maskrom-studio 命令 [选项]
   images BOARD           开发板可用的固件、Windows 和 Armbian
   plan BOARD TASK        会写入和清除什么
   download BOARD TASK    下载并检查计划需要的文件
-  request BOARD TASK     在应用里请求执行，由人在那里开始
+  install BOARD TASK     装到开发板上：在应用里提出请求，由人在那里点“开始”，并等到结束
+  request BOARD TASK     与 install 相同
+  wait board             等到有处于 MaskROM 模式的开发板接上
   wait                   等待应用里的请求或任务结束
   withdraw               撤回还没有人确认的请求
   log                    任务日志的最后几行
@@ -27,18 +29,18 @@ maskrom-studio 命令 [选项]
   help [COMMAND]         本说明，或一个命令的说明
 
 选项
-  --json           用 JSON 回答；输出不是终端时默认如此
-  --text           用文字回答；在终端里默认如此
+  --json           用 JSON 回答，给脚本用
+  --text           用文字回答；默认如此
   --lang en|zh-CN  语言；省略时与应用相同
   --help           这个命令的说明
 
-退出码：0 完成，1 没有完成，2 用法不对，130 用 Ctrl+C 停止。
+退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，124 --timeout 到了，130 Ctrl+C。
 单个命令的说明：maskrom-studio help 命令
 --- exit 0
 
 $ maskrom-studio help request
 maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
-在应用里请求执行，由人在那里开始
+与 install 相同
 写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
 需要在应用里选择的内容（例如 Windows 文件），它也会等。
 在点“开始”之前结束命令，请求就会撤回。
@@ -48,8 +50,8 @@ maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] 
   --drive ID         要写入的卡或硬盘，编号见 devices
   --timeout SECONDS  超过这个时间就放弃
   --until-started    点了“开始”就结束，不等任务完成
-  --json             用 JSON 回答；输出不是终端时默认如此
-  --text             用文字回答；在终端里默认如此
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
   --lang en|zh-CN    语言；省略时与应用相同
   --help             这个命令的说明
 
@@ -63,8 +65,8 @@ maskrom-studio serial ports
 串口列表，以及启动日志是否打开
 
 选项
-  --json           用 JSON 回答；输出不是终端时默认如此
-  --text           用文字回答；在终端里默认如此
+  --json           用 JSON 回答，给脚本用
+  --text           用文字回答；默认如此
   --lang en|zh-CN  语言；省略时与应用相同
   --help           这个命令的说明
 
@@ -77,8 +79,8 @@ maskrom-studio serial request [PORT] [--speed BAUD] [--timeout SECONDS]
 选项
   --speed BAUD       省略时为 1500000
   --timeout SECONDS  超过这个时间就放弃
-  --json             用 JSON 回答；输出不是终端时默认如此
-  --text             用文字回答；在终端里默认如此
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
   --lang en|zh-CN    语言；省略时与应用相同
   --help             这个命令的说明
 
@@ -95,8 +97,8 @@ maskrom-studio serial read [--lines N] [--since N] [--follow] [--timeout SECONDS
   --since N          只要这个行号之后的内容（上次回答里的 next_since）
   --follow           一直读取，直到串口关闭或按 Ctrl+C
   --timeout SECONDS  超过这个时间就放弃
-  --json             用 JSON 回答；输出不是终端时默认如此
-  --text             用文字回答；在终端里默认如此
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
   --lang en|zh-CN    语言；省略时与应用相同
   --help             这个命令的说明
 
@@ -108,8 +110,8 @@ maskrom-studio serial release
 结束请求；已打开的串口保持打开
 
 选项
-  --json           用 JSON 回答；输出不是终端时默认如此
-  --text           用文字回答；在终端里默认如此
+  --json           用 JSON 回答，给脚本用
+  --text           用文字回答；默认如此
   --lang en|zh-CN  语言；省略时与应用相同
   --help           这个命令的说明
 
@@ -199,7 +201,7 @@ USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 
 Windows   Win11_23H2_Arm64.iso
 Firmware  0.6.3
 
-已准备好。提出请求：maskrom-studio request tspi3m windows
+已准备好。提出请求：maskrom-studio install tspi3m windows
 --- exit 0
 
 $ maskrom-studio plan tspi3m windows
@@ -249,7 +251,7 @@ $ maskrom-studio request tspi3m windows
 请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。
 没有完成: 应用里点了“不开始”，没有写入任何内容。 [REFUSED_BY_PERSON]
 不需要做什么。需要时再运行一次这个命令。
---- exit 1
+--- exit 5
 
 $ maskrom-studio request tspi3m upgrade --until-started
 已开始。等待结束：maskrom-studio wait
@@ -261,19 +263,66 @@ $ maskrom-studio request tspi3m upgrade
 --- stderr
 没有完成: 没有连接处于 MaskROM 模式的开发板。 [NO_BOARD]
 查看连接方法：maskrom-studio connect 开发板。请用能传数据的线，不要经过集线器。
---- exit 1
+--- exit 4
+
+$ maskrom-studio install tspi3m windows
+完成: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。
+正在进行: Write Windows 42%, 剩余 3 min
+--- exit 0
+
+$ maskrom-studio help install
+maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+装到开发板上：在应用里提出请求，由人在那里点“开始”，并等到结束
+写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
+需要在应用里选择的内容（例如 Windows 文件），它也会等。
+在点“开始”之前结束命令，请求就会撤回。
+应用没有打开时，这个命令会打开它。
+
+选项
+  --image ID         Armbian 映像，编号见 images；省略时用推荐的
+  --drive ID         要写入的卡或硬盘，编号见 devices
+  --timeout SECONDS  超过这个时间就放弃
+  --until-started    点了“开始”就结束，不等任务完成
+  --json             用 JSON 回答，给脚本用
+  --text             用文字回答；默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio install tspi3m windows
+  maskrom-studio install rock4d armbian --drive ID
+  maskrom-studio install tspi3m upgrade --until-started --timeout 600
+--- exit 0
+
+$ maskrom-studio wait board
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+--- stderr
+正在等待处于 MaskROM 模式的开发板。按 Ctrl+C 停止。
+--- exit 0
+
+$ maskrom-studio wait board --gone
+没有接着的开发板。
+--- stderr
+正在等待开发板被拔掉。按 Ctrl+C 停止。
+--- exit 0
 
 $ maskrom-studio request tspi3m upgrade
 --- stderr
 没有完成: 应用正忙于别的事情。 [APP_BUSY]
 详情: A request is open already.
 用“maskrom-studio status”查看，用“maskrom-studio wait”等它结束。命令行提出的请求可以撤回：maskrom-studio withdraw。
---- exit 1
+--- exit 6
 
 $ maskrom-studio wait
 --- stderr
 没有完成: 没有等待中的请求，也没有任务在运行。 [NOTHING_RUNNING]
-提出请求：maskrom-studio request 开发板 任务。
+提出请求：maskrom-studio install 开发板 任务。
 --- exit 1
 
 $ maskrom-studio wait
@@ -335,8 +384,8 @@ $ maskrom-studio explain NO_BOARD
 $ maskrom-studio status
 --- stderr
 没有完成: Maskrom Studio 没有运行，或者没有允许命令行连接。 [APP_NOT_REACHABLE]
-用“maskrom-studio open”启动它，然后在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”：命令行用的是同一个开关。
---- exit 1
+用“maskrom-studio open”启动它（install 会自己启动），然后在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”：命令行用的是同一个开关。
+--- exit 3
 
 $ maskrom-studio boards
 开发板  名称                      芯片    任务
@@ -346,10 +395,16 @@ rock4d  Radxa ROCK 4D             RK3576  armbian
 请在 Maskrom Studio 的窗口里点“允许”。
 --- exit 0
 
+$ maskrom-studio open
+--- stderr
+没有完成: 无法从这里启动 Maskrom Studio。 [CANNOT_OPEN_APP]
+请像打开其他应用一样打开它。
+--- exit 3
+
 $ maskrom-studio flash tspi3m
 --- stderr
 用法不对: 没有命令“flash”。
-没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio request 开发板 任务”提出请求，由人在窗口里点“开始”。
+没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio install 开发板 任务”提出请求，由人在窗口里点“开始”。
 --- exit 2
 
 $ maskrom-studio bords
@@ -385,6 +440,6 @@ $ maskrom-studio serial send x
 $ maskrom-studio request tspi3m upgrade --yes
 --- stderr
 用法不对: 没有选项 --yes。
-没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio request 开发板 任务”提出请求，由人在窗口里点“开始”。
+没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio install 开发板 任务”提出请求，由人在窗口里点“开始”。
 --- exit 2
 

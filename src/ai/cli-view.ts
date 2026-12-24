@@ -106,7 +106,7 @@ export const VIEWS: Record<string, View> = {
   end: (d, l) => sections(`${green(l, w('done', l))}: ${say(d.message)}\n${d.checked ? `${say(d.checked)}\n` : ''}`, (Array.isArray(d.next) ? d.next : []).map((x) => `- ${say(x)}\n`).join('')),
   log: (d, l) => (d.left_out ? `[${w('leftOut', l, { x: say(d.left_out) })}]\n` : '') + (list(d.lines).map((x) => `${logLine(x)}\n`).join('') || `${w('emptyLog', l)}\n`),
   serial: (d) => list(d.lines).map((x) => `${logLine(x)}\n`).join(''),
-  doctor: (d, l) => pairs([[w('running_', l), yesNo(d.app_running, l)], [w('reached', l), yesNo(d.connected, l)], [w('allowed', l), yesNo(d.allowed, l)], [w('appVersion', l), say(d.app_version) || w('unknown', l)], [w('cliVersion', l), say(d.command_line_version)]]),
+  doctor: (d, l) => pairs([[w('running_', l), yesNo(d.app_running, l)], [w('reached', l), yesNo(d.connected, l)], [w('allowed', l), yesNo(d.allowed, l)], [w('appVersion', l), say(d.app_version) || w('unknown', l)], [w('cliVersion', l), say(d.command_line_version)], [w('screen', l), d.display === undefined ? '' : yesNo(d.display, l)]]),
 };
 
 /** What get_progress says, in one line; `step` tells one thing from the next, `moves` whether it changes by itself. */

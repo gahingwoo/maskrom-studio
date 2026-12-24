@@ -10,7 +10,9 @@ Commands
   images BOARD           firmware, Windows and Armbian for the board
   plan BOARD TASK        what would be written and erased
   download BOARD TASK    download and check what the plan needs
-  request BOARD TASK     ask in the app to do it; a person starts it there
+  install BOARD TASK     put it on the board: asks in the app, where a person clicks Start, and waits for the end
+  request BOARD TASK     the same as install
+  wait board             wait until a board in MaskROM mode is connected
   wait                   wait until the request or job in the app has ended
   withdraw               take back a request nobody confirmed yet
   log                    the last lines of the job's log
@@ -27,18 +29,18 @@ Commands
   help [COMMAND]         this overview, or one command
 
 Options
-  --json           answer in JSON; the default when the output is no terminal
-  --text           answer in text; the default on a terminal
+  --json           answer in JSON, for scripts
+  --text           answer in text; the default
   --lang en|zh-CN  the language; the app's when left out
   --help           help for the command
 
-Exit code: 0 done, 1 not done, 2 wrong use, 130 stopped with Ctrl+C.
+Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 124 --timeout, 130 Ctrl+C.
 Help for one command: maskrom-studio help COMMAND
 --- exit 0
 
 $ maskrom-studio help request
 maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
-ask in the app to do it; a person starts it there
+the same as install
 A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
 What has to be chosen in the app, such as the Windows file, it waits for too.
 Ending the command before Start was clicked takes the request back.
@@ -48,8 +50,8 @@ Options
   --drive ID         the card or drive to write, from "devices"
   --timeout SECONDS  give up after so long
   --until-started    end when Start was clicked, not when the job is done
-  --json             answer in JSON; the default when the output is no terminal
-  --text             answer in text; the default on a terminal
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
   --lang en|zh-CN    the language; the app's when left out
   --help             help for the command
 
@@ -63,8 +65,8 @@ maskrom-studio serial ports
 the serial ports, and whether the boot log is open
 
 Options
-  --json           answer in JSON; the default when the output is no terminal
-  --text           answer in text; the default on a terminal
+  --json           answer in JSON, for scripts
+  --text           answer in text; the default
   --lang en|zh-CN  the language; the app's when left out
   --help           help for the command
 
@@ -77,8 +79,8 @@ ask in the app to open a port; a person opens it there
 Options
   --speed BAUD       1500000 when left out
   --timeout SECONDS  give up after so long
-  --json             answer in JSON; the default when the output is no terminal
-  --text             answer in text; the default on a terminal
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
   --lang en|zh-CN    the language; the app's when left out
   --help             help for the command
 
@@ -95,8 +97,8 @@ Options
   --since N          only lines after this number (next_since of the last answer)
   --follow           go on until the port is closed or Ctrl+C
   --timeout SECONDS  give up after so long
-  --json             answer in JSON; the default when the output is no terminal
-  --text             answer in text; the default on a terminal
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
   --lang en|zh-CN    the language; the app's when left out
   --help             help for the command
 
@@ -108,8 +110,8 @@ maskrom-studio serial release
 end the request; an open port stays open
 
 Options
-  --json           answer in JSON; the default when the output is no terminal
-  --text           answer in text; the default on a terminal
+  --json           answer in JSON, for scripts
+  --text           answer in text; the default
   --lang en|zh-CN  the language; the app's when left out
   --help           help for the command
 
@@ -199,7 +201,7 @@ Board on USB       RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
 Windows   Win11_23H2_Arm64.iso
 Firmware  0.6.3
 
-Ready. Ask for it with: maskrom-studio request tspi3m windows
+Ready. Ask for it with: maskrom-studio install tspi3m windows
 --- exit 0
 
 $ maskrom-studio plan tspi3m windows
@@ -249,7 +251,7 @@ $ maskrom-studio request tspi3m windows
 In the window of Maskrom Studio read what is erased, tick the box and click Start.
 Not done: "Do not start" was clicked in the app. Nothing was written. [REFUSED_BY_PERSON]
 Nothing to do. Run the command again when it is wanted.
---- exit 1
+--- exit 5
 
 $ maskrom-studio request tspi3m upgrade --until-started
 Started. Wait for the end with: maskrom-studio wait
@@ -261,19 +263,66 @@ $ maskrom-studio request tspi3m upgrade
 --- stderr
 Not done: No board in MaskROM mode is connected. [NO_BOARD]
 See how to connect it: maskrom-studio connect BOARD. Use a cable that carries data, and no hub.
---- exit 1
+--- exit 4
+
+$ maskrom-studio install tspi3m windows
+Done: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+In the window of Maskrom Studio read what is erased, tick the box and click Start.
+Working: Write Windows 42%, 3 min left
+--- exit 0
+
+$ maskrom-studio help install
+maskrom-studio install BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+put it on the board: asks in the app, where a person clicks Start, and waits for the end
+A person starts the write in the window of Maskrom Studio; this command waits for that and for the end.
+What has to be chosen in the app, such as the Windows file, it waits for too.
+Ending the command before Start was clicked takes the request back.
+When the app is closed, this command opens it.
+
+Options
+  --image ID         the Armbian image, from "images"; the recommended one when left out
+  --drive ID         the card or drive to write, from "devices"
+  --timeout SECONDS  give up after so long
+  --until-started    end when Start was clicked, not when the job is done
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio install tspi3m windows
+  maskrom-studio install rock4d armbian --drive ID
+  maskrom-studio install tspi3m upgrade --until-started --timeout 600
+--- exit 0
+
+$ maskrom-studio wait board
+Board on USB  RK3576 (TaishanPi 3M, CM5-IO): ready in MaskROM mode
+--- stderr
+Waiting for a board in MaskROM mode. Ctrl+C stops.
+--- exit 0
+
+$ maskrom-studio wait board --gone
+No board is connected.
+--- stderr
+Waiting until the board is unplugged. Ctrl+C stops.
+--- exit 0
 
 $ maskrom-studio request tspi3m upgrade
 --- stderr
 Not done: The app is busy with something else. [APP_BUSY]
 Details: A request is open already.
 See what it is with "maskrom-studio status", wait for it with "maskrom-studio wait". A request of the command line can be taken back: maskrom-studio withdraw.
---- exit 1
+--- exit 6
 
 $ maskrom-studio wait
 --- stderr
 Not done: No request is open and no job is running. [NOTHING_RUNNING]
-Ask for one: maskrom-studio request BOARD TASK.
+Ask for one: maskrom-studio install BOARD TASK.
 --- exit 1
 
 $ maskrom-studio wait
@@ -335,8 +384,8 @@ See how to connect it: maskrom-studio connect BOARD. Use a cable that carries da
 $ maskrom-studio status
 --- stderr
 Not done: Maskrom Studio is not running, or it does not let the command line in. [APP_NOT_REACHABLE]
-Start it with "maskrom-studio open". In its window turn on Help, AI assistant, "Let an AI assistant help": the command line uses the same switch.
---- exit 1
+Start it with "maskrom-studio open"; "install" starts it by itself. In its window turn on Help, AI assistant, "Let an AI assistant help": the command line uses the same switch.
+--- exit 3
 
 $ maskrom-studio boards
 Board   Name                      Chip    Tasks
@@ -346,10 +395,16 @@ rock4d  Radxa ROCK 4D             RK3576  armbian
 In the window of Maskrom Studio click Allow.
 --- exit 0
 
+$ maskrom-studio open
+--- stderr
+Not done: Maskrom Studio could not be started from here. [CANNOT_OPEN_APP]
+Open it like any other app.
+--- exit 3
+
 $ maskrom-studio flash tspi3m
 --- stderr
 Wrong use: There is no command "flash".
-No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio request BOARD TASK"; a person clicks Start in the window.
+No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio install BOARD TASK"; a person clicks Start in the window.
 --- exit 2
 
 $ maskrom-studio bords
@@ -385,6 +440,6 @@ Ask with "maskrom-studio serial request"; a person opens the port in the window.
 $ maskrom-studio request tspi3m upgrade --yes
 --- stderr
 Wrong use: There is no option --yes.
-No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio request BOARD TASK"; a person clicks Start in the window.
+No command starts a write, opens a port or confirms anything. Ask with "maskrom-studio install BOARD TASK"; a person clicks Start in the window.
 --- exit 2
 
