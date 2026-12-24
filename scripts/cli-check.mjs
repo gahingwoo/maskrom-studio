@@ -136,7 +136,17 @@ async function windows(setup, zip) {
     PowerShell: (...a) => run(PS, ['-NoProfile', '-Command', `maskrom-studio ${a.join(' ')}; exit $LASTEXITCODE`], fresh()),
     'PowerShell 7': (...a) => run('pwsh.exe', ['-NoProfile', '-Command', `maskrom-studio ${a.join(' ')}; exit $LASTEXITCODE`], fresh()),
   };
-  const install = (...a) => { const r = spawnSync(resolve(setup), ['/S', ...a], { stdio: 'inherit' }); if (r.status !== 0) check(false, `the installer (${r.status} ${r.error ?? ''})`); };
+  /** What Windows noted of a program that crashed: the module and the place in it. */
+  const crash = () => { try { return ps("Start-Sleep 3; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 1 -ErrorAction Stop | ForEach-Object { $_.Message }").trim(); } catch (e) { return `nothing noted (${String(e.message).split('\n')[0]})`; } };
+  const install = (...a) => {
+    const once = () => spawnSync(resolve(setup), ['/S', ...a], { stdio: 'inherit' });
+    let r = once();
+    // An access violation of the installer's own process. Seen once in about 40 starts, on ARM64 only (2026-12-24, before
+    // the command was on the PATH): its x86 code runs in Windows' emulation there. Said with what Windows knows of it, and
+    // tried once more, as a person does; a second one is a fault.
+    if (r.status === 0xc0000005) { console.log(`::warning::The installer crashed when it was started; tried once more. ${crash().replace(/\r?\n/g, ' | ')}`); r = once(); }
+    if (r.status !== 0) check(false, `the installer (${r.status} ${r.error ?? ''})`);
+  };
   const entries = (which = 'user') => rawPath(which).split(';').filter((e) => /maskrom-studio|Maskrom Studio/i.test(e));
 
   // The zip: the full path, and nothing on the PATH.
