@@ -124,9 +124,25 @@ Advanced mode has more:
 - Windows tests its devices once. You see a message only if something needs a
   look.
 - The folder **Rockchip Tools** has
-  **Self-test**, **Collect diagnostics**, **Fix SSH**, **Fix Wi-Fi** and help
-  with drivers.
+  **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.
+  With a driver package later than 0.8.3 it also has **Fix Wi-Fi**.
 - TaishanPi 3M: do not press the RECOVERY key after Windows has started. It is
   the power button of Windows, and with older firmware a short press shuts
   Windows down.
   [More](no-start.md#4-the-board-switched-off).
+
+## Update the drivers
+
+1. Connect a network cable. Download the driver package
+   `rockchip-drivers-arm64-VERSION.zip` from the
+   [latest release](https://github.com/gahingwoo/woa-rockchip/releases/latest)
+   and unpack it on the board.
+2. Open a Command Prompt as administrator in that folder and run this, with your
+   board in place of `tspi3m` (`cm5io`, `rock4d`, `tspi1m`, `tspi3m`, `tspi4m`):
+
+   ```
+   install.cmd /online tspi3m
+   shutdown /r /t 0
+   ```
+
+More about the drivers: [woa-rockchip](https://github.com/gahingwoo/woa-rockchip#readme).

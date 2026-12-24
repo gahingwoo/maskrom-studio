@@ -44,7 +44,6 @@ export const SOC = String.raw`$Soc = 'Rockchip'
 if ((Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction SilentlyContinue).ProcessorNameString -match 'RK\d{4}[A-Z]?') { $Soc = $Matches[0].ToUpper() }`;
 
 const DOCS = 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs';
-const WOA_DOCS = 'https://github.com/gahingwoo/woa-rockchip/blob/main/docs';
 
 export interface DesktopEntry {
   id: 'selftest' | 'monitor' | 'drivers' | 'diag' | 'ssh' | 'wifi' | 'docs';
@@ -83,7 +82,8 @@ export const DESKTOP_ENTRIES: DesktopEntry[] = [
     id: 'drivers', kind: 'url',
     name: { en: 'Drivers, install and update', 'zh-CN': '驱动安装与更新' },
     desc: { en: 'How to add or update a driver', 'zh-CN': '如何安装或更新驱动' },
-    url: { en: `${WOA_DOCS}/drivers.md`, 'zh-CN': `${WOA_DOCS}/drivers.zh-CN.md` },
+    // Our own page: the driver project renames its pages, and this link stays on the board.
+    url: { en: `${DOCS}/windows.md#update-the-drivers`, 'zh-CN': `${DOCS}/zh-CN/windows.md#${encodeURIComponent('更新驱动')}` },
   },
   {
     id: 'diag', kind: 'lnk',
