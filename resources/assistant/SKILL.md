@@ -32,6 +32,7 @@ only by the person, with Cancel in the app.
 | `plan_task`, `download` | Prepare; nothing is written |
 | `request_start`, `withdraw_request` | Ask the person; take it back |
 | `get_progress`, `read_log`, `explain_error` | What happened, and why |
+| `list_ports`, `request_port`, `read_serial`, `release_port` | The board's boot log, if a serial adapter is wired to it. The person opens the port and allows the reading |
 
 ## Never
 
@@ -48,6 +49,6 @@ only by the person, with Cancel in the app.
 ## A board that does not start
 
 A failed write does not break a board: it can be written again in flashing mode.
-Ask what the screen shows, then `get_status`. If the app gives you the board's
-boot log, read it from its end and look for the first error, not the last one.
+Ask what the screen shows, then `get_status`. With the board's boot log
+(`read_serial`) start from `board_is_at`, then read it from its end and look for the first error, not the last one.
 Tell the person what you think in plain words, and that you may be wrong.

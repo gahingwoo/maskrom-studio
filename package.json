@@ -21,7 +21,8 @@
     "shots:readme": "node scripts/readme-shots.mjs docs/imgs",
     "writer": "node scripts/build-writer.mjs",
     "test:webflash": "node --test test/webflash/*.test.js",
-    "rockusb": "node scripts/build-rockusb.mjs"
+    "rockusb": "node scripts/build-rockusb.mjs",
+    "serial": "node scripts/build-serial.mjs"
   },
   "dependencies": {
     "@balena/sudo-prompt": "9.2.1-workaround-windows-amperstand-in-username-0849e215b947987a643fe5763902aea201255534",
@@ -117,6 +118,10 @@
       {
         "from": "build-res/writer",
         "to": "writer"
+      },
+      {
+        "from": "build-res/serial",
+        "to": "serial"
       },
       {
         "from": "LICENSE",

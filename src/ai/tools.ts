@@ -48,6 +48,11 @@ export const TOOLS: Tool[] = [
   def('withdraw_request', 'Take the request back', false),
   def('get_progress', 'How far it is', true, { wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
   def('read_log', 'The log of the job', true, { lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES } }),
+  // The boot log (main/serial.ts). None of them opens or closes a port or sends to one: a person does the first two, and nothing does the last.
+  def('list_ports', 'Serial ports of this computer', true),
+  def('request_port', 'Ask the person to open a serial port', false, { port: { type: 'string', maxLength: 40 }, speed: { type: 'integer', minimum: 1200, maximum: 4_000_000 } }),
+  def('read_serial', 'The boot log from the serial port', true, { since: { type: 'integer', minimum: 0, maximum: 1_000_000_000 }, lines: { type: 'integer', minimum: 1, maximum: MAX_LOG_LINES }, wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS } }),
+  def('release_port', 'End the request for the serial port', false),
   def('explain_error', 'What a code means', true, { code: { type: 'string', maxLength: 40 } }, ['code']),
 ];
 

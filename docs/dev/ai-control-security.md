@@ -119,10 +119,11 @@ These cannot be closed inside the app, and the user documentation says so:
     the app's own log, with the plan id and without secrets.
 
 17. **The serial log is another permission.** "Allow" for an assistant does not
-    open it. It has a question of its own, ends with the connection, the port or
-    the click on Stop, and only reads: no tool sends a byte, a break or a line
-    state to the board, sets the speed, or picks the port. While an assistant may
-    read, the window shows it.
+    open it. It has a question of its own, holds for that very program (rule 12) and
+    for one opening of the port, and ends with the click on "Stop it" or a
+    minute after an assistant is gone. It only reads: no tool sends a byte, a
+    break or a line state to the board. An assistant can name a port and a
+    speed; the person picks and opens. While it may read, the window shows it.
 
 ## The serial log
 

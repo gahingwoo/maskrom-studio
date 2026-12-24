@@ -59,9 +59,11 @@ export async function chooseDevice(list: UsbChoice[], policy: UsbPolicy,
 }
 
 export function installUsbHandlers(session: Session, policy: UsbPolicy,
-  ask: (wc: WebContents, choices: UsbChoice[]) => Promise<string>): void {
+  ask: (wc: WebContents, choices: UsbChoice[]) => Promise<string>, serial?: { asking: boolean; seen(list: Electron.SerialPort[]): void }): void {
   session.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
     if (permission === 'usb') return policy.origins.includes(originOf(requestingOrigin));
+    // The list of serial ports, while the main process asks for it. No port is ever given out (below).
+    if (permission === 'serial') return !!serial?.asking && policy.origins.includes(originOf(requestingOrigin));
     // Nothing else the app does needs a permission.
     return false;
   });
@@ -69,6 +71,12 @@ export function installUsbHandlers(session: Session, policy: UsbPolicy,
   session.setDevicePermissionHandler((details) => {
     if (details.deviceType !== 'usb') return false;
     return allowedDevice(policy, details.origin, details.device as { vendorId?: number });
+  });
+
+  session.on('select-serial-port', (event, list, _wc, callback) => {
+    event.preventDefault();
+    serial?.seen(list);
+    callback('');
   });
 
   session.on('select-usb-device', (event, details, callback) => {

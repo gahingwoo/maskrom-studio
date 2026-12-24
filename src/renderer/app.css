@@ -143,6 +143,24 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 /* The question mark sits on the line of its word. */
 .help { vertical-align: baseline; }
 
+/* The boot log (serial-page.tsx): the log takes the height that is left and scrolls by itself; the page scrolls when it is too low. */
+.serial-page { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); height: 100%; min-height: 0; }
+.serial-page > * { flex: 0 0 auto; }
+.serial-page > .serial-log { flex: 1 0 14rem; height: 14rem; }
+.serial-log {
+  margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
+  background: var(--pf-t--global--background--color--secondary--default);
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm);
+}
+.serial-mark { color: var(--pf-t--global--text--color--subtle); font-style: italic; }
+@media (max-height: 640px) { .serial-page .step-lead { display: none; } .serial-page { gap: var(--pf-t--global--spacer--sm); } }
+.serial-port { flex: 1 1 16rem; max-width: 28rem; }
+.serial-search { flex: 1 1 12rem; max-width: 24rem; }
+.serial-bar { padding-block: var(--pf-t--global--spacer--xs); font-size: var(--pf-t--global--font--size--body--sm); }
+
 /* What an assistant or the command line called (assistant.tsx). */
 .ai-calls { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); }
 

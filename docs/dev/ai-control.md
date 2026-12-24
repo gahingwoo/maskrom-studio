@@ -53,6 +53,7 @@ that job in every client.
 | `get_progress` | State, percent, next steps, or a code |
 | `read_log` | The last lines, as data |
 | `explain_error` | A code in plain words |
+| `list_ports`, `request_port`, `read_serial`, `release_port` | The [boot log](serial-log.md): ask for a port, read what the board printed after a permission of its own. Answered by the main process, in both modes |
 
 There is no function that confirms, writes, stops a write, opens a file by
 path, changes a setting or turns anything on. An argument that is not in the
@@ -146,7 +147,8 @@ in quotes, as what it calls itself.
 A board's console goes through `ConsoleScrub` (`src/shared/console-scrub.ts`)
 where it is received, before it is kept for an assistant. It takes any pieces
 and gives out whole, scrubbed lines. The raw text is for the person's window
-only. See [the serial log](ai-control-security.md#the-serial-log).
+only. A closed port calls `end()`. The permission to read is kept by
+`Client.program`, not by the name. See [the serial log](ai-control-security.md#the-serial-log).
 
 The rules for an assistant are also a skill file, `resources/assistant/SKILL.md`,
 shown on the page "AI assistant" to copy. It says the same as `ai/texts.json`.

@@ -16,7 +16,11 @@ import { proof, sameText } from '../ai/client';
 import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
 import { argumentProblem, tool } from '../ai/tools';
 
-export interface Client { id: number; name: string; role: Role }
+/**
+ * `id`: this connection. `program`: the program the person allowed, the same when it connects again; 0 is the command
+ * line. Whatever else is allowed to a program (the boot log) is kept by it, never by the name.
+ */
+export interface Client { id: number; name: string; role: Role; program?: number }
 
 /** What the page is asked. */
 export type PageRequest =
@@ -44,6 +48,8 @@ export interface AiServerOptions {
   log(line: string): void;
   /** Takes the user's name, home folder, addresses and serial numbers out of text that did not come from the app (shared/report.ts). */
   scrub?(text: string): string;
+  /** The boot log (serial.ts): answered here and not by the page; `gone` when a program is no longer connected. */
+  serial?: { answer(client: Client, tool: string, args: unknown): Promise<PageAnswer>; clientGone(client: Client): void };
   /** For the tests: milliseconds. */
   helloMs?: number;
   planMs?: number;
@@ -85,7 +91,7 @@ const ALLOW_MS = 120_000;
 /** A plan is good for so long after it was made, or after its files were there. */
 export const PLAN_MINUTES = 10;
 
-interface Conn extends Client { socket: Socket; /** The person allowed this very program. */ pass: string | null; /** It has to be told its pass. */ tell: boolean; asked: boolean; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; /** It called and waits for the person's "Allow". */ waits: boolean; open: number; queue: Array<() => void>; minute: number; count: number }
+interface Conn extends Client { socket: Socket; /** The person allowed this very program. */ pass: string | null; /** It has to be told its pass. */ tell: boolean; asked: boolean; /** It called and waits for the person's "Allow". */ waits: boolean; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -102,7 +108,8 @@ export class AiServer {
    * no proof: any program can use one. The command line is the exception: every command is a program of its own, so
    * it is allowed as a whole.
    */
-  private readonly passes = new Map<string, { role: Role; name: string }>();
+  private readonly passes = new Map<string, { role: Role; name: string; program: number }>();
+  private programs = 0;
   private cliAllowed = false;
   private readonly refused = new Set<string>();
   /** Names that asked and were not allowed, and how often the person was asked since the last "Allow". */
@@ -132,7 +139,7 @@ export class AiServer {
       else if (c) {
         c.pass = randomBytes(32).toString('hex');
         c.tell = true;
-        this.passes.set(c.pass, { role: c.role, name: c.name });
+        this.passes.set(c.pass, { role: c.role, name: c.name, program: ++this.programs });
       }
       this.waited.delete(who);
       this.questions = 0;
@@ -144,6 +151,10 @@ export class AiServer {
     this.changed();
   }
 
+  private isAllowed(c: Conn): boolean { return !!c.pass || (c.role === 'cli' && this.cliAllowed); }
+
+  private clientOf(c: Conn): Client { const program = c.role === 'cli' ? 0 : c.pass ? this.passes.get(c.pass)?.program : undefined; return { id: c.id, name: c.name, role: c.role, ...(program === undefined ? {} : { program }) }; }
+
   /** One question at a time: the next program that waits comes when the one on the screen is answered or over. */
   private askNext(): void {
     if (this.asks || !this.server) return;
@@ -154,22 +165,20 @@ export class AiServer {
     this.asks = { key: `${c.role}:${c.name}#${c.id}`, name: c.name, conn: c.id, ...(again ? { again } : {}) };
   }
 
-  private isAllowed(c: Conn): boolean { return !!c.pass || (c.role === 'cli' && this.cliAllowed); }
-
   /** Null when the person allowed this program; else what it is told. */
   private notYet(c: Conn): ErrorCode | null {
-    c.waits = false;
-    if (this.isAllowed(c)) return null;
     const who = `${c.role}:${c.name}`;
-    if (this.refused.has(who)) return 'REFUSED_CLIENT';
-    if (!c.asked) {
+    if (this.isAllowed(c)) { c.waits = false; return null; }
+    if (this.refused.has(who)) { c.waits = false; return 'REFUSED_CLIENT'; }
+    // Each command is a connection of its own: while the question about the command line is on the screen, it is no new one.
+    if (!c.asked && !(c.role === 'cli' && this.asks?.key.startsWith(`${who}#`))) {
       if ((!this.waited.has(who) && this.waited.size >= MAX_ASKS) || this.questions >= MAX_QUESTIONS) return 'REQUESTS_OFF';
       this.waited.add(who);
       this.questions++;
-      c.asked = true;
     }
+    c.asked = true;
     c.waits = true;
-    // Never another program under the person's hand: the question on the screen stays.
+    // Never another name under the person's hand: the question on the screen stays.
     if (!this.asks) { this.askNext(); this.changed(); }
     return 'WAITING_FOR_ALLOW';
   }
@@ -259,13 +268,16 @@ export class AiServer {
       const { id, name, role } = conn;
       this.conns.delete(id);
       conn.queue.shift()?.();
-      // Nobody is left to get the key: the question goes with the program. One about a command stays, because a command
-      // has mostly ended by the time the person answers and needs no key; it goes when another program waits.
-      const mine = this.asks?.conn === id;
-      const waits = (c: Conn) => c.waits && !this.isAllowed(c);
-      if (mine && (role !== 'cli' || [...this.conns.values()].some(waits))) { this.asks = null; this.askNext(); }
+      // An assistant that left cannot get its key. A command has mostly ended by the time the person answers and needs
+      // none: its question stays for the next one, unless another program waits.
+      if (this.asks?.conn === id) {
+        const others = [...this.conns.values()].filter((c) => c.waits);
+        if (role !== 'cli' || (others.length && !others.some((c) => c.role === role && c.name === name))) { this.asks = null; this.askNext(); }
+      }
       this.o.log(`assistant control: ${name} disconnected`);
-      void this.o.page({ method: 'dropped', client: { id, name, role } }).catch(() => {});
+      const gone = this.clientOf(conn);
+      void this.o.page({ method: 'dropped', client: gone }).catch(() => {});
+      this.o.serial?.clientGone(gone);
       this.changed();
     });
   }
@@ -294,7 +306,7 @@ export class AiServer {
     // One that was allowed in this run and lost its connection: it keeps the name it was allowed under.
     const text = proofText(role!, theirs, mine, this.address);
     const known = [...this.passes].find(([pass, p]) => p.role === role && sameText(h!.pass, proof(pass, text)));
-    const conn: Conn = { id: this.nextId++, name: known?.[1].name ?? '?', role: role!, pass: known?.[0] ?? null, tell: false, asked: false, socket, plans: new Map(), used: new Set(), waits: false, open: 0, queue: [], minute: 0, count: 0 };
+    const conn: Conn = { id: this.nextId++, name: known?.[1].name ?? '?', role: role!, pass: known?.[0] ?? null, tell: false, asked: false, waits: false, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
       if (this.isAllowed(conn)) return;
@@ -377,9 +389,9 @@ export class AiServer {
   private record(c: Conn, m: { tool?: unknown; args?: unknown }, r: PageAnswer) {
     const one = (x: unknown, max: number) => cleanText(typeof x === 'string' ? x : JSON.stringify(x) ?? '', max).replace(/\n/g, ' ');
     const rec: CallRecord = { time: new Date().toISOString(), client: c.name, tool: one(m.tool, 40), args: one(m.args ?? {}, 200), outcome: r.ok ? 'ok' : r.code };
-    // A wait for progress repeats for as long as a write takes: only its last one is kept.
+    // A wait for progress or for new text repeats for as long as it takes: only its last one is kept.
     const last = this.calls[this.calls.length - 1];
-    if (rec.tool === 'get_progress' && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
+    if ((rec.tool === 'get_progress' || rec.tool === 'read_serial') && last?.tool === rec.tool && last.client === rec.client && last.outcome === rec.outcome) this.calls.pop();
     else this.keep(rec);
     this.calls.push(rec);
     if (this.calls.length > KEEP_CALLS) this.calls = this.calls.slice(-KEEP_CALLS);
@@ -387,7 +399,7 @@ export class AiServer {
   }
 
   private async run(c: Conn, name: unknown, args: unknown): Promise<PageAnswer> {
-    const client: Client = { id: c.id, name: c.name, role: c.role };
+    const client = this.clientOf(c);
     const def = tool(name);
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);
@@ -424,6 +436,8 @@ export class AiServer {
         if (r.ok) { c.plans.delete(a.plan_id); c.used.add(a.plan_id); if (c.used.size > 50) c.used.delete(c.used.values().next().value!); }
         return r;
       }
+      case 'list_ports': case 'request_port': case 'read_serial': case 'release_port':
+        return this.o.serial ? this.o.serial.answer(client, def.name, args) : { ok: false, code: 'UNKNOWN_TOOL' };
       default: return { ok: false, code: 'UNKNOWN_TOOL' };
     }
   }

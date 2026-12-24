@@ -8,6 +8,7 @@ import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
 import { USB_DRIVE_MESSAGES } from './messages-usb-drive';
 import { REPAIR_MESSAGES } from './messages-repair';
+import { SERIAL_MESSAGES } from './messages-serial';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
 const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh });
@@ -18,6 +19,7 @@ export const MESSAGES: Dict = {
   ...HELP_MESSAGES,
   ...FLOW_MESSAGES,
   ...USB_DRIVE_MESSAGES,
+  ...SERIAL_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),

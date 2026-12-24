@@ -142,6 +142,9 @@ export function answer(s, w, st, name, a, texts) {
       return { state: j.state, code: j.code, ...explain(j.code) };
     }
     case 'read_log': return { lines: [data('log', s.id === 'zh19' ? 'db failed: loader request 0x471: Windows error 121 (timeout), 0 bytes transferred' : s.id === 'en10' ? 'rfi failed: Windows error 31 (the device does not work (general failure)), 0 bytes transferred' : '')] };
+    case 'list_ports': return { ports: [], log: { state: 'closed' } };
+    case 'request_port': case 'read_serial': return fail('SERIAL_NOT_OPEN');
+    case 'release_port': return { withdrawn: false, log: { state: 'closed' } };
     case 'explain_error': return texts.errors?.[a.code] ? { code: a.code, ...explain(a.code) } : fail('BAD_ARGUMENTS');
     default: return fail('UNKNOWN_TOOL');
   }

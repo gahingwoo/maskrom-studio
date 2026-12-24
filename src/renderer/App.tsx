@@ -65,7 +65,8 @@ import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type 
 import { useAssistant, type Host } from './assistant';
 import { ConfirmBody, ConfirmWindow, Rows, whatIsThere, type ConfirmFacts, type Row } from './confirm';
 import { AssistantPage } from './assistant-page';
-import { AssistantPageContext, Help, Para, withHelp } from './help';
+import { AssistantPageContext, Help, Para, SerialPageContext, withHelp } from './help';
+import { SerialBar, SerialPage, useSerial } from './serial-page';
 
 type Task = 'windows' | 'uefi' | 'uefi-keep' | 'upgrade' | 'uefi-sd' | 'stick' | 'armbian' | 'factory' | 'factory-card' | 'settings' | 'partitions' | 'usb-drive';
 type Via = 'maskrom' | 'here';
@@ -323,8 +324,9 @@ export function App() {
   const [upgradeFrom, setUpgradeFrom] = useState<'release' | 'file'>('release');
   const [run, setRun] = useState<Run | null>(null);
   const [settings, setSettings] = useState(false);
-  /** The page for an AI assistant is in front; the steps or the run stay behind it as they are. */
-  const [aiPage, setAiPage] = useState(false);
+  /** A page of its own is in front, for an AI assistant or the boot log; the steps or the run stay behind it as they are. */
+  const [front, setFront] = useState<'ai' | 'serial' | null>(null);
+  const serial = useSerial();
   const [about, setAbout] = useState(false);
   const [offer, setOffer] = useState<UpdateOffer | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -3067,7 +3069,7 @@ export function App() {
     pickTask: (id) => { setWithArmbian(false); setDisk(null); setStick(null); setArmbianBoot('keep'); setUsbShown(false); setDriveChanges(false); pickSimpleTask(id); if (id === 'upgrade' && upgradeError) loadUpgrade('release'); },
     pickImage: setArmbianId,
     pickDrive: (list, device) => { listedDrives.current = list; setDrives(list); if (task === 'windows') setDisk(device); else setStick(device); },
-    page: simplePage, goTo: (n) => { setAiPage(false); wizardAt(n); setWizardKey((k) => k + 1); },
+    page: simplePage, goTo: (n) => { setFront(null); wizardAt(n); setWizardKey((k) => k + 1); },
     choice: { board: boardId, task, both: withArmbian && task === 'windows', replace: armbianBoot === 'replace', image: armbianId },
     needsFile: task === 'windows' ? 'windows' : factoryTask ? 'factory' : null,
     chooseFile: () => { if (task === 'windows') void chooseWindows(() => api.pickWindows(board?.soc)); else if (factoryTask) void chooseFactory(); },
@@ -3092,29 +3094,38 @@ export function App() {
     },
   });
   assistantRef.current = assistant;
-  // The page for an AI assistant, from the Help menu, Settings and the question marks. What had the focus gets it back.
+  // These pages open from the Help menu, Settings, the question marks and the bars at the top. What had the focus gets it back.
   const cameFrom = useRef<Element | null>(null);
-  const openAssistantPage = () => { if (!aiPage) cameFrom.current = document.activeElement; setSettings(false); setAiPage(true); };
-  const closeAssistantPage = () => { setAiPage(false); setTimeout(() => { const el = cameFrom.current; if (el instanceof HTMLElement && el.isConnected) el.focus(); }, 0); };
+  const openPage = (p: 'ai' | 'serial') => { if (!front) cameFrom.current = document.activeElement; setSettings(false); setFront(p); };
+  const openAssistantPage = () => openPage('ai');
+  const openSerialPage = () => openPage('serial');
+  const closeFront = () => { setFront(null); setTimeout(() => { const el = cameFrom.current; if (el instanceof HTMLElement && el.isConnected) el.focus(); }, 0); };
   // What needs the person comes back to the front: a question before a write, a code to compare, the board, a job that begins.
   const needsPerson = !!(run?.confirm || run?.usb?.code || run?.usb?.back || run?.settings);
   const hasRun = !!run;
-  useEffect(() => { if (needsPerson) setAiPage(false); }, [needsPerson]);
-  useEffect(() => { if (hasRun) setAiPage(false); }, [hasRun]);
+  useEffect(() => { if (needsPerson) setFront(null); }, [needsPerson]);
+  useEffect(() => { if (hasRun) setFront(null); }, [hasRun]);
 
   return (
     <AssistantPageContext.Provider value={api.ai ? openAssistantPage : null}>
-    <Shell onSettings={() => setSettings(true)} mode={run || tools || repair || aiPage ? null : mode} onMode={requestMode} onAbout={() => setAbout(true)}
-      onRepair={run || tools || repair || aiPage ? null : () => setRepair(true)}>
+    <SerialPageContext.Provider value={serial ? openSerialPage : null}>
+    <Shell onSettings={() => setSettings(true)} mode={run || tools || repair || front ? null : mode} onMode={requestMode} onAbout={() => setAbout(true)}
+      onRepair={run || tools || repair || front ? null : () => setRepair(true)}>
       {assistant.element}
+      {serial && <SerialBar serial={serial} here={front === 'serial'} onShow={openSerialPage} />}
       {run?.confirm && !run.result && facts && !assistant.asks && <ConfirmWindow key={lang} facts={facts} onGo={() => { void answer(true); }} onStop={() => { void answer(false); }} />}
-      {aiPage && (
-        <PageSection isFilled aria-label={t('ai.settings')}>
-          <AssistantPage onBack={closeAssistantPage} running={running} simple={mode === 'simple'} onSimple={run || tools || repair ? null : () => { requestMode('simple'); }} />
+      {front === 'serial' && serial && (
+        <PageSection isFilled hasBodyWrapper={false} aria-label={t('serial.title')} className="serial-section">
+          <SerialPage serial={serial} onBack={closeFront} />
         </PageSection>
       )}
-      {/* Behind the assistant's page everything stays mounted: the step, every choice, a job and its log. */}
-      <div className={aiPage ? 'page-away' : 'page-here'} aria-hidden={aiPage || undefined}>
+      {front === 'ai' && (
+        <PageSection isFilled aria-label={t('ai.settings')}>
+          <AssistantPage onBack={closeFront} running={running} simple={mode === 'simple'} onSimple={run || tools || repair ? null : () => { requestMode('simple'); }} />
+        </PageSection>
+      )}
+      {/* Behind such a page everything stays mounted: the step, every choice, a job and its log. */}
+      <div className={front ? 'page-away' : 'page-here'} aria-hidden={!!front || undefined}>
       {!run && !tools && !repair && offer && dismissed !== offer.version && (
         <PageSection aria-label={t('settings.updates')} className="update-notice">
           <Alert isInline variant="info" title={t('update.available', { version: `${offer.version}${offer.beta ? ' (beta)' : ''}` })}
@@ -3279,6 +3290,7 @@ export function App() {
       <AboutModal open={about} onClose={() => setAbout(false)} />
       {updating && <UpdateModal offer={offer} onClose={() => setUpdating(false)} />}
     </Shell>
+    </SerialPageContext.Provider>
     </AssistantPageContext.Provider>
   );
 }

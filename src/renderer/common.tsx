@@ -21,7 +21,7 @@ import type { CacheInfo } from '../main/cache';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import type { Theme } from './theme';
-import { AssistantPageContext, Help, Para } from './help';
+import { AssistantPageContext, Help, Para, SerialPageContext } from './help';
 import { boardNames } from '../shared/board-name';
 import { useI18n } from './i18n';
 import { LANG_NAMES, LANGS, type T } from '../shared/i18n';
@@ -96,12 +96,14 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const assistant = useContext(AssistantPageContext);
+  const serial = useContext(SerialPageContext);
   const docs = docsUrl(lang);
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen} onSelect={() => setOpen(false)} popperProps={{ position: 'end' }}
       toggle={(ref) => <MenuToggle ref={ref} id="help-toggle" variant="plainText" icon={<QuestionCircleIcon />} isExpanded={open} onClick={() => setOpen(!open)}>{t('menu.help')}</MenuToggle>}>
       <DropdownList>
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
+        {serial && <DropdownItem id="help-serial" onClick={serial}>{t('serial.title')}</DropdownItem>}
         <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
         <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
         {onRepair && <DropdownItem id="help-repair" onClick={onRepair}>{t('menu.help.repair')}</DropdownItem>}

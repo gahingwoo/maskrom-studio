@@ -8,6 +8,10 @@ New:
   downloads and prepares a write. Only your click in the app starts it. Off
   until you turn it on:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
+- Boot log (Help menu): what the board prints on its serial port while it
+  starts, where it is or where it stopped, with search and save. The app only
+  reads. An assistant can ask for it; you open the port, and you decide
+  whether it may read.
 - The same functions on the command line, with JSON answers:
   `maskrom-studio status`, `boards`, `plan`, `progress`, `doctor`. It works
   beside an assistant. A write still needs your click in the app.

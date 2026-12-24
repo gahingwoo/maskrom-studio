@@ -37,6 +37,7 @@ Linux.
 - [The factory system](docs/factory.md) back on the eMMC, or on an SD card.
 - [Partitions](docs/partitions.md): back up, write and erase.
 - [Repair Windows](docs/repair-windows.md) on the board: logs, drivers, SSH key.
+- [The boot log](docs/boot-log.md) from the board's serial port, and where the start stopped.
 - [An AI assistant](docs/ai-assistant.md) can guide you.
 
 Everything written is read back, as far as the board can be read. What needs
@@ -59,7 +60,8 @@ licence.
   [Windows + Armbian design](docs/dev/hybrid-and-presets.md),
   [testing](docs/dev/testing.md), [board session](docs/dev/hardware-test.md),
   [releasing](docs/dev/release.md),
-  [AI assistants](docs/dev/ai-control.md) and their [security](docs/dev/ai-control-security.md)
+  [AI assistants](docs/dev/ai-control.md) and their [security](docs/dev/ai-control-security.md),
+  [boot log](docs/dev/serial-log.md)
 
 A fork of [Roxora Imager](https://github.com/roxora-os/imager), keeping its
 history; the `upstream` remote points there. The board list and firmware

@@ -152,6 +152,9 @@ describe('the gate', () => {
     r.drop();
     await until(() => r.server.state().clients.length === 0);
     expect(code(await c.call('list_boards')), 'the same one again').toBe('ok');
+    const boards = r.asked.filter((x) => x.method === 'boards').map((x) => x.client);
+    expect(boards.map((x) => x.program)).toEqual([1, 1]);
+    expect(boards[0].id).not.toBe(boards[1].id);
     c.close();
     await until(() => r.server.state().clients.length === 0);
     const got: string[] = [];
@@ -209,6 +212,9 @@ describe('the gate', () => {
       c.close();
       await until(() => r.server.state().clients.length === 0);
     }
+    // What else a program may do is kept by its number: the same after a lost connection, another for another program.
+    const seen = r.asked.filter((x) => x.method === 'boards').map((x) => x.client.program);
+    expect(new Set(seen).size).toBe(14);
     const last: string[] = [];
     for (let i = 0; i < 12; i++) {
       const c = r.client('Claude');
@@ -336,7 +342,7 @@ describe('the gate', () => {
     const name = () => r.server.state().asks?.name;
     for (const x of [a, b, c, b, a]) expect(code(await x.call('list_boards'))).toBe('WAITING_FOR_ALLOW');
     expect(name()).toBe('Claude');
-    r.server.allow(`cli:command line#${r.server.state().clients.find((x) => x.name === 'command line')!.id}`, true);
+    r.server.allow('cli:command line#2', true);
     expect(code(await b.call('list_boards')), 'an answer for one that is not shown counts for nothing').toBe('WAITING_FOR_ALLOW');
     r.server.allow(r.server.state().asks!.key, true);
     expect(name(), 'then the next, without another call').toBe('command line');
@@ -350,7 +356,7 @@ describe('the gate', () => {
     // An assistant under the name of the command line is another program.
     a.close();
     await until(() => r.server.state().clients.length === 1);
-    expect(code(await r.client('other').call('list_boards')), 'asked for itself, not refused as the command was').toBe('WAITING_FOR_ALLOW');
+    expect(code(await r.client('other').call('list_boards')), 'asked about, not refused with the other one').toBe('WAITING_FOR_ALLOW');
   });
 
   it('a client that is killed ends alone: the page is told which one, and the others go on', async () => {

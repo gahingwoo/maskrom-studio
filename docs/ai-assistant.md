@@ -75,7 +75,7 @@ and MAC addresses, serial numbers.
 
 ### The boot log of a board
 
-The assistant can read the boot log only after you allow that too. It then gets
+The assistant can read the [boot log](boot-log.md) only after you allow that too. It then gets
 the lines the board printed, without what is listed above. Setup programs that
 fill the whole screen are left out. It cannot type anything to the board.
 
