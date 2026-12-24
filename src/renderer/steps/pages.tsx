@@ -8,7 +8,6 @@ import { maxBuild } from '../../shared/windows-version';
 import { StepPage } from '../common';
 import { withHelp } from '../help';
 import { useI18n } from '../i18n';
-import { roomRef } from '../motion';
 import { DriveChoice } from '../usb-drive';
 import { useJobView, type JobView } from '../use-job';
 import { BoardStep } from './board';
@@ -97,7 +96,7 @@ export function JobWizard({ startAt, onPage, onStart, wait = null }: { wait?: st
         const page = PAGES[p.id], last = i === j.pages.length - 1;
         return (
           <WizardStep key={p.id} name={t(page.name)} id={p.id} isDisabled={!p.open} footer={last ? <StartFooter wait={wait} onStart={() => { J.change({ understood: false }); onStart(); }} /> : <NextFooter on={p.next} why={p.why && J.say(p.why)} first={i === 0} />}>
-            {(i === 0 || j.facts.board) && <StepPage key={p.id} title={t(page.name)} {...(page.lead ? { lead: page.lead(J, t) } : {})}><div className="step-parts" ref={roomRef}>{page.steps.map((Step, n) => <div key={n} className="step-part"><Step amount={amount} /></div>)}</div></StepPage>}
+            {(i === 0 || j.facts.board) && <StepPage key={p.id} title={t(page.name)} {...(page.lead ? { lead: page.lead(J, t) } : {})}><div className="step-parts">{page.steps.map((Step, n) => <div key={n} className="step-part"><Step amount={amount} /></div>)}</div></StepPage>}
           </WizardStep>
         );
       })}

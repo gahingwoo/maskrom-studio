@@ -11,7 +11,7 @@ import { CHANNELS, type Channel } from '../shared/channel';
 import { AssistantPageContext, Para, SerialPageContext, withHelp } from './help';
 import { ExternalItem, ExternalLink } from './external';
 import { useI18n } from './i18n';
-import { Leaving, useEnter } from './motion';
+import { Leaving } from './motion';
 import { between, LANG_NAMES, LANGS } from '../shared/i18n';
 
 declare global {
@@ -143,9 +143,8 @@ function LangModal({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () =
 export function StepPage({ title, lead, notices, children }: {
   title: string; lead?: React.ReactNode; notices?: React.ReactNode; children?: React.ReactNode;
 }) {
-  const box = useEnter<HTMLDivElement>();
   return (
-    <Stack hasGutter className="step" ref={box}>
+    <Stack hasGutter className="step">
       <StackItem>
         <Title headingLevel="h2">{title}</Title>
         {lead && <Para className="step-lead">{lead}</Para>}

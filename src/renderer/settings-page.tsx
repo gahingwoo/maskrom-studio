@@ -15,7 +15,7 @@ import { api, BUILD, ModeToggle, type UiMode } from './common';
 import { ExternalLink, ReportLink } from './external';
 import { Para } from './help';
 import { useI18n } from './i18n';
-import { Leaving, roomRef, useEnter } from './motion';
+import { Leaving } from './motion';
 import { PageHead } from './page-head';
 import type { Theme } from './theme';
 import { Fact, UpdateAction, UpdatesPage, UpdateState, versionLine, type Updates } from './updates';
@@ -68,24 +68,18 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
         </SidebarPanel>
         <SidebarContent>
           <TabContent key={now.id} id={`settings-panel-${now.id}`} eventKey={now.id} activeKey={now.id} aria-labelledby={`pf-tab-${now.id}-settings`} className="settings-panel">
-            <Panel>
+            <Stack hasGutter>
               <div className={now.lead ? '' : 'no-lead'}>
                 <Title headingLevel="h2" size="xl">{now.name}</Title>
                 {now.lead && <Para className="step-lead">{now.lead}</Para>}
               </div>
               {now.page()}
-            </Panel>
+            </Stack>
           </TabContent>
         </SidebarContent>
       </Sidebar>
     </PageSection>
   );
-}
-
-/** What stands beside the tabs; it fades in when another tab is chosen. */
-function Panel({ children }: { children: ReactNode }) {
-  const box = useEnter<HTMLDivElement>();
-  return <div ref={box}><Stack hasGutter ref={roomRef}>{children}</Stack></div>;
 }
 
 function General({ s, set, theme, setTheme, mode, onMode }: { s: AppSettings; set: (patch: Partial<AppSettings>) => Promise<unknown>; theme: Theme; setTheme: (t: Theme) => void; mode: UiMode | null; onMode: (m: UiMode) => void }) {

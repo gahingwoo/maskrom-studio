@@ -158,15 +158,9 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
 .pf-v6-c-wizard__nav-link, .pf-v6-c-wizard__nav-link::before, .pf-v6-c-wizard__nav-link-main { transition: background-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default), color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
 .pf-v6-c-menu { transition: opacity var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--decelerate); }
 @starting-style { .pf-v6-c-menu { opacity: 0; } }
-/* An expandable section opens its room while PatternFly fades what is in it. */
-.pf-v6-c-expandable-section:not(.pf-m-truncate) { transition-delay: 0s; transition-duration: var(--room); --room: var(--pf-t--global--motion--duration--fade--default); }
-.pf-v6-c-expandable-section:not(.pf-m-truncate) > .pf-v6-c-expandable-section__content {
-  interpolate-size: allow-keywords; height: 0; max-height: none; overflow: clip;
-  transition: opacity var(--room) var(--pf-t--global--motion--timing-function--default), translate var(--room) var(--pf-t--global--motion--timing-function--default),
-    height var(--room) var(--pf-t--global--motion--timing-function--default), visibility 0s var(--room), overflow 0s;
-  transition-behavior: allow-discrete;
-}
-.pf-v6-c-expandable-section.pf-m-expanded:not(.pf-m-truncate) > .pf-v6-c-expandable-section__content { height: auto; overflow: visible; transition-delay: 0s, 0s, 0s, 0s, var(--room); }
+/* An expandable section's room is motion.ts's; the gap above it goes along. */
+.pf-v6-c-expandable-section:not(.pf-m-truncate) { transition-delay: 0s; transition-duration: var(--pf-t--global--motion--duration--fade--default); }
+.pf-v6-c-expandable-section:not(.pf-m-truncate) > .pf-v6-c-expandable-section__content { transition: none; translate: none; }
 /* A scroll bar that comes with a longer page takes no room from it: the room is always kept. The steps scroll in a column of their own. */
 .pf-v6-c-page__main:has(> .pf-m-limit-width, > .page-here > .page-here > .pf-m-limit-width), .pf-v6-c-wizard__main { scrollbar-gutter: stable; }
 

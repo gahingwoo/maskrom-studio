@@ -56,13 +56,16 @@ describe('a write that goes on', () => {
     await p.click('#board-tspi3m'); await p.next(); await p.click('#task-stick'); await p.next();
     await p.click('[id="stick-/dev/sdy"]'); await p.click('#review-understood'); await p.next();
     await p.until(() => p.$('.pf-v6-c-progress'), 'the run');
-    return { p, to: async (n: number) => { progress({ stage: 'write', bytes: n, total: 100 }); await p.until(() => p.$(`.pf-v6-c-progress__bar[aria-valuenow="${n}"]`), `${n} %`); }, end: async (r: JobResult) => { end(r); await p.until(() => !/%/.test(pill(p) ?? ''), 'the end'); } };
+    return { p, to: async (n: number, stage: JobProgress['stage'] = 'write') => { progress({ stage, bytes: n, total: 100 }); await p.until(() => p.$(`.pf-v6-c-progress__bar[aria-valuenow="${n}"]`), `${n} %`); }, end: async (r: JobResult) => { end(r); await p.until(() => !/%/.test(pill(p) ?? ''), 'the end'); } };
   };
   it('is left and found again: one write, its measure, no second one beside it', async () => {
     const { p, to, end } = await start();
     const said = () => p.$('#task-said')!.textContent;
     await to(10); expect([pill(p), said()]).toEqual([null, '']);
     await p.click('#home'); await p.until(() => p.$('#board-tspi3m'), 'the first step');
+    // What is written to a card or drive is downloaded and unpacked in the same bar before.
+    await to(20, 'download'); expect(pill(p)).toBe(`${en('pill.get')}20%`);
+    await to(30, 'decompress'); expect(pill(p)).toBe(`${en('pill.prepare')}30%`);
     await to(42); expect(pill(p)).toBe(`${en('pill.write')}42%`);
     const words = said(); await to(43); expect(said(), 'numbers are not read out').toBe(words);
     // Another job up to its last button.

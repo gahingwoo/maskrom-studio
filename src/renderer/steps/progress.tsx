@@ -11,7 +11,6 @@ import { api } from '../common';
 import { ReportLink } from '../external';
 import { withHelp } from '../help';
 import { useI18n } from '../i18n';
-import { roomRef } from '../motion';
 import { useBoardDisk } from '../maskrom-live';
 import { InstallSummary } from '../install-summary';
 import { SettingsEditor } from '../uefi-settings-view';
@@ -89,7 +88,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
   const boardDisk = useBoardDisk(run?.result?.help === 'noBoard');
   if (!run) return null;
   return (
-    <Stack hasGutter className="step" ref={roomRef}>
+    <Stack hasGutter className="step">
       <StackItem>
         <Title headingLevel="h2">{run.result ? (run.result.ok ? t(boardGoesOn ? 'run.done.board' : 'run.done') : t('run.stopped')) : run.title}</Title>
         {!run.result && !run.confirm && !run.settings && !run.drive && <Content component="p" className="step-lead">{t('run.keep')}</Content>}

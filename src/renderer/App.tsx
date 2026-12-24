@@ -14,7 +14,7 @@ import { ConfirmWindow } from './confirm';
 import { ExternalLink } from './external';
 import { AssistantPageContext, SerialPageContext } from './help';
 import { useI18n } from './i18n';
-import { Leaving, useEnterView, watchRoom } from './motion';
+import { Leaving, useEnterView } from './motion';
 import { PartitionsView } from './partitions-view';
 import { RepairView } from './repair-view';
 import { SerialBar, SerialPage, useSerial } from './serial-page';
@@ -148,8 +148,6 @@ export function App() {
 
   const mode = live.ready ? live.c.mode : null;
   useEnterView(front ? (front === 'serial' ? front : 'settings') : work && !out ? (run?.result ? 'ended' : work) : `steps ${mode} ${at.key}`);
-  const here = useRef<HTMLDivElement | null>(null);
-  useEffect(() => (here.current ? watchRoom(here.current.parentElement!, true) : undefined), []);
   return (
     <AssistantPageContext.Provider value={api.ai ? openAssistantPage : null}>
       <SerialPageContext.Provider value={serial ? openSerialPage : null}>
@@ -170,7 +168,7 @@ export function App() {
               onFirmwareChannel={() => { live.upgrade.drop(); void live.lists.load(true); }} onSimple={work ? null : () => { void setMode('simple'); }} />
           )}
           {/* Behind such a page everything stays mounted: the step, every choice, a job and its log. */}
-          <div ref={here} className={front ? 'page-away' : 'page-here'} aria-hidden={!!front || undefined}>
+          <div className={front ? 'page-away' : 'page-here'} aria-hidden={!!front || undefined}>
             {(!work || out) && offer && !updates.busy && dismissed !== offer.version && (
               <PageSection aria-label={t('settings.updates')} className="update-notice">
                 <Alert isInline variant="info" title={t('update.available', { version: versionWords(offer) })}

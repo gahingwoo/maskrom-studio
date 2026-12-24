@@ -42,7 +42,7 @@ async function open(how, body) {
 }
 const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary', SETTINGS = '.pf-v6-c-masthead__content .pf-v6-c-toolbar__item:last-child .bar-button';
 const PLACES = [['a notice goes', '.update-notice .pf-v6-c-alert__action button', 'room'], ['the next step', NEXT, 'enter'], ['options appear', '#s-task-windows', 'room'], ['options go', '#s-task-armbian', 'room'],
-  ['Settings open', SETTINGS, 'enter'], ['another tab', '#pf-tab-updates-settings', 'enter'], ['a section opens', '#update-how button', 'height'], ['it closes', '#update-how button', 'height'], ['back to the step', '#settings-back', 'enter'], ['a dialog opens', '.pf-v6-c-masthead .bar-button[title="Display language"]', 'opacity'], ['it goes', '#lang-dialog .pf-v6-c-modal-box__footer .pf-m-link', 'opacity']];
+  ['Settings open', SETTINGS, 'enter'], ['another tab', '#pf-tab-updates-settings', 'enter'], ['a section opens', '#update-how button', 'room'], ['it closes', '#update-how button', 'room'], ['back to the step', '#settings-back', 'enter'], ['a dialog opens', '.pf-v6-c-masthead .bar-button[title="Display language"]', 'opacity'], ['it goes', '#lang-dialog .pf-v6-c-modal-box__footer .pf-m-link', 'opacity']];
 
 try {
   await open('moves', async ({ page, click }) => {

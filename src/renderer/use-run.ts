@@ -34,7 +34,7 @@ import type { JobView } from './use-job';
 type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
 
 /** eta: "about N min left" (shared/eta.ts), only while bytes are moving and there is enough to go on. */
-export interface Stage { id: string; label: string; percent: number | null; note?: string; eta?: string }
+export interface Stage { id: string; /** What is done in it now, when the app says it: a card's stage first downloads. */ doing?: JobProgress['stage']; label: string; percent: number | null; note?: string; eta?: string }
 export interface Run {
   title: string;
   stages: Stage[];
@@ -119,6 +119,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     const off = api.onProgress((p: JobProgress) => {
       if (p.stage === 'write' || p.stage === 'verify') driveTouched.current = true;
       setStage(id, {
+        doing: p.stage,
         percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0,
         note: t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }),
         eta: etaFor(`${id}.${p.stage}`, p.bytes, p.total),

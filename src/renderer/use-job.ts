@@ -119,15 +119,19 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
   const [offers, setOffers] = useState<Asked<ArmbianOffer[]>>(null);
   const [images, setImages] = useState<Record<string, Asked<ArmbianChoice>>>({});
   const [tries, setTries] = useState(0);
+  const listOf = useRef<string | null>(null);
   const wanted = c.task === 'armbian' || (c.task === 'windows' && c.withArmbian);
   useEffect(() => {
     if (!wanted || !c.board || !ARMBIAN_RESTORE[c.board]) return undefined;
     let live = true;
-    setOffers('looking');
+    // A board's list that was read stays in sight while it is read again: going back and forth between the choices does not empty the page.
+    const mine = `${c.board} ${tries}`;
+    if (listOf.current !== mine) setOffers('looking');
     // A file of this computer does not depend on the list.
     setImages((x) => Object.fromEntries(Object.entries(x).filter(([k]) => isLocalImage(k))));
     void api.listArmbian(c.board).then((r) => {
       if (!live) return;
+      listOf.current = 'error' in r ? null : mine;
       if ('error' in r) { setOffers(r); return; }
       setOffers(r.offers);
       change((x) => choicesFor(x, r.offers));
