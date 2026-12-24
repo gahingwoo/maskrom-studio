@@ -1,7 +1,7 @@
 // The card "Command line" on the page for an AI assistant: is the command "maskrom-studio" there, a button to
 // install or remove it, and the first command to copy (main/cli-install.ts does it, only after a click here).
 import { useEffect, useState } from 'react';
-import { Button, Content, FormHelperText, FormSection, HelperText, HelperTextItem, Stack } from '@patternfly/react-core';
+import { Button, Card, CardBody, CardTitle, Content, HelperText, HelperTextItem, Stack } from '@patternfly/react-core';
 import type { CommandLine } from '../shared/ipc';
 import { api, CopyBlock } from './common';
 import { useI18n } from './i18n';
@@ -26,17 +26,22 @@ export function CommandLineCard() {
     : now.way === 'portable' || now.way === 'package' || now.way === 'brew' ? t(`cli.${now.way}`)
     : !now.place ? t('cli.machine') : on ? t('cli.remove.help', { place: now.place }) : t(`cli.install.help.${now.way}`, { place: now.place });
   return (
-    <FormSection title={t('cli.title')} titleElement="h3" id="command-line">
-      <Content component="p">{t('cli.lead')}</Content>
-      <Content component="p" id="cli-state" role="status">{t(now.way === 'portable' ? 'cli.state.portable' : `cli.state.${now.state}`)}</Content>
-      <Stack hasGutter>
-        <CopyBlock text={now.first} />
-        <Content component="p">{t('cli.first')}</Content>
-      </Stack>
-      <div>
-        {now.place && <Button id="cli-set" variant="secondary" isDisabled={busy || !!now.stop} isLoading={busy} onClick={() => { void set(); }}>{t(on ? 'cli.remove' : 'cli.install')}</Button>}
-        <FormHelperText><HelperText><HelperTextItem id="cli-help" variant={error ? 'error' : 'default'}>{error ?? help}</HelperTextItem></HelperText></FormHelperText>
-      </div>
-    </FormSection>
+    <Card id="command-line">
+      <CardTitle component="h3">{t('cli.title')}</CardTitle>
+      <CardBody>
+        <Stack hasGutter>
+          <Content component="p">{t('cli.lead')}</Content>
+          <Content component="p" id="cli-state" role="status">{t(now.way === 'portable' ? 'cli.state.portable' : `cli.state.${now.state}`)}</Content>
+          <div>
+            <CopyBlock text={now.first} />
+            <HelperText><HelperTextItem>{t('cli.first')}</HelperTextItem></HelperText>
+          </div>
+          <div>
+            {now.place && <Button id="cli-set" variant="secondary" isDisabled={busy || !!now.stop} isLoading={busy} onClick={() => { void set(); }}>{t(on ? 'cli.remove' : 'cli.install')}</Button>}
+            <HelperText><HelperTextItem id="cli-help" variant={error ? 'error' : 'default'}>{error ?? help}</HelperTextItem></HelperText>
+          </div>
+        </Stack>
+      </CardBody>
+    </Card>
   );
 }

@@ -101,7 +101,8 @@ function fakeCheck(): UpdateCheck {
   }
   return { state: 'newer', offer: {
     version: '9.9.9', url: 'https://github.com/gahingwoo/maskrom-studio/releases', beta: false, kind: 'appimage',
-    notes: 'A made-up version for the screenshots.', asset: { name: 'maskrom-studio-9.9.9-linux-x86_64.AppImage', size: 164283935 },
+    notes: 'A made-up version for the screenshots.', changes: ['A made-up version for the screenshots.', 'The second thing that is new in it, with a longer sentence that takes more than one line in a small window.', 'And a third.'],
+    asset: { name: 'maskrom-studio-9.9.9-linux-x86_64.AppImage', size: 164283935 },
   } };
 }
 
@@ -148,7 +149,7 @@ export async function checkForUpdate(force = false): Promise<UpdateCheck | null>
   // Only what the next start needs: the release and the one file for this install.
   const keep = res.state === 'newer' && offered ? {
     tag_name: offered.release.tag_name, name: offered.release.name ?? null, html_url: offered.release.html_url, prerelease: offered.release.prerelease === true,
-    body: (offered.release.body ?? '').slice(0, 2000), assets: offered.asset ? [offered.asset] : [],
+    body: (offered.release.body ?? '').slice(0, 8000), assets: offered.asset ? [offered.asset] : [],
   } : null;
   saveSettings({ ...loadSettings(), lastUpdateCheck: now, knownRelease: keep });
   return res;
@@ -179,7 +180,16 @@ async function bundleVersion(): Promise<string | null> {
 
 /** Download and install what the last check offered. Called only after the user confirmed. */
 export async function installUpdate(wc: WebContents): Promise<UpdateResult> {
-  // The screenshots: as on a Mac without Homebrew.
+  // The screenshots: a download that stays half way until it is cancelled.
+  if (FAKE === 'newer') {
+    running = new AbortController();
+    const { signal } = running;
+    wc.send('update:progress', { bytes: 61e6, total: 164283935 });
+    await new Promise<void>((done) => { signal.addEventListener('abort', () => done()); });
+    running = null;
+    return { ok: false, reason: 'Cancelled. Nothing was installed.' };
+  }
+  // As on a Mac without Homebrew.
   if (FAKE) return { ok: false, reason: 'Homebrew was not found on this Mac. You can update in Terminal:', command: brewCommand(brewCask ?? undefined) };
   const o = offered;
   if (!o) return { ok: false, reason: 'Check for a new version again.' };

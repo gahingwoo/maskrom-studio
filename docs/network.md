@@ -31,7 +31,7 @@ provides it: [AI assistant](ai-assistant.md#what-it-reads).
 
 ## Tiers: Stable, Prerelease, CI
 
-**Settings** has two choices, one for updates of the app, one for the firmware
+**Settings**, **Updates** has two choices, one for updates of the app, one for the firmware
 and WinPE that are written. Simple mode always writes Stable.
 
 - **Stable:** the newest normal release.
@@ -54,5 +54,5 @@ In the app's data folder (Linux `~/.config/Maskrom Studio`, Windows
   the assistant to the app, on this computer only. No network port is opened.
   When an assistant asks for the state, the app checks that github.com answers.
 
-**Settings**, **Clear cache** deletes `images/` and `loaders/`. The copies in
-`nvdata-backups/` stay unless you tick their box.
+**Settings**, **Downloads**, **Clear cache** deletes `images/` and `loaders/`.
+The copies in `nvdata-backups/` stay unless you tick their box.

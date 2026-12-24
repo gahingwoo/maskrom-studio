@@ -82,6 +82,8 @@ async function look(name) {
 const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary', BACK = '.pf-v6-c-wizard__footer button.pf-m-secondary';
 const next = async () => { await page.waitForFunction((s) => document.querySelector(s)?.disabled === false, NEXT); await page.click(NEXT); };
 const bar = (n) => page.click(`.pf-v6-c-masthead .bar-button >> nth=${n}`);
+/** A tab of Settings, and something of its page. */
+const tab = async (id, has) => { await page.click(`#pf-tab-${id}-settings`); await page.waitForSelector(has); };
 const LANGUAGE = 0, SETTINGS = 2;
 const close = async () => { await page.keyboard.press('Escape'); await page.waitForSelector('.pf-v6-c-backdrop', { state: 'detached' }); };
 
@@ -121,11 +123,17 @@ async function simple() {
   await page.click('label[for="s-task-armbian"]'); await page.waitForSelector('[id^="s-armbian-input-"]'); await next();
   await page.waitForSelector('#s-ready-drives'); await look('get ready, drives');
 
-  await bar(SETTINGS); await page.waitForSelector('#set-update', { state: 'attached' }); await look('settings');
-  await page.click('#about-open'); await page.waitForSelector('#about-title'); await look('about'); await close();
+  await bar(SETTINGS); await page.waitForSelector('#language'); await look('settings');
+  await tab('downloads', '#cache-facts'); await look('settings, downloads');
+  await tab('updates', '#update-offer'); await page.waitForSelector('#update-lists'); await look('settings, updates');
+  await page.click('#update-how button'); await look('settings, updates, how'); await page.click('#update-go'); await page.waitForSelector('#update-progress'); await look('settings, updates, downloading');
+  await tab('about', '#about-facts'); await look('settings, about, downloading');
+  await page.click('#update-cancel'); await page.waitForSelector('#update-result'); await look('settings, about, cancelled');
+  // Narrow, the tabs fold into one line; unfolded.
+  await size(720, 640); await page.click('.pf-v6-c-tabs__toggle-button button'); await look('settings, tabs unfolded'); await page.click('#settings-back');
   await bar(LANGUAGE); await page.waitForSelector('#lang-dialog'); await look('language'); await close();
   await page.click('#help-toggle'); await page.click('#help-assistant'); await page.waitForSelector('#ai-clients'); await page.click('label[for="set-ai"]'); await page.waitForSelector('#ai-say');
-  await look('AI assistant'); await page.click('label[for="set-ai"]'); await page.click('#assistant-back');
+  await look('AI assistant'); await page.click('#ai-config button'); await page.click('#ai-skill button'); await look('AI assistant, by hand'); await page.click('label[for="set-ai"]'); await page.click('#settings-back');
   await page.click('#help-toggle'); await page.click('#help-serial'); await page.waitForSelector('#serial-page'); await look('boot log'); await page.click('#serial-back');
   await page.click('#help-toggle'); await page.click('#help-repair'); await page.waitForTimeout(500); await look('repair Windows');
   await app.close();
@@ -133,7 +141,7 @@ async function simple() {
 
 async function advanced() {
   await start('advanced');
-  await page.click('.update-notice .pf-v6-c-alert__action-group button >> nth=0'); await page.waitForSelector('#update-title'); await look('update'); await close();
+  await page.click('.update-notice .pf-v6-c-alert__action-group button >> nth=0'); await page.waitForSelector('#update-offer'); await look('settings, updates, advanced'); await page.click('#settings-back');
   await page.click('.update-notice .pf-v6-c-alert__action button');
   await look('board, all of it');
   await page.click('label[for="board-tspi3m"]'); await next();

@@ -92,6 +92,17 @@ export function whatsNew(body: string | null | undefined, max = 180): string {
   return text.length > max ? `${text.slice(0, max - 3).replace(/\s+\S*$/, '')}...` : text;
 }
 
+/** The items of the release notes, as plain text, for the page Updates; the page of the release has all of it. */
+export function changesIn(body: string | null | undefined, max = 12): string[] {
+  const items: string[] = [];
+  let open = false;
+  for (const l of (body ?? '').replace(/\r/g, '').split('\n')) {
+    const item = /^\s*[-*] +(.*)/.exec(l);
+    if (item) { items.push(item[1]); open = true; } else if (open && /^\s+\S/.test(l)) items[items.length - 1] += ` ${l.trim()}`; else open = false;
+  }
+  return items.slice(0, max).map((x) => x.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
 /**
  * How this copy of the app got onto the computer, which decides how it is
  * updated: 'brew' a Homebrew cask, 'dmg' a macOS app from the DMG or
@@ -232,6 +243,8 @@ export interface UpdateOffer {
   beta: boolean;
   /** The first item of the release notes. */
   notes: string;
+  /** All of its items (changesIn). */
+  changes?: string[];
   kind: InstallKind;
   /** The file the app would download; null when this copy is updated another way. */
   asset: { name: string; size: number } | null;
@@ -249,7 +262,7 @@ export function judgeReleases(current: string, list: AppRelease[], o: { beta: bo
   if (pick && compareVersions(versionOf(pick), current) > 0) {
     const asset = pickAsset(pick.assets, o.kind, o.arch);
     return { state: 'newer', offer: {
-      version: versionOf(pick), url: pick.html_url, beta: isBeta(pick), notes: whatsNew(pick.body), kind: o.kind,
+      version: versionOf(pick), url: pick.html_url, beta: isBeta(pick), notes: whatsNew(pick.body), changes: changesIn(pick.body), kind: o.kind,
       asset: asset ? { name: asset.name, size: asset.size } : null,
     } };
   }
@@ -285,7 +298,7 @@ export function judgeChannel(current: string, commit: string, list: AppRelease[]
   const needsFile = o.kind !== 'brew' && o.kind !== 'apt' && o.kind !== 'none';
   if (ci && built && !same && (asset || !needsFile)) {
     return { state: 'newer', offer: {
-      version: `CI build ${built.slice(0, 7)}`, url: ci.html_url, beta: true, notes: whatsNew(ci.body), kind: o.kind,
+      version: `CI build ${built.slice(0, 7)}`, url: ci.html_url, beta: true, notes: whatsNew(ci.body), changes: changesIn(ci.body), kind: o.kind,
       asset: asset ? { name: asset.name, size: asset.size } : null,
     } };
   }

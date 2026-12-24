@@ -255,16 +255,22 @@ await session('narrow', { ...simpleEnv, size: [720, 640] }, async (page, shot) =
 
 const about = async (page, shot) => {
   await page.click('.pf-v6-c-masthead button:has-text("Settings"), .pf-v6-c-masthead button:has-text("设置")');
-  await page.waitForSelector('.pf-v6-c-modal-box');
+  await page.waitForSelector('#settings-page #language');
   await page.waitForTimeout(800);
   await shot('settings');
+  await page.click('#pf-tab-downloads-settings');
   await page.click('button:has-text("Clear cache"), button:has-text("清除缓存")');
   await page.waitForSelector('#clear-title');
   await page.waitForTimeout(400);
   await shot('clear-cache');
   await page.click('.pf-v6-c-modal-box button.pf-m-link:has-text("Cancel"), .pf-v6-c-modal-box button.pf-m-link:has-text("取消")');
-  await page.click('#about-open');
-  await page.waitForSelector('#about-title');
+  await page.click('#pf-tab-updates-settings');
+  await page.click('#check-now');
+  await page.waitForSelector('#update-last');
+  await page.waitForTimeout(500);
+  await shot('updates');
+  await page.click('#pf-tab-about-settings');
+  await page.waitForSelector('#about-page');
   await page.waitForTimeout(500);
   await shot('about');
 };

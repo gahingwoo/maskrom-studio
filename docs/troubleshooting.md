@@ -71,7 +71,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | "not the size of the ...'s eMMC" | The wrong board is chosen, or its eMMC is smaller than 28 GB (TaishanPi 3M and 4M, CM5-IO) | Check the board |
 | Windows and Armbian do not both fit | Together they need an eMMC of 64 GB or more | On a 32 GB eMMC install only one of them |
 | No card or drive is offered | It is too small | 16 GB for the ROCK 4D's [installer card](windows.md#rock-4d-onto-the-nvme-drive-in-the-board), 30 GB for Windows itself |
-| The computer's own disk is full | Downloads are kept | Settings, **Clear cache** |
+| The computer's own disk is full | Downloads are kept | Settings, Downloads, **Clear cache** |
 
 ## No picture
 

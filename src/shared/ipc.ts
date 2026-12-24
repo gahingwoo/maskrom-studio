@@ -36,6 +36,13 @@ export type JobResult = { ok: true; sha256: string; audit?: InstallAudit } | { o
 export interface SettingsSchema { tag: string | null; firmwareVersion: string | null; section?: unknown }
 
 /** The latest edk2-rk3576 and woa-rk3576 releases, as far as they could be read. */
+/** What the page knows of main/settings.ts. */
+export interface AppSettings {
+  updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; writeWay: 'auto' | 'maskrom'; uiMode: 'simple' | 'advanced';
+  /** When the last check for a new version was made, ms since the epoch; 0: never. */
+  lastUpdateCheck: number;
+}
+
 export interface Releases {
   firmware: { tag: string; url: string | null; boards: Partial<Record<BoardId, { file: string; size: number }>>; sdcard: Partial<Record<BoardId, { file: string; size: number }>>;
     /** What each board's image supports (firmware-features.ts), without the settings section. */
@@ -423,7 +430,7 @@ export interface ImagerApi {
   servedProblem(tokens: string[]): Promise<string | null>;
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;
-  getSettings(): Promise<{ updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; writeWay: 'auto' | 'maskrom'; uiMode: 'simple' | 'advanced' }>;
+  getSettings(): Promise<AppSettings>;
   setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; writeWay?: 'auto' | 'maskrom'; uiMode?: 'simple' | 'advanced' }): Promise<void>;
   checkUpdate(force: boolean): Promise<UpdateCheck | null>;
   installUpdate?(): Promise<UpdateResult>;

@@ -106,9 +106,9 @@ async function walk(platform: System, lang: 'en' | 'zh-CN', see: (where: string,
       for (let n = 0; n < 6 && !p.$(mode === 'simple' ? '#s-board-tspi3m' : '#board-tspi3m'); n++) await p.click('.pf-v6-c-wizard__footer button.pf-m-secondary');
     }
     await p.click([...p.doc.querySelectorAll('.pf-v6-c-masthead button')].find((b) => b.textContent === MESSAGES.settings[lang])!);
-    await p.until(() => p.$('#open-assistant'), 'Settings');
+    await p.until(() => p.$('#pf-tab-ai-settings'), 'Settings');
     see(`${mode}: Settings`, shown(p));
-    await p.click('#open-assistant');
+    await p.click('#pf-tab-ai-settings');
     await p.click('#set-ai');
     await p.click('#ai-config button');
     see(`${mode}: AI assistant`, shown(p));

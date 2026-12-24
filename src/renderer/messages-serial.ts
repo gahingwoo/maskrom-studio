@@ -7,7 +7,6 @@ export const SERIAL_MESSAGES: Dict = {
   'serial.title': d('Boot log', '启动日志'),
   'serial.lead': d('What the board says while it starts, read from its debug pins with a USB serial adapter. The app only reads and sends nothing to the board.',
     '开发板启动时输出的内容，通过接在调试针脚上的 USB 串口适配器读取。应用只读取，不向开发板发送任何内容。'),
-  'serial.back': d('Back', '返回'),
   'serial.port': d('Serial port', '串口'),
   'serial.port.looking': d('Looking for ports', '正在查找串口'),
   'serial.port.none': d('No serial port found', '没有找到串口'),
