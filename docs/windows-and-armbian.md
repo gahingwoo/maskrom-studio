@@ -46,5 +46,13 @@ Enter. Without a key, the default system starts.
 
 On its first start Armbian asks for a password and a user name.
 
-**In Armbian, never run `armbian-install` or a boot loader update.** They
-overwrite the UEFI firmware, and the board no longer starts Windows.
+**In Armbian, never run `armbian-install`, and never choose
+"install/update bootloader" in `armbian-config`.** They overwrite the UEFI
+firmware. The
+firmware menu and Windows are then gone. To repair it, write the
+[firmware](firmware.md#install-or-update) again in
+[MaskROM mode](use.md#maskrom-mode).
+
+TaishanPi 3M with its DSI screen: the first start of Armbian restarts once and
+goes back to the first system. Choose Armbian again.
+[More](no-start.md#7-armbian-goes-back-to-windows).
