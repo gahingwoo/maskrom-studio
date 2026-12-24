@@ -8,6 +8,7 @@ import { useArmed } from './confirm';
 import { Rows } from './confirm';
 import { api } from './common';
 import { useI18n } from './i18n';
+import { settled } from './motion';
 import { sentences } from '../shared/i18n';
 
 /** The places of Simple mode an assistant may open (tools.ts show_step). */
@@ -27,7 +28,7 @@ export interface Need { id: StepId | 'simple' | 'tools' | 'confirm' | 'dialog' |
 export interface Guide { need: Need | null; say: string }
 
 /** A window of the app is open that is not the assistant's question. */
-export const dialogOpen = () => [...document.querySelectorAll('.pf-v6-c-modal-box, .pf-v6-c-about-modal-box')].some((x) => x.id !== 'ai-change');
+export const dialogOpen = () => [...document.querySelectorAll('.pf-v6-c-modal-box, .pf-v6-c-about-modal-box')].some((x) => x.id !== 'ai-change' && !x.closest('[aria-hidden="true"]'));
 
 /** Marks the control on every render: the page may have been made anew. It is scrolled to once. */
 export function useMark(step: StepId | null, key: string) {
@@ -37,7 +38,7 @@ export function useMark(step: StepId | null, key: string) {
     for (const x of document.querySelectorAll('[data-assistant-mark]')) if (x !== el) x.removeAttribute('data-assistant-mark');
     if (!el) { if (!step) seen.current = ''; return; }
     el.setAttribute('data-assistant-mark', '');
-    if (seen.current !== key) { seen.current = key; el.scrollIntoView({ block: 'nearest' }); }
+    if (seen.current !== key) { seen.current = key; el.scrollIntoView({ block: 'nearest' }); void settled().then(() => { if (el.isConnected) el.scrollIntoView({ block: 'nearest' }); }); }
   });
 }
 
@@ -110,20 +111,20 @@ export function AssistantMessage({ name, text, answers, onAnswer, onClose }: { n
 }
 
 /** An assistant's plan is not what the person chose: the person says which one counts. */
-export function ChangeWindow({ name, from, to, onYes, onNo }: { name: string; from: string; to: string; onYes: () => void; onNo: () => void }) {
+export function ChangeWindow({ isOpen = true, name, from, to, onYes, onNo }: { isOpen?: boolean; name: string; from: string; to: string; onYes: () => void; onNo: () => void }) {
   const { t } = useI18n();
   const armed = useArmed();
   const click = (f: () => void) => (e: React.MouseEvent) => { if (e.nativeEvent.isTrusted) f(); };
   return (
-    <Modal isOpen onClose={() => { if (armed) onNo(); }} variant="small" aria-labelledby="ai-change-title" id="ai-change" elementToFocus="#ai-change-title">
+    <Modal isOpen={isOpen} onClose={() => { if (isOpen && armed) onNo(); }} variant="small" aria-labelledby="ai-change-title" id="ai-change" elementToFocus="#ai-change-title">
       <ModalHeader title={<span id="ai-change-title" tabIndex={-1} className="confirm-title">{t('af.change.title', { name })}</span>} />
       <ModalBody><Stack hasGutter>
         <Rows compact rows={[[t('af.change.to'), <strong key="to">{to}</strong>], [t('af.change.now'), from]]} />
         <Content component="p">{t('af.change.text')}</Content>
       </Stack></ModalBody>
       <ModalFooter>
-        <Button id="ai-change-no" variant="secondary" onClick={click(onNo)}>{t('af.change.no')}</Button>
-        <Button id="ai-change-yes" variant="primary" isDisabled={!armed} onClick={click(onYes)}>{t('af.change.yes')}</Button>
+        <Button id="ai-change-no" variant="secondary" isDisabled={!isOpen} onClick={click(onNo)}>{t('af.change.no')}</Button>
+        <Button id="ai-change-yes" variant="primary" isDisabled={!isOpen || !armed} onClick={click(onYes)}>{t('af.change.yes')}</Button>
       </ModalFooter>
     </Modal>
   );

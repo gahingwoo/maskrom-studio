@@ -8,8 +8,10 @@ import { TIMEOUT_S } from '../../usbdisk/contract';
 import type { WoaBoard } from '../../woa/boards';
 import type { SettingsRequest } from '../../woa/uefi-settings';
 import { api } from '../common';
+import { ReportLink } from '../external';
 import { withHelp } from '../help';
 import { useI18n } from '../i18n';
+import { roomRef } from '../motion';
 import { useBoardDisk } from '../maskrom-live';
 import { InstallSummary } from '../install-summary';
 import { SettingsEditor } from '../uefi-settings-view';
@@ -87,7 +89,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
   const boardDisk = useBoardDisk(run?.result?.help === 'noBoard');
   if (!run) return null;
   return (
-    <Stack hasGutter className="step">
+    <Stack hasGutter className="step" ref={roomRef}>
       <StackItem>
         <Title headingLevel="h2">{run.result ? (run.result.ok ? t(boardGoesOn ? 'run.done.board' : 'run.done') : t('run.stopped')) : run.title}</Title>
         {!run.result && !run.confirm && !run.settings && !run.drive && <Content component="p" className="step-lead">{t('run.keep')}</Content>}
@@ -177,7 +179,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
                 {!R.driveAgain && <ActionListItem><Button variant="primary" onClick={() => onLeave(true)}>{t('run.again')}</Button></ActionListItem>}
               </ActionListGroup>
               <ActionListGroup>
-                <ActionListItem><Button variant="link" id="report-problem" onClick={() => { R.report(); }}>{t('report.open')}</Button></ActionListItem>
+                <ActionListItem><ReportLink id="report-problem" facts={R.reportFacts}>{t('report.open')}</ReportLink></ActionListItem>
                 <ActionListItem><Button variant="link" id="save-log" onClick={R.saveLog}>{t('report.save')}</Button></ActionListItem>
               </ActionListGroup>
             </ActionList>

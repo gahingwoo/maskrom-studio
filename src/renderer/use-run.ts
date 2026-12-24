@@ -667,7 +667,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     /** The job ended early after its drive was written to: the drive has to be chosen once more. */
     driveAgain: !!run?.result && !run.result.ok && driveTouched.current && f.listFrom !== null,
     savedLog, start, answer, cancel, close, saveLog, update, setStage, finish, extrasFor,
-    report: () => { api.reportProblem(reportFacts()).catch(() => {}); },
+    reportFacts,
     send: (x: WoaWorkerRequest) => { worker.current?.postMessage(x); },
     /** Ends a run that has not been confirmed: a download, or the reading of the board. */
     endBeforeWriting: () => {

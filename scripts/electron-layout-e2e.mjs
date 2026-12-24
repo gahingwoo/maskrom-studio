@@ -117,6 +117,8 @@ async function simple() {
   await page.click('label[for="confirm-tick"]'); await page.waitForFunction(() => !document.getElementById('confirm-go').disabled); await page.click('#confirm-go');
   await page.waitForSelector('#confirm-window', { state: 'detached' });
   await look('run, writing');
+  await page.click('#home'); await page.waitForSelector('#s-boards'); await look('start page, a write goes on'); await page.click('#task-pill'); await page.waitForSelector('.pf-v6-c-progress');
+
   await page.click('.step > .pf-v6-l-stack__item > button.pf-m-secondary'); await page.waitForSelector('#stop-title'); await look('stop?');
   await page.click('.pf-v6-c-modal-box__footer button.pf-m-danger'); await page.waitForSelector('#save-log'); await look('run, stopped half way');
 
@@ -138,6 +140,7 @@ async function simple() {
   await bar(LANGUAGE); await page.waitForSelector('#lang-dialog'); await look('language'); await close();
   await page.click('#help-toggle'); await page.click('#help-assistant'); await page.waitForSelector('#ai-clients'); await page.click('label[for="set-ai"]'); await page.waitForSelector('#ai-say');
   await look('AI assistant'); await page.click('#ai-config button'); await page.click('#ai-skill button'); await look('AI assistant, by hand'); await page.click('label[for="set-ai"]'); await page.click('#settings-back');
+  await page.click('#help-toggle'); await page.waitForSelector('#help-about'); await look('help menu'); await page.keyboard.press('Escape');
   await page.click('#help-toggle'); await page.click('#help-serial'); await page.waitForSelector('#serial-page'); await look('boot log'); await page.click('#serial-back');
   await page.click('#help-toggle'); await page.click('#help-repair'); await page.waitForTimeout(500); await look('repair Windows');
   await app.close();

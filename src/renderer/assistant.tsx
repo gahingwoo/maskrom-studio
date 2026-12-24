@@ -27,6 +27,7 @@ import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
 import { AssistantBanner, AssistantMessage, ChangeWindow, dialogOpen, STEPS, useMark, type Guide, type Need, type StepId } from './assistant-guide';
 import { api } from './common';
 import { ConfirmWindow, type ConfirmFacts } from './confirm';
+import { Leaving } from './motion';
 import { useI18n } from './i18n';
 
 /** What the page is and can do right now; made anew on every render (App.tsx). */
@@ -918,8 +919,8 @@ export function useAssistant(host: Host) {
       <AssistantBanner state={state} off={off} guide={guide} onAllow={() => { refusals.current = 0; kept.current.clear(); setOff(false); }} />
       {said && said.outcome === null && !asksChange && !ask && !host.run?.confirm && !(host.mode === 'simple' && !host.run && host.page === 4)
         && <AssistantMessage key={said.key} name={quoted([said.client])} text={said.text} answers={said.answers} onAnswer={(i) => setNote({ ...said, outcome: i })} onClose={() => setNote({ ...said, outcome: 'closed' })} />}
-      {asksChange && <ChangeWindow key={`${lang}${change.key}`} name={quoted([change.client])} from={change.from} to={change.to} onYes={() => { void personChanges(true); }} onNo={() => { void personChanges(false); }} />}
-      {ask && shown && host.facts && <ConfirmWindow key={lang} facts={host.facts} who={ask.client.name} onGo={() => { void personStarts(); }} onStop={personRefuses} />}
+      <Leaving>{asksChange && <ChangeWindow key={`${lang}${change.key}`} name={quoted([change.client])} from={change.from} to={change.to} onYes={() => { void personChanges(true); }} onNo={() => { void personChanges(false); }} />}</Leaving>
+      <Leaving>{ask && shown && host.facts && <ConfirmWindow key={lang} facts={host.facts} who={ask.client.name} onGo={() => { void personStarts(); }} onStop={personRefuses} />}</Leaving>
     </>
   );
   return { element, makeWay, asks: !!ask && ask.phase !== 'ask' };

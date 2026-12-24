@@ -126,6 +126,12 @@ export function auditLayout({ loose = false } = {}) {
     say('stuck to its neighbour', a.el, `${gap.toFixed(1)} to ${name(b.el)}`);
   }
 
+  // The mark of a link that opens in the browser stays with the last letter.
+  for (const el of elements) if (el.matches('.external.pf-m-inline')) {
+    const words = el.querySelector('.pf-v6-c-button__text'), last = [...(words?.getClientRects() ?? [])].at(-1), mark = el.querySelector('svg')?.getBoundingClientRect();
+    if (last && mark && (mark.top + mark.bottom) / 2 > last.bottom) say('the mark of a link alone on a line', el);
+  }
+
   // Chinese needs no space after its own punctuation.
   for (const el of elements) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || el.closest('.serial-log, .ai-calls, .pf-v6-c-code-block')) continue;

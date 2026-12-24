@@ -53,6 +53,12 @@ New:
 - Settings are one page with General, Downloads, AI assistant, Updates and About
   on the left. Updates shows the installed version, the last check, what is new
   and the download; About has the same button to upgrade.
+- Click "Maskrom Studio" at the top left on any page for the first step; every
+  choice stays. A write that is left that way goes on, and a label at the top
+  says how far it is, when you are needed and how it ended.
+- Links that open in the browser have a mark.
+- Pages, options and dialogs come and go with a short movement. With "reduce
+  motion" in the system there is none.
 - Question marks explain the words a beginner may not know, and the new Help
   menu leads to the guide, a report and the AI assistant.
 - One question before every write, short and complete at any window size: the

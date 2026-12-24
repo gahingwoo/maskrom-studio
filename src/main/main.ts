@@ -115,6 +115,8 @@ migrateOldData(app.getPath('appData'), app.getPath('userData'));
 
 // For screenshots and tests: do not show the window.
 const HIDDEN = !app.isPackaged && process.env.WOA_IMAGER_HIDDEN === '1';
+// The tests look at a page that has come to rest; scripts/electron-motion-e2e.mjs looks at the movement.
+const MOTION = !app.isPackaged && process.env.WOA_IMAGER_MOTION === '1';
 // Unpackaged builds only: a pretend board for the screenshots (a folder laid out like / with proc and sys).
 const FAKE_ROOT = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_ROOT : undefined;
 
@@ -209,7 +211,7 @@ function createWindow() {
     else busy = null;
   });
   if (!HIDDEN) win.once('ready-to-show', () => win?.show());
-  win.loadURL(`${ORIGIN}/index.html`);
+  win.loadURL(`${ORIGIN}/index.html${HIDDEN && !MOTION ? '?still' : ''}`);
 }
 
 /** Run one job at a time; a second one is refused. `disk`: the drive of this computer the job writes. */

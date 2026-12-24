@@ -40,6 +40,11 @@ The app starts in **Simple** mode, with the recommended settings:
 The app then shows what it found on the board. Click **Erase and write** to go
 on. Leave the cable in until the page says it is done.
 
+You can leave that page: click **Maskrom Studio** at the top left for the first
+step, or open Settings. The write goes on, and a label at the top says how far
+it is. Click it to go back. It turns yellow when you have to do something. A
+second job can start when the first is done.
+
 **Advanced** mode, at the top of the window, has more choices: disk layout, SD
 cards, other firmware versions, partitions. Changing the mode keeps your
 choices; Simple mode names those it has no field for.

@@ -1,7 +1,7 @@
 // "Repair Windows on the board": one disk session (repair/session.ts, in its
 // worker), and one button for each thing that can be done. Every change is
 // explained before it is made, and its originals are kept on the computer.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption,
   HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, OrderType, Spinner, Stack, StackItem, TextArea, Title,
@@ -13,6 +13,9 @@ import type { Answer, RepairAsk } from '../repair/session';
 import type { DriverState, WindowsState } from '../repair/windows';
 import { WOA_BOARDS, type BoardId } from '../woa/boards';
 import { api } from './common';
+import { ReportLink } from './external';
+import type { ToolNow } from './task-pill';
+import { Leaving } from './motion';
 import { useI18n } from './i18n';
 import { startWorker } from './start-worker';
 
@@ -21,8 +24,8 @@ type Phase = 'start' | 'connecting' | 'open' | 'ended';
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
-export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
-  board: BoardId | null; /** Advanced mode. */ ssh: boolean; version: string; onBusy: (busy: boolean) => void; onClose: () => void;
+export function RepairView({ board: chosen, ssh, version, onNow, onClose }: {
+  board: BoardId | null; /** Advanced mode. */ ssh: boolean; version: string; onNow: (x: ToolNow) => void; onClose: () => void;
 }) {
   const { t, msg } = useI18n();
   const [board, setBoard] = useState<BoardId>(chosen ?? 'tspi3m');
@@ -38,7 +41,8 @@ export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
   const worker = useRef<Worker | null>(null);
   const answer = useRef<((a: Answer) => void) | null>(null);
   const kept = useRef<string | null>(null);
-  useEffect(() => { onBusy(busy !== null); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => (note ? { ok: note.ok } : null), [note]);
+  useEffect(() => { onNow({ busy: busy !== null, needs: code !== null, open: phase === 'open', ended }); }, [busy, code, phase, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => { worker.current?.terminate(); worker.current = null; answer.current = null; };
   useEffect(() => stop, []);
 
@@ -271,10 +275,10 @@ export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
       )}
       {!busy && note && !note.ok && (
         <ActionList><ActionListGroup>
-          {button('repair-report', t('report.open'), () => { api.reportProblem({ board: board, mode: 'repair', task: t('repair.title'), error: note.title, detail: [...note.lines, note.detail ?? ''].join(' '), log }).catch(() => {}); }, 'link')}
+          <ActionListItem><ReportLink id="repair-report" facts={() => ({ board, mode: 'repair', task: t('repair.title'), error: note.title, detail: [...note.lines, note.detail ?? ''].join(' '), log })}>{t('report.open')}</ReportLink></ActionListItem>
         </ActionListGroup></ActionList>
       )}
-      {ask && (
+      <Leaving>{ask && (
         <Modal isOpen variant="small" onClose={() => setAsk(null)} aria-labelledby="repair-ask-title" aria-describedby="repair-ask-text">
           <ModalHeader title={`${t('repair.turn.off')}: ${name(ask)}`} labelId="repair-ask-title" />
           <ModalBody id="repair-ask-text"><p>{t(`repair.off.${ask.id}`)}</p><p>{t('repair.off.back')}</p></ModalBody>
@@ -283,7 +287,7 @@ export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
             <Button id="repair-ask-go" variant="primary" onClick={() => { const x = ask; setAsk(null); void change({ do: 'driver', service: x.service, on: false }, t('repair.done.off', { driver: name(x) })); }}>{t('repair.turn.off')}</Button>
           </ModalFooter>
         </Modal>
-      )}
+      )}</Leaving>
     </Stack>
   );
 }

@@ -12,6 +12,7 @@ import type { T } from '../shared/i18n';
 import type { AppSettings, Releases } from '../shared/ipc';
 import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import { api, BUILD, ChannelPicker, CopyBlock } from './common';
+import { ExternalLink } from './external';
 import { Help } from './help';
 import { useI18n } from './i18n';
 
@@ -177,7 +178,7 @@ export function UpdatesPage({ u, writing, s, set, simple, releases, lists, onFir
           <CardBody>
             <Stack hasGutter>
               {offer.changes?.length ? <List>{offer.changes.map((x) => <ListItem key={x}>{x}</ListItem>)}</List> : offer.notes && <Content component="p">{offer.notes}</Content>}
-              <div><Button variant="link" isInline component="a" href={offer.url} target="_blank">{t('update.notes')}</Button></div>
+              <div><ExternalLink href={offer.url}>{t('update.notes')}</ExternalLink></div>
             </Stack>
           </CardBody>
         </Card>

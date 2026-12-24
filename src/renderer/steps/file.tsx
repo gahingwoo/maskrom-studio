@@ -17,6 +17,7 @@ import { sourceFits, WINDOWS_SOURCES } from '../../shared/windows-sources';
 import { maxBuild } from '../../shared/windows-version';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
 import { branchOf, RECOMMENDED_BRANCH, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
+import { ExternalLink } from '../external';
 import { Help, withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { errorOf, languagesOf, LOCAL_ROW, useJobView } from '../use-job';
@@ -73,7 +74,7 @@ function Sources({ all }: { all: boolean }) {
         {WINDOWS_SOURCES.filter((x) => all || sourceFits(x, soc)).map((x) => (
           <DescriptionListGroup key={x.id}>
             <DescriptionListTerm>
-              <Button variant="link" isInline component="a" href={x.url} target="_blank">{x.title[lang]}</Button>
+              <ExternalLink href={x.url}>{x.title[lang]}</ExternalLink>
               {x.recommended && <span className="muted"> ({x.recommended[lang]})</span>}
               {!sourceFits(x, soc) && <span className="muted"> ({t('win.get.unsuitable', { soc })})</span>}
             </DescriptionListTerm>
@@ -320,7 +321,7 @@ function ArmbianFull() {
       ]} />}
       {f.armbianTooBig && <Alert isInline variant="danger" title={t('restore.tooBig', { need: formatBytes(a!.minBytes!), have: formatBytes(b.emmc!.bytes) })} />}
       {!local && <Content component="p">{t('restore.checks')}</Content>}
-      <Content component="p"><Button variant="link" isInline component="a" href={ARMBIAN_RESTORE[b.id]!.page} target="_blank">{t('restore.armbianPage')}</Button></Content>
+      <Content component="p"><ExternalLink href={ARMBIAN_RESTORE[b.id]!.page}>{t('restore.armbianPage')}</ExternalLink></Content>
     </>
   );
 }
@@ -333,7 +334,7 @@ function FactoryFile({ amount }: StepProps) {
   const group = (
     <>
       {card ? <Alert isInline variant="info" id="factory-card-boot" title={t('sd.factory.title', { board: b.name })}>{t(`sd.factory.${b.id}`)}</Alert> : <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>}
-      <Content component="p">{t(`restore.factory.${b.id}`)}{between(t(`restore.factory.${b.id}`))}<Button variant="link" isInline component="a" href={lang === 'en' ? page?.en : page?.zh} target="_blank">{t('restore.factory.where')}</Button></Content>
+      <Content component="p">{t(`restore.factory.${b.id}`)}{between(t(`restore.factory.${b.id}`))}<ExternalLink href={lang === 'en' ? page?.en : page?.zh}>{t('restore.factory.where')}</ExternalLink></Content>
       <Flex><FlexItem><Button variant="secondary" id="choose-factory" onClick={() => { void factory.choose(); }}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
       {factory.error && <Alert isInline variant="danger" title={factory.error} />}
       {x && <FactList label={t('restore.factory.choose')} rows={[

@@ -28,6 +28,16 @@ input, textarea, [contenteditable="true"],
 /* The masthead column is min-content wide: keep the name on one line. */
 .brand-name { font-size: var(--pf-t--global--font--size--lg); color: var(--pf-t--global--text--color--regular); white-space: nowrap; }
 
+/* The mark is a button: it shows that it can be pressed, and PatternFly's focus ring goes around it. */
+button.brand { padding: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--sm); margin-inline-start: calc(-1 * var(--pf-t--global--spacer--sm)); background: none; border: 0; border-radius: var(--pf-t--global--border--radius--small); font: inherit; cursor: pointer; }
+button.brand:hover { background-color: var(--pf-t--global--background--color--action--plain--hover); }
+/* The work out of sight (task-pill.tsx). */
+.bar-middle { margin-inline-start: var(--pf-t--global--spacer--md); }
+.task-ring { display: block; width: 1em; height: 1em; fill: none; stroke: var(--pf-t--global--border--color--default); stroke-width: 3; }
+.task-ring-done { stroke: var(--pf-t--global--color--brand--default); transition: stroke-dashoffset var(--pf-t--global--motion--duration--md) var(--pf-t--global--motion--timing-function--default); }
+.task-number { margin-inline-start: var(--pf-t--global--spacer--xs); font-variant-numeric: tabular-nums; }
+@media (max-width: 48rem) { .task-pill-percent .task-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
 /* A narrow window (or a large zoom): the marks of the bar's buttons alone, their words stay for a screen reader. */
 @media (max-width: 36rem) {
   .bar-button .pf-v6-c-button__text, .bar-button .pf-v6-c-menu-toggle__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -124,6 +134,31 @@ input, textarea, [contenteditable="true"],
 /* Long ISO file names in the places to get Windows wrap instead of widening the page. */
 .sources { overflow-wrap: anywhere; }
 
+/* A link that opens in the browser (external.tsx): the mark is as large as the letters and stays with the last of them. */
+.external.pf-v6-c-button.pf-m-inline { display: inline; text-align: start; }
+.external.pf-m-inline .pf-v6-c-button__icon { white-space: nowrap; margin-inline-start: 0; }
+.external.pf-m-inline .pf-v6-c-button__icon::before { content: "\2060\00a0"; }
+.external .pf-v6-c-button__icon svg, .external-mark svg { width: .875em; height: .875em; }
+.external-mark { margin-inline-start: var(--pf-t--global--spacer--sm); }
+
+/* Movement: PatternFly's times and curves, for what it changes at once. motion.ts has what needs a script; with "reduce
+   motion" PatternFly's own switch (pf-v6-m-no-motion) ends all of it. */
+.pf-v6-c-progress__indicator { transition: width var(--pf-t--global--motion--duration--md) var(--pf-t--global--motion--timing-function--default); }
+.pf-v6-c-wizard__nav-link, .pf-v6-c-wizard__nav-link::before, .pf-v6-c-wizard__nav-link-main { transition: background-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default), color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
+.pf-v6-c-menu { transition: opacity var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--decelerate); }
+@starting-style { .pf-v6-c-menu { opacity: 0; } }
+/* An expandable section opens its room while PatternFly fades what is in it. */
+.pf-v6-c-expandable-section:not(.pf-m-truncate) { transition-delay: 0s; transition-duration: var(--room); --room: var(--pf-t--global--motion--duration--fade--default); }
+.pf-v6-c-expandable-section:not(.pf-m-truncate) > .pf-v6-c-expandable-section__content {
+  interpolate-size: allow-keywords; height: 0; max-height: none; overflow: clip;
+  transition: opacity var(--room) var(--pf-t--global--motion--timing-function--default), translate var(--room) var(--pf-t--global--motion--timing-function--default),
+    height var(--room) var(--pf-t--global--motion--timing-function--default), visibility 0s var(--room), overflow 0s;
+  transition-behavior: allow-discrete;
+}
+.pf-v6-c-expandable-section.pf-m-expanded:not(.pf-m-truncate) > .pf-v6-c-expandable-section__content { height: auto; overflow: visible; transition-delay: 0s, 0s, 0s, 0s, var(--room); }
+/* A scroll bar that comes with a longer page takes no room from it: the room is always kept. The steps scroll in a column of their own. */
+.pf-v6-c-page__main:has(> .pf-m-limit-width, > .page-here > .page-here > .pf-m-limit-width), .pf-v6-c-wizard__main { scrollbar-gutter: stable; }
+
 /* Settings (settings-page.tsx): PatternFly's page section, tabs, sidebar and cards. The head stays where the boot log has
    its own; the facts' names and the forms' labels take the same column in every card. */
 .pf-v6-c-page__main-section.pf-m-limit-width { --pf-v6-c-page--section--m-limit-width--MaxWidth: 72rem; }
@@ -151,9 +186,11 @@ input, textarea, [contenteditable="true"],
 
 /* Every dialog's backdrop covers the whole
    window, masthead included, and blurs what is behind it. */
-.pf-v6-c-backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.pf-v6-c-backdrop { --backdrop-blur: blur(6px); }
+/* PatternFly fades this layer; a filter on the backdrop itself would be there at once. */
+.pf-v6-c-backdrop::before { -webkit-backdrop-filter: var(--backdrop-blur); backdrop-filter: var(--backdrop-blur); }
 @media (prefers-reduced-transparency: reduce) {
-  .pf-v6-c-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .pf-v6-c-backdrop { --backdrop-blur: none; }
 }
 .credit-badge { display: block; width: 9rem; height: auto; }
 .credit-badge__mark { fill: #9472db; }

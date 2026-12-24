@@ -6,6 +6,7 @@ import { ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardB
 import { formatBytes } from '../shared/format';
 import type { DriveNow } from '../main/usb-drive';
 import { api } from './common';
+import { ExternalLink } from './external';
 import { Help } from './help';
 import { useI18n } from './i18n';
 import { between } from '../shared/i18n';
@@ -108,7 +109,7 @@ export function DriveCard({ token, changes, onState, onDone, onStop }: {
         {failed && <Alert isInline variant="danger" id="ud-eject-failed" title={t(`ud.eject.${failed.why}`)}><p className="detail">{failed.detail}</p></Alert>}
         <ActionList>
           <ActionListGroup><ActionListItem><Button id="ud-eject" variant="primary" isLoading={ejecting} isDisabled={ejecting} onClick={eject}>{t(ejecting ? 'ud.ejecting' : 'ud.eject')}</Button></ActionListItem></ActionListGroup>
-          <ActionListGroup><ActionListItem><Button variant="link" component="a" href={`${DOCS}${lang === 'en' ? '' : 'zh-CN/'}usb-drive.md`} target="_blank">{t('ud.help')}</Button></ActionListItem></ActionListGroup>
+          <ActionListGroup><ActionListItem><ExternalLink isInline={false} href={`${DOCS}${lang === 'en' ? '' : 'zh-CN/'}usb-drive.md`}>{t('ud.help')}</ExternalLink></ActionListItem></ActionListGroup>
         </ActionList>
       </Stack></CardBody>
     </Card>

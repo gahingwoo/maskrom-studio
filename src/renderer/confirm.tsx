@@ -84,7 +84,9 @@ export function ConfirmBody({ facts: f }: { facts: ConfirmFacts }) {
 }
 
 /** The window over a run that has read the board, or over a card an assistant wants to write. */
-export function ConfirmWindow({ facts, who, onGo, onStop }: {
+export function ConfirmWindow({ isOpen = true, facts, who, onGo, onStop }: {
+  /** False as it goes: nothing in it can be pressed any more. */
+  isOpen?: boolean;
   facts: ConfirmFacts;
   /** The name an assistant gives itself, when it asked. */
   who?: string;
@@ -95,7 +97,7 @@ export function ConfirmWindow({ facts, who, onGo, onStop }: {
   const [going, setGoing] = useState(false);
   const armed = useArmed();
   return (
-    <Modal isOpen onClose={() => { if (armed) onStop(); }} variant="medium" aria-labelledby="confirm-title" id="confirm-window" elementToFocus="#confirm-title">
+    <Modal isOpen={isOpen} onClose={() => { if (isOpen && armed) onStop(); }} variant="medium" aria-labelledby="confirm-title" id="confirm-window" elementToFocus="#confirm-title">
       <ModalHeader title={<span id="confirm-title" tabIndex={-1} className="confirm-title">{facts.question ?? t('cf.title')}</span>} {...(who ? { description: <span id="confirm-who">{t('cf.who', { name: who })}</span> } : {})} />
       <ModalBody><ConfirmBody facts={facts} /></ModalBody>
       <ModalFooter className="confirm-footer">
@@ -103,8 +105,8 @@ export function ConfirmWindow({ facts, who, onGo, onStop }: {
         <div className="confirm-buttons">
           {/* isTrusted: a click made by a script in the page does not count. */}
           {/* As everywhere: what goes on is the last of the two. */}
-          <Button id="confirm-stop" variant="secondary" onClick={onStop}>{t('cf.stop')}</Button>
-          <Button id="confirm-go" variant={facts.erases ? 'danger' : 'primary'} isDisabled={!ticked || !armed || going} onClick={(e) => { if (!e.nativeEvent.isTrusted || going) return; setGoing(true); onGo(); }}>{t('s.start')}</Button>
+          <Button id="confirm-stop" variant="secondary" isDisabled={!isOpen} onClick={onStop}>{t('cf.stop')}</Button>
+          <Button id="confirm-go" variant={facts.erases ? 'danger' : 'primary'} isDisabled={!isOpen || !ticked || !armed || going} onClick={(e) => { if (!e.nativeEvent.isTrusted || going) return; setGoing(true); onGo(); }}>{t('s.start')}</Button>
         </div>
       </ModalFooter>
     </Modal>

@@ -11,6 +11,8 @@ vi.mock('@patternfly/react-core', () => names({ useWizardContext: () => ({ goToP
 vi.mock('@patternfly/react-table', () => names());
 // (Vite would take theme.js, the script of index.html, for theme.ts.)
 vi.mock('../../src/renderer/theme', () => ({ readTheme: () => 'system', applyTheme: () => {} }));
+// Nothing moves without a screen.
+vi.mock('../../src/renderer/motion', () => ({ Leaving: ({ children }: { children: unknown }) => children, useEnter: () => ({ current: null }), useEnterView: () => {}, roomRef: () => {}, settled: async () => {}, still: () => true }));
 vi.mock('../../src/renderer/i18n', async (original) => ({ ...await original<object>(), useI18n: () => SPEAKER }));
 
 import type { Choices, World } from '../../src/job';

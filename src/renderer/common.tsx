@@ -9,7 +9,9 @@ import { SlidersHIcon } from '@patternfly/react-icons/dist/esm/icons/sliders-h-i
 import type { ImagerApi } from '../shared/ipc';
 import { CHANNELS, type Channel } from '../shared/channel';
 import { AssistantPageContext, Para, SerialPageContext, withHelp } from './help';
+import { ExternalItem, ExternalLink } from './external';
 import { useI18n } from './i18n';
+import { Leaving, useEnter } from './motion';
 import { between, LANG_NAMES, LANGS } from '../shared/i18n';
 
 declare global {
@@ -22,7 +24,11 @@ export const api = window.imager;
  * a masthead, then one wizard that fills the rest of the window, its step
  * nav running the full height and its footer pinned to the bottom.
  */
-export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }: {
+export function Shell({ children, onSettings, onHome, middle, mode, onMode, onAbout, onRepair }: {
+  /** The mark leads to the first step. */
+  onHome: () => void;
+  /** Between the mark and the menus. */
+  middle?: React.ReactNode;
   children: React.ReactNode; onSettings: () => void; onAbout: () => void;
   /** "Repair Windows on the board"; null while something else runs. */
   onRepair?: (() => void) | null;
@@ -35,7 +41,7 @@ export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }:
     <Masthead display={{ default: 'inline' }}>
       <MastheadMain>
         <MastheadBrand>
-          <MastheadLogo component="span" className="brand">
+          <MastheadLogo component="button" type="button" id="home" className="brand" title={t('home.go')} aria-label={`Maskrom Studio, ${t('home.go')}`} onClick={onHome}>
             <img src="resources/woa-mark.svg" alt="" className="brand-mark" />
             <span className="brand-name">Maskrom Studio</span>
           </MastheadLogo>
@@ -44,6 +50,7 @@ export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }:
       <MastheadContent>
         <Toolbar isFullHeight isStatic>
           <ToolbarContent>
+            {middle && <ToolbarItem className="bar-middle">{middle}</ToolbarItem>}
             <ToolbarGroup align={{ default: 'alignEnd' }}>
               {mode && onMode && (
                 <ToolbarItem visibility={{ default: 'hidden', md: 'visible' }}>
@@ -69,7 +76,7 @@ export function Shell({ children, onSettings, mode, onMode, onAbout, onRepair }:
   return (
     <Page masthead={masthead} isContentFilled>
       {children}
-      {langOpen && <LangModal onClose={() => setLangOpen(false)} />}
+      <Leaving>{langOpen && <LangModal onClose={() => setLangOpen(false)} />}</Leaving>
     </Page>
   );
 }
@@ -89,11 +96,11 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
       <DropdownList>
         {assistant && <DropdownItem id="help-assistant" onClick={assistant}>{t('menu.help.ai')}</DropdownItem>}
         {serial && <DropdownItem id="help-serial" onClick={serial}>{t('serial.title')}</DropdownItem>}
-        <DropdownItem id="help-guide" onClick={() => { api.openExternal(`${docs}use.md`).catch(() => {}); }}>{t('menu.help.guide')}</DropdownItem>
-        <DropdownItem id="help-no-start" onClick={() => { api.openExternal(`${docs}no-start.md`).catch(() => {}); }}>{t('menu.help.noStart')}</DropdownItem>
-        <DropdownItem id="help-trouble" onClick={() => { api.openExternal(`${docs}troubleshooting.md`).catch(() => {}); }}>{t('menu.help.trouble')}</DropdownItem>
+        <ExternalItem id="help-guide" href={`${docs}use.md`}>{t('menu.help.guide')}</ExternalItem>
+        <ExternalItem id="help-no-start" href={`${docs}no-start.md`}>{t('menu.help.noStart')}</ExternalItem>
+        <ExternalItem id="help-trouble" href={`${docs}troubleshooting.md`}>{t('menu.help.trouble')}</ExternalItem>
         {onRepair && <DropdownItem id="help-repair" onClick={onRepair}>{t('menu.help.repair')}</DropdownItem>}
-        <DropdownItem id="help-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.open')}</DropdownItem>
+        <ExternalItem id="help-report" facts={() => ({ mode: 'about' })}>{t('report.open')}</ExternalItem>
         <DropdownItem id="help-about" onClick={onAbout}>{t('about.open')}</DropdownItem>
       </DropdownList>
     </Dropdown>
@@ -105,12 +112,12 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
  * a small modal with a plain menu of the languages, each in its own
  * language, the current one selected, and Select / Cancel.
  */
-function LangModal({ onClose }: { onClose: () => void }) {
+function LangModal({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () => void }) {
   const { t, lang, setLang } = useI18n();
   const [picked, setPicked] = useState(lang);
   const apply = () => { if (picked !== lang) setLang(picked); onClose(); };
   return (
-    <Modal isOpen variant="small" onClose={onClose} aria-labelledby="lang-dialog-title" id="lang-dialog">
+    <Modal isOpen={isOpen} variant="small" onClose={onClose} aria-labelledby="lang-dialog-title" id="lang-dialog">
       <ModalHeader title={t('lang.dialog')} labelId="lang-dialog-title" />
       <ModalBody>
         <Menu isPlain isScrollable activeItemId={picked} selected={picked}
@@ -136,8 +143,9 @@ function LangModal({ onClose }: { onClose: () => void }) {
 export function StepPage({ title, lead, notices, children }: {
   title: string; lead?: React.ReactNode; notices?: React.ReactNode; children?: React.ReactNode;
 }) {
+  const box = useEnter<HTMLDivElement>();
   return (
-    <Stack hasGutter className="step">
+    <Stack hasGutter className="step" ref={box}>
       <StackItem>
         <Title headingLevel="h2">{title}</Title>
         {lead && <Para className="step-lead">{lead}</Para>}
@@ -195,7 +203,7 @@ export function DriversNote() {
   }
   return (
     <Para>{withHelp(t('drivers.note'), 'usbDriver')}
-      {api.platform === 'win32' && <>{between(t('drivers.note'))}<Button variant="link" isInline component="a" id="driver-how" href={`${docsUrl(lang)}install.md#windows`} target="_blank">{t('drivers.get')}</Button></>}
+      {api.platform === 'win32' && <>{between(t('drivers.note'))}<ExternalLink id="driver-how" href={`${docsUrl(lang)}install.md#windows`}>{t('drivers.get')}</ExternalLink></>}
     </Para>
   );
 }

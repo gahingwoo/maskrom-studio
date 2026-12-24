@@ -1,7 +1,7 @@
 // Settings: one area in front of the steps or a run, as PatternFly's settings pages are made: the title, vertical tabs
 // beside the content (they fold into one line in a narrow window), and cards with a form or a list of facts. Updates, the
 // page for an AI assistant and About are tabs of it, and every link to them in the app leads here.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert, Button, Card, CardBody, CardTitle, Checkbox, Content, DescriptionList, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader,
   PageSection, Sidebar, SidebarContent, SidebarPanel, Stack, Switch, Tab, TabContent, Tabs, TabTitleText, Title, ToggleGroup, ToggleGroupItem,
@@ -12,8 +12,10 @@ import { between, LANG_NAMES, LANGS, sentences } from '../shared/i18n';
 import type { AppSettings, Releases } from '../shared/ipc';
 import { AssistantPage } from './assistant-page';
 import { api, BUILD, ModeToggle, type UiMode } from './common';
+import { ExternalLink, ReportLink } from './external';
 import { Para } from './help';
 import { useI18n } from './i18n';
+import { Leaving, roomRef, useEnter } from './motion';
 import { PageHead } from './page-head';
 import type { Theme } from './theme';
 import { Fact, UpdateAction, UpdatesPage, UpdateState, versionLine, type Updates } from './updates';
@@ -51,6 +53,8 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
     { id: 'updates', name: t('settings.updates'), page: () => s && <UpdatesPage u={updates} simple={mode === 'simple'} {...{ writing, s, set, releases, lists, onFirmwareChannel }} /> },
     { id: 'about', name: t('settings.about'), page: () => <About updates={updates} writing={writing} /> },
   ];
+  // PatternFly starts its bar beside the open tab anew, without a movement, whenever a title is another element than before.
+  const titles = useMemo(() => Object.fromEntries(tabs.map((x) => [x.id, <TabTitleText key={x.id}>{x.name}</TabTitleText>])), [t]);
   const now = tabs.find((x) => x.id === tab) ?? tabs[0];
   return (
     <PageSection isFilled isWidthLimited isCenterAligned aria-label={t('settings')} className="settings-page" id="settings-page">
@@ -59,23 +63,29 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
         <SidebarPanel variant="sticky">
           <Tabs key={width} isVertical inset={{ default: 'insetNone' }} expandable={{ default: 'expandable', md: 'nonExpandable' }} isExpanded={open} onToggle={(_e, v) => setOpen(v)} toggleText={now.name}
             id="settings" tabListAriaLabel={t('settings')} activeKey={now.id} onSelect={(_e, k) => { setOpen(false); onTab(k as SettingsTab); }}>
-            {tabs.map((x) => <Tab key={x.id} eventKey={x.id} title={<TabTitleText>{x.name}</TabTitleText>} tabContentId={`settings-panel-${x.id}`} />)}
+            {tabs.map((x) => <Tab key={x.id} eventKey={x.id} title={titles[x.id]} tabContentId={`settings-panel-${x.id}`} />)}
           </Tabs>
         </SidebarPanel>
         <SidebarContent>
           <TabContent key={now.id} id={`settings-panel-${now.id}`} eventKey={now.id} activeKey={now.id} aria-labelledby={`pf-tab-${now.id}-settings`} className="settings-panel">
-            <Stack hasGutter>
+            <Panel>
               <div className={now.lead ? '' : 'no-lead'}>
                 <Title headingLevel="h2" size="xl">{now.name}</Title>
                 {now.lead && <Para className="step-lead">{now.lead}</Para>}
               </div>
               {now.page()}
-            </Stack>
+            </Panel>
           </TabContent>
         </SidebarContent>
       </Sidebar>
     </PageSection>
   );
+}
+
+/** What stands beside the tabs; it fades in when another tab is chosen. */
+function Panel({ children }: { children: ReactNode }) {
+  const box = useEnter<HTMLDivElement>();
+  return <div ref={box}><Stack hasGutter ref={roomRef}>{children}</Stack></div>;
 }
 
 function General({ s, set, theme, setTheme, mode, onMode }: { s: AppSettings; set: (patch: Partial<AppSettings>) => Promise<unknown>; theme: Theme; setTheme: (t: Theme) => void; mode: UiMode | null; onMode: (m: UiMode) => void }) {
@@ -144,7 +154,7 @@ function Downloads({ writing }: { writing: boolean }) {
           </Stack>
         </CardBody>
       </Card>
-      {ask && cache && (
+      <Leaving>{ask && cache && (
         <Modal isOpen onClose={() => setAsk(false)} variant="small" aria-labelledby="clear-title">
           <ModalHeader title={t('cache.ask.title')} labelId="clear-title" />
           <ModalBody>
@@ -166,7 +176,7 @@ function Downloads({ writing }: { writing: boolean }) {
             <Button variant="danger" onClick={() => { void clear(); }} isDisabled={bytes + (alsoNv ? cache.nvdata.bytes : 0) === 0}>{t('cache.ask.go', { size: formatBytes(bytes + (alsoNv ? cache.nvdata.bytes : 0)) })}</Button>
           </ModalFooter>
         </Modal>
-      )}
+      )}</Leaving>
     </>
   );
 }
@@ -190,13 +200,13 @@ function CreditBadge() {
 /** The version and its update, then the facts of this build. Every row has to be true for the build that shows it. */
 function About({ updates, writing }: { updates: Updates; writing: boolean }) {
   const { t, lang } = useI18n();
-  const link = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>;
+  const link = (href: string, text: string) => <ExternalLink href={href}>{text}</ExternalLink>;
   const blob = `https://github.com/gahingwoo/maskrom-studio/blob/${BUILD.commit}/`;
   const rows: Array<[string, ReactNode]> = [
     [t('about.madeBy'), link('https://gahingwoo.com', 'Ga Hing Woo (Jiaxing Hu)')],
     [t('about.licence'), t('about.licence.value')],
     [t('about.source'), link('https://github.com/gahingwoo/maskrom-studio', 'github.com/gahingwoo/maskrom-studio')],
-    [t('report.open'), <Button variant="link" isInline id="about-report" onClick={() => { api.reportProblem({ mode: 'about' }).catch(() => {}); }}>{t('report.about')}</Button>],
+    [t('report.open'), <ReportLink id="about-report" isInline facts={() => ({ mode: 'about' })}>{t('report.about')}</ReportLink>],
     [t('about.basedOn'), <>{t('about.basedOn.value')}{between(t('about.basedOn.value'))}{link('https://github.com/roxora-os/imager', 'github.com/roxora-os/imager')}</>],
     [t('about.design'), `PatternFly ${BUILD.patternfly}`],
     [t('about.boards'), link(`https://github.com/gahingwoo/maskrom-studio/blob/main/${lang === 'en' ? 'README.md#boards' : 'README.zh-CN.md#开发板'}`, t('about.boards.list'))],

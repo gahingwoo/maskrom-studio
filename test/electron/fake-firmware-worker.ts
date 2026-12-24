@@ -4,7 +4,7 @@
 // ?has= what is on it: empty, linux (another system's GPT), ours (edk2-rk3576
 // 0.4.1 with saved settings), cm5io (that board's firmware), unreadable (ours,
 // but reads of the firmware's FIT fail). ?pull= bytes: the cable is pulled when
-// so many were written, in the middle of the job. 'dump' tells what was written.
+// so many were written, in the middle of the job. ?slow= ms: each write takes so long. 'dump' tells what was written.
 import { FakeBoard } from '../fake-rockchip';
 import { edk2Image, spiImage, store } from '../edk2-fixture';
 import { buildGpt } from '../../src/woa/gpt';
@@ -41,7 +41,8 @@ if (has === 'unreadable') {
 }
 let writes = 0;
 const write = st.write.bind(st);
-st.write = (offset, data) => { writes++; write(offset, data); };
+const slow = Number(q.get('slow') ?? 0);
+st.write = (offset, data) => { writes++; for (const end = performance.now() + slow; performance.now() < end;); write(offset, data); };
 Object.defineProperty(navigator, 'usb', { value: board.usb(), configurable: true });
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);

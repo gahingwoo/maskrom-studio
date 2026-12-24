@@ -21,7 +21,7 @@ let effects: Array<() => void> = [];
 export const isEl = (x: unknown): x is El => !!x && typeof x === 'object' && 'type' in x && 'props' in x;
 export const nameOf = (e: El): string => (typeof e.type === 'string' ? e.type : (e.type as { displayName?: string } | null)?.displayName ?? (e.type as { name?: string } | null)?.name ?? '');
 /** Ours, but with nothing in them a choice depends on: they look at USB, the clock or the network. */
-const CLOSED = ['MaskromLive', 'PartitionsView', 'SettingsPage', 'Picker', 'Help', 'FlashSettingsPicker', 'SettingsEditor', 'MaskromOffNote', 'RepairView', 'DriveCard', 'DriversNote', 'CopyBlock'];
+const CLOSED = ['MaskromLive', 'PartitionsView', 'SettingsPage', 'TaskPill', 'Picker', 'Help', 'FlashSettingsPicker', 'SettingsEditor', 'MaskromOffNote', 'RepairView', 'DriveCard', 'DriversNote', 'CopyBlock'];
 
 const cell = (): Cell => (place.cells[at++] ??= {});
 const changed = (a: unknown[] | undefined, b: unknown[] | undefined) => !a || !b || a.length !== b.length || a.some((x, i) => !Object.is(x, b[i]));
@@ -50,6 +50,7 @@ export const hooks = {
     c.deps = deps;
     effects.push(() => { c.undo?.(); c.undo = run(); });
   },
+  useLayoutEffect(run: () => (() => void) | void, deps?: unknown[]) { hooks.useEffect(run, deps); },
   useContext: (ctx: { _currentValue: unknown }) => { const over = contexts.get(ctx); return over?.length ? over[over.length - 1] : ctx._currentValue; },
 };
 

@@ -11,6 +11,7 @@ import type { AiInfo } from '../shared/ipc';
 import { Calls } from './assistant-guide';
 import { CommandLineCard } from './command-line';
 import { api, CopyBlock } from './common';
+import { ExternalLink } from './external';
 import { Para } from './help';
 import { useI18n } from './i18n';
 import { between } from '../shared/i18n';
@@ -135,7 +136,7 @@ export function AssistantPage({ simple, onSimple }: {
         <Card><CardTitle component="h3">{t('aip.not')}</CardTitle><CardBody><List>{[1, 2, 3].map((n) => <ListItem key={n}>{t(`aip.not.${n}`)}</ListItem>)}</List></CardBody></Card>
       </Grid>
       <Alert isInline variant="warning" id="ai-commands" title={t('aip.commands')} />
-      <Para>{t('aip.privacy')}{between(t('aip.privacy'))}<Button variant="link" isInline component="a" href={`${DOCS}${lang === 'en' ? '' : 'zh-CN/'}ai-assistant.md`} target="_blank">{t('aip.docs')}</Button></Para>
+      <Para>{t('aip.privacy')}{between(t('aip.privacy'))}<ExternalLink href={`${DOCS}${lang === 'en' ? '' : 'zh-CN/'}ai-assistant.md`}>{t('aip.docs')}</ExternalLink></Para>
       {info.calls.length > 0 && <ExpandableSection toggleText={t('ai.calls')} isExpanded={calls} onToggle={(_e, v) => setCalls(v)}><Calls state={info} /></ExpandableSection>}
     </Stack>
   );

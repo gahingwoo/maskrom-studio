@@ -63,7 +63,8 @@ const NETWORK = /^net::ERR_[A-Z_]+|fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EC
 /** What the box at the end spoke of: a change of any of it takes the tick away. */
 const TICKED_FOR: Array<keyof Choices> = ['task', 'board', 'dest', 'disk', 'drive', 'method', 'armbianTo', 'sdDrive', 'withArmbian', 'armbian', 'armbianBoot', 'hybridImage', 'windows', 'edition', 'factory', 'driveChanges'];
 
-export function useJob(running: boolean): JobView {
+/** `runs`: a run of this page goes on. The choices stay free, but nothing is asked of the main process that would take or end its one job. */
+export function useJob(running: boolean, runs: { current: boolean }): JobView {
   const { t, lang, msg } = useI18n();
   const speaker: Speaker = { t, lang, msg };
   const [ready, setReady] = useState(false);
@@ -247,7 +248,7 @@ export function useJob(running: boolean): JobView {
   /** Another board: the image that was loaded, is loading or failed was not for it. */
   const drop = () => { asked.current++; setUpgrade({ loading: false, error: null, note: null }); change({ upgrade: null }); };
   const loadUpgrade = async (from: 'release' | 'file') => {
-    if (!c.board) return;
+    if (!c.board || runs.current) return;
     const mine = ++asked.current;
     change({ upgradeFrom: from, upgrade: null });
     setUpgrade({ loading: true, error: null, note: null });
@@ -265,7 +266,7 @@ export function useJob(running: boolean): JobView {
   useEffect(() => {
     if (c.task === 'upgrade' && c.board && !c.upgrade && !upgrade.loading && !upgrade.error && f.firmware) void loadUpgrade('release');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.task, c.board, f.firmware]);
+  }, [c.task, c.board, f.firmware, running]);
 
   // --- a list that is missing: again by itself -----------------------------------
   const retries = useRef(0);
@@ -298,7 +299,7 @@ export function useJob(running: boolean): JobView {
     lists: { loading, load },
     armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, clear: () => { if (errors.armbian) fault('armbian', null); } } },
     windows: { error: errors.windows, choose: chooseWindows, take: takeWindows }, factory: { error: errors.factory, choose: chooseFactory }, drivers: { error: errors.drivers, choose: chooseDrivers },
-    upgrade: { ...upgrade, load: loadUpgrade, drop, stop: async () => { if (onItsWay.current) { drop(); void api.cancel(); await onItsWay.current; } } },
+    upgrade: { ...upgrade, ...(running && !c.upgrade && !upgrade.error ? { error: t('wait.run') } : {}), load: loadUpgrade, drop, stop: async () => { if (onItsWay.current && !runs.current) { drop(); void api.cancel(); await onItsWay.current; } } },
     drives: { list: drives, refresh, set: (x) => { before.current = x; setDrives(x); } },
     localePicked: () => { byHand.current = true; },
   };

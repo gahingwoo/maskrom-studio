@@ -3,7 +3,7 @@
 // sectors: back it up, write a file to it, erase it; and the table itself,
 // saved and imported. The page only chooses and asks. Every check that
 // protects the board is in partitions/job.ts, which looks at the board again.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Checkbox, CodeBlock, CodeBlockCode, Content,
   DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, ExpandableSection, Form, FormGroup, FormHelperText,
@@ -21,6 +21,8 @@ import { parameterProblem, toParameter } from '../partitions/table';
 import type { WoaBoard } from '../woa/boards';
 import { SECTOR } from '../woa/gpt';
 import { api } from './common';
+import { ReportLink } from './external';
+import type { ToolNow } from './task-pill';
 import { withHelp } from './help';
 import { useI18n } from './i18n';
 import { MaskromLive } from './maskrom-live';
@@ -113,8 +115,8 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
   );
 }
 
-export function PartitionsView({ board, mode, onBusy, onClose }: {
-  board: WoaBoard; mode: string; onBusy: (busy: boolean) => void; onClose: () => void;
+export function PartitionsView({ board, mode, onNow, onClose }: {
+  board: WoaBoard; mode: string; onNow: (x: ToolNow) => void; onClose: () => void;
 }) {
   const w = useWords(board);
   const { t, msg, storage, found, place, zone, name } = w;
@@ -134,7 +136,8 @@ export function PartitionsView({ board, mode, onBusy, onClose }: {
   const [stopAsk, setStopAsk] = useState(false);
   const run = useRef<PartsRun | null>(null);
   const alive = useRef(true);
-  useEffect(() => { onBusy(!!busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ended = useMemo(() => (done ? { ok: done.ok } : null), [done]);
+  useEffect(() => { onNow({ busy: !!busy, needs: !!busy?.plan, writing: busy?.writing, percent: busy?.percent, ended }); }, [busy, ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (p: Partial<Busy>) => setBusy((b) => (b ? { ...b, ...p } : b));
   const start = async (title: string, job: PartsJob, o: { file?: { url: string; size: number }; backup?: string } = {}): Promise<{ r: PartsResult; backup: { path: string; sha256: string } | null }> => {
@@ -425,7 +428,7 @@ export function PartitionsView({ board, mode, onBusy, onClose }: {
       {!busy && done && !done.ok && done.reason && (
         <ActionList>
           <ActionListGroup>
-            <ActionListItem><Button variant="link" id="report-problem" onClick={() => { api.reportProblem(facts()).catch(() => {}); }}>{t('report.open')}</Button></ActionListItem>
+            <ActionListItem><ReportLink id="report-problem" facts={facts}>{t('report.open')}</ReportLink></ActionListItem>
             <ActionListItem><Button variant="link" id="save-log" onClick={() => { api.saveLog(facts()).catch(() => {}); }}>{t('report.save')}</Button></ActionListItem>
           </ActionListGroup>
         </ActionList>
