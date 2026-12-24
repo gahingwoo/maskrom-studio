@@ -191,6 +191,16 @@ ${firstLogonXml()}    </component>
 `;
 }
 
+/**
+ * The account with a language: the one chosen, else the image's own default (the first of its languages,
+ * wim.ts). Without one the answer file has no language fields, and Windows still shows its region and
+ * keyboard pages although its setup pages were to be skipped.
+ */
+export function withImageLanguage(a: Account, imageLanguages: string[] | undefined): Account {
+  const def = imageLanguages?.[0] ?? '';
+  return a.locale || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?(-[A-Z]{2})?$/.test(def) ? a : { ...a, locale: def };
+}
+
 /** The answer file for this install: the account and its first sign-in, or only the first-boot steps. */
 export function answerFile(o: SetupOptions): string {
   return o.skipSetup ? unattendXml(o.skipSetup) : firstLogonUnattendXml();

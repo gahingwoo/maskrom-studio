@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { certBlob, certsCmd, isSelfSigned, pkcs7Certificates, trustedCerts } from '../src/woa/certs';
-import { accountProblem, AUTOLOGON_FILE, AUTOLOGON_TASK, autoLogonScript, encodePassword, setupComplete, sshKeyProblem, unattendXml, type Account } from '../src/woa/setup-files';
+import { accountProblem, AUTOLOGON_FILE, AUTOLOGON_TASK, autoLogonScript, encodePassword, setupComplete, sshKeyProblem, unattendXml, withImageLanguage, type Account } from '../src/woa/setup-files';
 import { unzip } from '../src/woa/zip';
 import { CONFIGURE } from '../src/woa/stage-scripts';
 
@@ -48,6 +48,16 @@ describe('the answer file', () => {
       const out = execFileSync('python3', ['-I', '-c', 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.read()); print(len(d.getElementsByTagName("component")))'], { input: x, encoding: 'utf8' });
       expect(out.trim()).toBe('3');
     }
+  });
+  it('writes the image language when none was chosen, so all four language fields are there and no region or keyboard page shows', () => {
+    const none = { ...a, locale: '', keyboard: '' };
+    expect(unattendXml(none)).not.toContain('<UILanguage>');
+    const x = unattendXml(withImageLanguage(none, ['zh-CN', 'en-US']));
+    for (const f of ['InputLocale', 'SystemLocale', 'UILanguage', 'UserLocale']) expect(x, f).toContain(`<${f}>zh-CN</${f}>`);
+    expect(withImageLanguage({ ...a, locale: 'en-GB' }, ['zh-CN']).locale).toBe('en-GB');
+    expect(withImageLanguage(none, []).locale).toBe('');
+    expect(withImageLanguage(none, undefined).locale).toBe('');
+    expect(withImageLanguage(none, ['<bad>']).locale).toBe('');
   });
   it('refuses accounts Windows would not take', () => {
     expect(accountProblem({ ...a, user: 'Administrator' })).toBe('account.user.reserved');
