@@ -2,7 +2,7 @@
 // that, and the mark on the one control it is about. The same words go to the assistant (assistant.tsx), so both say
 // the same. Nothing here chooses, ticks or confirms: a page is opened, and the button is the person's click.
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AlertActionLink, Button, Content, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, PageSection } from '@patternfly/react-core';
+import { Alert, AlertActionLink, Button, Content, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, Stack } from '@patternfly/react-core';
 import type { AiState } from '../main/ai-server';
 import { useArmed } from './confirm';
 import { Rows } from './confirm';
@@ -117,10 +117,10 @@ export function ChangeWindow({ name, from, to, onYes, onNo }: { name: string; fr
   return (
     <Modal isOpen onClose={() => { if (armed) onNo(); }} variant="small" aria-labelledby="ai-change-title" id="ai-change" elementToFocus="#ai-change-title">
       <ModalHeader title={<span id="ai-change-title" tabIndex={-1} className="confirm-title">{t('af.change.title', { name })}</span>} />
-      <ModalBody>
+      <ModalBody><Stack hasGutter>
         <Rows compact rows={[[t('af.change.to'), <strong key="to">{to}</strong>], [t('af.change.now'), from]]} />
         <Content component="p">{t('af.change.text')}</Content>
-      </ModalBody>
+      </Stack></ModalBody>
       <ModalFooter>
         <Button id="ai-change-no" variant="secondary" onClick={click(onNo)}>{t('af.change.no')}</Button>
         <Button id="ai-change-yes" variant="primary" isDisabled={!armed} onClick={click(onYes)}>{t('af.change.yes')}</Button>

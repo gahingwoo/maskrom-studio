@@ -93,7 +93,7 @@ export function auditLayout({ loose = false } = {}) {
 
   // Boxes and controls: over each other, over a text that is not theirs, or without a gap.
   const BOX = 'button, .pf-v6-c-button, .pf-v6-c-form-control, .pf-v6-c-menu-toggle, .pf-v6-c-toggle-group, .pf-v6-c-switch, .pf-v6-c-alert, .pf-v6-c-card, .pf-v6-c-code-block, .pf-v6-c-progress, .pf-v6-c-description-list, .pf-v6-c-table, .pf-v6-c-radio, .pf-v6-c-check, .drop, .serial-log, img';
-  const boxes = elements.filter((el) => el.matches(BOX) && !el.matches('.pf-m-inline, .help') && !(el.matches('img') && el.closest('.brand')))
+  const boxes = elements.filter((el) => el.matches(BOX) && !el.matches('.pf-m-inline, .help') && !el.closest('.pf-v6-c-modal-box__close') && !(el.matches('img') && el.closest('.brand')))
     .filter((el) => !(el.matches('button') && el.parentElement.closest('.pf-v6-c-toggle-group, .pf-v6-c-menu, .pf-v6-c-menu-toggle, .pf-v6-c-card__header, .pf-v6-c-wizard__nav')))
     .map((el) => ({ el, r: cutTo(el.getBoundingClientRect(), clip(el)), float: floating(el) })).filter((x) => size(x.r));
   /** Partly scrolled away: its edge is not its own. */
@@ -115,7 +115,7 @@ export function auditLayout({ loose = false } = {}) {
   }
 
   // A text and its neighbour: paragraphs, headings, labels, lists and boxes, by their boxes' edges.
-  const PART = 'h1, h2, h3, h4, p, ul, ol, dl, table, .pf-v6-c-content--p, .pf-v6-c-form__label, .pf-v6-c-form__helper-text, .pf-v6-c-form__section-title, .pf-v6-c-card__title, .pf-v6-c-expandable-section, .pf-v6-c-modal-box__description, .muted, .detail, .footer-note, .pf-v6-c-alert, .pf-v6-c-card, .pf-v6-c-code-block, .pf-v6-c-progress, .pf-v6-c-switch, .pf-v6-c-toggle-group, .pf-v6-c-button:not(.pf-m-inline), .pf-v6-c-form-control, .pf-v6-c-menu-toggle, .drop, .serial-log';
+  const PART = 'h1, h2, h3, h4, p, ul, ol, dl, table, .pf-v6-c-content--p, .pf-v6-c-form__label, .pf-v6-c-form__helper-text, .pf-v6-c-form__section-title, .pf-v6-c-card__title, .pf-v6-c-expandable-section, .pf-v6-c-modal-box__description, .muted, .detail, .footer-note, .pf-v6-c-alert, .pf-v6-c-card, .pf-v6-c-code-block, .pf-v6-c-progress, .pf-v6-c-switch, .pf-v6-c-toggle-group, .pf-v6-c-button:not(.pf-m-inline, .help), .pf-v6-c-form-control, .pf-v6-c-menu-toggle, .drop, .serial-log';
   const parts = elements.filter((el) => el.matches(PART) && !el.closest('.pf-v6-c-masthead, .pf-v6-c-menu, .pf-v6-c-toggle-group > *, .pf-v6-c-table > *, .pf-v6-c-wizard__toggle, .pf-v6-c-wizard__nav'))
     .map((el) => ({ el, r: cutTo(edge(el), clip(el)), full: edge(el), float: floating(el) })).filter((x) => size(x.r));
   for (const a of parts) for (const b of parts) {

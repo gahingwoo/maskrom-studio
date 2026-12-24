@@ -81,7 +81,11 @@ input, textarea, [contenteditable="true"],
 }
 .step-lead { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* Where the layout has a gap, a paragraph's own margin would come on top of it. */
-:is(.pf-v6-l-stack, .pf-v6-c-form, .pf-v6-c-form__section, .pf-v6-c-form__group-control, .step-part) > [class*="pf-v6-c-content--"] { margin-block-end: 0; }
+:is(.pf-v6-l-stack, .pf-v6-c-form, .pf-v6-c-form__section, .pf-v6-c-form__group-control, .step-part) > [class*="pf-v6-c-content--"] { --pf-v6-c-content--MarginBlockEnd: 0; --pf-v6-c-content--small--MarginBlockEnd: 0; }
+/* Several things in one item of a stack belong together. */
+.pf-v6-l-stack__item > * + * { margin-block-start: var(--pf-t--global--spacer--sm); }
+/* Two sentences or a list in one box. */
+.pf-v6-c-alert__description > :is(p, ul, div) + :is(p, ul, div) { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* What stands in one group (a control, its help line, a button, a second control) has a gap, also where PatternFly's
    isStack was forgotten; a group, box or gallery inside a group is a part of its own. */
 .pf-v6-c-form__group-control:not(.pf-m-inline) {
@@ -94,15 +98,17 @@ input, textarea, [contenteditable="true"],
 .pf-v6-c-form__group-control > :is(.pf-v6-c-radio, .pf-v6-c-check):has(.pf-v6-c-radio__description, .pf-v6-c-check__description) + :is(.pf-v6-c-radio, .pf-v6-c-check, .pf-v6-c-form__helper-text) { margin-block-start: var(--pf-t--global--spacer--sm); }
 /* A card without a frame stands in line with the text above it. */
 .step .pf-v6-c-card.pf-m-plain { --pf-v6-c-card--first-child--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-card--child--PaddingInlineStart: 0; --pf-v6-c-card--child--PaddingInlineEnd: 0; --pf-v6-c-card--child--PaddingBlockEnd: 0; }
+/* A list of facts is one part: its rows closer together than it stands to its neighbours. */
+:is(.step, .pf-v6-c-modal-box) .pf-v6-c-description-list.pf-m-horizontal { --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm); }
 /* A column's name takes a second line before it is cut. */
-.pf-v6-c-table__thead .pf-v6-c-table__th:not(.pf-m-nowrap) { --pf-v6-c-table--cell--Overflow: visible; --pf-v6-c-table--cell--TextOverflow: clip; --pf-v6-c-table--cell--WhiteSpace: normal; }
+.pf-v6-c-table__thead .pf-v6-c-table__th:not(.pf-m-nowrap) { --pf-v6-c-table--cell--Overflow: visible; --pf-v6-c-table--cell--TextOverflow: clip; --pf-v6-c-table--cell--WhiteSpace: normal; --pf-v6-c-table--cell--MinWidth: 0; --pf-v6-c-table--cell--MaxWidth: none; overflow-wrap: break-word; }
 
 /* Buttons in a row take a second line before they run out of the window. */
 .pf-v6-c-action-list, .pf-v6-c-action-list__group { flex-wrap: wrap; row-gap: var(--pf-t--global--spacer--sm); }
 
 /* A low window: the bars above and below the steps take less, so that a notice does not squeeze the page to nothing. The
-   steps scroll by themselves, so the wizard needs no height of its own (PatternFly's 250 px made a second scroll bar). */
-.pf-v6-c-wizard { --pf-v6-c-wizard__outer-wrap--MinHeight: 0; }
+   steps scroll by themselves; PatternFly's 250 px for them and the footer made a second scroll bar at the smallest window. */
+.pf-v6-c-wizard { --pf-v6-c-wizard__outer-wrap--MinHeight: 12rem; }
 @media (max-height: 640px) {
   .pf-v6-c-page__main-section.update-notice { padding-block: var(--pf-t--global--spacer--sm); }
   .update-notice .pf-v6-c-alert { --pf-v6-c-alert--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-alert--PaddingBlockEnd: var(--pf-t--global--spacer--sm); }
@@ -211,6 +217,7 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 @media (max-height: 640px) { .serial-page .step-lead { display: none; } .serial-page { gap: var(--pf-t--global--spacer--sm); } }
 .serial-port { flex: 1 1 16rem; max-width: 28rem; }
 .serial-search { flex: 1 1 12rem; max-width: 24rem; }
+#serial-readers { display: grid; justify-items: start; gap: var(--pf-t--global--spacer--sm); }
 .serial-bar { padding-block: var(--pf-t--global--spacer--xs); font-size: var(--pf-t--global--font--size--body--sm); }
 
 /* What an assistant or the command line called (assistant.tsx). */
@@ -222,7 +229,7 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 .confirm-footer > .pf-v6-c-check { flex: 0 0 100%; }
 .confirm-buttons { display: flex; gap: var(--pf-t--global--spacer--md); }
 .confirm-body { --pf-v6-l-stack--m-gutter--Gap: var(--pf-t--global--spacer--lg); }
-.confirm-facts .pf-v6-c-description-list.pf-m-compact { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; --pf-v6-c-description-list--RowGap: var(--pf-t--global--spacer--sm); }
+.confirm-facts .pf-v6-c-description-list { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; }
 .confirm-body .pf-v6-c-description-list__description, .confirm-body .pf-v6-c-alert__description { overflow-wrap: anywhere; }
 
 /* The smallest windows: the step's name stands above it already, and everything that counts has to be in sight. */
