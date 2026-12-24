@@ -299,6 +299,9 @@ $text = ((@($msg) + @('') + $status) -join "\`r\`n")
 Write-Output $text
 Stop-Transcript | Out-Null
 Add-Type -AssemblyName System.Windows.Forms
+# Current buttons, and not stretched as a picture above 100% scaling: before the first window.
+try { (Add-Type -Name Dpi -Namespace Woa -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();')::SetProcessDPIAware() | Out-Null } catch {}
+[System.Windows.Forms.Application]::EnableVisualStyles()
 [System.Windows.Forms.MessageBox]::Show($text, (T 'Fix SSH' '修复 SSH'), 'OK', 'Information') | Out-Null
 `;
 }
