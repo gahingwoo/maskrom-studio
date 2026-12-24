@@ -15,6 +15,8 @@ import type { WoaBoard } from './boards';
 import { findFirmwarePartition, parsePrimaryGpt, type GptPartition } from './gpt';
 import { sliceSource, type ByteSource } from './pieces';
 import type { Region } from './stage-layout';
+import { FIT_LBA } from './edk2-image';
+import { IDB_LBA, safeFirmwareRegions } from './safe-regions';
 import { checkSpiImage, readSpiBoard, spiKeepProblem, spiStorageProblem } from './spi-image';
 import { planOtherUefiFirmware } from './other-uefi';
 
@@ -114,8 +116,30 @@ export async function firmwareRegions(board: WoaBoard, target: WebflashTarget, i
   if (probe.capacity !== null && target.lba * 512 + src.size > probe.capacity) {
     return { stop: `The image does not fit the ${webflash.storage} (${probe.capacity} bytes). Nothing was written.` };
   }
+  let regions: Region[] = [{ lba: target.lba, source: src, label: target.label }];
+  if (target.id === 'uefi-keep' && probe.read) {
+    // The same sectors in the order of safe-regions.ts: the boot loader (on the eMMC at sector 1088
+    // first, then at 64; the ROCK 4D's flash has the one place), then the FIT with its first unit
+    // last, only what differs. The write ends where the settings start, so they are never written.
+    const end = target.lba + src.size / 512;
+    const fitLba = board.spi ? board.spi.fitLba : FIT_LBA;
+    regions = [];
+    if (target.lba < IDB_LBA) {
+      const n = IDB_LBA - target.lba;
+      const want = image.read(target.lba * 512, n * 512);
+      const got = await probe.read(target.lba, n);
+      if (!got || got.length !== want.length || got.some((x, i) => x !== want[i])) {
+        regions.push({ lba: target.lba, source: sliceSource(image, target.lba * 512, n * 512), label: `${target.label}, the partition table`, settle: true });
+      }
+    }
+    regions.push(...await safeFirmwareRegions({
+      image, read: probe.read, trustedSectors: 65536, unit: board.spi ? 8 : 1, fit: { lba: fitLba, endLba: end },
+      secondIdblock: !board.spi, ...(board.spi ? {} : { staleFitLba: 0x3000 }),
+      labels: { loader: `${target.label}, boot loader`, firmware: target.label },
+    }));
+  }
   return {
-    regions: [{ lba: target.lba, source: src, label: target.label }],
+    regions,
     summary: { board: board.name, target: target.label, lba: target.lba, bytes: src.size, capacity: probe.capacity, dropped, erases: target.erases, ...(spi ? { spi } : {}) },
   };
 }

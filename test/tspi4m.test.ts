@@ -141,23 +141,33 @@ describe('writing the TaishanPi 4M UEFI firmware', () => {
 
   it('"keep the partition table" writes sector 34 to the image\'s end over an installed Windows: the table and settings stay', async () => {
     const saved = rk3588Store(0x42);
-    const e = emmc(withFirmware(windowsHead(), saved, 1));
+    const before = withFirmware(windowsHead(), saved, 1);
+    const e = emmc(before);
     const img = rk3588Image({ seed: 2 });
     const r = await firmwareRegions(board, keep, bytesSource(img), e.probe());
     if ('stop' in r) throw new Error(r.stop);
-    expect(r.regions.map((x) => [x.lba, x.source.size / SECTOR])).toEqual([[34, RK3588_IMAGE_SECTORS - 34]]);
     expect(r.summary).toMatchObject({ lba: 34, bytes: (RK3588_IMAGE_SECTORS - 34) * SECTOR, settings: { kept: true, first: 15872, last: 16255 } });
+    // What lies before the boot loader, then the boot loader, then the FIT, each with its first sector
+    // taken away first and written last (safe-regions.ts); never the table, never the settings.
+    expect(r.regions[0]).toMatchObject({ lba: 34 });
+    const fit = r.regions.filter((x) => x.lba >= 2048);
+    expect(fit[0]).toMatchObject({ lba: 2048, transient: true });
+    expect(fit[fit.length - 1]).toMatchObject({ lba: 2048, settle: true });
     for (const x of r.regions) {
-      expect(x.lba + x.source.size / SECTOR - 1 < RK3588_VARS_LBA || x.lba > RK3588_VARS_END).toBe(true);
-      expect(Buffer.compare(x.source.read(0, x.source.size), img.subarray(x.lba * SECTOR, x.lba * SECTOR + x.source.size))).toBe(0);
+      expect(x.lba >= 34 && (x.lba + x.source.size / SECTOR - 1 < RK3588_VARS_LBA || x.lba > RK3588_VARS_END)).toBe(true);
+      if (!x.transient) expect(Buffer.compare(x.source.read(0, x.source.size), img.subarray(x.lba * SECTOR, x.lba * SECTOR + x.source.size))).toBe(0);
     }
+    const disk = before.slice();
+    for (const x of r.regions) disk.set(x.source.read(0, x.source.size), x.lba * SECTOR);
+    expect(Buffer.compare(disk.subarray(34 * SECTOR, 1088 * SECTOR), img.subarray(34 * SECTOR, 1088 * SECTOR))).toBe(0);
+    expect(Buffer.compare(disk.subarray(15872 * SECTOR, 16256 * SECTOR), saved)).toBe(0);
   });
 
   it('an image that reached the settings is written around them, unless it is the whole image', async () => {
     const big = rk3588Image({ sectors: 17000 });
     const k = await firmwareRegions(board, keep, bytesSource(big), emmc(withFirmware(windowsHead(), rk3588Store())).probe());
     if ('stop' in k) throw new Error(k.stop);
-    expect(k.regions.map((x) => [x.lba, x.lba + x.source.size / SECTOR - 1])).toEqual([[34, 15871], [16256, 16999]]);
+    for (const x of k.regions) expect(x.lba + x.source.size / SECTOR - 1 < 15872 || x.lba > 16255).toBe(true);
     expect(k.summary.settings).toEqual({ kept: true, first: 15872, last: 16255 });
     const w = await firmwareRegions(board, whole, bytesSource(big), emmc(factoryHead()).probe());
     if ('stop' in w) throw new Error(w.stop);

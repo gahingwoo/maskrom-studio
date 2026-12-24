@@ -49,8 +49,16 @@ describe('ROCK 4D SPI NOR firmware', () => {
     const flash = spiImage({ version: '0.4.1', settings: store() });
     const r = await firmwareRegions(b, keep, bytesSource(spiImage()), { capacity: 16 * MiB, head: null, read: reader(flash) });
     if ('stop' in r) throw new Error(r.stop);
-    expect(r.regions[0].lba).toBe(0);
-    expect(r.regions[0].source.size).toBe(32256 * 512);
+    // In the order of safe-regions.ts: only what differs, whole 4 KiB blocks, nothing from the
+    // settings on, and the first block of the FIT (sector 768) written last.
+    for (const x of r.regions) {
+      expect(x.lba % 8).toBe(0);
+      expect(x.source.size % 4096).toBe(0);
+      expect(x.lba + x.source.size / 512).toBeLessThanOrEqual(32256);
+    }
+    const last = r.regions[r.regions.length - 1];
+    expect(last.lba).toBe(768);
+    expect(last.source.size).toBe(4096);
     expect(r.summary.spi).toEqual({ next: '0.4.2', installed: 'rk3576-rock-4d', settings: 'kept' });
     // A board that never saved a setting: the erased area stays erased.
     const fresh = await firmwareRegions(b, keep, bytesSource(spiImage()), { capacity: 16 * MiB, head: null, read: reader(spiImage()) });

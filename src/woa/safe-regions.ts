@@ -97,7 +97,7 @@ async function compare(p: SafeFirmware, lba: number, want: ByteSource, unit: num
 /** The regions of a firmware update, in the order they are written. */
 export async function safeFirmwareRegions(p: SafeFirmware): Promise<Region[]> {
   const unit = p.unit ?? 1;
-  const blank = unit > 1 ? 0xff : 0;      // a NOR block that is taken away is erased
+  const blank = 0;        // the first unit is taken away by writing zeros, on every medium
   const idb = idblockSectors(p.image, p.fit.lba);
   const loader = p.labels?.loader ?? 'The boot loader';
   const want: Array<{ name: string; lba: number; source: ByteSource }> = [];

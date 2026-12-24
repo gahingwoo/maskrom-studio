@@ -29,6 +29,7 @@ import { parsePrimaryGpt, type GptPartition } from './gpt';
 import { sliceSource, type ByteSource } from './pieces';
 import { isNvStoreHeader } from './rk356x-uefi';
 import type { Region } from './stage-layout';
+import { safeFirmwareRegions } from './safe-regions';
 
 /** The idblock, where the BootROM reads it. */
 export const RK3588_IDB_LBA = 64;
@@ -166,9 +167,29 @@ export async function planRk3588Firmware(board: WoaBoard, targetId: string, imag
   const inWay = now.partitions.filter((p) => p !== now.uboot && p.firstLba <= lastLba && p.lastLba >= RK3588_KEEP_LBA);
   if (inWay.length) return { stop: `The eMMC's partition ${inWay[0].name || inWay[0].index} (sectors ${inWay[0].firstLba} to ${inWay[0].lastLba}) lies where the firmware goes. Nothing was written.` };
   const ranges = aroundVars(RK3588_KEEP_LBA, lastLba);
-  const regions: Region[] = ranges.map(([a, b], i) => ({
-    lba: a, source: sliceSource(image, a * SECTOR, (b - a + 1) * SECTOR),
-    label: ranges.length > 1 ? `UEFI firmware, part ${i + 1} of ${ranges.length}` : 'UEFI firmware',
+  // Within those sectors, the order of safe-regions.ts: what the image has before the boot loader
+  // (sectors 34 to 63, where it differs), the boot loader at sector 1088, then at 64, then the FIT
+  // with its first sector last, only what differs. The zeros between the parts are not written.
+  const regions: Region[] = [];
+  const headSectors = RK3588_IDB_LBA - RK3588_KEEP_LBA;
+  const head = image.read(RK3588_KEEP_LBA * SECTOR, headSectors * SECTOR);
+  const there = await read(RK3588_KEEP_LBA, headSectors);
+  if (!there || there.length !== head.length || there.some((x, i) => x !== head[i])) {
+    regions.push({ lba: RK3588_KEEP_LBA, source: sliceSource(image, RK3588_KEEP_LBA * SECTOR, headSectors * SECTOR), label: 'UEFI firmware, before the boot loader', settle: true });
+  }
+  regions.push(...await safeFirmwareRegions({
+    image, read, trustedSectors: 65536, fit: { lba: RK3588_FIT_LBA, endLba: img.fitEndLba },
+    keep: [[RK3588_VARS_LBA, RK3588_VARS_SECTORS]], secondIdblock: true,
+    labels: { loader: 'UEFI firmware, boot loader', firmware: 'UEFI firmware' },
   }));
+  // An image that reaches past the settings: that part too, where it differs, after the FIT is whole.
+  if (lastLba > RK3588_VARS_END) {
+    const first = RK3588_VARS_END + 1, n = lastLba - RK3588_VARS_END;
+    const want = image.read(first * SECTOR, n * SECTOR);
+    const got = await read(first, n);
+    if (!got || got.length !== want.length || got.some((x, i) => x !== want[i])) {
+      regions.push({ lba: first, source: sliceSource(image, first * SECTOR, n * SECTOR), label: 'UEFI firmware, behind the settings' });
+    }
+  }
   return { regions, ranges, bytes: ranges.reduce((s, [a, b]) => s + (b - a + 1) * SECTOR, 0), settings: settings(ranges), dropped: [] };
 }

@@ -4,7 +4,7 @@
 // system); the file is a copy and must stay byte for byte the shared one.
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { planSafeOrder, type SafeOrderInput, type SafeStep } from '../src/shared/safe-order';
 import { bytesSource } from '../src/woa/pieces';
 import { safeFirmwareRegions } from '../src/woa/safe-regions';
@@ -58,13 +58,13 @@ describe('the safe write order', () => {
     ]);
   });
 
-  it.skipIf(!existsSync(VECTORS))('passes every case of the shared file, which is the shared file', () => {
+  it('passes every case of the shared file, and the copy here is that file byte for byte', () => {
     const raw = readFileSync(VECTORS);
-    if (existsSync(SUM)) expect(createHash('sha256').update(raw).digest('hex')).toBe(readFileSync(SUM, 'utf8').trim().split(/\s+/)[0]);
-    const file = JSON.parse(raw.toString('utf8')) as { format: string; cases: Array<{ name: string; input: SafeOrderInput; steps: SafeStep[] }> };
+    expect(createHash('sha256').update(raw).digest('hex')).toBe(readFileSync(SUM, 'utf8').trim().split(/\s+/)[0]);
+    const file = JSON.parse(raw.toString('utf8')) as { format: string; cases: Array<SafeOrderInput & { name: string; steps: SafeStep[] }> };
     expect(file.format).toBe('safe-write-order/1');
-    expect(file.cases.length).toBeGreaterThan(0);
-    for (const c of file.cases) expect(planSafeOrder(c.input), c.name).toEqual(c.steps);
+    expect(file.cases.length).toBe(14);
+    for (const c of file.cases) expect(planSafeOrder({ unit: c.unit, regions: c.regions }), c.name).toEqual(c.steps);
   });
 });
 

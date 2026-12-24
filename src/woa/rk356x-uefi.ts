@@ -25,6 +25,10 @@ import { parseFit, SECTOR } from './edk2-image';
 import { parsePrimaryGpt, type GptPartition } from './gpt';
 import { sliceSource, type ByteSource } from './pieces';
 import type { Region } from './stage-layout';
+import { safeFirmwareRegions } from './safe-regions';
+
+/** Reads over MaskROM are trusted in the first 32 MiB (maskrom-regions.ts); this firmware lies in the first 16. */
+const TRUSTED_SECTORS = 65536;
 
 /** The idblock, where the BootROM reads it. */
 export const RK356X_FIRST_LBA = 64;
@@ -149,9 +153,13 @@ export async function planRk356xFirmware(board: WoaBoard, targetId: string, imag
   const ranges: Array<[number, number]> = now.store
     ? [[img.firstLba, img.vars.lba - 1], [img.vars.lba + img.vars.sectors, img.lastLba]]
     : [[img.firstLba, img.lastLba]];
-  const regions: Region[] = ranges.map(([a, b], i) => ({
-    lba: a, source: sliceSource(image, a * SECTOR, (b - a + 1) * SECTOR),
-    label: ranges.length > 1 ? `UEFI firmware, part ${i + 1} of ${ranges.length}` : 'UEFI firmware',
-  }));
+  // Within those sectors, the order of safe-regions.ts: the boot loader at sector 1088, then at 64,
+  // then the FIT with its first sector last, only what differs; the kept settings, which lie inside
+  // the FIT's last image, are stepped over, and the zeros between the parts are not written.
+  const regions: Region[] = await safeFirmwareRegions({
+    image, read, trustedSectors: TRUSTED_SECTORS, fit: { lba: img.fitLba, endLba: img.vars.lba + img.vars.sectors },
+    keep: now.store ? [[img.vars.lba, img.vars.sectors]] : [], secondIdblock: true,
+    labels: { loader: 'UEFI firmware, boot loader', firmware: 'UEFI firmware' },
+  });
   return { regions, ranges, bytes: ranges.reduce((s, [a, b]) => s + (b - a + 1) * SECTOR, 0), settings: now.store ? 'kept' : 'reset', dropped: [] };
 }

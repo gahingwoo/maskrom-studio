@@ -97,18 +97,36 @@ describe('writing the TaishanPi 1M UEFI firmware', () => {
     const img = rk356xImage({ seed: 2 });
     const r = await firmwareRegions(board, keep, bytesSource(img), e.probe());
     if ('stop' in r) throw new Error(r.stop);
-    expect(r.regions.map((x) => [x.lba, x.source.size / SECTOR])).toEqual([[64, 26368 - 64], [26624, 30720 - 26624]]);
     expect(r.summary).toMatchObject({ lba: 64, bytes: (30720 - 64 - 256) * SECTOR, settings: { kept: true, first: 26368, last: 26623 } });
-    for (const x of r.regions) expect(Buffer.compare(x.source.read(0, x.source.size), img.subarray(x.lba * SECTOR, x.lba * SECTOR + x.source.size))).toBe(0);
+    // The boot loader first, then the FIT; each with its first sector taken away first and written last
+    // (safe-regions.ts), never a sector of the settings, nothing outside the two partitions.
+    expect(r.regions[0]).toMatchObject({ lba: 64, transient: true });
+    const fit = r.regions.filter((x) => x.lba >= 20480);
+    expect(fit[0]).toMatchObject({ lba: 20480, transient: true });
+    expect(fit[fit.length - 1]).toMatchObject({ lba: 20480, settle: true });
+    for (const x of r.regions) {
+      const last = x.lba + x.source.size / SECTOR - 1;
+      expect(x.lba >= 64 && last <= 30719 && (last < 26368 || x.lba > 26623)).toBe(true);
+      if (!x.transient) expect(Buffer.compare(x.source.read(0, x.source.size), img.subarray(x.lba * SECTOR, x.lba * SECTOR + x.source.size))).toBe(0);
+    }
+    // Written in that order: the new boot loader and FIT, the board's own settings.
+    const disk = old.slice();
+    for (const x of r.regions) disk.set(x.source.read(0, x.source.size), x.lba * SECTOR);
+    expect(Buffer.compare(disk.subarray(64 * SECTOR, 1088 * SECTOR), img.subarray(64 * SECTOR, 1088 * SECTOR))).toBe(0);
+    expect(Buffer.compare(disk.subarray(20480 * SECTOR, 26368 * SECTOR), img.subarray(20480 * SECTOR, 26368 * SECTOR))).toBe(0);
+    expect(Buffer.compare(disk.subarray(26368 * SECTOR, 26624 * SECTOR), saved)).toBe(0);
   });
 
   it('"keep the partitions" writes the image\'s empty settings when the board holds none', async () => {
     const old = rk356xImage({ seed: 1 });
     old.fill(0, 26368 * SECTOR, 26624 * SECTOR);
-    const r = await firmwareRegions(board, keep, bytesSource(rk356xImage({ seed: 2 })), emmc(old).probe());
+    const img = rk356xImage({ seed: 2 });
+    const r = await firmwareRegions(board, keep, bytesSource(img), emmc(old).probe());
     if ('stop' in r) throw new Error(r.stop);
-    expect(r.regions.map((x) => [x.lba, x.source.size / SECTOR])).toEqual([[64, 30720 - 64]]);
     expect(r.summary).toMatchObject({ settings: { kept: false } });
+    const disk = old.slice();
+    for (const x of r.regions) disk.set(x.source.read(0, x.source.size), x.lba * SECTOR);
+    expect(Buffer.compare(disk.subarray(20480 * SECTOR, 26624 * SECTOR), img.subarray(20480 * SECTOR, 26624 * SECTOR))).toBe(0);
   });
 
   it('keeps the table and the saved settings on the computer first', async () => {
