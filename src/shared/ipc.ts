@@ -16,6 +16,7 @@ import type { DriverRelease } from './driver-releases';
 import type { AiState, PageAnswer, PageRequest } from '../main/ai-server';
 import type { LauncherInfo } from '../main/ai-install';
 import type { ClientEntry, ClientId } from '../main/ai-clients';
+import type { Held } from '../main/resources';
 
 export type JobProgress = {
   stage: 'download' | 'check' | 'decompress' | 'write' | 'verify';
@@ -374,6 +375,8 @@ export interface ImagerApi {
   openExternal(url: string): Promise<void>;
   setTheme(theme: 'light' | 'dark'): void;
   ai?: AiApi;
+  /** Who holds the serial port, the board, a disk and the app's job (main/resources.ts). */
+  resources?: { list(): Promise<Held[]>; onChange(cb: (held: Held[]) => void): () => void };
   /** A write is running (the words to ask with before the window closes), or null once it has ended. */
   setBusy?(ask: { title: string; text: string; stay: string; leave: string } | null): void;
 }

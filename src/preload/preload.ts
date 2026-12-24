@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AiInfo, ImagerApi, JobProgress } from '../shared/ipc';
 import type { AiState, PageRequest } from '../main/ai-server';
+import type { Held } from '../main/resources';
 import type { TestMode } from '../shared/maskrom-host';
 
 const info = ipcRenderer.sendSync('app:info') as { platform: string; version: string; dataDir: string; systemLocale?: string; timeZone?: string; testWorker?: string; rockusb?: { test: TestMode; blockSectors: number }; usbDiskTest?: boolean };
@@ -72,6 +73,10 @@ const api: ImagerApi = {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   setTheme: (t) => ipcRenderer.send('theme', t),
   setBusy: (ask) => ipcRenderer.send('app:busy', ask),
+  resources: {
+    list: () => ipcRenderer.invoke('resources:list'),
+    onChange: (cb) => on<Held[]>('resources:changed', cb),
+  },
   ai: {
     state: () => ipcRenderer.invoke('ai:state') as Promise<AiInfo>,
     set: (v) => ipcRenderer.invoke('ai:set', v === true),
