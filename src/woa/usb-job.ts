@@ -130,7 +130,8 @@ export async function writeThroughUsb(runner: Runner, job: RegionJob, hooks: Reg
       return { ...planned, regions: await dropRequest(planned.regions, p, hooks.log) };
     }
     const { inside, outside } = splitRegions(planned.regions, rangesOf(info.protect));
-    if (outside.length === 0) return planned;
+    // Nothing for the disk: the job stays a MaskROM one, and like every such job it leaves no request behind.
+    if (outside.length === 0) return { ...planned, regions: await dropRequest(planned.regions, p, hooks.log) };
     const rest = o.wholeDisk ? planned.regions : outside;
     const head = p.head ?? await p.read?.(0, HEAD_SECTORS) ?? null;
     found = { capacity: p.capacity, regions: rest, firmware: info, heads: headsOf(head, rest, p.capacity, info.protect, o.wholeDisk) };

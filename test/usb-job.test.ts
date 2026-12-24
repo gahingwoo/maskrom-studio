@@ -106,6 +106,17 @@ describe('a job through USB disk mode', () => {
     expect(t.usb.data.subarray(0, 24000 * S).every((x) => x === 5)).toBe(true);
     expect(t.usb.order.at(-1)).toBe(64 * S);
   });
+  it('a job that is all firmware clears the request an earlier job left', async () => {
+    const t = setup({ stored: true, plan: [region(64, 1000, 6)] });
+    // With the firmware's card behind it, as the earlier job wrote it: the mode is there.
+    t.store.write(PLACE, requestBlock({ token: TOKEN, storage: 'emmc', wholeDisk: false }, card('tspi4m', 2048 * S, new Uint8Array(4096))));
+    const r = await writeThroughUsb(t.runner, t.job, t.hooks, t.usbJob);
+    expect(r.ok).toBe(true);
+    expect(t.told).toEqual([]);
+    expect(t.usb.opens).toBe(0);
+    expect(t.store.read(64 * S, 1)[0]).toBe(6);
+    expect(new TextDecoder().decode(t.store.read(PLACE, 8))).not.toBe('USBDAUTO');
+  });
   it('no disk: says why, and what the second write may take as confirmed', async () => {
     const t = setup({ stored: true, noDisk: true });
     const r = await writeThroughUsb(t.runner, t.job, t.hooks, t.usbJob);
