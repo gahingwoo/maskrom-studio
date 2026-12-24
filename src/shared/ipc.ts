@@ -323,6 +323,10 @@ export interface ImagerApi {
   /** Choose a copy of a board's UEFI settings saved before (nvdata-*.bin, or a whole SPI NOR copy) to write back. */
   pickSettingsBackup(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
   /** The Partitions page: choose a file to write (with a .sha256 beside it, it is checked). */
+  /** "Repair Windows": keeps the originals of a change on the computer; the folder, or why not. */
+  repairKeep(board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]): Promise<{ path: string } | { error: string }>;
+  /** A kept copy (change.undo) or a public SSH key the person picks; null when the dialog was closed. */
+  repairPick(what: 'copy' | 'key'): Promise<{ data: Uint8Array } | { error: string } | null>;
   pickPartitionFile(): Promise<PartitionFile | { error: string } | null>;
   servePartitionFile(token: string): Promise<Served | { error: string }>;
   /** Choose a partition table: a saved GPT or a parameter.txt, of at most 1 MiB. */

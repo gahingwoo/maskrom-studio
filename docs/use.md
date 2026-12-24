@@ -23,6 +23,7 @@ Take SD cards and USB sticks out of the board. It would start from them first.
 | <a id="uefi-firmware"></a>New boot firmware, or other UEFI settings | [UEFI firmware](firmware.md) |
 | <a id="back-to-linux-or-the-factory-system"></a>The maker's system back, or on an SD card | [Factory system](factory.md) |
 | To back up or write one partition | [Partitions](partitions.md) |
+| To repair a Windows that hangs or does not start | [Repair Windows](repair-windows.md) |
 | An AI assistant to guide you | [AI assistant](ai-assistant.md) |
 
 ## The four steps

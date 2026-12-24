@@ -48,6 +48,7 @@ import { PartitionsView } from './partitions-view';
 import { DriveCard, DriveChoice, type DriveState } from './usb-drive';
 import { driveBoard, driveOffered } from '../usbdisk/drive';
 import type { DriveSummary } from '../woa/usb-drive-job';
+import { RepairView } from './repair-view';
 import { startWorker } from './start-worker';
 import { BUILT_IN_GATE, maskromOff, MASKROM_OFF, maskromFunction, onWebflash } from '../shared/maskrom-host';
 import { MIN_ARMBIAN_BYTES, minArmbianBytes } from '../woa/armbian-hybrid';
@@ -1324,6 +1325,8 @@ export function App() {
   // While a write runs, closing the window asks first (main.ts), in the page's language.
   const [tools, setTools] = useState(false);
   const [toolsBusy, setToolsBusy] = useState(false);
+  /** "Repair Windows on the board", from the Help menu. */
+  const [repair, setRepair] = useState(false);
   // While the storage is open as a USB drive nothing of the app's runs: it can be closed, and the drive stays.
   const running = (!!run && !run.result && !run.drive) || toolsBusy;
   useEffect(() => {
@@ -3044,7 +3047,7 @@ export function App() {
   const assistant = useAssistant({
     mode, releases, board, task, why: task === 'upgrade' && upgradeError ? upgradeError : why, listMissing: listWaits, erases: eraseText, usesFresh: fresh, run, taskWords, keepsFirmware, errorText, start,
     notYet: (b, id) => (id === 'usb-drive' && releases && !driveOffered(b.id, releases.firmware?.features, api.usbDiskTest === true) ? t('ud.later') : null),
-    toolsOpen: tools, minDrive: task === 'factory-card' ? factory?.cardBytes ?? null : null,
+    toolsOpen: tools || repair, minDrive: task === 'factory-card' ? factory?.cardBytes ?? null : null,
     aside: run?.drive && !run.result ? { free: true, waits: run.drive.state !== 'wait', text: t(run.drive.state === 'wait' ? 'ud.wait' : run.drive.state === 'open' ? 'ud.person' : 'ud.gone') } : run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,
     loading: !releases || listsLoading || ((driveTask || (task === 'windows' && onPc)) && drives === null) || (!!boardId && settingsList === null) || (task === 'armbian' && (armbianOffers === null || armbianOffers === 'looking' || armbian === 'looking' || (offerList.length > 0 && !armbian)))
       || (task === 'upgrade' && (upgrade === 'loading' || (upgrade === null && !upgradeError && !!fwRelease))),
@@ -3101,17 +3104,18 @@ export function App() {
 
   return (
     <AssistantPageContext.Provider value={api.ai ? openAssistantPage : null}>
-    <Shell onSettings={() => setSettings(true)} mode={run || tools || aiPage ? null : mode} onMode={requestMode} onAbout={() => setAbout(true)}>
+    <Shell onSettings={() => setSettings(true)} mode={run || tools || repair || aiPage ? null : mode} onMode={requestMode} onAbout={() => setAbout(true)}
+      onRepair={run || tools || repair || aiPage ? null : () => setRepair(true)}>
       {assistant.element}
       {run?.confirm && !run.result && facts && !assistant.asks && <ConfirmWindow key={lang} facts={facts} onGo={() => { void answer(true); }} onStop={() => { void answer(false); }} />}
       {aiPage && (
         <PageSection isFilled aria-label={t('ai.settings')}>
-          <AssistantPage onBack={closeAssistantPage} running={running} simple={mode === 'simple'} onSimple={run || tools ? null : () => { requestMode('simple'); }} />
+          <AssistantPage onBack={closeAssistantPage} running={running} simple={mode === 'simple'} onSimple={run || tools || repair ? null : () => { requestMode('simple'); }} />
         </PageSection>
       )}
       {/* Behind the assistant's page everything stays mounted: the step, every choice, a job and its log. */}
       <div className={aiPage ? 'page-away' : 'page-here'} aria-hidden={aiPage || undefined}>
-      {!run && !tools && offer && dismissed !== offer.version && (
+      {!run && !tools && !repair && offer && dismissed !== offer.version && (
         <PageSection aria-label={t('settings.updates')} className="update-notice">
           <Alert isInline variant="info" title={t('update.available', { version: `${offer.version}${offer.beta ? ' (beta)' : ''}` })}
             actionClose={<AlertActionCloseButton onClose={() => { setDismissed(offer.version); try { localStorage.setItem('updateDismissed', offer.version); } catch { /* none */ } }} />}
@@ -3120,7 +3124,11 @@ export function App() {
           </Alert>
         </PageSection>
       )}
-      {tools && board && !run ? (
+      {repair && !run ? (
+        <PageSection isFilled aria-label={t('repair.title')}>
+          <RepairView board={board?.id ?? null} ssh={mode === 'advanced'} version={api.version} onBusy={setToolsBusy} onClose={() => setRepair(false)} />
+        </PageSection>
+      ) : tools && board && !run ? (
         <PageSection isFilled aria-label={t('parts.title')}>
           <PartitionsView board={board} mode={mode ?? '?'} onBusy={setToolsBusy} onClose={() => { setTools(false); wizardAt(lastStep); }} />
         </PageSection>

@@ -1,0 +1,289 @@
+// "Repair Windows on the board": one disk session (repair/session.ts, in its
+// worker), and one button for each thing that can be done. Every change is
+// explained before it is made, and its originals are kept on the computer.
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption,
+  HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, OrderType, Spinner, Stack, StackItem, TextArea, Title,
+} from '@patternfly/react-core';
+import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
+import { parseKey } from '../repair/boot-task';
+import type { RepairEvent, RepairRequest } from '../repair/repair-worker';
+import type { Answer, RepairAsk } from '../repair/session';
+import type { DriverState, WindowsState } from '../repair/windows';
+import { WOA_BOARDS, type BoardId } from '../woa/boards';
+import { api } from './common';
+import { useI18n } from './i18n';
+import { startWorker } from './start-worker';
+
+interface Note { ok: boolean; title: string; lines: string[]; detail?: string }
+type Phase = 'start' | 'connecting' | 'open' | 'ended';
+
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+
+export function RepairView({ board: chosen, ssh, version, onBusy, onClose }: {
+  board: BoardId | null; /** Advanced mode. */ ssh: boolean; version: string; onBusy: (busy: boolean) => void; onClose: () => void;
+}) {
+  const { t, msg } = useI18n();
+  const [board, setBoard] = useState<BoardId>(chosen ?? 'tspi3m');
+  const [phase, setPhase] = useState<Phase>('start');
+  const [state, setState] = useState<WindowsState | null>(null);
+  const [undo, setUndo] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+  const [ask, setAsk] = useState<DriverState | null>(null);
+  const [key, setKey] = useState('');
+  const [log, setLog] = useState<string[]>([]);
+  const worker = useRef<Worker | null>(null);
+  const answer = useRef<((a: Answer) => void) | null>(null);
+  const kept = useRef<string | null>(null);
+  useEffect(() => { onBusy(busy !== null); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stop = () => { worker.current?.terminate(); worker.current = null; answer.current = null; };
+  useEffect(() => stop, []);
+
+  const post = (m: RepairRequest) => worker.current?.postMessage(m);
+  const hear = async (m: RepairEvent) => {
+    if (m.type === 'log') setLog((x) => [...x.slice(-2000), m.line]);
+    else if (m.type === 'tell') setBusy(t(m.key));
+    else if (m.type === 'code') setCode(m.code);
+    else if (m.type === 'progress') setBusy(`${t('repair.working')} ${m.done} / ${m.total}`);
+    else if (m.type === 'keep') {
+      const r = await api.repairKeep(board, m.files, m.notes).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+      if ('path' in r) kept.current = r.path;
+      post({ type: 'repair-kept', error: 'path' in r ? null : r.error });
+    } else { const f = answer.current; answer.current = null; f?.(m.answer); }
+  };
+  const failed = (a: Answer): Note => (a.fault === 'failed-partly'
+    ? { ok: false, title: t('repair.partly.title'), lines: [t('repair.partly.text', { path: kept.current ?? '?' })], ...(a.detail ? { detail: a.detail } : {}) }
+    : { ok: false, title: t('repair.no.title'), lines: [t(`repair.no.${a.fault ?? 'failed'}`)], ...(a.detail ? { detail: a.detail } : {}) });
+
+  const connect = async () => {
+    stop();
+    setNote(null); setState(null); setUndo(false); setPhase('connecting'); setBusy(t('repair.connecting'));
+    const w = new Worker(api.testWorker ?? 'repair-worker.js', { type: 'module' });
+    worker.current = w;
+    w.onmessage = (e: MessageEvent<RepairEvent>) => { void hear(e.data); };
+    const a = await new Promise<Answer>((resolve) => {
+      answer.current = resolve;
+      w.onerror = (e) => { answer.current?.({ ok: false, fault: 'failed', detail: e.message }); answer.current = null; };
+      startWorker(w, { type: 'repair-start', boardId: board } satisfies RepairRequest, { shown: true });
+    });
+    if (worker.current !== w) return;
+    setBusy(null); setCode(null);
+    if (a.ok && a.state) { setState(a.state); setPhase('open'); } else { setNote(failed(a)); setPhase('start'); stop(); }
+  };
+  const run = async (what: RepairAsk): Promise<Answer> => {
+    setNote(null); setBusy(t('repair.working')); kept.current = null;
+    const a = await new Promise<Answer>((resolve) => { answer.current = resolve; post({ type: 'repair-ask', ask: what }); });
+    setBusy(null);
+    if (a.state) setState(a.state);
+    if (a.ok && 'undo' in a) setUndo(!!a.undo);
+    if (!a.ok) setNote(failed(a));
+    return a;
+  };
+  const change = async (what: RepairAsk, title: string) => {
+    const a = await run(what);
+    if (a.ok) setNote({ ok: true, title, lines: kept.current ? [t('repair.kept', { path: kept.current })] : [] });
+  };
+  const logs = async () => {
+    const a = await run({ do: 'logs', app: version });
+    if (!a.ok || !a.zip) return;
+    const b = await api.backupBegin(`windows-logs-${board}-${stamp()}.zip`, a.zip.length);
+    if (!b) return;
+    const bad = 'error' in b ? b.error : await api.backupWrite(b.token, a.zip);
+    const r = 'error' in b || bad !== null ? { error: bad! } : await api.backupEnd(b.token, false);
+    setNote('error' in r ? { ok: false, title: msg(r.error), lines: [] } : { ok: true, title: t('repair.logs.done', { path: r.path }), lines: [] });
+  };
+  const undoFile = async () => {
+    const f = await api.repairPick('copy');
+    if (!f) return;
+    if ('error' in f) { setNote({ ok: false, title: f.error, lines: [] }); return; }
+    await change({ do: 'undo-file', file: f.data }, t('repair.done.undo'));
+  };
+  const pickKey = async () => {
+    const f = await api.repairPick('key');
+    if (f && 'data' in f) setKey(new TextDecoder().decode(f.data).trim());
+    else if (f) setNote({ ok: false, title: f.error, lines: [] });
+  };
+  const end = async () => {
+    const a = await run({ do: 'end' });
+    if (a.ok) { stop(); setState(null); setPhase('ended'); }
+  };
+
+  const name = (x: DriverState) => t(`repair.driver.${x.id}`);
+  const older = state?.drivers.filter((x) => x.before && x.version) ?? [];
+  const taken = state?.drivers.filter((x) => x.kept) ?? [];
+  const good = parseKey(key);
+  const free = !!state && !state.registry && !state.waiting;
+  const button = (id: string, text: string, go: () => void, variant: 'primary' | 'secondary' | 'link' = 'secondary', off = false) => (
+    <ActionListItem key={id}><Button id={id} variant={variant} isDisabled={off} onClick={go}>{text}</Button></ActionListItem>
+  );
+
+  return (
+    <Stack hasGutter className="step">
+      <StackItem>
+        <Title headingLevel="h2">{t('repair.title')}</Title>
+        <Content component="p" className="step-lead">{state ? (state.build ? t('repair.windows', { build: state.build }) : t('repair.windows.unknown')) : t('repair.lead')}</Content>
+      </StackItem>
+      {note && (
+        <Alert isInline id="repair-note" variant={note.ok ? 'success' : 'danger'} title={note.title}>
+          {note.lines.map((l) => <p key={l}>{l}</p>)}
+          {note.detail && <p className="detail">{note.detail}</p>}
+        </Alert>
+      )}
+      {code && (
+        <Card id="repair-code">
+          <CardTitle>{t('usb.code.title', { code })}</CardTitle>
+          <CardBody>
+            <Stack hasGutter>
+              <Content component="p">{t('repair.code.text')}</Content>
+              <ActionList><ActionListGroup>
+                {button('repair-code-same', t('usb.code.same'), () => { setCode(null); setBusy(t('repair.looking')); post({ type: 'repair-code', same: true }); }, 'primary')}
+                {button('repair-code-other', t('usb.code.other'), () => { setCode(null); post({ type: 'repair-code', same: false }); })}
+              </ActionListGroup></ActionList>
+            </Stack>
+          </CardBody>
+        </Card>
+      )}
+      {busy && !code && <StackItem id="repair-busy" aria-live="polite"><Spinner size="md" aria-label={t('repair.working')} /> {busy}</StackItem>}
+      {phase === 'connecting' && !code && <ActionList><ActionListGroup>{button('repair-cancel', t('cancel'), () => { stop(); setBusy(null); setPhase('start'); })}</ActionListGroup></ActionList>}
+      {phase === 'start' && (
+        <>
+          <Card>
+            <CardTitle>{t('repair.how')}</CardTitle>
+            <CardBody>
+              <Stack hasGutter>
+                <List component="ol" type={OrderType.number}>{['1', '2', '3'].map((n) => <ListItem key={n}>{t(`repair.how.${n}`)}</ListItem>)}</List>
+                <Content component="p">{t('repair.how.format')}</Content>
+                <Form onSubmit={(e) => e.preventDefault()}>
+                  <FormGroup label={t('repair.board')} fieldId="repair-board">
+                    <FormSelect id="repair-board" value={board} onChange={(_e, v) => setBoard(v as BoardId)}>
+                      {WOA_BOARDS.map((b) => <FormSelectOption key={b.id} value={b.id} label={b.name} />)}
+                    </FormSelect>
+                  </FormGroup>
+                </Form>
+              </Stack>
+            </CardBody>
+          </Card>
+          <ActionList><ActionListGroup>
+            {button('repair-connect', t('repair.connect'), () => { void connect(); }, 'primary')}
+            {button('repair-close', t('repair.back'), onClose, 'link')}
+          </ActionListGroup></ActionList>
+        </>
+      )}
+      {phase === 'ended' && (
+        <>
+          <Alert isInline variant="success" id="repair-ended" title={t('repair.ended')} />
+          <ActionList><ActionListGroup>{button('repair-close', t('repair.back'), onClose, 'primary')}</ActionListGroup></ActionList>
+        </>
+      )}
+      {state && phase === 'open' && !busy && (
+        <>
+          {state.registry && <Alert isInline variant="warning" id="repair-registry" title={t('repair.file.only', { why: t(`repair.no.${state.registry}`) })} />}
+          {state.waiting && (
+            <Alert isInline variant="info" id="repair-waiting" title={t('repair.waiting')}
+              actionLinks={<Button variant="link" isInline id="repair-drop" onClick={() => { void change({ do: 'forget-task' }, t('repair.done.drop')); }}>{t('repair.waiting.drop')}</Button>} />
+          )}
+          <Card id="repair-logs">
+            <CardTitle>{t('repair.logs')}</CardTitle>
+            <CardBody>
+              <Stack hasGutter>
+                <Content component="p">{t('repair.logs.text')}</Content>
+                <ActionList><ActionListGroup>{button('repair-logs-go', t('repair.logs.go'), () => { void logs(); })}</ActionListGroup></ActionList>
+              </Stack>
+            </CardBody>
+          </Card>
+          {state.drivers.length > 0 && (
+            <Card id="repair-drivers">
+              <CardTitle>{t('repair.drivers')}</CardTitle>
+              <CardBody>
+                <Content component="p">{t('repair.drivers.text')}</Content>
+                <Table variant="compact" aria-label={t('repair.drivers')}>
+                  <Thead><Tr><Th>{t('repair.driver')}</Th><Th>{t('repair.driver.version')}</Th><Th>{t('repair.driver.state')}</Th><Th screenReaderText={t('repair.drivers')} /></Tr></Thead>
+                  <Tbody>
+                    {state.drivers.map((x) => (
+                      <Tr key={x.service}>
+                        <Td dataLabel={t('repair.driver')}>{name(x)}</Td>
+                        <Td dataLabel={t('repair.driver.version')}>{x.version?.version ?? t('repair.driver.unknown')}</Td>
+                        <Td dataLabel={t('repair.driver.state')}>{t(x.on ? 'repair.driver.on' : 'repair.driver.off')}</Td>
+                        <Td><Button id={`repair-turn-${x.service}`} variant="secondary" size="sm" aria-label={`${t(x.on ? 'repair.turn.off' : 'repair.turn.on')}: ${name(x)}`}
+                          onClick={() => (x.on ? setAsk(x) : void change({ do: 'driver', service: x.service, on: true }, t('repair.done.on', { driver: name(x) })))}>{t(x.on ? 'repair.turn.off' : 'repair.turn.on')}</Button></Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </CardBody>
+            </Card>
+          )}
+          {!state.registry && (
+            <Card id="repair-version">
+              <CardTitle>{t('repair.version')}</CardTitle>
+              <CardBody>
+                <Stack hasGutter>
+                  {!older.length && !taken.length && <Content component="p">{t('repair.version.none')}</Content>}
+                  {older.map((x) => (
+                    <StackItem key={x.service}>
+                      <Content component="p">{t('repair.version.text', { driver: name(x), before: x.before!.version, now: x.version!.version })}</Content>
+                      <Button id={`repair-back-${x.service}`} variant="secondary" isDisabled={!free} onClick={() => { void change({ do: 'back', service: x.service }, t('repair.done.back')); }}>{t('repair.version.go', { before: x.before!.version })}</Button>
+                    </StackItem>
+                  ))}
+                  {taken.map((x) => (
+                    <StackItem key={x.service}>
+                      <Content component="p">{t('repair.forward.text', { driver: name(x), version: x.kept! })}</Content>
+                      <Button id={`repair-forward-${x.service}`} variant="secondary" isDisabled={!free} onClick={() => { void change({ do: 'forward', service: x.service }, t('repair.done.back')); }}>{t('repair.forward.go', { version: x.kept! })}</Button>
+                    </StackItem>
+                  ))}
+                </Stack>
+              </CardBody>
+            </Card>
+          )}
+          {ssh && !state.registry && (
+            <Card id="repair-ssh">
+              <CardTitle>{t('repair.ssh')}</CardTitle>
+              <CardBody>
+                {!state.sshd ? <Content component="p">{t('repair.ssh.none')}</Content> : (
+                  <Stack hasGutter>
+                    <Content component="p">{t('repair.ssh.text')}</Content>
+                    <Form onSubmit={(e) => e.preventDefault()}>
+                      <FormGroup label={t('repair.ssh.label')} fieldId="repair-key">
+                        <TextArea id="repair-key" value={key} rows={3} resizeOrientation="vertical" validated={key.trim() && !good ? 'error' : 'default'} onChange={(_e, v) => setKey(v)} />
+                        {key.trim() && !good && <FormHelperText><HelperText><HelperTextItem variant="error">{t('repair.ssh.bad')}</HelperTextItem></HelperText></FormHelperText>}
+                      </FormGroup>
+                    </Form>
+                    <ActionList><ActionListGroup>
+                      {button('repair-key-pick', t('repair.ssh.pick'), () => { void pickKey(); })}
+                      {button('repair-key-in', t('repair.ssh.in'), () => { void change({ do: 'key-in', key: good! }, t('repair.done.ssh.in')); }, 'secondary', !good || !free)}
+                      {button('repair-key-out', t('repair.ssh.out'), () => { void change({ do: 'key-out', key: good! }, t('repair.done.ssh.out')); }, 'secondary', !good || !free)}
+                    </ActionListGroup></ActionList>
+                  </Stack>
+                )}
+              </CardBody>
+            </Card>
+          )}
+          <Content component="p" className="muted">{t('repair.undo.text')}</Content>
+          <ActionList><ActionListGroup>
+            {button('repair-end', t('repair.end'), () => { void end(); }, 'primary')}
+            {undo && button('repair-undo', t('repair.undo'), () => { void change({ do: 'undo' }, t('repair.done.undo')); })}
+            {button('repair-undo-file', t('repair.undo.file'), () => { void undoFile(); }, 'link')}
+          </ActionListGroup></ActionList>
+        </>
+      )}
+      {!busy && note && !note.ok && (
+        <ActionList><ActionListGroup>
+          {button('repair-report', t('report.open'), () => { api.reportProblem({ board: board, mode: 'repair', task: t('repair.title'), error: note.title, detail: [...note.lines, note.detail ?? ''].join(' '), log }).catch(() => {}); }, 'link')}
+        </ActionListGroup></ActionList>
+      )}
+      {ask && (
+        <Modal isOpen variant="small" onClose={() => setAsk(null)} aria-labelledby="repair-ask-title" aria-describedby="repair-ask-text">
+          <ModalHeader title={`${t('repair.turn.off')}: ${name(ask)}`} labelId="repair-ask-title" />
+          <ModalBody id="repair-ask-text"><p>{t(`repair.off.${ask.id}`)}</p><p>{t('repair.off.back')}</p></ModalBody>
+          <ModalFooter>
+            <Button id="repair-ask-go" variant="primary" onClick={() => { const x = ask; setAsk(null); void change({ do: 'driver', service: x.service, on: false }, t('repair.done.off', { driver: name(x) })); }}>{t('repair.turn.off')}</Button>
+            <Button id="repair-ask-no" variant="link" onClick={() => setAsk(null)}>{t('cancel')}</Button>
+          </ModalFooter>
+        </Modal>
+      )}
+    </Stack>
+  );
+}

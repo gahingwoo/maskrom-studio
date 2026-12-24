@@ -203,7 +203,7 @@ export function useAssistant(host: Host) {
   const ended = (o: Outcome) => { last.current = o; };
   /** Why nothing new can begin, in words, or null. get_progress says the same. */
   const busyWith = (): string | null => (asked.current ? 'A request is open already. get_progress says what it waits for.'
-    : now.current.toolsOpen ? 'The page "Partitions" is open. Ask the person to close it.'
+    : now.current.toolsOpen ? 'A tool page is open (Partitions, or Repair Windows). Ask the person to close it.'
     : loading.current ? 'Files are being downloaded. get_progress returns when that is done.'
     : starting.current || (now.current.run && !now.current.run.result) ? 'A job is running. get_progress says how far it is.'
     : planning.current ? 'Another plan is being made. Try again in a few seconds.' : null);

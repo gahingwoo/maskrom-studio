@@ -688,6 +688,34 @@ ipcMain.handle('settings:pick-backup', async () => {
   }
 });
 
+// --- Repair Windows ----------------------------------------------------------
+
+/** The originals of a change to the Windows on a board, whole, before anything is written. They stay on this computer. */
+ipcMain.handle('repair:keep', (_e, board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]) => {
+  try {
+    if (!woaBoard(board)) return { error: 'Unknown board.' };
+    if (!Array.isArray(files) || !files.length || files.length > 8 || files.some((f) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(String(f?.name)) || !(f.data instanceof Uint8Array) || f.data.length > 256 << 20)) return { error: 'Not a file to keep.' };
+    const dir = join(nvdataDir(), `${board}-windows-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    mkdirSync(dir, { recursive: true });
+    // SYSTEM has what Windows keeps to itself: only this user of the computer may read it.
+    for (const f of files) writeFileSync(join(dir, f.name), f.data, { mode: 0o600 });
+    writeFileSync(join(dir, 'about.txt'), `${(Array.isArray(notes) ? notes : []).map((l) => String(l).replace(/[\r\n]/g, ' ')).join('\n')}\n`);
+    return { path: shownPath(dir) };
+  } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+ipcMain.handle('repair:pick', async (_e, what: unknown) => {
+  try {
+    const key = what === 'key';
+    const r = await dialog.showOpenDialog(win!, {
+      title: key ? 'Choose the public key' : 'Choose the kept copy', defaultPath: key ? join(homedir(), '.ssh') : nvdataDir(), properties: ['openFile', 'showHiddenFiles'],
+      filters: [key ? { name: 'Public keys', extensions: ['pub'] } : { name: 'Kept copies', extensions: ['undo'] }],
+    });
+    if (r.canceled || !r.filePaths.length) return null;
+    if (statSync(r.filePaths[0]).size > (key ? 16 << 10 : 64 << 20)) return { error: 'This file is too large.' };
+    return { data: new Uint8Array(readFileSync(r.filePaths[0])) };
+  } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+
 // --- the Partitions page ----------------------------------------------------
 
 const partitionFiles = new Map<string, { path: string; mark: FileMark }>();
