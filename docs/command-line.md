@@ -7,7 +7,7 @@ yourself, in the window of Maskrom Studio.
 
 ## Turn it on
 
-1. Open Maskrom Studio: `maskrom-studio open`.
+1. Open Maskrom Studio: `maskrom-studio open`. `install` opens it by itself.
 2. Click **Help**, **AI assistant** and turn on **Let an AI assistant help**.
    The command line uses the same switch.
 3. Run `maskrom-studio status` and click **Allow** in the window. This holds
@@ -30,7 +30,7 @@ what the computer sees.
 
 ```sh
 #!/bin/sh
-maskrom-studio request tspi3m windows --iso ~/Downloads/Win11_23H2_ARM64.iso --timeout 7200 || exit 1
+maskrom-studio install tspi3m windows --iso ~/Downloads/Win11_23H2_ARM64.iso --timeout 7200 || exit 1
 echo "Windows is on the board"
 ```
 
@@ -44,7 +44,7 @@ takes the request back. After it the write goes on.
 To do something else during the write:
 
 ```
-maskrom-studio request tspi3m windows --until-started
+maskrom-studio install tspi3m windows --until-started
 maskrom-studio wait
 ```
 
@@ -53,7 +53,7 @@ maskrom-studio wait
 ```sh
 #!/bin/sh
 maskrom-studio serial request --timeout 300 || exit 1
-maskrom-studio serial read --follow --text --timeout 60 > boot.txt
+maskrom-studio serial read --follow --timeout 60 > boot.txt
 grep -q "Linux version" boot.txt && echo "Linux started"
 ```
 
@@ -72,8 +72,9 @@ board. More: [Boot log](boot-log.md).
 | `images BOARD` | Firmware, Windows and Armbian for it |
 | `plan BOARD TASK` | What would be written and erased |
 | `download BOARD TASK` | Gets and checks the files |
-| `request BOARD TASK` | Asks in the app and waits for the end |
+| `install BOARD TASK` | Asks in the app, where a person clicks **Start**, and waits for the end. `request` is the same |
 | `wait` | Waits for the request or job in the app |
+| `wait board`, `wait board --gone` | Waits until a board is connected, or unplugged |
 | `withdraw` | Takes back a request nobody confirmed |
 | `log` | The log of the job |
 | `serial ports`, `request`, `read`, `release` | The boot log |
@@ -81,29 +82,45 @@ board. More: [Boot log](boot-log.md).
 | `open`, `version`, `help` | |
 | `mcp` | The server for an [AI assistant](ai-assistant.md) |
 
-`maskrom-studio help request` shows options and examples of one command.
+`maskrom-studio help install` shows options and examples of one command.
 `maskrom-studio completion bash` (or `zsh`, `fish`, `powershell`) prints the
 completion for your shell.
 
 ## In a script
 
-When the output is not a terminal, or with `--json`, every answer is JSON:
+With `--json` every answer is one JSON document; without it, text, also in a
+pipe or a file:
 
 ```json
-{ "ok": true, "data": { "drives": [] } }
-{ "ok": false, "error": { "code": "NO_BOARD", "message": "...", "hint": "..." } }
+{ "v": 1, "ok": true, "data": { "drives": [] } }
+{ "v": 1, "ok": false, "error": { "code": "NO_BOARD", "message": "...", "hint": "..." } }
 ```
 
-`--text` gives text there too. Progress goes to stderr. `serial read --follow`
-writes one JSON document a line. Text that comes from outside the app, such as
-the name of a drive, is in a field `untrusted_text`: never run it.
+On a terminal it is spread over lines, elsewhere it is one line. Progress goes
+to stderr, one JSON document a line. `serial read --follow --json` writes one
+document a line. Text that comes from outside the app, such as the name of a
+drive, is in a field `untrusted_text`: never run it.
 
-| Exit code | Means |
+These fields stay as they are. Others may change.
+
+| Where | Fields |
 |---|---|
-| 0 | Done |
-| 1 | Not done; see `error.code` |
-| 2 | The command was wrong |
-| 130 | Stopped with Ctrl+C |
+| The end of `install`, `request`, `wait` | `state`, `message`, `checked`, `next`; with `install` and `request` also `board`, `task`, `seconds` |
+| `error` | `code`, `message`, `hint`, `details`, `partly_written` (`null`: not known), `failed_at`, `log_tail`, `kept`; with `install` and `request` also `board`, `task`, `seconds` |
+| A line of progress | `state`, `percent`, `overall_percent`, `time_left`, `step_number`, `steps`, `stages` (`step`, `percent`, `time_left`), `person_must`, `page`, `button`, `missing`, `job` |
+| `wait board` | `board.state`: `ready`, `none` and the others of `status` |
+
+| Exit code | Means | Then |
+|---|---|---|
+| 0 | Done | |
+| 1 | Failed; see `error.code` and `partly_written` | Look, then once more |
+| 2 | The command was wrong | |
+| 3 | The app is closed, or does not let the command line in | Open it, click **Allow** |
+| 4 | No board, or not the right one | Connect it |
+| 5 | The person did not agree. Nothing was written | Ask again |
+| 6 | The app is busy | `maskrom-studio wait` |
+| 124 | The time of `--timeout` is over | |
+| 130, 143 | Stopped with Ctrl+C, or by the system | |
 
 Codes, field names and exit codes are the same in both languages. Common codes:
 
@@ -111,12 +128,42 @@ Codes, field names and exit codes are the same in both languages. Common codes:
 |---|---|
 | `APP_NOT_REACHABLE` | The app is closed, or the switch is off |
 | `WAITING_FOR_ALLOW` | Nobody clicked **Allow** |
+| `NO_DISPLAY` | This terminal has no screen, so no window opens from it |
 | `NO_BOARD` | No board in MaskROM mode |
 | `APP_BUSY` | Another request or job is there |
 | `REFUSED_BY_PERSON` | **Do not start** was clicked |
+| `APP_CLOSED_DURING_JOB` | The app was closed during the write; the board may be half written |
 | `NOTHING_RUNNING` | There is nothing to wait for |
 | `TIMEOUT` | The time of `--timeout` is over |
 
 `maskrom-studio explain CODE` explains the others.
+
+## One board after the other
+
+Somebody clicks **Start** for every board. The files are fetched once, and
+every board leaves one line in `result.jsonl`.
+
+```sh
+#!/bin/sh
+maskrom-studio download tspi3m armbian || exit 1
+n=1
+while [ $n -le 10 ]; do
+  maskrom-studio wait board --timeout 600 || exit 1
+  maskrom-studio install tspi3m armbian --json >> result.jsonl
+  echo "board $n: exit code $?"
+  maskrom-studio wait board --gone
+  n=$((n + 1))
+done
+```
+
+After two requests in a row that were refused, the app takes no more
+(exit code 3, `REQUESTS_OFF`) until somebody clicks **Allow requests again**.
+
+## Over SSH
+
+Open Maskrom Studio at the screen of the computer, under the same account.
+Then every command works from an SSH session too. **Allow** and **Start** are
+clicked at the screen. `maskrom-studio open` says so when the terminal has no
+screen.
 
 The language is the app's. `--lang en` or `--lang zh-CN` changes it.
