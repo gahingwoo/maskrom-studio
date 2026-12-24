@@ -36,6 +36,8 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
   if (parts.boot.length + parts.loader.length && !o.request.wholeDisk) throw new Error('the plan writes regions the firmware protects');
   let partly = false;
   let stopped = false;
+  /** Why the try before this one failed. */
+  let before: { cause: Cause; detail: string } | null = null;
   for (let tried = 1; ; tried++) {
     const state: WriteState = { boot: false, stopped: false, touched: false, written: 0 };
     let opened: OpenedDisk | null = null;
@@ -73,6 +75,9 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
     } finally {
       opened?.close();
     }
+    // The rights are not asked for again, so a second try without the helper ends at once: the reason is the first one's.
+    if (cause === 'no-helper' && before) ({ cause, detail } = before);
+    before = { cause, detail };
     partly ||= state.touched;
     stopped ||= state.stopped;
     d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.touched ? ` (after ${state.written} bytes)` : ''}`);

@@ -363,7 +363,8 @@ describe('back to MaskROM', () => {
       let asked = 0;
       const { r } = await run({ disks: () => [d], deps: { helper: async () => { asked++; const h = d.helper(); let dead = false;
         return { ...h, ask: async (q) => { dead ||= q[0] === op; if (dead) throw new Error('the disk helper is gone'); return h.ask(q); } }; } } });
-      expect(failed(r).cause, String.fromCharCode(op)).toBe('no-helper');
+      // What failed first is said, not that there is no helper for a second try.
+      expect(failed(r).cause, String.fromCharCode(op)).toBe(op === DISK_OP.open ? 'no-helper' : 'bad-write');
       expect(asked, String.fromCharCode(op)).toBe(1);
     }
   });
@@ -435,8 +436,8 @@ describe('back to MaskROM', () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
     const h = d.helper.bind(d);
     d.helper = () => { const x = h(); return { ...x, ask: (q) => (q[0] === DISK_OP.write ? new Promise(() => {}) : x.ask(q)) }; };
-    // The write failed once; for the second try the rights would have to be asked for again, so MaskROM comes instead.
-    expect(failed((await run({ disks: () => [d], deps: { answerMs: 20 } })).r).cause).toBe('no-helper');
+    // The write failed once; for the second try the rights would have to be asked for again, so MaskROM comes instead, and says what failed first.
+    expect(failed((await run({ disks: () => [d], deps: { answerMs: 20 } })).r).cause).toBe('bad-write');
   });
 });
 
