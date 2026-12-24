@@ -1,12 +1,21 @@
 /*
- * Reads a serial port and copies it to stdout. It cannot send: the port is
- * opened for reading only, so the system itself refuses every write, and
- * nothing here writes, sends a break or drives a line on purpose.
+ * Reads a serial port and copies it to stdout, and sends what its stdin
+ * tells it to. Nothing here sends a break or drives a line on purpose.
  *
  *   maskrom-studio-serial DEVICE SPEED [dtr]
  *
  * stderr gets "open" once the port is open, or the reason why it is not.
  * It ends when stdin closes: with the app, however that ends.
+ *
+ * stdin: 's', the length (1 to 255), so many bytes for the port, answered
+ * on stderr with "sent" or "not sent: WHY"; 'q': nothing more for now.
+ *
+ * Linux and macOS: the port is open for reading only, so the system itself
+ * refuses a write. The first 's' opens it a second time, for writing only,
+ * and 'q' closes that. Neither is the first opening or the last closing, so
+ * DTR and RTS stay as they are. Windows has one opening for a port and no
+ * way to add a right to it; closing and opening it again could move DTR. So
+ * there it is open for both from the start, and only an 's' writes.
  *
  * Opening and DTR/RTS (adapters wire them to a board's reset now and then):
  * - Windows: opened with both off. "dtr" turns DTR on, for adapters that
@@ -34,14 +43,36 @@ static int fail(const char *what, int code)
 	return code;
 }
 
-static DWORD WINAPI until_stdin_ends(LPVOID unused)
+static HANDLE ready, taken;
+static unsigned char order[257];
+static DWORD order_size;
+
+static int all_of(unsigned char *b, DWORD want)
 {
-	char b[64];
 	DWORD n;
 
+	while (want) {
+		if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), b, want, &n, NULL) || !n)
+			return 0;
+		b += n;
+		want -= n;
+	}
+	return 1;
+}
+
+/* One order at a time; the main thread carries it out between two reads. */
+static DWORD WINAPI until_stdin_ends(LPVOID unused)
+{
 	(void)unused;
-	while (ReadFile(GetStdHandle(STD_INPUT_HANDLE), b, sizeof(b), &n, NULL) && n)
-		;
+	while (all_of(order, 1)) {
+		if (order[0] == 'q')
+			continue;
+		if (order[0] != 's' || !all_of(order + 1, 1) || !order[1] || !all_of(order + 2, order[1]))
+			break;
+		order_size = order[1];
+		SetEvent(ready);
+		WaitForSingleObject(taken, INFINITE);
+	}
 	ExitProcess(ENDED);
 	return 0;
 }
@@ -60,7 +91,7 @@ int main(int argc, char **argv)
 	    strspn(argv[1] + 3, "0123456789") != strlen(argv[1] + 3) || atoi(argv[2]) <= 0)
 		return USAGE;
 	snprintf(path, sizeof(path), "\\\\.\\%s", argv[1]);
-	port = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	port = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (port == INVALID_HANDLE_VALUE) {
 		DWORD e = GetLastError();
 
@@ -85,18 +116,31 @@ int main(int argc, char **argv)
 	if (!SetCommState(port, &dcb))
 		return fail("speed", REFUSED);
 	SetupComm(port, 1 << 18, 4096);
-	/* What is there at once, else wait up to 200 ms for a first byte. */
+	/* What is there at once, else wait up to 100 ms for a first byte. */
 	memset(&wait, 0, sizeof(wait));
 	wait.ReadIntervalTimeout = MAXDWORD;
 	wait.ReadTotalTimeoutMultiplier = MAXDWORD;
-	wait.ReadTotalTimeoutConstant = 200;
+	wait.ReadTotalTimeoutConstant = 100;
+	/* A line is over in a second at 9600; flow control is off. */
+	wait.WriteTotalTimeoutConstant = 2000;
 	if (!SetCommTimeouts(port, &wait))
 		return fail("settings", REFUSED);
-	if (!CreateThread(NULL, 0, until_stdin_ends, NULL, 0, NULL))
+	ready = CreateEventA(NULL, FALSE, FALSE, NULL);
+	taken = CreateEventA(NULL, FALSE, FALSE, NULL);
+	if (!ready || !taken || !CreateThread(NULL, 0, until_stdin_ends, NULL, 0, NULL))
 		return fail("thread", REFUSED);
 	fputs("open\n", stderr);
 	fflush(stderr);
 	for (;;) {
+		if (WaitForSingleObject(ready, 0) == WAIT_OBJECT_0) {
+			done = 0;
+			if (WriteFile(port, order + 2, order_size, &done, NULL) && done == order_size)
+				fputs("sent\n", stderr);
+			else
+				fprintf(stderr, "not sent: error %lu after %lu bytes\n", GetLastError(), done);
+			fflush(stderr);
+			SetEvent(taken);
+		}
 		if (!ReadFile(port, buf, sizeof(buf), &n, NULL))
 			return fail("read", LOST);
 		if (n && !WriteFile(out, buf, n, &done, NULL))
@@ -115,6 +159,8 @@ int main(int argc, char **argv)
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <asm/termbits.h>
@@ -170,10 +216,56 @@ static int set_up(int port, long speed)
 #endif
 }
 
+/* The port a second time, for writing: the same device, or not at all. */
+static int for_writing(int port, const char *path)
+{
+	struct stat a, b;
+	int tx;
+
+	/* Our own TIOCEXCL keeps us out too. */
+	ioctl(port, TIOCNXCL);
+	tx = open(path, O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+	ioctl(port, TIOCEXCL);
+	if (tx >= 0 && (fstat(port, &a) || fstat(tx, &b) || a.st_rdev != b.st_rdev || a.st_ino != b.st_ino)) {
+		close(tx);
+		errno = ENODEV;
+		return -1;
+	}
+	return tx;
+}
+
+/* All of it within two seconds; NULL, or why not. */
+static const char *give(int tx, const unsigned char *b, size_t size)
+{
+	time_t until = time(NULL) + 3;
+
+	while (size) {
+		struct timeval wait = { 0, 200000 };
+		ssize_t n = write(tx, b, size);
+		fd_set w;
+
+		if (n > 0) {
+			b += n;
+			size -= (size_t)n;
+			continue;
+		}
+		if (n < 0 && errno != EAGAIN && errno != EINTR)
+			return strerror(errno);
+		if (time(NULL) >= until)
+			return "the port takes nothing";
+		FD_ZERO(&w);
+		FD_SET(tx, &w);
+		select(tx + 1, NULL, &w, NULL, &wait);
+	}
+	return NULL;
+}
+
 int main(int argc, char **argv)
 {
 	static char buf[65536];
-	int port;
+	static unsigned char orders[4096];
+	size_t have = 0;
+	int port, tx = -1;
 	long speed;
 
 	if (argc < 3 || strncmp(argv[1], "/dev/", 5) || (speed = atol(argv[2])) <= 0)
@@ -201,9 +293,38 @@ int main(int argc, char **argv)
 			return fail("select", LOST);
 		}
 		if (FD_ISSET(0, &r)) {
-			n = read(0, buf, sizeof(buf));
+			size_t used = 0;
+
+			n = read(0, orders + have, sizeof(orders) - have);
 			if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN))
 				return let_go(port, ENDED);
+			have += n > 0 ? (size_t)n : 0;
+			while (used < have) {
+				const unsigned char *o = orders + used;
+				const char *why;
+
+				if (o[0] == 'q') {
+					if (tx >= 0)
+						close(tx);
+					tx = -1;
+					used++;
+					continue;
+				}
+				if (o[0] != 's' || (have - used > 1 && !o[1]))
+					return let_go(port, USAGE);
+				if (have - used < 2 || have - used < 2 + (size_t)o[1])
+					break;
+				if (tx < 0)
+					tx = for_writing(port, argv[1]);
+				why = tx < 0 ? strerror(errno) : give(tx, o + 2, o[1]);
+				if (why)
+					fprintf(stderr, "not sent: %s\n", why);
+				else
+					fputs("sent\n", stderr);
+				used += 2 + (size_t)o[1];
+			}
+			memmove(orders, orders + used, have - used);
+			have -= used;
 		}
 		if (!FD_ISSET(port, &r))
 			continue;

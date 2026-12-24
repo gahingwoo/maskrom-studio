@@ -19,6 +19,7 @@ Commands
   serial ports           the serial ports, and whether the boot log is open
   serial request [PORT]  ask in the app to open a port; a person opens it there
   serial read            what the board printed while it started
+  serial send [TEXT]     send one line to the board, after a click in the app
   serial release         end the request; an open port stays open
   doctor                 whether the command line reaches the app, and what to do if not
   explain CODE           what an error code means
@@ -34,7 +35,7 @@ Options
   --lang en|zh-CN  the language; the app's when left out
   --help           help for the command
 
-Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 124 --timeout, 130 Ctrl+C.
+Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 7 text not seen, 124 --timeout, 130 Ctrl+C.
 Help for one command: maskrom-studio help COMMAND
 --- exit 0
 
@@ -107,6 +108,24 @@ Options
 Examples
   maskrom-studio serial read --lines 200
   maskrom-studio serial read --follow
+
+maskrom-studio serial send [TEXT] [--key KEY] [--no-enter] [--wait-for TEXT] [--timeout SECONDS]
+send one line to the board, after a click in the app
+A person allows it in the app and sees the exact line. Prints what the board answered. With --wait-for: exit code 7 when that text did not come within 30 seconds.
+
+Options
+  --key KEY          a key instead of text: enter, ctrl_c, esc, tab, up, down, left, right
+  --no-enter         do not press Enter after the text
+  --wait-for TEXT    wait until the board prints this
+  --timeout SECONDS  give up after so long
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio serial send "printenv" --wait-for "=>"
+  maskrom-studio serial send --key ctrl_c
 
 maskrom-studio serial release
 end the request; an open port stays open
@@ -392,6 +411,49 @@ $ maskrom-studio serial release
 The request is over. The port stays open in the app.
 --- exit 0
 
+$ maskrom-studio help serial send
+maskrom-studio serial send [TEXT] [--key KEY] [--no-enter] [--wait-for TEXT] [--timeout SECONDS]
+send one line to the board, after a click in the app
+A person allows it in the app and sees the exact line. Prints what the board answered. With --wait-for: exit code 7 when that text did not come within 30 seconds.
+
+Options
+  --key KEY          a key instead of text: enter, ctrl_c, esc, tab, up, down, left, right
+  --no-enter         do not press Enter after the text
+  --wait-for TEXT    wait until the board prints this
+  --timeout SECONDS  give up after so long
+  --json             answer in JSON, for scripts
+  --text             answer in text; the default
+  --lang en|zh-CN    the language; the app's when left out
+  --help             help for the command
+
+Examples
+  maskrom-studio serial send "printenv" --wait-for "=>"
+  maskrom-studio serial send --key ctrl_c
+--- exit 0
+
+$ maskrom-studio serial send lsblk
+=> lsblk
+mmcblk0  58.2G
+--- exit 0
+
+$ maskrom-studio serial send --key ctrl_c
+=> lsblk
+mmcblk0  58.2G
+--- exit 0
+
+$ maskrom-studio serial send reboot
+--- stderr
+In Maskrom Studio, look at the question at the top of the window.
+Not done: This line was refused in the app. It was not sent. [SERIAL_LINE_REFUSED]
+If you want it after all, type it on the page "Boot log" (Help menu).
+--- exit 5
+
+$ maskrom-studio serial send
+--- stderr
+Wrong use: Give one line of text in quotes, or --key with one of: enter, ctrl_c, esc, tab, up, down, right, left.
+See: maskrom-studio help serial send
+--- exit 2
+
 $ maskrom-studio doctor
 Maskrom Studio runs          yes
 The command line reaches it  yes
@@ -455,10 +517,10 @@ Wrong use: --lines takes a whole number from 1 to 200.
 See: maskrom-studio help log
 --- exit 2
 
-$ maskrom-studio serial send x
+$ maskrom-studio serial type x
 --- stderr
-Wrong use: There is no command "serial send".
-Ask with "maskrom-studio serial request"; a person opens the port in the window. Nothing is ever sent to it.
+Wrong use: There is no command "serial type".
+Ask with "maskrom-studio serial request"; a person opens the port in the window. To send a line: "maskrom-studio serial send".
 --- exit 2
 
 $ maskrom-studio request tspi3m upgrade --yes

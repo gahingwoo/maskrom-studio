@@ -55,6 +55,7 @@ that job in every client.
 | `read_log` | The last lines, as data |
 | `explain_error` | A code in plain words |
 | `list_ports`, `request_port`, `read_serial`, `release_port` | The [boot log](serial-log.md): ask for a port, read what the board printed after a permission of its own. Answered by the main process, in both modes |
+| `send_serial` | One line or key to the board's console, after a permission of its own and, unless the person took that back, a click for each: rule 18 of the [threat model](ai-control-security.md) |
 
 There is no function that confirms, writes, stops a write, opens a file by
 path, changes a setting or turns anything on. An argument that is not in the

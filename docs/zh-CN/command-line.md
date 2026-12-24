@@ -59,7 +59,15 @@ grep -q "Linux version" boot.txt && echo "Linux 已启动"
 ```
 
 需要有人在窗口里打开串口，并点**允许读取**。应用会去掉它认出的密码、名称和
-地址，不会向开发板发送任何内容。详见[启动日志](boot-log.md)。
+地址。详见[启动日志](boot-log.md)。
+
+发送一行，例如在 U-Boot 的提示符下：
+
+```sh
+maskrom-studio serial send "printenv" --wait-for "=>" || exit 1
+```
+
+需要有人在窗口里允许一次，每一行发送之前也会在窗口里显示。密码由人在窗口里输入。
 
 ## 命令
 
@@ -116,6 +124,7 @@ grep -q "Linux version" boot.txt && echo "Linux 已启动"
 | 4 | 没有开发板，或不是要的那块 | 接上开发板 |
 | 5 | 人没有同意，没有写入任何内容 | 再提出一次 |
 | 6 | 应用在忙 | `maskrom-studio wait` |
+| 7 | `serial send`：已经发送，但没有等到 `--wait-for` 的文字 | `maskrom-studio serial read` |
 | 124 | `--timeout` 的时间已到 | |
 | 130、143 | 用 Ctrl+C 停止，或被系统结束 | |
 

@@ -197,6 +197,14 @@ export class ConsoleScrub {
     return /^\s*(?:=>|U-Boot>|SAC>|\S+[#$] )\s*$/.test(s) ? scrub(s, this.who).trim().replace(SHELL, `$1${U}$3`) : null;
   }
 
+  /** The board waits for a password or for the name of a user: only the person answers that. Also when a line of the kernel came between. */
+  asksFor(): 'secret' | 'name' | null {
+    const s = this.skipping ? '' : cleanText(asSeen(this.rest, { ...this.screen }).at(-1)?.text ?? '', MAX_LINE);
+    if (ASK_SECRET.test(s) || VALUE_NEXT.test(s) || /(?:pass(?:word|phrase|wd|code)|\bPIN|secret|token|密码|口令|密碼|密钥)[^:：?>]{0,60}[:：?>]\s*\S*\s*$/i.test(s)) return 'secret';
+    if (ASK_NAME.test(s)) return 'name';
+    return this.next?.what === R && !s.trim() ? 'secret' : this.next?.what === T && !s.trim() ? 'name' : null;
+  }
+
   /** The port was closed: the last, unfinished line, and everything begins anew. */
   end(): string[] {
     const out = this.skipping || !this.rest ? [] : this.whole(this.rest);

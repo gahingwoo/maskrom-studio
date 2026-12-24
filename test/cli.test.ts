@@ -42,6 +42,7 @@ const APP: Record<string, Answer> = {
   withdraw_request: { withdrawn: true },
   request_port: { state: 'waiting_for_person', person_must: 'x' }, release_port: { withdrawn: true, log: LOG, note: 'x' },
   read_serial: { ...LOG, first_line: 1, next_since: 3, more: false, board_is_at: { stage: 'uefi', says: data('The firmware runs.') }, events: [], lines: [data('U-Boot SPL'), data('  BL31: \u001b\u0007ok')] },
+  send_serial: { ...LOG, state: 'sent', send_id: 's1', first_line: 4, next_since: 5, more: false, board_is_at: { stage: 'linux', says: data('Linux runs.') }, events: [], lines: [data('=> lsblk'), data('mmcblk0  58.2G')] },
 };
 
 /** One command; an answer in a list is given once, the last one for ever. As a script asks, with --json, unless the test says whether it is a terminal. */
@@ -77,9 +78,9 @@ describe('as text', () => {
     ['request tspi3m upgrade', { request_start: 'NO_BOARD' }], ['install tspi3m windows', { get_progress: [slow, RUN, APP.get_progress] }], ['help install'],
     ['wait board', { get_status: [{ connected: { state: 'none' } }, { connected: { state: 'none' } }, APP.get_status] }], ['wait board --gone', { get_status: [APP.get_status, APP.get_status, { connected: { state: 'none' } }] }], ['request tspi3m upgrade', { plan_task: { ok: false, error: { code: 'APP_BUSY', meaning: '', next_steps: [], details: data('A request is open already.') } } }],
     ['wait', { get_progress: { state: 'idle' } }], ['wait', { get_progress: [RUN, { state: 'failed', code: 'WRITE_FAILED', message: data('Writing failed'), detail: data('USB error 5'), partly_written: true }] }],
-    ['withdraw'], ['log'], ['serial ports'], ['serial request p1', { list_ports: [{ log: { state: 'waiting_for_person' } }, { log: LOG }] }], ['serial read'], ['serial release'],
+    ['withdraw'], ['log'], ['serial ports'], ['serial request p1', { list_ports: [{ log: { state: 'waiting_for_person' } }, { log: LOG }] }], ['serial read'], ['serial release'], ['help serial send'], ['serial send lsblk'], ['serial send --key ctrl_c'], ['serial send reboot', { send_serial: ['SERIAL_SEND_WAITING', { state: 'waiting_for_person', send_id: 's1' }, 'SERIAL_LINE_REFUSED'] }], ['serial send'],
     ['doctor'], ['explain NO_BOARD'], ['status', { get_status: 'APP_NOT_REACHABLE' }], ['boards', { get_status: [{ state: 'waiting_for_person_to_allow' }, APP.get_status] }],
-    ['open', {}], ['flash tspi3m'], ['bords'], ['plan tspi3m'], ['plan tspi9 windows'], ['log --lines 900'], ['serial send x'], ['request tspi3m upgrade --yes'],
+    ['open', {}], ['flash tspi3m'], ['bords'], ['plan tspi3m'], ['plan tspi9 windows'], ['log --lines 900'], ['serial type x'], ['request tspi3m upgrade --yes'],
   ];
   for (const lang of ['en', 'zh-CN'] as const) it(`every command, whole (${lang})`, async () => {
     let all = '';
@@ -245,13 +246,14 @@ describe('a request', () => {
   });
 });
 
-describe('the rule: nothing here starts, confirms, opens or sends', () => {
+describe('the rule: nothing here starts, confirms or opens', () => {
   it('no command, option or function does', async () => {
-    for (const l of ['write tspi3m upgrade', 'start', 'confirm', 'flash', 'request tspi3m upgrade --yes', 'request tspi3m upgrade --force', 'request tspi3m upgrade --confirm=1', 'serial open', 'serial close', 'serial send x', 'serial write x', 'withdraw --force', 'mcp --json', '']) {
+    for (const l of ['write tspi3m upgrade', 'start', 'confirm', 'flash', 'request tspi3m upgrade --yes', 'request tspi3m upgrade --force', 'request tspi3m upgrade --confirm=1', 'serial open', 'serial close', 'serial type x', 'serial write x', 'withdraw --force', 'mcp --json', '']) {
       const r = await run(l);
       expect([r.rc, r.calls.length, r.json().ok], l).toEqual([2, 0, false]);
     }
-    expect([...COMMANDS.map((c) => c.name), ...COMMANDS.flatMap((c) => c.options)].filter((x) => /yes|confirm|force|write|start$|allow|send|close/.test(x))).toEqual([]);
+    // It asks for each line (serial-send.test.ts); there is no option to go without.
+    expect([...COMMANDS.map((c) => c.name), ...COMMANDS.flatMap((c) => c.options)].filter((x) => /yes|confirm|force|write|start$|allow|send|close/.test(x))).toEqual(['serial send']);
   });
 });
 

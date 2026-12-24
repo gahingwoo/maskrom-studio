@@ -9,7 +9,7 @@ export type Two = [en: string, zh: string];
 export const pick = (x: Two, lang: Lang): string => x[lang === 'zh-CN' ? 1 : 0];
 
 /** Codes of the command line itself, beside the app's (codes.ts). Like those they keep their names once released. */
-const OWN = ['NOTHING_RUNNING', 'NOT_STARTED', 'PLAN_NOT_READY', 'TIMEOUT', 'INTERRUPTED', 'SERIAL_NOT_OPENED', 'CANNOT_OPEN_APP', 'NO_DISPLAY', 'APP_CLOSED_DURING_JOB'] as const;
+const OWN = ['NOTHING_RUNNING', 'NOT_STARTED', 'PLAN_NOT_READY', 'TIMEOUT', 'INTERRUPTED', 'SERIAL_NOT_OPENED', 'SERIAL_NOT_SEEN', 'CANNOT_OPEN_APP', 'NO_DISPLAY', 'APP_CLOSED_DURING_JOB'] as const;
 export type CliCode = ErrorCode | typeof OWN[number];
 export const CLI_CODES: readonly string[] = OWN;
 export const isCliCode = (x: unknown): x is CliCode => isErrorCode(x) || CLI_CODES.includes(x as string);
@@ -21,9 +21,11 @@ const EXITS: Array<[number, CliCode[]]> = [
   // The board: connect it.
   [4, ['NO_BOARD', 'SEVERAL_BOARDS', 'WRONG_BOARD', 'NO_DRIVER']],
   // The person did not agree. Nothing was written.
-  [5, ['REFUSED_BY_PERSON', 'REQUEST_ENDED', 'CHOICE_KEPT', 'NOT_STARTED', 'NOT_ADMIN', 'SERIAL_REFUSED', 'SERIAL_READ_REFUSED', 'SERIAL_NOT_OPENED']],
+  [5, ['REFUSED_BY_PERSON', 'REQUEST_ENDED', 'CHOICE_KEPT', 'NOT_STARTED', 'NOT_ADMIN', 'SERIAL_REFUSED', 'SERIAL_READ_REFUSED', 'SERIAL_NOT_OPENED', 'SERIAL_SEND_REFUSED', 'SERIAL_LINE_REFUSED']],
   // The app does something else: wait and come again.
-  [6, ['APP_BUSY', 'APP_NOT_READY', 'TOO_MANY_CALLS', 'JOB_RUNNING', 'WRITE_GOES_ON', 'PAGE_TIMEOUT']],
+  [6, ['APP_BUSY', 'APP_NOT_READY', 'TOO_MANY_CALLS', 'JOB_RUNNING', 'WRITE_GOES_ON', 'PAGE_TIMEOUT', 'SERIAL_SEND_BUSY', 'SERIAL_SEND_DURING_WRITE', 'SERIAL_SEND_TOO_FAST']],
+  // The line was sent, and the text that was waited for did not come.
+  [7, ['SERIAL_NOT_SEEN']],
   [124, ['TIMEOUT']], [130, ['INTERRUPTED']],
 ];
 export const exitOf = (code: CliCode): number => EXITS.find(([, all]) => all.includes(code))?.[0] ?? 1;
@@ -93,6 +95,16 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   PLAN_NOT_READY: { say: ['The plan is not complete.', '计划还不完整。'], hint: ['See what is missing: maskrom-studio plan BOARD TASK.', '查看还缺什么：maskrom-studio plan 开发板 任务。'] },
   TIMEOUT: { say: ['The time given with --timeout is over. A request nobody confirmed is taken back; a job that runs goes on.', '--timeout 给出的时间已到。没有人确认的请求已撤回，正在运行的任务会继续。'], hint: ['See how far it is: maskrom-studio status.', '查看进度：maskrom-studio status。'] },
   INTERRUPTED: { say: ['Stopped with Ctrl+C. A request nobody confirmed is taken back; a job that runs goes on.', '已用 Ctrl+C 停止。没有人确认的请求已撤回，正在运行的任务会继续。'], hint: ['See how far it is: maskrom-studio status.', '查看进度：maskrom-studio status。'] },
+  SERIAL_SEND_WAITING: { say: ['Nobody has allowed sending to the board yet.', '还没有人允许向开发板发送内容。'], hint: ['Click "Let it send" at the top of the window of Maskrom Studio.', '在 Maskrom Studio 窗口顶部点“允许发送”。'] },
+  SERIAL_SEND_REFUSED: { say: ['Sending to the board was refused or stopped in the app.', '应用里拒绝或停止了向开发板发送内容。'], hint: ['Type it yourself on the page "Boot log" (Help menu). Closing and opening the port there lets the command ask again.', '请在“启动日志”页面（“帮助”菜单）自己输入。在那里关闭并重新打开串口后，可以再次请求。'] },
+  SERIAL_LINE_REFUSED: { say: ['This line was refused in the app. It was not sent.', '应用里拒绝了这一行，没有发送。'], hint: ['If you want it after all, type it on the page "Boot log" (Help menu).', '如果仍然需要，请在“启动日志”页面（“帮助”菜单）自己输入。'] },
+  SERIAL_AT_LOGIN: { say: ['The board asks for a login name or a password. No program answers that.', '开发板在等登录名或密码，程序不能回答。'], hint: ['Type the name and password yourself on the page "Boot log" (Help menu).', '请在“启动日志”页面（“帮助”菜单）自己输入用户名和密码。'] },
+  SERIAL_SEND_BUSY: { hint: ['Try again when the line before is over.', '等上一行结束后再试。'] },
+  SERIAL_SEND_DURING_WRITE: { say: ['The app is writing now. Nothing is sent to a board meanwhile.', '应用正在写入，期间不会向开发板发送内容。'], hint: ['Wait for the end: maskrom-studio wait.', '等任务结束：maskrom-studio wait。'] },
+  SERIAL_TEXT_REFUSED: { hint: ['Send one line at a time. For keys use --key.', '一次发送一行。按键请用 --key。'] },
+  SERIAL_SEND_TOO_FAST: { hint: ['Wait a minute.', '请等一分钟。'] },
+  SERIAL_SEND_FAILED: { say: ['It was not sent, or only a part of it.', '没有发送出去，或只发送了一部分。'], hint: ['Look at the board first: maskrom-studio serial read.', '先看开发板的状态：maskrom-studio serial read。'] },
+  SERIAL_NOT_SEEN: { say: ['The line was sent, but the text did not come in time.', '已经发送，但没有等到指定的文字。'], hint: ['See what the board says: maskrom-studio serial read.', '查看开发板的输出：maskrom-studio serial read。'] },
   SERIAL_NOT_OPENED: { say: ['The port was not opened in the app.', '应用里没有打开串口。'], hint: ['Open it on the page "Boot log" (Help menu). If that fails, the page says why.', '请在“启动日志”页面（“帮助”菜单）打开。如果打不开，页面会说明原因。'] },
   CANNOT_OPEN_APP: { say: ['Maskrom Studio could not be started from here.', '无法从这里启动 Maskrom Studio。'], hint: ['Open it like any other app.', '请像打开其他应用一样打开它。'] },
   NO_DISPLAY: { say: ['This terminal has no screen (SSH, for example), so no window can be opened from here.', '这个终端没有显示器（比如 SSH），不能从这里打开窗口。'],
@@ -126,6 +138,9 @@ export const OPTIONS: Record<string, { value: string | null; what: Two }> = {
   armbian: { value: 'PATH', what: ['an Armbian image on this computer (.img or .img.xz) instead', '改用这台电脑上的 Armbian 映像（.img 或 .img.xz）'] },
   drive: { value: 'ID', what: ['the card or drive to write, from "devices"', '要写入的卡或硬盘，编号见 devices'] },
   iso: { value: 'PATH', what: ['the Windows ISO on this computer; when left out, a person chooses it in the app', '这台电脑上的 Windows ISO；省略时由人在应用里选择'] },
+  key: { value: 'KEY', what: ['a key instead of text: enter, ctrl_c, esc, tab, up, down, left, right', '发送按键而不是文字：enter、ctrl_c、esc、tab、up、down、left、right'] },
+  'no-enter': { value: null, what: ['do not press Enter after the text', '文字后面不按回车'] },
+  'wait-for': { value: 'TEXT', what: ['wait until the board prints this', '等到开发板输出这段文字'] },
   timeout: { value: 'SECONDS', what: ['give up after so long', '超过这个时间就放弃'] },
   'until-started': { value: null, what: ['end when Start was clicked, not when the job is done', '点了“开始”就结束，不等任务完成'] },
   lines: { value: 'N', what: ['so many lines, 200 at most', '行数，最多 200'] },
@@ -160,6 +175,9 @@ export const COMMANDS: Command[] = [
   { name: 'serial ports', args: [], options: [], what: ['the serial ports, and whether the boot log is open', '串口列表，以及启动日志是否打开'], examples: ['maskrom-studio serial ports'] },
   { name: 'serial request', args: ['[PORT]'], options: ['speed', 'timeout'], what: ['ask in the app to open a port; a person opens it there', '在应用里请求打开串口，由人在那里打开'], examples: ['maskrom-studio serial request', 'maskrom-studio serial request p1 --speed 115200'] },
   { name: 'serial read', args: [], options: ['lines', 'since', 'follow', 'timeout'], what: ['what the board printed while it started', '开发板启动时输出的内容'], more: ['A person allows it once in the app. Passwords, names and addresses the app recognises are taken out.', '需要有人在应用里允许一次。应用会去掉它认出的密码、名称和地址。'], examples: ['maskrom-studio serial read --lines 200', 'maskrom-studio serial read --follow'] },
+  { name: 'serial send', args: ['[TEXT]'], options: ['key', 'no-enter', 'wait-for', 'timeout'], what: ['send one line to the board, after a click in the app', '向开发板发送一行，需要有人在应用里点击同意'],
+    more: ['A person allows it in the app and sees the exact line. Prints what the board answered. With --wait-for: exit code 7 when that text did not come within 30 seconds.', '需要有人在应用里允许，并能看到要发送的原文。命令会显示开发板的回答。加 --wait-for 时，如果 30 秒内没有等到指定文字，退出码为 7。'],
+    examples: ['maskrom-studio serial send "printenv" --wait-for "=>"', 'maskrom-studio serial send --key ctrl_c'] },
   { name: 'serial release', args: [], options: [], what: ['end the request; an open port stays open', '结束请求；已打开的串口保持打开'], examples: ['maskrom-studio serial release'] },
   { name: 'doctor', args: [], options: [], what: ['whether the command line reaches the app, and what to do if not', '命令行能否连上应用，不能时该怎么做'], examples: ['maskrom-studio doctor'] },
   { name: 'explain', args: ['CODE'], options: [], what: ['what an error code means', '错误代码的含义'], examples: ['maskrom-studio explain NO_BOARD'] },
@@ -180,21 +198,21 @@ export const COMMANDS: Command[] = [
 const W = {
   usageLine: ['maskrom-studio COMMAND [OPTIONS]', 'maskrom-studio 命令 [选项]'], commands: ['Commands', '命令'], options: ['Options', '选项'], examples: ['Examples', '示例'],
   intro: ['Look at boards, plan and ask from a terminal. Only a person in the window of Maskrom Studio starts a write.', '在终端里查看开发板、做计划、提出请求。只有人在 Maskrom Studio 的窗口里才能开始写入。'],
-  outro: ['Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 124 --timeout, 130 Ctrl+C.\nHelp for one command: maskrom-studio help COMMAND', '退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，124 --timeout 到了，130 Ctrl+C。\n单个命令的说明：maskrom-studio help 命令'],
+  outro: ['Exit code: 0 done, 1 failed, 2 wrong use, 3 app not reached or not allowed, 4 no board, 5 the person did not agree, 6 app busy, 7 text not seen, 124 --timeout, 130 Ctrl+C.\nHelp for one command: maskrom-studio help COMMAND', '退出码：0 完成，1 失败，2 用法不对，3 连不上应用或没有得到允许，4 没有开发板，5 人没有同意，6 应用在忙，7 没有等到文字，124 --timeout 到了，130 Ctrl+C。\n单个命令的说明：maskrom-studio help 命令'],
   error: ['Not done', '没有完成'], misuse: ['Wrong use', '用法不对'],
   noCommand: ['Which command?', '要运行哪个命令？'], unknownCommand: ['There is no command "{x}".', '没有命令“{x}”。'], didYouMean: ['Did you mean "{x}"?', '是不是想用“{x}”？'],
   neverWrites: ['No command starts a write, opens a port or confirms anything.', '没有任何命令可以开始写入、打开串口或代替确认。'],
   useRequest: ['Ask with "maskrom-studio install BOARD TASK"; a person clicks Start in the window.', '用“maskrom-studio install 开发板 任务”提出请求，由人在窗口里点“开始”。'],
-  useSerialRequest: ['Ask with "maskrom-studio serial request"; a person opens the port in the window. Nothing is ever sent to it.', '用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。应用从不向串口发送内容。'],
+  useSerialRequest: ['Ask with "maskrom-studio serial request"; a person opens the port in the window. To send a line: "maskrom-studio serial send".', '用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。发送一行用“maskrom-studio serial send”。'],
   noOption: ['There is no option --{x}.', '没有选项 --{x}。'], optionNotHere: ['--{x} is not for "{c}".', '--{x} 不能用于“{c}”。'], needsValue: ['--{x} needs a value.', '--{x} 需要一个值。'], noValue: ['--{x} takes no value.', '--{x} 不需要值。'],
-  number: ['--{x} takes a whole number from {a} to {b}.', '--{x} 应为 {a} 到 {b} 的整数。'], badLang: ['--lang takes en or zh-CN.', '--lang 可以是 en 或 zh-CN。'], bothForms: ['--json and --text do not go together.', '--json 和 --text 不能同时使用。'],
+  number: ['--{x} takes a whole number from {a} to {b}.', '--{x} 应为 {a} 到 {b} 的整数。'], textOrKey: ['Give one line of text in quotes, or --key with one of: {x}.', '请给出一行带引号的文字，或用 --key 指定其中一个：{x}。'], badLang: ['--lang takes en or zh-CN.', '--lang 可以是 en 或 zh-CN。'], bothForms: ['--json and --text do not go together.', '--json 和 --text 不能同时使用。'],
   missingArg: ['{x} is missing.', '缺少 {x}。'], extraArg: ['"{x}" is one word too many.', '多了“{x}”。'], notJson: ['The arguments are not JSON.', '参数不是 JSON。'],
   unknownBoard: ['There is no board "{x}".', '没有开发板“{x}”。'], unknownTask: ['There is no task "{x}".', '没有任务“{x}”。'], unknownCode: ['There is no code "{x}".', '没有代码“{x}”。'], unknownShell: ['There is no completion for "{x}".', '没有“{x}”的补全。'],
   oneOf: ['One of: {x}', '可以是：{x}'], seeHelp: ['See: maskrom-studio help {x}', '请看：maskrom-studio help {x}'],
   allowNow: ['In the window of Maskrom Studio click Allow.', '请在 Maskrom Studio 的窗口里点“允许”。'],
   startNow: ['In the window of Maskrom Studio read what is erased, tick the box and click Start.', '请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。'],
   answerNow: ['Maskrom Studio asks which choice counts. Answer in its window.', 'Maskrom Studio 在询问以哪个选择为准，请在窗口里回答。'],
-  serialNow: ['In Maskrom Studio, on the page Boot log (Help menu), choose the port and click Open.', '请在 Maskrom Studio 的“启动日志”页面（“帮助”菜单）选择串口，点“打开”。'],
+  sendNow: ['In Maskrom Studio, look at the question at the top of the window.', '请看 Maskrom Studio 窗口顶部的问题。'], serialNow: ['In Maskrom Studio, on the page Boot log (Help menu), choose the port and click Open.', '请在 Maskrom Studio 的“启动日志”页面（“帮助”菜单）选择串口，点“打开”。'],
   readNow: ['At the top of the window of Maskrom Studio click "Let it read".', '请在 Maskrom Studio 窗口顶部点“允许读取”。'],
   chooseNow: ['Go on in the window of Maskrom Studio.', '请在 Maskrom Studio 的窗口里继续。'],
   downloading: ['Downloading', '正在下载'], preparing: ['Preparing; nothing is written yet', '正在准备，还没有写入'], running: ['Working', '正在进行'], left: ['{x} left', '剩余 {x}'],

@@ -14,6 +14,12 @@ New:
   the monitor, SSH setup, Wi-Fi repair and the NPU tools in one window. The
   desktop folder with shortcuts is made only without it. When its release
   cannot be read, the older bundle is installed as before.
+- Type to the board under the boot log: a line for commands, with Enter, Ctrl+C
+  and other keys. Passwords are hidden and not kept.
+- An assistant, or the command line with `maskrom-studio serial send`, may send
+  to the board after you allow it. You see every line before it goes out, and
+  "Stop sending" ends it at once:
+  [Boot log](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/boot-log.md#let-it-send).
 
 ## 0.5.0
 
