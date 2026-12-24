@@ -230,14 +230,16 @@ const simpleSettingsEnv = { env: { ...simpleEnv.env, ...settingsEnv.env } };
 await session('simple armbian', simpleSettingsEnv, simpleArmbian);
 for (const o of [{ theme: 'dark' }, { lang: 'zh-CN' }]) await session(`simple armbian ${JSON.stringify(o)}`, { ...o, ...simpleSettingsEnv }, simpleArmbian);
 
-// Advanced to Simple with a non-default choice: the dialog that lists what goes back.
+// Advanced to Simple with a choice Simple mode has no control for: it stays, and is named.
 await session('mode switch', {}, async (page, shot) => {
   await toTask(page, 'uefi-keep');
   await page.click('#mode-toggle');
   await page.waitForSelector('#mode-simple');
   await shot('mode-menu');
   await page.click('#mode-simple');
-  await page.waitForSelector('#mode-title');
+  await page.waitForSelector('#s-boards');
+  await page.click('.pf-v6-c-wizard__footer button.pf-m-primary');
+  await page.waitForSelector('#hidden-choices');
   await page.waitForTimeout(400);
   await shot('mode-switch');
 });

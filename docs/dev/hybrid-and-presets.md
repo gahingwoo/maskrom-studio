@@ -13,7 +13,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   picks the image (none preselected) and its size (slider, 24 GB default).
 - **ROCK 4D: Windows on NVMe, Armbian on an SD card**, Advanced mode
   (`hybrid: 'nvme-and-sd'` in `src/woa/boards.ts`, `src/woa/armbian-once.ts`,
-  `startHybridSd` in `App.tsx`): one job, three steps. (1) Over MaskROM,
+  `startHybridSd` in `use-run.ts`): one job, three steps. (1) Over MaskROM,
   read only: `cs 9`, the SPI NOR size check, sectors 64..767 (the SPL, up to
   the FIT at 768) searched for `ArmbianOnce/1`; without it the job stops
   and nothing is written. (2) Windows staged on the NVMe drive (or built on
@@ -26,7 +26,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   16384 (checked in the 26.8.2 edge and 26.11.0-trunk.140 vendor images).
 - **CM5-IO: Windows on the eMMC or NVMe, Armbian on an SD card**,
   Advanced mode (`hybrid: 'windows-and-sd'`, `startHybridSdEmmc` in
-  `App.tsx`). The firmware stays on the eMMC and writes the request to eMMC
+  `use-run.ts`). The firmware stays on the eMMC and writes the request to eMMC
   sector 0x3FFF itself (target 1, the SD card); the app only checks it.
   (1) Over MaskROM, read only: eMMC sectors 64..2111 (the first MiB from
   64, as `ArmbianOnceSplTakesRequests` searches) for `ArmbianOnce/1`. A
@@ -61,7 +61,7 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   it takes target 2; only target 1 has run there.
 - **ROCK 4D: Armbian alone on an SD card, firmware kept** (both modes;
   `armbianKeepsFirmwareOnSd`, `armbianTargets`, `armbianKeepOffered` in
-  `src/woa/armbian-alone.ts`; the drive branch of `startJob` in `App.tsx`):
+  `src/woa/armbian-alone.ts`; the drive branch of `startJob` in `use-run.ts`):
   the ROCK 4D hybrid without Windows. The Armbian task is offered on the
   ROCK 4D with one target, an SD card in this computer. (1) Over MaskROM:
   the worker job `armbian-once-check` with `boot` = DefaultBootOs 5 and

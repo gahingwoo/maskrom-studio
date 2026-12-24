@@ -32,6 +32,9 @@ input, textarea, [contenteditable="true"],
 /* Step content: regular-weight headings, and a readable measure on wide
    screens (the nav and footer still run the full width). */
 .step { max-width: 72rem; }
+/* A page is made of steps, and a step of parts; one with nothing to show leaves no gap. */
+.step-parts, .step-part { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); }
+.step-part:empty { display: none; }
 .step .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
 .step-lead { color: var(--pf-t--global--text--color--subtle); }
 .muted { color: var(--pf-t--global--text--color--subtle); font-size: var(--pf-t--global--font--size--sm); }

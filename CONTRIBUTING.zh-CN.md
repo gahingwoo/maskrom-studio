@@ -49,7 +49,8 @@ Fork，建分支，`git commit -s`，推送，然后向 gahingwoo/maskrom-studio
 | 想改什么 | 看哪里 |
 | --- | --- |
 | 中英文文字 | `src/renderer/messages.ts` |
-| 页面或按钮 | `src/renderer/App.tsx` |
+| 页面或按钮 | `src/renderer/steps/` |
+| 任务需要什么、清除什么、怎么说明 | `src/job/`（[说明](docs/dev/one-core.md)） |
 | 某块板子支持什么 | `src/woa/boards.ts`、`src/maskrom/boards.ts` |
 | 怎样通过 USB 写板子 | `src/maskrom/sequence.ts`、`src/woa/maskrom-regions.ts` |
 | 板子上的 Windows 安装 | `src/woa/stage-layout.ts`、`src/woa/stage-scripts.ts` |

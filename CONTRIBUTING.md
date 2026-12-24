@@ -69,7 +69,8 @@ checks. The long tests on Windows and macOS are ours to start.
 | You want to change | Look in |
 | --- | --- |
 | A text, English or Chinese | `src/renderer/messages.ts` |
-| A page or a button | `src/renderer/App.tsx` |
+| A page or a button | `src/renderer/steps/` |
+| What a job needs, erases or says | `src/job/` ([how](docs/dev/one-core.md)) |
 | What a board can do | `src/woa/boards.ts`, `src/maskrom/boards.ts` |
 | How a board is written over USB | `src/maskrom/sequence.ts`, `src/woa/maskrom-regions.ts` |
 | The Windows install on the board | `src/woa/stage-layout.ts`, `src/woa/stage-scripts.ts` |
