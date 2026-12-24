@@ -106,3 +106,7 @@ describe('where to get Windows', () => {
     expect(WINDOWS_SOURCES.some((s) => s.fits && /22631/.test(s.url + s.text.en))).toBe(true);
   });
 });
+
+it('says what 24H2 needs also for a version that came through the main process', () => {
+  for (const build of [26100, 26300]) expect(versionNotes(structuredClone(windowsVersion(build, 'RK3588')), ['emmc'])).toContain('ver.note.armv81');
+});
