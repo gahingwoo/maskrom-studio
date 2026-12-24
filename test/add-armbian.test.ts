@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AddError, lookForRoom, parseBackupGpt, planAddArmbian, type AddInput } from '../src/woa/add-armbian';
+import { AddError, lookForRoom, parseBackupGpt, planAddArmbian, runAddArmbian, type AddInput } from '../src/woa/add-armbian';
 import { readArmbianImage, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64 } from '../src/woa/armbian-hybrid';
 import { woaBoard } from '../src/woa/boards';
 import { buildGpt, lastUsableLba, parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA, TYPE_ESP, TYPE_RK_FIRMWARE, type GptPartition, type NewPartition } from '../src/woa/gpt';
@@ -214,5 +214,51 @@ describe('Armbian added beside an installed Windows', () => {
     for (const w of plan.undo) done.write(w.lba, w.source.read(0, w.source.size));
     expect(done.read(0, 34)).toEqual(i.head);
     expect(done.read(DISK - 33, 33)).toEqual(i.tail);
+  });
+});
+
+describe('running the plan', () => {
+  const setup = () => {
+    const { d, input } = disk([FW, ESP, MSR, win(WIN_FIRST + 40 * GIB - 1)]);
+    const plan = planAddArmbian(input());
+    const log: string[] = [];
+    const io = {
+      read: async (lba: number, n: number) => d.read(lba, n),
+      write: async (lba: number, s: { read(o: number, n: number): Uint8Array; size: number }, label: string) => { log.push(label); d.write(lba, s.read(0, s.size)); return true; },
+      save: async (name: string) => { log.push(`save ${name}`); return true; },
+    };
+    return { d, plan, log, io };
+  };
+
+  it('saves the old table before the first write, writes in order, reads back', async () => {
+    const { plan, log, io } = setup();
+    const r = await runAddArmbian(io, plan);
+    expect(r).toEqual({ ok: true, unchecked: [] });
+    expect(log.slice(0, 3)).toEqual(['save gpt-primary-sectors-0-33.bin', `save gpt-backup-sectors-${DISK - 33}-${DISK - 1}.bin`, 'Armbian root file system']);
+    expect(log[log.length - 1]).toBe('Partition table, header');
+    // Over MaskROM the backup table is past what a read proves.
+    const m = setup();
+    expect(await runAddArmbian(m.io, m.plan, { trustedBytes: 32 * 1024 * 1024 })).toEqual({ ok: true, unchecked: ['Backup partition table', 'Armbian U-Boot'] }); // the slot starts at 32 MiB; the SPL checks its hashes
+  });
+
+  it('writes nothing when the table changed since it was shown, or the copy cannot be saved', async () => {
+    const a = setup();
+    a.d.write(40, new Uint8Array(SECTOR)); // not the table: still the same
+    a.d.write(33, new Uint8Array(SECTOR).fill(1));
+    expect(await runAddArmbian(a.io, a.plan)).toMatchObject({ ok: false, code: 'changed', written: false });
+    const b = setup();
+    expect(await runAddArmbian({ ...b.io, save: async () => false }, b.plan)).toMatchObject({ ok: false, code: 'save', written: false });
+    expect(a.log.concat(b.log).filter((x) => !x.startsWith('save'))).toEqual([]);
+  });
+
+  it('stops at a failed write and at a read back that differs', async () => {
+    const a = setup();
+    let n = 0;
+    const r = await runAddArmbian({ ...a.io, write: async (lba, s, label) => (++n === 3 ? false : a.io.write(lba, s, label)) }, a.plan);
+    expect(r).toMatchObject({ ok: false, code: 'write', step: 'backup-entries', written: true });
+    expect(parsePrimaryGpt(a.d.read(0, 34)).partitions).toHaveLength(4);
+    const b = setup();
+    const v = await runAddArmbian({ ...b.io, read: async (lba, k) => (lba === 1 ? new Uint8Array(k * SECTOR) : b.d.read(lba, k)) }, b.plan);
+    expect(v).toMatchObject({ ok: false, code: 'verify', written: true });
   });
 });

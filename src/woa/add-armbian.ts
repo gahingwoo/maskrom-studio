@@ -276,3 +276,54 @@ export function planAddArmbian(o: AddInput): AddPlan {
     },
   };
 }
+
+// --- running it ---------------------------------------------------------------
+
+/** The board as the run needs it: MaskROM (wl, rl) or the board's storage as a USB disk. */
+export interface AddIo {
+  read(lba: number, sectors: number): Promise<Uint8Array | null>;
+  write(lba: number, source: ByteSource, label: string): Promise<boolean>;
+  /** Keep a file on this computer; false when it could not be kept. */
+  save(name: string, data: Uint8Array): Promise<boolean>;
+}
+
+export type AddResult =
+  | { ok: true; unchecked: string[] }
+  | { ok: false; code: 'changed' | 'save' | 'write' | 'verify'; step: string; written: boolean; en: string; zh: string };
+
+/**
+ * Run a plan: read the table again and hold it against the one the plan was made from, save the old table,
+ * write in the plan's order, read back. Stops at the first thing that fails and says whether anything was written.
+ * `trustedBytes`: reads past it are not taken as proof (MaskROM, maskrom-regions.ts TRUSTED_READ_BYTES).
+ */
+export async function runAddArmbian(io: AddIo, plan: AddPlan, o: { trustedBytes?: number } = {}): Promise<AddResult> {
+  const stop = (code: 'changed' | 'save' | 'write' | 'verify', step: string, written: boolean, en: string, zh: string): AddResult => ({ ok: false, code, step, written, en, zh });
+  const head = await io.read(0, PRIMARY_SECTORS);
+  const was = plan.save[0].data;
+  if (!head || head.length !== was.length || !head.every((x, i) => x === was[i])) {
+    return stop('changed', 'table', false, 'The partition table on the board is not the one that was shown. Nothing was written.', '开发板上的分区表与刚才显示的不同。未写入任何内容。');
+  }
+  for (const f of plan.save) {
+    if (!(await io.save(f.name, f.data))) return stop('save', f.name, false, 'The old partition table could not be saved on this computer. Nothing was written.', '无法把旧分区表保存到这台电脑。未写入任何内容。');
+  }
+  let written = false;
+  for (const w of plan.writes) {
+    if (!(await io.write(w.lba, w.source, w.label))) {
+      const tables = w.step !== 'root' && w.step !== 'slot';
+      return stop('write', w.step, written,
+        tables ? 'Writing the partition table failed. Windows is still found: one valid table is always left. Run the task again, or put the saved table back.' : 'Writing failed before the partition table was changed. Windows is as it was. Run the task again.',
+        tables ? '写入分区表失败。Windows 仍然可以找到：始终保留一份有效的分区表。请重新执行，或写回保存的旧分区表。' : '在修改分区表之前写入失败。Windows 保持原样。请重新执行。');
+    }
+    written = true;
+  }
+  const unchecked: string[] = [];
+  for (const v of plan.verify) {
+    const sectors = v.data.length / SECTOR;
+    if (o.trustedBytes !== undefined && (v.lba + sectors) * SECTOR > o.trustedBytes) { unchecked.push(v.label); continue; }
+    const got = await io.read(v.lba, sectors);
+    if (!got || got.length !== v.data.length || !got.every((x, i) => x === v.data[i])) {
+      return stop('verify', v.label, true, `${v.label}: what was read back is not what was written. Do not restart the board; run the task again, or put the saved table back.`, `${v.label}：回读内容与写入内容不一致。请不要重启开发板；重新执行，或写回保存的旧分区表。`);
+    }
+  }
+  return { ok: true, unchecked };
+}
