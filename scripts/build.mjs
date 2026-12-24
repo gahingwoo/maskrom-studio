@@ -21,6 +21,8 @@ const external = ['electron', 'drivelist', 'etcher-sdk', '@balena/sudo-prompt'];
 const node = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', external, sourcemap: !prod, logLevel: 'warning',
   define: { __BUILD_COMMIT__: JSON.stringify(commit) } };
 await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'build/main/main.js' });
+// Read and started by main/heavy.ts.
+await build({ ...node, sourcemap: false, entryPoints: ['src/main/heavy-worker.ts'], outfile: 'build/main/heavy-worker.js' });
 await build({ ...node, entryPoints: ['src/preload/preload.ts'], outfile: 'build/preload/preload.js' });
 // Runs from the app's data folder as plain Node, so everything is in the one file (main/ai-install.ts).
 await build({ ...node, external: [], sourcemap: false, minify: prod, entryPoints: ['src/ai/launcher.ts'], outfile: 'build/ai/launcher.js',

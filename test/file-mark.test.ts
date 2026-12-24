@@ -119,7 +119,7 @@ describe('the checks of the main process and the writer', () => {
     patch(path, 300);
     await expect(hashWindowsImage(img, () => {})).rejects.toThrow(/"w\.wim" was replaced or changed/);
     const image = { path, extents: null, name: img.imageName, size: img.imageSize, sha256: null, index: 1, edition: 'x', build: 22631, mark: img.mark };
-    expect(() => planDriveJob({ kind: 'stage-disk', target: 'sd', device: '/dev/x', expect: null, boardId: 'tspi3m', winpe: path, appVersion: 't', image, setup: {} as never, extras: [] }, 64e9))
+    expect(() => planDriveJob({ kind: 'stage-disk', target: 'sd', device: '/dev/x', expect: null, boardId: 'tspi3m', winpe: path, appVersion: 't', image, setup: {} as never, extras: { file: '', sha256: '', list: [] } }, 64e9))
       .toThrow(/was replaced or changed.*Nothing was written/);
   });
   it('the factory image, also one without an MD5', async () => {

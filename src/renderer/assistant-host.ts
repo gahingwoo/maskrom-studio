@@ -73,7 +73,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     fetchMore: async () => {
       const { board, edition } = f;
       if (c.task !== 'windows' || !c.windows || !edition || !board) return null;
-      const x = await api.prepareExtras({ ...R.extrasFor(board, edition), ...(f.packageThere || w.releases?.driversNeeded !== false ? { target: c.dest } : {}) });
+      const x = await api.prepareExtras({ check: true, ...R.extrasFor(board, edition), ...(f.packageThere || w.releases?.driversNeeded !== false ? { target: c.dest } : {}) });
       if ('error' in x) return x.error;
       const h = f.windowsToDrive ? null : await api.hashWindows(c.windows.token);
       return h && 'error' in h ? h.error : null;

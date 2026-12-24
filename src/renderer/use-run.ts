@@ -8,7 +8,7 @@ import { firmwareText } from '../job/erased';
 import { driverLabel } from '../job/summary';
 import { formatBytes } from '../shared/format';
 import { EtaBoard, etaMessage } from '../shared/eta';
-import type { EditionInfo, ExtrasWanted, HostBuildRequest, JobProgress, JobResult, Served } from '../shared/ipc';
+import type { EditionInfo, ExtraFile, ExtrasWanted, HostBuildRequest, JobProgress, JobResult, Served } from '../shared/ipc';
 import { MASKROM_OFF } from '../shared/maskrom-host';
 import type { Cause } from '../usbdisk/fallback';
 import { FALLBACK } from '../usbdisk/fallback';
@@ -159,7 +159,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     return stopped.current;
   };
 
-  const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: Array<{ path: string; data: Uint8Array }>) => WoaJob,
+  const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: ExtraFile[]) => WoaJob,
     prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
     if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
@@ -172,16 +172,17 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       servedTokens.current.push(s.token);
       setStage(p.id, { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
     }
-    let extraFiles: Array<{ path: string; data: Uint8Array }> = [];
+    let extraFiles: ExtraFile[] = [];
     if (extras && (extras.ssh || extras.drivers || extras.chrome || extras.rkTools || extras.charsiu || extras.boardId || extras.ehci)) {
       setStage('extras', { percent: 0, note: t('run.starting') });
       const x = await withProgress('extras', () => api.prepareExtras(extras));
+      if ('token' in x && x.token) servedTokens.current.push(x.token);
       if (stopHere()) return;
       if ('error' in x) { finish({ ok: false, title: errorText(x.error), reason: x.error }); return; }
       extraFiles = x.files;
       if (x.audit) { const audit = x.audit; update((r) => ({ ...r, audit })); }
       if (extras.boardId) addLog(t('run.log.drivers', { what: `woa-rockchip ${driverWords}`, file: driverFile }));
-      setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.data.length, 0)) });
+      setStage('extras', { percent: 100, note: formatBytes(extraFiles.reduce((a, f) => a + f.size, 0)) });
     }
     // The chosen board's SoC loader (rk3576 or rk356x, maskrom/loaders.ts); a MaskROM job always has a board.
     const loader = await api.getLoader(board!.loader, loaderJob);

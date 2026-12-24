@@ -11,6 +11,7 @@ import { protocol } from 'electron';
 import { createReadStream, readFileSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
+import { extraAt } from './extras-store';
 import { servedFile } from './images';
 import { cachedLoader } from './loader-cache';
 
@@ -84,6 +85,12 @@ export function handleProtocol(rendererDir: string, resourcesDir: string, loader
           ...(range ? { 'Content-Range': `bytes ${start}-${end}/${f.size}` } : {}),
         },
       });
+    }
+
+    if (path.startsWith('/extras/')) {
+      const x = extraAt(path.slice('/extras/'.length));
+      if (!x) return new Response('not found', { status: 404, headers: SECURITY });
+      return new Response(Readable.toWeb(x.body) as ReadableStream, { headers: { ...SECURITY, 'Content-Type': 'application/octet-stream', 'Content-Length': String(x.size) } });
     }
 
     if (path.startsWith('/loader/')) {

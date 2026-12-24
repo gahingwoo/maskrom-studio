@@ -63,12 +63,16 @@ export interface Releases {
 /** `saved`: when the copy in use was made; null: GitHub answered. `failed`: there is nothing to use. */
 export interface ListState { failed: boolean; saved: string | null; fault: ListFault | null }
 
+export interface ExtraFile { path: string; url: string; size: number }
+
 /** What goes onto the staging volume besides the image (prepareExtras). */
 /**
  * boardId: the driver package's list for that board; build: which Windows it is for (Windows 10 lists below 22000);
  * driverTag: the woa-rk3576 release whose package is used (default: the WinPE release's).
  */
 export interface ExtrasWanted {
+  /** Only downloaded and checked: no files in the answer. */
+  check?: boolean;
   ssh: boolean; drivers: string | null; chrome?: boolean; rkTools?: boolean; charsiu?: boolean; boardId?: BoardId; build?: number; driverTag?: string;
   /** Optional drivers of the package to add (Advanced mode only; driver-package.ts selectPackage). */
   optional?: string[];
@@ -385,7 +389,8 @@ export interface ImagerApi {
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */
   pickDrivers(): Promise<DriverFolder | { error: string } | null>;
   /** The files that go onto the staging volume besides the image: OpenSSH (pinned release), the board's drivers from the release's driver package (boardId), the added driver folder, Chrome, the Rockchip Tools, Charsiu Desktop. */
-  prepareExtras(o: ExtrasWanted): Promise<{ files: Array<{ path: string; data: Uint8Array }>; audit?: InstallAudit } | { error: string }>;
+  /** The files stay with the app: the worker reads them at `url` until `token` is given back (releaseServed). */
+  prepareExtras(o: ExtrasWanted): Promise<{ token: string | null; files: ExtraFile[]; audit?: InstallAudit } | { error: string }>;
   /** Is this app running on an RK3576 board (Linux)? */
   boardHere(): Promise<BoardHereInfo>;
   /** Windows host only: build a finished Windows with DISM on a drive here, or in a VHD for the eMMC. */
