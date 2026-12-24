@@ -127,7 +127,7 @@ export function App() {
   const toWork = () => { setFront(null); setOut(false); };
   const news = (x: object | null | undefined) => !!x && !seen.current.has(x);
   const tasks: TaskNow[] = [
-    ...(work === 'run' && !inSight && (!run!.result || news(run!.result) || out) ? [runNow(run!, c.task, t, toWork)] : []),
+    ...(work === 'run' && !inSight && (!run!.result || news(run!.result) || out) ? [runNow(run!, c.task, t, toWork, !!j.facts.localImage)] : []),
     ...((work === 'tools' || work === 'repair') && !inSight && (tool.busy || tool.open || news(tool.ended) || out) ? [toolNow(tool, t(work === 'tools' ? 'parts.title' : 'repair.title'), t, toWork)] : []),
     ...(!onUpdates && (updates.busy || news(updates.result)) ? [updateNow(updates, t, () => openPage('updates'))] : []),
   ];

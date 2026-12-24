@@ -33,9 +33,10 @@ const percentOf = (n: number | null | undefined) => (n === null || n === undefin
 
 /** The bars of a run by what is done while they move. */
 const WORK: Record<string, string> = { write: 'write', sd: 'write', check: 'check', fw: 'get', winpe: 'get', img: 'get', armbian: 'get', image: 'prepare', extras: 'prepare', build: 'prepare' };
-export function runNow(run: Run, task: string | null, t: T, open: () => void): TaskNow {
+/** `local`: Armbian comes from a file of this computer and is not downloaded. */
+export function runNow(run: Run, task: string | null, t: T, open: () => void, local = false): TaskNow {
   if (run.result) return { id: 'run', state: run.result.ok ? 'done' : 'failed', words: '', percent: null, open };
-  const at = run.stages.find((s) => s.percent !== 100), kind = at ? WORK[at.id] : undefined, percent = percentOf(at?.percent);
+  const at = run.stages.find((s) => s.percent !== 100), kind = !at ? undefined : local && (at.id === 'img' || at.id === 'armbian') ? 'prepare' : WORK[at.id], percent = percentOf(at?.percent);
   const needs = !!(run.confirm || run.settings || run.usb?.code || run.usb?.back || run.usb?.tell === 'usb.wait.vm' || (run.drive && run.drive.state !== 'wait'));
   const name = t(task === 'windows' || task === 'armbian' ? `pill.${task}` : 'pill.job');
   return { id: 'run', state: needs ? 'needs' : 'runs', words: kind && percent !== null ? t(`pill.${kind}`) : name, percent: kind ? percent : null, open };

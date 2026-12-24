@@ -217,6 +217,8 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
   const chooseLocal = async () => {
     const { board, task } = now.current;
     if (!board || localNote !== null) return;
+    // Reading it takes the main process's one job, which the run needs for its next step.
+    if (runs.current) { fault('armbian', t('wait.run')); return; }
     fault('armbian', null);
     setLocalNote('');
     const off = api.onProgress((x) => setLocalNote(t(`progress.${x.stage}`, { done: formatBytes(x.bytes), total: formatBytes(x.total) })));

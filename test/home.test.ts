@@ -79,6 +79,15 @@ describe('a write that goes on', () => {
     expect(p.calls.filter(([n]) => n === 'writeWinpeStick').length).toBe(1);
     expect(p.calls.map(([n]) => n)).not.toContain('cancel');
   }, 60000);
+  it('a file for the next job is not read meanwhile: the run needs the main process for its next step', async () => {
+    const { p, to } = await start();
+    await to(10); await p.click('#home'); await p.next();
+    await p.click('#task-armbian'); await p.next();
+    await p.click('#offer-local input'); await p.click('#armbian-local-choose');
+    expect(p.$('#armbian-local-error')!.textContent).toContain(en('wait.run'));
+    expect(p.calls.map(([n]) => n)).not.toContain('pickArmbian');
+    expect(pill(p)).toMatch(/10%/);
+  }, 60000);
   it('a failure stays until it was looked at', async () => {
     const { p, end } = await start({ lang: 'zh-CN' });
     await p.click('#home'); await end({ ok: false, reason: 'x' } as JobResult);
