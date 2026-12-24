@@ -6,6 +6,7 @@ import type { Dict, Lang } from '../shared/i18n';
 import { FAULT_PATTERNS } from './messages-faults';
 import { FLOW_MESSAGES } from './messages-flow';
 import { HELP_MESSAGES } from './messages-help';
+import { USB_DRIVE_MESSAGES } from './messages-usb-drive';
 import { PARTITION_MESSAGES, PARTITION_PATTERNS } from './messages-partitions';
 
 const d = (en: string, zh: string): Record<Lang, string> => ({ en, 'zh-CN': zh });
@@ -14,6 +15,7 @@ export const MESSAGES: Dict = {
   ...PARTITION_MESSAGES,
   ...HELP_MESSAGES,
   ...FLOW_MESSAGES,
+  ...USB_DRIVE_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),
@@ -1765,6 +1767,8 @@ export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
   [/^Google Chrome could not be downloaded from dl\.google\.com \((.*?)\)\. Try again/, d('', '无法从 dl.google.com 下载 Google Chrome（$1）。请重试，或者不装它：关闭“精简 Windows（推荐）”，或在高级模式里只取消 Chrome。没有写入任何内容。')],
   [/^(.+) is no longer connected\. Nothing was written\./, d('', '$1 已经不在了。没有写入任何内容。')],
   ...PARTITION_PATTERNS,
+  [/^The firmware on the board cannot show the storage as a USB drive, and/, d('', '板子上的固件不支持把存储当 U 盘打开，新固件又没能下载。没有写入任何内容。')],
+  [/^Neither the firmware on the board nor the released one can show the storage/, d('', '板子上的固件和已发布的固件都不支持把存储当 U 盘打开。没有写入任何内容。')],
   [/^The driver package (\S+) has no rk3xnvme for this board and Windows build (\d+)/, d('', '驱动包 $1 中没有适用于这块开发板和 Windows 版本 $2 的 rk3xnvme：没有它 Windows 10 无法从 NVMe 硬盘启动。请使用 woa-rockchip 0.6.0 或更新版本。没有写入任何内容。')],
   [/^Charsiu Desktop runs on the NPU, and the (.+?) \((\S+)\) has no NPU driver/, d('', 'Charsiu Desktop 要在 NPU 上运行，而 $1（$2）没有 NPU 驱动。请关闭它。没有写入任何内容。')],
   [/^The driver package (\S+) has no optional driver (\S+) for this board/, d('', '驱动包 $1 中没有适用于这块开发板的可选驱动 $2。请重新选择可选驱动。没有写入任何内容。')],

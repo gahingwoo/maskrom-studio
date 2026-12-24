@@ -1,4 +1,5 @@
 // What the preload script exposes to the page as window.imager.
+import type { DriveNow, Ejected } from '../main/usb-drive';
 import type { InstallAudit } from '../woa/install-audit';
 import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
@@ -343,6 +344,11 @@ export interface ImagerApi {
   hostBuild(req: HostBuildRequest): Promise<HostBuildResult>;
   /** Write this board's own eMMC or SPI NOR, or a staged install onto a drive attached here (elevated helper). */
   writeBoard(req: BoardJobRequest): Promise<JobResult>;
+  /** The board's storage as a USB drive (main/usb-drive.ts), by the token of its request. `vm`: the app runs in a virtual machine. */
+  usbDrive(token: Uint8Array): Promise<DriveNow & { vm: boolean }>;
+  ejectUsbDrive(token: Uint8Array): Promise<Ejected>;
+  /** Opens the file manager at one of the drive's places; false when it is not one. */
+  showUsbDrive(token: Uint8Array, path: string): Promise<boolean>;
   listDrives(minSize: number): Promise<{ targets: Target[]; hidden: HiddenDrive[] }>;
   /** Write the WinPE image to a USB drive (the fallback install stick). */
   writeWinpeStick(device: string, drive: DriveId | null): Promise<JobResult>;

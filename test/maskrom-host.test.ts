@@ -39,7 +39,7 @@ describe('MaskROM by system', () => {
     expect(readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8').match(/loaderMode: loader\.loaderMode/g)).toHaveLength(2);
   });
   it('covers every job that uses the board over MaskROM', () => {
-    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions' };
+    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions', 'usb-drive': 'usb-drive' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
     // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.

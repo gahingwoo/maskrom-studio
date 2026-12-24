@@ -81,7 +81,7 @@ describe('the TaishanPi 4M board', () => {
     expect(board.maskromPid).toBe(0x350b);
     expect(LOADERS[board.loader]).toMatchObject({ name: 'rk3588_spl_loader.bin', size: 487872, ini: 'RKBOOT/RK3588MINIALL.ini' });
     expect(armbianTargets(board)).toEqual(['emmc', 'drive']);
-    expect(simpleTasks(board)).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep', 'factory-card']);
+    expect(simpleTasks(board)).toEqual(['windows', 'armbian', 'uefi', 'uefi-keep', 'factory-card', 'usb-drive']);
     // Applied without /Compact; no other board is.
     expect(board.uncompressedWindows).toEqual({ minBytes: 20 * 1024 ** 3 });
     for (const id of ['tspi1m', 'tspi3m', 'cm5io', 'rock4d']) expect(woaBoard(id)!.uncompressedWindows, id).toBeUndefined();

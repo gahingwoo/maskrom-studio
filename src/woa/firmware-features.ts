@@ -25,6 +25,8 @@ export interface Feature {
   built: boolean;
   /** "on" / "off", or a mode ("always-on"), for a runtime option; none when not built or not known. */
   default?: string;
+  /** usbDiskWrite: the highest request version its image takes (usbdisk/contract.ts). */
+  request?: number;
 }
 
 export interface BoardFeatures {
@@ -64,9 +66,9 @@ export function parseFeatures(text: string): ReleaseFeatures['boards'] {
     if (!e || typeof e !== 'object' || !e.features || typeof e.features !== 'object') continue;
     const features: BoardFeatures['features'] = {};
     for (const k of [...FEATURE_KEYS, ...QUIET_KEYS]) {
-      const f = e.features[k] as { built?: unknown; default?: unknown } | undefined;
+      const f = e.features[k] as { built?: unknown; default?: unknown; request?: unknown } | undefined;
       if (!f || typeof f.built !== 'boolean') continue;
-      features[k] = typeof f.default === 'string' && f.built ? { built: f.built, default: f.default } : { built: f.built };
+      features[k] = { built: f.built, ...(typeof f.default === 'string' && f.built ? { default: f.default } : {}), ...(Number.isInteger(f.request) && f.built ? { request: f.request as number } : {}) };
     }
     out[b.id] = { features, firmwareVersion: typeof e.firmwareVersion === 'string' ? e.firmwareVersion : null, ...(e.settings !== undefined ? { settings: e.settings } : {}) };
   }
