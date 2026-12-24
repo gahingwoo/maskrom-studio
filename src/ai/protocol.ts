@@ -21,6 +21,12 @@ export const MAX_LOG_LINES = 200;
 /** The longest a get_progress call waits for something new; assistants give a tool call about a minute. */
 export const MAX_WAIT_SECONDS = 25;
 
+/** A message of an assistant to the person (message_user): its length, its answers, and how many new ones a minute. */
+export const MAX_MESSAGE_CHARS = 300;
+export const MAX_ANSWERS = 3;
+export const MAX_ANSWER_CHARS = 24;
+export const MAX_MESSAGES_A_MINUTE = 6;
+
 /** An MCP client, or the command line. What it calls itself is its own word (clientName). */
 export type Role = 'mcp' | 'cli';
 
@@ -81,8 +87,14 @@ export function dataLines(from: string, lines: string[], want: number): { lines:
   return { lines: out, ...(out.length < lines.length ? { left_out: lines.length - out.length } : {}) };
 }
 
+/** Windows with Armbian beside it: on the pages it is the task Windows with the choice "Windows and Armbian". */
+export const BOTH = 'windows-armbian';
+export type AssistantTask = SimpleTask | typeof BOTH;
+/** The task of the pages a request is made with. */
+export const pageTask = (t: AssistantTask): SimpleTask => (t === BOTH ? 'windows' : t);
+
 /** One request of an assistant: a board, one of Simple mode's tasks, and for two of them an Armbian image or a drive. */
-export interface Choice { board: BoardId; task: SimpleTask; image?: string; drive?: string }
+export interface Choice { board: BoardId; task: AssistantTask; image?: string; drive?: string }
 
 /**
  * Text without what hides or reorders it: control characters (line ends stay), zero-width and direction
@@ -94,6 +106,15 @@ export function cleanText(text: string, max = 2000): string {
     .replace(/[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2028\u2029\u3164\ufe00-\ufe0f\uffa0\u{e0100}-\u{e01ef}]/gu, '');
   const chars = [...out];
   return chars.length > max ? `${chars.slice(0, max).join('')}...` : out;
+}
+
+/**
+ * An assistant's message as the window shows it: one paragraph of plain text. Nothing hidden or reordering (cleanText),
+ * no line ends, and none of the quotation marks the window puts around it, so that it cannot close them and go on
+ * as if the app spoke.
+ */
+export function messageText(raw: unknown, max = MAX_MESSAGE_CHARS): string {
+  return cleanText(typeof raw === 'string' ? raw.normalize('NFKC') : '', 4 * max).replace(/\s+/g, ' ').replace(/["\u201c\u201d\u201e\u201f\u00ab\u00bb\u300c\u300d\u300e\u300f\uff02]/g, "'").trim().slice(0, max).trim();
 }
 
 /** What a client calls itself, for the indicator: a short plain word or two, so that it cannot pass for a text of the app. */

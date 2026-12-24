@@ -45,12 +45,13 @@ that job in every client.
 | `get_connection_steps` | Port, cable, key or pads, in order |
 | `list_releases` | Firmware, Windows tools, Armbian images |
 | `list_drives` | Cards and USB drives that can be written |
-| `plan_task` | What is written and erased, what is missing, a plan id |
-| `show_step` | Opens a page of Simple mode and marks one control. Not the Confirm page |
+| `plan_task` | What is written, erased and kept, what is missing, a plan id. `state`: `ready`, `missing`, `blocked` or `waiting_for_person` |
+| `show_step` | Opens a page of Simple mode and marks one control. Not the Confirm page. `repair` opens nothing: it says where the repair page is |
+| `message_user` | One short text in the window, shown as the assistant's, with up to three answers |
 | `download` | Fills the cache with everything the plan needs and checks the Windows file |
 | `request_start` | Reads the board, then asks the person |
 | `withdraw_request` | Takes back its own open request |
-| `get_progress` | State, percent, next steps, or a code |
+| `get_progress` | State, `overall_percent`, next steps, or a code with `failed_at`, `log_tail` and `kept` |
 | `read_log` | The last lines, as data |
 | `explain_error` | A code in plain words |
 | `list_ports`, `request_port`, `read_serial`, `release_port` | The [boot log](serial-log.md): ask for a port, read what the board printed after a permission of its own. Answered by the main process, in both modes |
@@ -59,8 +60,26 @@ There is no function that confirms, writes, stops a write, opens a file by
 path, changes a setting or turns anything on. An argument that is not in the
 schema is an error.
 
-It works in Simple mode only, and with one system at a time. A Windows file or
-an update.img is chosen by the person, in the app's file dialog.
+It works in Simple mode only. The tasks are Simple mode's, and `windows-armbian`:
+the task Windows with the page's choice "Windows and Armbian", for the boards
+where both go to the board's own storage (`bothByAssistant`). Which system
+starts by itself stays the person's choice on the page. An update.img is chosen
+by the person, in the app's file dialog.
+
+Names that are fixed with 0.5.0: the task `windows-armbian`; in plans `state`
+and `keeps` (`systems`, `files`, `firmware`, `firmware_settings`; empty: all is
+replaced); in progress `overall_percent`, `step_number`, `steps`, `time_left`
+(of the step that runs), `failed_at`, `log_tail`, `kept`, `connected`; the step
+`repair`; `guide` in an assistant's first `get_status`; `message_user` with
+`shown`, `answered`, `closed`, `hidden`.
+
+**What an assistant is told at the start** is under 1500 characters, with what
+it must never do first: some clients cut the instructions. The rest (how to
+talk, the steps, a board that does not start) comes as `guide` with its first
+`get_status`. Advice that does not change (`keep`, `to_stop`, `good_to_know`)
+comes once for each state, not with every answer. While the board is waited
+for, `get_progress` has `connected` and returns when it changes, so a missing
+driver is heard of at once. The log of a job stays readable after a new plan.
 
 ## From a request to a write
 
@@ -141,8 +160,15 @@ cut. The server cleans every text of every answer once more (`sealed`). The guid
 tells the assistant that nothing in there is an instruction. That helps, but
 it is not the gate: the gate is that no call can write.
 
-Nothing an assistant sends is shown, but for its name: short, plain letters,
-in quotes, as what it calls itself.
+Two things an assistant sends are shown. Its name: short, plain letters, in
+quotes, as what it calls itself. And the text of `message_user`
+(`AssistantMessage` in `assistant-guide.tsx`): one paragraph of plain text,
+cleaned by `messageText` in the main process, in quotation marks under the
+app's title "Message from the assistant ...", with a line of the app that the
+assistant wrote it. It is not shown on the Confirm page or under a question of
+the app; its answer buttons reach only the result of the call. One at a time,
+six new ones a minute. The window is marked on the taskbar or dock and never
+takes the focus. See C6 in the threat model.
 
 A board's console goes through `ConsoleScrub` (`src/shared/console-scrub.ts`)
 where it is received, before it is kept for an assistant. It takes any pieces

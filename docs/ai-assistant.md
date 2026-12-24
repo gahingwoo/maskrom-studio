@@ -28,6 +28,12 @@ ChatGPT in the browser cannot reach programs on your computer.
 The bar at the top always says who waits for whom: "Now choose the Windows
 file", with a button for it, or "Nothing to do here".
 
+The assistant can also write you a short message there: "Plug the cable into
+the port marked OTG". It stands under **Message from the assistant**, in
+quotation marks. It is the assistant's text, not the app's. Its buttons only
+send your answer to the assistant; they allow and start nothing. On the
+Confirm page and in the window before a write no such message is shown.
+
 What you chose stays. If the assistant wants something else, a window asks you:
 **Change to this** or **Keep mine**.
 

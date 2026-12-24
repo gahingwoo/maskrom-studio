@@ -13,7 +13,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { Lang } from '../shared/i18n';
 import { explain, isErrorCode, type ErrorCode } from '../ai/codes';
 import { proof, sameText } from '../ai/client';
-import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_REQUEST, MAX_UNREAD, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
+import { asData, cleanText, clientName, lineReader, MAX_ANSWER, MAX_CALLS_A_MINUTE, MAX_CLIENTS, MAX_MESSAGES_A_MINUTE, MAX_REQUEST, MAX_UNREAD, messageText, NONCE, PROTOCOL, proofText, type Answer, type Choice, type Data, type Role, type SessionFile } from '../ai/protocol';
 import { argumentProblem, tool } from '../ai/tools';
 
 /**
@@ -27,8 +27,10 @@ export type PageRequest =
   | { method: 'status' | 'boards' | 'drives' | 'withdraw' | 'progress' | 'dropped'; client: Client }
   | { method: 'steps' | 'releases'; client: Client; board: string }
   | { method: 'log'; client: Client; lines: number }
-  | { method: 'show'; client: Client; step: 'board' | 'task' | 'file' | 'drive' | 'connect' }
+  | { method: 'show'; client: Client; step: 'board' | 'task' | 'file' | 'drive' | 'connect' | 'repair' }
   | { method: 'plan'; client: Client; choice: Choice }
+  /** A message to the person, cleaned already (messageText). The same one again asks how it stands. */
+  | { method: 'message'; client: Client; text: string; answers: string[] }
   | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
 export type PageAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; code: ErrorCode; details?: Data };
 
@@ -91,7 +93,7 @@ const ALLOW_MS = 120_000;
 /** A plan is good for so long after it was made, or after its files were there. */
 export const PLAN_MINUTES = 10;
 
-interface Conn extends Client { socket: Socket; /** The person allowed this very program. */ pass: string | null; /** It has to be told its pass. */ tell: boolean; asked: boolean; /** It called and waits for the person's "Allow". */ waits: boolean; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
+interface Conn extends Client { /** When its last new messages to the person came, and the last one itself. */ notes: number[]; note: string; socket: Socket; /** The person allowed this very program. */ pass: string | null; /** It has to be told its pass. */ tell: boolean; asked: boolean; /** It called and waits for the person's "Allow". */ waits: boolean; plans: Map<string, { choice: Choice; digest: string; at: number }>; /** Plans that went into a request. */ used: Set<string>; open: number; queue: Array<() => void>; minute: number; count: number }
 
 export class AiServer {
   private server: Server | null = null;
@@ -306,7 +308,7 @@ export class AiServer {
     // One that was allowed in this run and lost its connection: it keeps the name it was allowed under.
     const text = proofText(role!, theirs, mine, this.address);
     const known = [...this.passes].find(([pass, p]) => p.role === role && sameText(h!.pass, proof(pass, text)));
-    const conn: Conn = { id: this.nextId++, name: known?.[1].name ?? '?', role: role!, pass: known?.[0] ?? null, tell: false, asked: false, waits: false, socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
+    const conn: Conn = { id: this.nextId++, name: known?.[1].name ?? '?', role: role!, pass: known?.[0] ?? null, tell: false, asked: false, waits: false, notes: [], note: '', socket, plans: new Map(), used: new Set(), open: 0, queue: [], minute: 0, count: 0 };
     this.conns.set(conn.id, conn);
     const timer = setTimeout(() => {
       if (this.isAllowed(conn)) return;
@@ -404,7 +406,7 @@ export class AiServer {
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);
     if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
-    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'drive' | 'connect' } & Choice;
+    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'drive' | 'connect' | 'repair' } & Choice;
     switch (def.name) {
       case 'get_status': return this.o.page({ method: 'status', client });
       case 'list_boards': return this.o.page({ method: 'boards', client });
@@ -416,6 +418,7 @@ export class AiServer {
       case 'withdraw_request': return this.o.page({ method: 'withdraw', client });
       case 'explain_error': return isErrorCode(a.code) ? { ok: true, result: { ...explain(a.code, this.o.lang()) } } : { ok: false, code: 'BAD_ARGUMENTS' };
       case 'get_progress': return this.progress(c, client, a.wait_seconds ?? 0);
+      case 'message_user': return this.message(c, client, (args as { text: string }).text, (args as { answers?: string[] }).answers ?? [], a.wait_seconds ?? 0);
       case 'plan_task': {
         const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}) };
         const r = await this.o.page({ method: 'plan', client, choice });
@@ -448,6 +451,34 @@ export class AiServer {
     const p = c.plans.get(id);
     if (!p) return 'PLAN_UNKNOWN';
     return Date.now() - p.at < (this.o.planMs ?? PLAN_MINUTES * 60_000) ? p : 'PLAN_TOO_OLD';
+  }
+
+  /**
+   * A message to the person. It is cleaned here, whatever the page does with it; a new one counts against the limit,
+   * the same one again only asks how it stands, and waits like get_progress.
+   */
+  private async message(c: Conn, client: Client, raw: string, rawAnswers: string[], seconds: number): Promise<PageAnswer> {
+    const text = messageText(raw);
+    const answers = rawAnswers.map((x) => messageText(x, 24));
+    if (!text || answers.some((x) => !x) || new Set(answers).size !== answers.length) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', 'text or an answer is empty once it is cleaned, or two answers are the same') };
+    const key = JSON.stringify([text, answers]);
+    const start = Date.now();
+    if (key !== c.note) {
+      c.notes = c.notes.filter((t) => start - t < 60_000);
+      if (c.notes.length >= MAX_MESSAGES_A_MINUTE) return { ok: false, code: 'TOO_MANY_CALLS', details: asData('app', `At most ${MAX_MESSAGES_A_MINUTE} new messages a minute.`) };
+      c.notes.push(start);
+      c.note = key;
+    }
+    const end = start + seconds * 1000;
+    let first: unknown;
+    for (let i = 0; ; i++) {
+      const r = await this.o.page({ method: 'message', client, text, answers });
+      if (!r.ok) return r;
+      const { change_key: now, ...result } = r.result;
+      if (i === 0) first = now;
+      if (now !== first || Date.now() >= end || c.socket.destroyed) return { ok: true, result };
+      await new Promise((res) => { setTimeout(res, 400); });
+    }
   }
 
   /** The page's answer, at once, or when its state is another one than now, or after `seconds`. */

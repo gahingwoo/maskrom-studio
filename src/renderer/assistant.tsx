@@ -8,13 +8,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
-import { HINTS } from '../ai/guide';
-import { asData, cleanText, dataLines, MAX_LOG_LINES, type Choice, type Data } from '../ai/protocol';
+import { GUIDE_MORE, HINTS } from '../ai/guide';
+import { asData, BOTH, cleanText, dataLines, MAX_LOG_LINES, pageTask, type AssistantTask, type Choice, type Data } from '../ai/protocol';
 import type { AiState, Client, PageAnswer, PageRequest } from '../main/ai-server';
 import { simpleOffers } from '../woa/armbian-restore';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
-import { SIMPLE_BOARDS, simpleTasks, type SimpleTask } from '../woa/simple-mode';
+import { SIMPLE_BOARDS, simpleHybrid, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
@@ -24,7 +24,7 @@ import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
 import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
-import { AssistantBanner, ChangeWindow, dialogOpen, STEPS, useMark, type Guide, type Need, type StepId } from './assistant-guide';
+import { AssistantBanner, AssistantMessage, ChangeWindow, dialogOpen, STEPS, useMark, type Guide, type Need, type StepId } from './assistant-guide';
 import { api } from './common';
 import { ConfirmWindow, type ConfirmFacts } from './confirm';
 import { useI18n } from './i18n';
@@ -48,6 +48,10 @@ export interface Host {
   shows(c: Choice): boolean;
   /** What is chosen on the pages, by whomever; `both`: Windows and Armbian, `replace`: Armbian without the kept firmware. */
   choice: { board: BoardId | null; task: string | null; both: boolean; replace: boolean; image: string | null };
+  /** "Windows and Armbian" under the task Windows: the page offers it now, it is on, its image, and why it is not offered. */
+  both: { possible: boolean; on: boolean; image: string | null; why: string | null };
+  /** Chooses it, as the page's own radio does; `image`: left out for the recommended one. */
+  pickBoth(image?: string): void;
   /** The wizard's page: 1 board, 2 what to do, 3 get ready, 4 confirm. */
   page: number;
   /** The next page can be opened (Simple mode's own rule), `ready` for the third. */
@@ -111,6 +115,8 @@ interface Request { client: Client; choice: Choice; digest: string; drive: Targe
 /** How a client's last request or download ended. `covered`: since then another client has used the pages, which show it no more. */
 interface Done { view: Record<string, unknown>; covered: number | null }
 type Outcome = { state: 'refused' | 'ended' | 'failed' | 'kept'; code: ErrorCode } | { state: 'succeeded'; title: string };
+/** `outcome`: null while it waits, the number of the answer, or closed. */
+interface Note { client: Client; text: string; answers: string[]; key: string; outcome: number | 'closed' | null }
 interface Download { client: Client; percent: number; stop: boolean }
 /** The question whether an assistant's plan replaces what the person chose. `key` is that question: once answered with no it is not asked again. */
 interface Change { client: Client; choice: Choice; from: string; to: string; key: string }
@@ -125,6 +131,9 @@ const REFUSALS = 2;
 const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', several: 'SEVERAL_BOARDS', other_chip: 'WRONG_BOARD', unknown_chip: 'WRONG_BOARD', no_driver: 'NO_DRIVER', wrong_driver: 'NO_DRIVER' } as Record<string, ErrorCode>)[state] ?? null);
 /** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
 const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
+/** Windows and Armbian in one request: where both go to the board's own storage. With a card for Armbian the person chooses on the page. */
+export const bothByAssistant = (b: WoaBoard): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b);
+
 /** What a client may take back: its own, and one command what another command asked for. An assistant's is the assistant's. */
 const ownOf = (of: Client, by: Client): boolean => of.id === by.id || (of.role === 'cli' && by.role === 'cli');
 const pause = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
@@ -156,7 +165,23 @@ const windowsFile = (b: WoaBoard, lang: 'en' | 'zh-CN') => ({
   addresses: WINDOWS_SOURCES.filter((s) => sourceFits(s, b.soc)).map((s) => ({ address: s.url, name: s.title[lang], what: s.text[lang], recommended: !!s.recommended })),
 });
 /** The tasks that replace what the person had on the storage; the firmware updates do not. */
-const WIPES = ['windows', 'armbian', 'uefi', 'factory'];
+const WIPES = ['windows', BOTH, 'armbian', 'uefi', 'factory'];
+/** A failed job's last lines that come with its answer; read_log has more. */
+const TAIL_LINES = 15;
+/** So long what is on USB is not asked again by a waiting get_progress. */
+const USB_FRESH_MS = 1500;
+
+/**
+ * What a task leaves of what is on the storage it writes, as fixed words: nothing listed means that all of it is
+ * replaced. `keepsFw`: Armbian leaves the board's firmware there (keepsFirmware).
+ */
+export function keepsOf(task: AssistantTask, keepsFw: boolean): Array<'systems' | 'files' | 'firmware' | 'firmware_settings'> {
+  if (task === 'usb-drive') return ['systems', 'files', 'firmware', 'firmware_settings'];
+  if (task === 'upgrade') return ['systems', 'files', 'firmware_settings'];
+  if (task === 'uefi-keep') return ['systems', 'files'];
+  if (task === 'armbian' && keepsFw) return ['firmware', 'firmware_settings'];
+  return [];
+}
 /** Below this the computer is told to be nearly full. */
 const LOW_SPACE = 10e9;
 
@@ -207,6 +232,21 @@ export function useAssistant(host: Host) {
     now.current.start();
   };
 
+  /** What an assistant wrote to the person (message_user): one at a time, a new one replaces it. */
+  const [said, setNoteState] = useState<Note | null>(null);
+  const noted = useRef<Note | null>(null);
+  const setNote = (n: Note | null) => { noted.current = n; setNoteState(n); };
+  /** Where a message is not shown: on the Confirm page and under the app's own questions, whose words nothing of an assistant stands beside. */
+  const noteCovered = (): string | null => (document.hidden ? 'window_hidden' : atConfirm() || asked.current || changing.current || now.current.run?.confirm ? 'confirm_or_question' : null);
+  /** The log of the last job: it stays readable when a new plan has taken the run page away. */
+  const lastLog = useRef<string[]>([]);
+  if (host.run) lastLog.current = host.run.log;
+  /** What each assistant was told once already for the state it is in: the advice that does not change is not said with every answer. */
+  const told = useRef(new Map<number, string>());
+  /** The guide is given with the first get_status of each assistant. */
+  const guided = useRef(new Set<number>());
+  /** What is on USB, as last asked, for a get_progress that waits for the board. */
+  const usbSeen = useRef<{ at: number; view: Record<string, unknown> } | null>(null);
   const outcomeView = (o: Outcome): Record<string, unknown> => (o.state === 'succeeded' ? { state: o.state, message: o.title, change_key: 'done' } : { state: o.state, ...explain(o.code, words.current.lang), change_key: o.state });
   const done = useRef(new Map<number, Done>());
   /** Whose request the open window or the run came from, until it is over. */
@@ -222,15 +262,16 @@ export function useAssistant(host: Host) {
     : loading.current ? 'Files are being downloaded. get_progress returns when that is done.'
     : starting.current || (now.current.run && !now.current.run.result) ? 'A job is running. get_progress says how far it is.'
     : planning.current ? 'Another plan is being made. Try again in a few seconds.' : null);
-  const taskName = (b: BoardId, x: string) => now.current.taskWords(woaBoard(b)!, x as SimpleTask).name;
+  const taskName = (b: BoardId, x: string) => (x === BOTH ? words.current.t('s.what.both') : now.current.taskWords(woaBoard(b)!, x as SimpleTask).name);
   /** What is chosen now and what the plan has instead, in words; null where they do not contradict each other. */
   const contradiction = (c: Choice): { from: string; to: string } | null => {
     const x = now.current.choice;
-    const image = c.image !== undefined && !!x.image && x.image !== c.image && x.task === 'armbian';
-    if (!x.board || (x.board === c.board && (!x.task || (x.task === c.task && !x.both && !(c.task === 'armbian' && x.replace) && !image)))) return null;
+    const there = x.both ? now.current.both.image : x.task === 'armbian' ? x.image : null;
+    const image = c.image !== undefined && !!there && there !== c.image;
+    if (!x.board || (x.board === c.board && (!x.task || ((x.both ? BOTH : x.task) === c.task && !(c.task === 'armbian' && x.replace) && !image)))) return null;
     const say = (b: BoardId, what: string) => `${woaBoard(b)!.name}, ${what}`;
     const { t: tt } = words.current;
-    return { from: x.task ? say(x.board, x.both ? tt('s.what.both') : taskName(x.board, x.task)) + (x.image && x.task === 'armbian' ? ` (${x.image})` : '') : woaBoard(x.board)!.name,
+    return { from: x.task ? say(x.board, x.both ? tt('s.what.both') : taskName(x.board, x.task)) + (there ? ` (${there})` : '') : woaBoard(x.board)!.name,
       to: say(c.board as BoardId, taskName(c.board as BoardId, c.task)) + (c.image ? ` (${c.image})` : '') };
   };
 
@@ -240,12 +281,15 @@ export function useAssistant(host: Host) {
     if (h().mode !== 'simple') return no(h().mode ? 'ADVANCED_MODE' : 'APP_NOT_READY');
     const b = woaBoard(c.board);
     if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
-    const facts = taskFacts(b, c.task, c.task === 'armbian' ? await h().keepsFirmware(b) : true);
+    const both = c.task === BOTH, task = pageTask(c.task);
+    // Where the second system needs a card of its own, the person chooses both on the page.
+    if (both && !bothByAssistant(b)) return no('TASK_NOT_OFFERED', asData('app', 'Windows and Armbian together are not planned from here for this board.'));
+    const facts = taskFacts(b, task, task === 'armbian' ? await h().keepsFirmware(b) : true);
     if (!facts) return no('TASK_NOT_OFFERED');
     if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
-    const later = h().notYet(b, c.task);
+    const later = h().notYet(b, task);
     if (later) return no('TASK_NOT_OFFERED', asData('app', later));
-    if (c.image !== undefined && c.task !== 'armbian') return no('BAD_ARGUMENTS', asData('app', 'image is for the task armbian only'));
+    if (c.image !== undefined && c.task !== 'armbian' && !both) return no('BAD_ARGUMENTS', asData('app', 'image is for the tasks armbian and windows-armbian only'));
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
     // What the person chose stays: a plan that agrees fills in the rest, one that contradicts is a question to the person.
     const other = contradiction(c);
@@ -261,13 +305,23 @@ export function useAssistant(host: Host) {
       if (!h().shows({ board: c.board, task: c.task })) {
         h().pickBoard(b.id);
         await pause(50);
-        h().pickTask(c.task);
+        h().pickTask(task);
       }
     }
     // The effects of the choice (lists, the image, the firmware for an update) begin after the render.
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };
     if (!await settled() || h().listMissing) return no('LISTS_NOT_LOADED');
+    if (both) {
+      // The page offers it only where the firmware and the layout allow it: its own rule, read after the task is there.
+      if (!h().both.possible) return no('TASK_NOT_OFFERED', asData('app', h().both.why ?? 'The page does not offer Windows and Armbian together for this board now.', 300));
+      if (c.image !== undefined && !h().imageIds.includes(c.image)) return no('UNKNOWN_IMAGE');
+      if (!h().choice.both || (c.image !== undefined && c.image !== h().both.image)) h().pickBoth(c.image);
+      await pause(300);
+      if (!await settled()) return no('LISTS_NOT_LOADED');
+      // Never Windows alone under this name.
+      if (!h().both.on) return no('TASK_NOT_OFFERED', asData('app', h().both.why ?? 'The page does not offer Windows and Armbian together for this board now.', 300));
+    }
     if (c.task === 'armbian') {
       const there = h().choice.image;
       const id = c.image ?? ((own.current || atConfirm()) && there && h().imageIds.includes(there) ? there : h().imageIds[0]);
@@ -284,7 +338,7 @@ export function useAssistant(host: Host) {
       const picked = all.find((x) => x.device === byHand);
       drive = c.drive === undefined ? picked ?? null : namedDrives(all).find((x) => driveId(x) === c.drive) ?? null;
       if (!drive && c.drive !== undefined) return no(all.some((x) => driveId(x) === c.drive) ? 'STORAGE_TOO_SMALL' : 'DRIVE_GONE');
-      const least = c.task === 'armbian' ? h().image?.minBytes : h().minDrive;
+      const least = task === 'armbian' ? h().image?.minBytes : h().minDrive;
       if (drive && least && drive.size < least) return no('STORAGE_TOO_SMALL');
       if (drive && c.drive !== undefined && drive.device !== byHand) {
         const name = (x: Target) => `${cleanText(x.description, 80)} (${sizeWords(x.size)}, ${x.device})`;
@@ -365,7 +419,7 @@ export function useAssistant(host: Host) {
     if (!r) return null;
     const fw = (r.boardUefi?.[c.board]?.size ?? r.firmware?.boards[c.board]?.size ?? 0) * 2;
     // The Windows tools are unpacked beside the download (about 560 MB); OpenSSH, Chrome and firmware files are about 200 MB.
-    if (c.task === 'windows') return fw + (r.winpe?.size ?? 0) + 560e6 + 200e6 + (r.winpe?.drivers?.size ?? 0) + (r.winpe?.tools?.size ?? 0) + (r.charsiu?.size ?? 0);
+    if (pageTask(c.task) === 'windows') return fw + (r.winpe?.size ?? 0) + 560e6 + 200e6 + (r.winpe?.drivers?.size ?? 0) + (r.winpe?.tools?.size ?? 0) + (r.charsiu?.size ?? 0);
     if (c.task === 'armbian') return image?.imageBytes ? fw + image.size + image.imageBytes : null;
     return c.task === 'factory' || c.task === 'factory-card' ? 0 : fw;
   };
@@ -375,10 +429,11 @@ export function useAssistant(host: Host) {
     if ('ok' in chosen) return chosen;
     const h = now.current;
     const b = woaBoard(c.board)!;
-    const facts = taskFacts(b, c.task)!;
+    const task = pageTask(c.task);
+    const facts = taskFacts(b, task)!;
     const tt = words.current.t;
     const missing = [
-      ...(facts.needs.some((n) => n !== 'drive') && !h.file ? [{ what: c.task === 'windows' ? 'windows_file' : 'factory_file', how: tt(c.task === 'windows' ? 'ai.need.windows' : 'ai.need.factory'), ...(c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) }] : []),
+      ...(facts.needs.some((n) => n !== 'drive') && !h.file ? [{ what: task === 'windows' ? 'windows_file' : 'factory_file', how: tt(task === 'windows' ? 'ai.need.windows' : 'ai.need.factory'), ...(task === 'windows' ? windowsFile(b, words.current.lang) : {}) }] : []),
       ...(facts.needs.includes('drive') && !chosen.drive ? [{ what: 'drive', how: tt('ai.need.drive') }] : []),
     ];
     const blocked = h.file?.refuse ?? (!missing.length && (!h.ready || h.why) ? h.why ?? tt('ai.notReady') : null);
@@ -392,15 +447,18 @@ export function useAssistant(host: Host) {
     return {
       digest, drive: chosen.drive, moved: chosen.moved,
       view: {
-        board: boardNames(b.name, words.current.lang), task: h.taskWords(b, c.task).name,
+        // One word for what the answer is: ready (plan_id is there), missing (the person chooses something), blocked (it cannot go as chosen).
+        state: digest ? 'ready' : missing.length ? 'missing' : 'blocked',
+        board: boardNames(b.name, words.current.lang), task: taskName(b.id, c.task),
         erases: asData('app and chosen names', h.erases),
+        keeps: keepsOf(c.task, task === 'armbian' ? await h.keepsFirmware(b) : false),
         details: h.rows.map(([k, v]) => ({ what: k, value: asData('app and chosen names', v) })),
         storage: storageOf(b, facts.storage, chosen.drive),
-        ...(b.otherUefi && c.task === 'windows' && !hasFirmware.current.has(b.id) ? { first: HINTS.two_rounds } : {}),
+        ...(b.otherUefi && task === 'windows' && !hasFirmware.current.has(b.id) ? { first: HINTS.two_rounds } : {}),
         ...(room ? { disk_space: { needed: formatBytes(room), ...(free === null ? {} : { free: formatBytes(free), enough: free > room, ...(free < room || free < LOW_SPACE ? { help: HINTS.low_space } : {}) }) } } : {}),
         ...(digest && wipes ? { good_to_know: HINTS.erase } : {}),
         ...(missing.length ? { missing } : {}),
-        ...(blocked ? { blocked: { code: h.file?.refuse ? h.file.code ?? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && c.task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
+        ...(blocked ? { blocked: { code: h.file?.refuse ? h.file.code ?? 'FILE_REFUSED' : codeOf(blocked) === 'FAILED' ? 'PLAN_BLOCKED' : codeOf(blocked), message: asData('app', blocked), ...(h.file?.refuse && task === 'windows' ? windowsFile(b, words.current.lang) : {}) } } : {}),
         connected: onUsb,
         ...(need ? needView(need) : {}),
         next: (need ? 'Tell the person this one thing. get_progress with wait_seconds returns as soon as it is done. ' : '')
@@ -449,12 +507,40 @@ export function useAssistant(host: Host) {
       const at = r.stages.findIndex((s) => s.percent !== 100);
       if (r.confirm) return { state: 'waiting_for_person', yours: false, board_read: boardRead(r.confirm), stages, change_key: 'confirm' };
       if (q) return { state: 'preparing', yours: q.client.id === client.id, stages, note: tt('ai.preparing'), change_key: `prep${at}` };
-      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200), stages, ...(h.aside?.free ? {} : { keep: tt('run.keep') }), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}), change_key: `run${at}${h.aside?.text ?? ''}` };
+      const cur = at < 0 ? null : r.stages[at];
+      return { state: 'running', ...(h.aside ? { [h.aside.waits ? 'person_must' : 'note']: h.aside.text } : {}), job: asData('app and chosen names', r.title, 200),
+        overall_percent: overall(r.stages), step_number: (at < 0 ? r.stages.length : at + 1), steps: r.stages.length, ...(cur?.eta ? { time_left: cur.eta } : {}), stages,
+        ...once(client, 'running', { ...(h.aside?.free ? {} : { keep: tt('run.keep') }), ...(WIPES.includes(h.task ?? '') ? { to_stop: HINTS.stop } : {}) }), change_key: `run${at}${h.aside?.text ?? ''}` };
     }
-    if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...(h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
+    if (r.result.ok) return { state: 'succeeded', message: r.result.title, ...(r.result.text ? { checked: r.result.text } : {}), next: r.result.next ?? [], ...once(client, 'succeeded', h.task === 'windows' ? { good_to_know: HINTS.after_windows } : {}), change_key: 'ok' };
     const code = endedBy.current ?? codeOf(r.result.reason ?? r.result.title, r.result.detail);
     return { state: code === 'REFUSED_BY_PERSON' ? 'refused' : code === 'REQUEST_ENDED' ? 'ended' : 'failed', ...why(code), message: asData('app and tools', r.result.title), ...(r.result.detail ? { detail: asData('tools', r.result.detail) } : {}),
-      partly_written: !!r.result.partly, change_key: 'failed' };
+      partly_written: !!r.result.partly, ...(code === 'REFUSED_BY_PERSON' || code === 'REQUEST_ENDED' ? {} : failedView(r)), change_key: 'failed' };
+  };
+  /** All steps as one number: a step without a percent counts as not begun, or as done when a later one has begun. */
+  const overall = (stages: RunView['stages']): number => {
+    if (!stages.length) return 0;
+    const lastBegun = stages.reduce((n, s, i) => ((s.percent ?? 0) > 0 ? i : n), -1);
+    return Math.floor(stages.reduce((n, s, i) => n + (s.percent ?? (i < lastBegun ? 100 : 0)), 0) / stages.length);
+  };
+  /** Where a job failed, its last lines, and what does not have to be chosen or fetched again. */
+  const failedView = (r: RunView): Record<string, unknown> => {
+    const h = now.current;
+    const at = r.stages.findIndex((s) => s.percent !== 100);
+    const s = at < 0 ? null : r.stages[at];
+    return {
+      ...(s ? { failed_at: { step: asData('app and chosen names', s.label, 200), step_number: at + 1, steps: r.stages.length, ...(s.percent === null ? {} : { percent: s.percent }) } } : {}),
+      overall_percent: overall(r.stages),
+      log_tail: dataLines('log', scrubLines(r.log.slice(-2 * TAIL_LINES)), TAIL_LINES).lines,
+      kept: [...(h.file && !h.file.refuse ? [h.needsFile === 'factory' ? 'factory_file' : 'windows_file'] : []), 'downloads'],
+    };
+  };
+  /** `more` the first time this client is told of this state, then nothing. The command line is one new program a call, and gets it each time. */
+  const once = (client: Client, state: string, more: Record<string, unknown>): Record<string, unknown> => {
+    if (client.role !== 'mcp') return more;
+    if (told.current.get(client.id) === state) return {};
+    told.current.set(client.id, state);
+    return more;
   };
   /** The storage as the board reported it, for the window the page shows now. */
   const boardRead = (summary: object): Record<string, unknown> => {
@@ -468,8 +554,9 @@ export function useAssistant(host: Host) {
     const b = woaBoard(c.board)!;
     const h = now.current;
     return [
-      ...(c.task === 'uefi' || c.task === 'uefi-keep' || c.task === 'usb-drive' || (h.usesFresh && (c.task === 'windows' || c.task === 'armbian')) ? [() => api.prepareFirmware(b.id)] : []),
-      ...(c.task === 'windows' ? [() => api.prepareWinpe()] : []),
+      ...(c.task === 'uefi' || c.task === 'uefi-keep' || c.task === 'usb-drive' || (h.usesFresh && (pageTask(c.task) === 'windows' || c.task === 'armbian')) ? [() => api.prepareFirmware(b.id)] : []),
+      ...(pageTask(c.task) === 'windows' ? [() => api.prepareWinpe()] : []),
+      ...(c.task === BOTH && h.both.image ? [() => api.prepareArmbian(b.id, now.current.both.image!)] : []),
       ...(c.task === 'armbian' && h.image ? [() => api.prepareArmbian(b.id, now.current.image!.id)] : []),
     ];
   };
@@ -507,11 +594,14 @@ export function useAssistant(host: Host) {
     const tt = words.current.t;
     switch (req.method) {
       case 'status': {
-        const p = progress(req.client);
+        const p = progress({ ...req.client, role: 'cli' });
+        // The longer rules, once for each assistant: the instructions at the start are short, for clients that cut them.
+        const first = req.client.role === 'mcp' && !guided.current.has(req.client.id);
+        if (first) guided.current.add(req.client.id);
         const pc = await api.ai?.computer().catch(() => null);
         return yes({ app: `Maskrom Studio ${api.version}`, computer: pc?.words ?? api.platform,
           ...(pc ? { ...(pc.freeBytes === null ? {} : { free_space_gb: Math.floor(pc.freeBytes / 1e9) }), internet: pc.online, ...(pc.windowsOnArm ? { help: HINTS.windows_on_arm } : {}), ...(pc.freeBytes !== null && pc.freeBytes < LOW_SPACE ? { help_space: HINTS.low_space } : {}) } : {}), language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board, words.current.lang),
-          ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state });
+          ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state, ...(first ? { guide: GUIDE_MORE } : {}) });
       }
       case 'boards': {
         const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;
@@ -519,9 +609,11 @@ export function useAssistant(host: Host) {
         const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: HINTS.looks[id], tasks: simpleTasks(b).map((x) => {
-            const f = taskFacts(b, x, keeps.get(id))!;
-            return { id: x, ...h.taskWords(b, x, keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: f.needs, ...(h.notYet(b, x) ? { not_yet: h.notYet(b, x) } : {}) };
+          const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b) ? [x, BOTH] : [x]));
+          return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: HINTS.looks[id], tasks: all.map((x) => {
+            const f = taskFacts(b, pageTask(x), keeps.get(id))!;
+            const w = x === BOTH ? { ...h.taskWords(b, 'windows'), name: tt('s.what.both'), what: HINTS.both } : h.taskWords(b, x, keeps.get(id));
+            return { id: x, ...w, keeps: keepsOf(x, !!keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: [...f.needs, ...(x === BOTH ? ['default_system'] : [])], ...(h.notYet(b, pageTask(x)) ? { not_yet: h.notYet(b, pageTask(x)) } : {}) };
           }) };
         }), notes: HINTS.boards });
       }
@@ -560,8 +652,15 @@ export function useAssistant(host: Host) {
         return yes({ drives: all.map((x) => ({ id: driveId(x), name: asData('drive name', x.description, 80), size_bytes: x.size, size: sizeWords(x.size), kind: x.kind === 'sd' ? 'sd_card' : 'usb_drive', ...(lettersOf(x).length ? { drive_letters: lettersOf(x) } : {}), in_use_by_the_desktop: x.mountpoints.length > 0 })),
           note: tt('ai.drives.note') });
       }
-      case 'log': return yes({ ...dataLines('log', scrubLines((h.run?.log ?? []).slice(-2 * MAX_LOG_LINES)), req.lines) });
-      case 'progress': return yes(progress(req.client));
+      case 'log': return yes({ ...dataLines('log', scrubLines((h.run?.log ?? lastLog.current).slice(-2 * MAX_LOG_LINES)), req.lines), ...(h.run ? {} : lastLog.current.length ? { of: 'the last job' } : {}) });
+      case 'progress': {
+        const p = progress(req.client);
+        // While the board is waited for, what is on USB is part of the answer: a missing driver returns the wait at once.
+        if (p.state !== 'waiting_for_choice' || !String(p.change_key).startsWith('need:connect:')) return yes(p);
+        if (!usbSeen.current || Date.now() - usbSeen.current.at > USB_FRESH_MS) usbSeen.current = { at: Date.now(), view: await connected(h.board, words.current.lang) };
+        const u = usbSeen.current.view;
+        return yes({ ...p, connected: u, change_key: `${String(p.change_key)}:${String(u.state)}` });
+      }
       case 'withdraw':
         if (changing.current && ownOf(changing.current.client, req.client)) { setChange(null); refused(); return yes({ withdrawn: true }); }
         // Also after the click there is nothing left to take back: a write that runs is the person's.
@@ -571,6 +670,9 @@ export function useAssistant(host: Host) {
         return yes({ withdrawn: true });
       case 'dropped':
         done.current.delete(req.client.id);
+        told.current.delete(req.client.id);
+        guided.current.delete(req.client.id);
+        if (noted.current?.client.id === req.client.id) setNote(null);
         if (changing.current?.client.id === req.client.id) setChange(null);
         if (asked.current?.client.id === req.client.id) takeBack('REQUEST_ENDED');
         if (runOf.current?.id === req.client.id) runOf.current = null;
@@ -586,6 +688,7 @@ export function useAssistant(host: Host) {
         if (changing.current) return changing.current.client.id === req.client.id ? yes(changeView()) : no('APP_BUSY');
         if (req.method === 'request' && refusals.current >= REFUSALS) return no('REQUESTS_OFF');
         planning.current = true;
+        told.current.delete(req.client.id);
         done.current.delete(req.client.id);
         for (const x of done.current.values()) x.covered ??= Date.now();
         try {
@@ -613,8 +716,28 @@ export function useAssistant(host: Host) {
           return yes({ state: first ? 'waiting_for_person' : 'preparing', on_the_screen: tt('ai.see.ask'), ...(first ? {} : { note: tt('ai.preparing') }) });
         } finally { planning.current = false; }
       }
+      case 'message': {
+        const key = JSON.stringify([req.client.id, req.text, req.answers]);
+        let n = noted.current;
+        if (!n || n.key !== key) {
+          n = { client: req.client, text: req.text, answers: req.answers, key, outcome: null };
+          setNote(n);
+          // A mark on the taskbar or dock when the window is not in front; it never takes the focus.
+          api.ai?.attention();
+        }
+        if (n.outcome === 'closed') return yes({ state: 'closed', note: 'The person closed the message without an answer.', change_key: 'closed' });
+        if (n.outcome !== null) return yes({ state: 'answered', answer_number: n.outcome + 1, answer: n.answers[n.outcome], note: 'An answer is only what the person says to you. It allows and starts nothing.', change_key: `answered${n.outcome}` });
+        const why = noteCovered();
+        return yes(why ? { state: 'hidden', why, note: why === 'window_hidden' ? 'The window of the app is not in sight. It is marked on the taskbar or dock; the message is there when the person comes back.' : 'The person is at the Confirm page or a question of the app, where no message is shown. It comes back afterwards.', change_key: `hidden:${why}` }
+          : { state: 'shown', change_key: 'shown' });
+      }
       case 'show': {
         setHelping(true);
+        // The repair page reads the board's storage and has jobs of its own: only the person opens it. Here it is named.
+        if (req.step === 'repair') {
+          return yes({ shown: null, where: `${tt('menu.help')} > ${tt('menu.help.repair')}`, person_must: tt('ai.repair.open', { menu: tt('menu.help'), item: tt('menu.help.repair') }),
+            note: 'The person opens it and reads to you what it says; you cannot read that page. While it is open you can plan nothing.' });
+        }
         if (h.mode !== 'simple') return no(h.mode ? 'ADVANCED_MODE' : 'APP_NOT_READY');
         const busy = busyWith() ?? (changing.current ? 'A question is open.' : atConfirm() ? 'The person is on the page Confirm. They go back or start there themselves.' : dialogOpen() ? 'A window of the app is open.' : null);
         if (busy || h.run) return no('APP_BUSY', asData('app', busy ?? 'The result of the last job is shown.'));
@@ -751,6 +874,8 @@ export function useAssistant(host: Host) {
   const element = (
     <>
       <AssistantBanner state={state} off={off} guide={guide} onAllow={() => { refusals.current = 0; kept.current.clear(); setOff(false); }} />
+      {said && said.outcome === null && !asksChange && !ask && !host.run?.confirm && !(host.mode === 'simple' && !host.run && host.page === 4)
+        && <AssistantMessage key={said.key} name={quoted([said.client])} text={said.text} answers={said.answers} onAnswer={(i) => setNote({ ...said, outcome: i })} onClose={() => setNote({ ...said, outcome: 'closed' })} />}
       {asksChange && <ChangeWindow key={`${lang}${change.key}`} name={quoted([change.client])} from={change.from} to={change.to} onYes={() => { void personChanges(true); }} onNo={() => { void personChanges(false); }} />}
       {ask && shown && host.facts && <ConfirmWindow key={lang} facts={host.facts} who={ask.client.name} onGo={() => { void personStarts(); }} onStop={personRefuses} />}
     </>

@@ -63,6 +63,7 @@ import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { branchOf, RECOMMENDED_BRANCH, SIMPLE_ARMBIAN_GB, SIMPLE_BOARDS, simpleArmbianShare, simpleBranches, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch, type SimpleBranch } from '../woa/simple-mode';
 import { FlashSettingsPicker, flashLines, SettingsEditor, useSettingWords, type SettingsRead } from './uefi-settings-view';
 import { useAssistant, type Host } from './assistant';
+import { BOTH, pageTask } from '../ai/protocol';
 import { ConfirmBody, ConfirmWindow, partName, Rows, whatIsThere, type ConfirmFacts, type Row } from './confirm';
 import { AssistantPage } from './assistant-page';
 import { AssistantPageContext, Help, Para, SerialPageContext, withHelp } from './help';
@@ -3063,9 +3064,18 @@ export function App() {
     toolsOpen: tools || repair, minDrive: task === 'factory-card' ? factory?.cardBytes ?? null : null,
     aside: run?.drive && !run.result ? { free: true, waits: run.drive.state !== 'wait', text: t(run.drive.state === 'wait' ? 'ud.wait' : run.drive.state === 'open' ? 'ud.person' : 'ud.gone') } : run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,
     loading: !releases || listsLoading || ((driveTask || (task === 'windows' && onPc)) && drives === null) || (!!boardId && settingsList === null) || (task === 'armbian' && (armbianOffers === null || armbianOffers === 'looking' || armbian === 'looking' || (offerList.length > 0 && !armbian)))
-      || (task === 'upgrade' && (upgrade === 'loading' || (upgrade === null && !upgradeError && !!fwRelease))),
+      || (task === 'upgrade' && (upgrade === 'loading' || (upgrade === null && !upgradeError && !!fwRelease)))
+      || (hybridOn && (armbianOffers === null || armbianOffers === 'looking' || hybridFound === 'looking' || (offerList.length > 0 && !hybridChoice))),
     ready: simpleReady && !(task === 'windows' && noPackage),
-    shows: (c) => boardId === c.board && task === c.task && !withArmbian && !(task === 'upgrade' && upgradeError) && (c.task !== 'armbian' || (armbianBoot === 'keep' && (c.image === undefined || c.image === armbianId))),
+    shows: (c) => boardId === c.board && task === pageTask(c.task) && withArmbian === (c.task === BOTH) && !(task === 'upgrade' && upgradeError) && (c.task !== 'armbian' || (armbianBoot === 'keep' && (c.image === undefined || c.image === armbianId)))
+      && (c.task !== BOTH || c.image === undefined || c.image === hybridId),
+    // "Windows and Armbian", as the radio on the page chooses it; what the person chose for it before (the system that starts first) begins anew.
+    both: { possible: hybridPossible, on: hybridOn, image: hybridId, why: hybridNoFirmware && board ? t('hybrid.noFirmware', { board: board.name, tag: fwTag }) : null },
+    pickBoth: (image) => {
+      if (!board) return;
+      setWithArmbian(true); setHybridId(image ?? null); setSdDrive(null); setHybridDefault(null);
+      const to = simpleWindowsTarget(board, true) ?? 'emmc'; if (dest !== to) { setDest(to); setDisk(null); }
+    },
     rows: simpleRows.filter(([k]) => k !== t('s.confirm.erased')).map(([k, v]) => [k, v]),
     drive: task === 'windows' && onPc ? { min: diskMin(dest), chosen: disk } : driveTask ? { min: SD_MIN, chosen: stick } : null,
     usesBoard: needsMaskrom,

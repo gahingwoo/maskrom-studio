@@ -83,6 +83,31 @@ export function AssistantBanner({ state, off, guide, onAllow }: { state: AiState
   );
 }
 
+/**
+ * What an assistant wrote to the person (message_user). It is the assistant's text and must look like it: under a title
+ * of the app that names who wrote it, in quotation marks, as plain text, with a line that says what its buttons do.
+ * The buttons answer the assistant; they allow, confirm and start nothing. Not shown on the Confirm page or under a
+ * question of the app (assistant.tsx).
+ */
+export function AssistantMessage({ name, text, answers, onAnswer, onClose }: { name: string; text: string; answers: string[]; onAnswer: (n: number) => void; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  // Not under a click that was meant for something else.
+  const armed = useArmed(1000);
+  const click = (f: () => void) => (e: React.MouseEvent) => { if (e.nativeEvent.isTrusted) f(); };
+  const q = (s: string) => (lang === 'en' ? `"${s}"` : `“${s}”`);
+  return (
+    <PageSection aria-label={t('am.title', { name })} className="update-notice" id="ai-message">
+      <Alert isInline variant="custom" title={<span id="ai-message-title">{t('am.title', { name })}</span>}
+        actionLinks={<>
+          {answers.map((a, i) => <Button key={a} id={`ai-message-answer-${i + 1}`} variant="secondary" size="sm" isDisabled={!armed} onClick={click(() => onAnswer(i))}>{`${t('am.answer')} ${q(a)}`}</Button>)}
+          <Button id="ai-message-close" variant="link" size="sm" onClick={click(onClose)}>{t('am.close')}</Button></>}>
+        <blockquote id="ai-message-text" className="ai-message-text">{q(text)}</blockquote>
+        <Content component="small" id="ai-message-note">{t(answers.length ? 'am.note.answers' : 'am.note')}</Content>
+      </Alert>
+    </PageSection>
+  );
+}
+
 /** An assistant's plan is not what the person chose: the person says which one counts. */
 export function ChangeWindow({ name, from, to, onYes, onNo }: { name: string; from: string; to: string; onYes: () => void; onNo: () => void }) {
   const { t } = useI18n();

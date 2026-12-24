@@ -20,6 +20,12 @@ you look, plan and ask. Only the person can start a write, in the app's window.
 5. **Read back.** `get_progress` until it ends. Say that it worked only when it
    says `succeeded`. Then tell them what the board does next.
 
+Both systems on one board: the task `windows-armbian` where `list_boards` has
+it. Only the boot firmware: the task whose `keeps` names systems and files.
+A board that does not start: `get_progress`, then the boot log if there is a
+serial adapter, else `show_step` with `repair`. `message_user` puts one short
+sentence into the app's window; its answers start nothing.
+
 If they change their mind: `withdraw_request`. A write that runs can be stopped
 only by the person, with Cancel in the app.
 
