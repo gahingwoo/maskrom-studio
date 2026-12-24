@@ -216,7 +216,7 @@ try {
   await p.waitForFunction(() => document.getElementById('serial-read-yes')?.disabled === false);
   await p.click('#serial-read-yes');
   const r = await waiting;
-  check(r.code === 0 && /after the password/.test(text(JSON.parse(r.out))) && !/ter2/.test(r.out), 'maskrom-studio serial read');
+  check(r.code === 0 && /after the password/.test(text(JSON.parse(r.out).data)) && !/ter2/.test(r.out), 'maskrom-studio serial read');
   check((await cli('ports')).code === 0, 'maskrom-studio ports');
   // The app is closed with the port open.
   await b.app.close();

@@ -37,6 +37,7 @@ Linux.
 - [The factory system](docs/factory.md) back on the eMMC, or on an SD card.
 - [Partitions](docs/partitions.md): back up, write and erase.
 - [The boot log](docs/boot-log.md) from the board's serial port, and where the start stopped.
+- A [command line](docs/command-line.md) that looks, plans and asks; you start the write in the app.
 - [An AI assistant](docs/ai-assistant.md) can guide you.
 
 Everything written is read back, as far as the board can be read. What needs

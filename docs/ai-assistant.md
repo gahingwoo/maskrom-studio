@@ -32,14 +32,7 @@ What you chose stays. If the assistant wants something else, a window asks you:
 
 ## Command line
 
-The page **AI assistant** shows the command under **Another assistant, or by
-hand**. Add one of these words to it:
-
-| Word | Does |
-|---|---|
-| `doctor` | Says whether the app runs, is connected and has allowed the command line |
-| `withdraw` | Takes back a request you have not confirmed |
-| `help` | Lists all commands |
+The same from a terminal or a script: [Command line](command-line.md).
 
 ## Start a write
 

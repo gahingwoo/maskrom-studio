@@ -55,7 +55,7 @@ jobs:
         timeout-minutes: 5
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - run: npm run typecheck
-      - run: npx vitest run test/ai-control.test.ts test/ai-control-security.test.ts test/drive-id.test.ts test/report.test.ts test/i18n.test.ts test/serial.test.ts test/serial-page.test.ts test/bootlog.test.ts
+      - run: npx vitest run test/ai-control.test.ts test/ai-control-security.test.ts test/cli.test.ts test/drive-id.test.ts test/report.test.ts test/i18n.test.ts test/serial.test.ts test/serial-page.test.ts test/bootlog.test.ts
       # Exit codes of src/helper/serial/serial-read.c: 12 no such port, 2 not a serial port.
       - name: The reader of the boot log, built for this system
         run: |

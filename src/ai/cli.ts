@@ -1,161 +1,363 @@
-// The command line: the same functions as the assistant's, one JSON document
-// on stdout per command, progress as JSON lines on stderr. A plan belongs to
-// a connection, so the commands that need one make it themselves. Nothing
-// here writes: "request" asks in the app, where a person clicks, like an
-// assistant's request (docs/dev/ai-control.md, "The command line").
+// The command line: the assistant's functions for a person at a terminal
+// (tables, one line of progress) and for a script (one JSON envelope:
+// { ok, data } or { ok, error: { code, message, hint } }). A plan and a
+// request belong to a connection, so the commands that need one make it
+// themselves and stay until the end. Nothing here writes: "request" asks in
+// the app, where a person clicks (docs/dev/ai-control.md, "The command
+// line"; for users docs/command-line.md).
 import type { AppClient, Reply } from './client';
-import { explain } from './codes';
+import { completion, SHELLS } from './cli-complete';
+import { cliError, COMMANDS, isCliCode, word, type CliCode, type Command, type Word } from './cli-text';
+import { fit, helpFor, list, live, overview, red, say, VIEWS, type Look } from './cli-view';
+import { MAX_LOG_LINES, type Data } from './protocol';
 import type { Lang } from '../shared/i18n';
-import { tool } from './tools';
+import { SIMPLE_BOARDS } from '../woa/simple-mode';
+import { TASKS, tool } from './tools';
 
-export const USAGE = `maskrom-studio COMMAND [BOARD TASK] [OPTIONS]
+type Obj = Record<string, unknown>;
+export interface Io {
+  out(s: string): void;
+  err(s: string): void;
+  /** Whether stdout and stderr are terminals; not given: no. */
+  tty?: boolean;
+  errTty?: boolean;
+  color?: boolean;
+  columns?: () => number;
+  /** Ctrl+C. */
+  stop?: AbortSignal;
+  /** Opens the app's window; false: not from here. */
+  open?: () => Promise<boolean>;
+}
+type App = Pick<AppClient, 'call'> & Partial<Pick<AppClient, 'check' | 'language'>>;
 
-  doctor                is the app there, is this command line allowed, which versions
-  status                the app, the connected board, what is running
-  boards                boards and their tasks on this computer
-  connect BOARD         how to connect the board
-  releases BOARD        firmware, Windows tools, Armbian images
-  drives                SD cards and USB drives that can be written
-  plan BOARD TASK       what would be written and erased
-  download BOARD TASK   download and check what the plan needs
-  request BOARD TASK    ask in the app; a person confirms there; waits for the end
-  withdraw              take back a request of the command line that nobody confirmed yet
-  progress              the state of the request or job
-  log [--lines N]       the last lines of the job's log
-  ports                 the serial ports, and whether the boot log is open
-  serial request [PORT] ask in the app to open a port; a person opens it there
-  serial read           the boot log; --since N, --lines N, --follow
-  serial release        end the request; the port stays the person's
-  explain CODE          what an error code means
-  FUNCTION [JSON]       one of the assistant's functions by its name
-  mcp                   the MCP server for an assistant, on stdin and stdout
+/** The end of a command that is not done. */
+class Stop extends Error { constructor(readonly code: CliCode, readonly more: Obj = {}) { super(code); } }
+/** The end of a command that was not written right. */
+class Misuse extends Error { constructor(readonly why: string, readonly hint: string, readonly code: CliCode = 'BAD_ARGUMENTS') { super(why); } }
 
-  --image ID, --drive ID   for plan, download and request
-  --speed N                for serial request; 1500000 when left out
+const OLD: Record<string, string> = { releases: 'images', ports: 'serial ports' };
+const RANGES: Record<string, [number, number]> = { lines: [1, MAX_LOG_LINES], since: [0, 1_000_000_000], speed: [1200, 4_000_000], timeout: [1, 1_000_000] };
+const LANG = /^(?:(en)|(zh)(?:[-_](?:CN|SG|Hans))?)(?:[-_][A-Z]{2})?(?:\..*)?$/i;
+/** Words somebody may try who wants to write from here, and what there is instead. */
+const WRITES = /^(write|flash|start|install|confirm|yes|burn|erase)$/i;
+const WAITS = ['waiting_for_choice', 'waiting_for_person'];
+const RUNS = ['preparing', 'running', 'downloading'];
 
-Answers are JSON. Exit code: 0 done, 1 not done (see error.code), 2 wrong usage.
-`;
-
-interface Io { out(s: string): void; err(s: string): void }
-const ENDED = new Set(['idle', 'succeeded', 'failed', 'refused', 'ended']);
-const TAKES: Record<string, number> = { doctor: 0, ports: 0, withdraw: 0, status: 0, boards: 0, drives: 0, progress: 0, log: 0, connect: 1, releases: 1, explain: 1, plan: 2, download: 2, request: 2 };
-
-/** The first time, the app asks the person whether to allow the command line: waits two minutes at most. */
-async function allowed(call: (name: string) => Promise<Reply>, io: Io): Promise<void> {
-  for (let i = 0; i < 120; i++) {
-    const r = await call('get_status');
-    if (!r.ok || r.result.state !== 'waiting_for_person_to_allow') return;
-    if (i === 0) io.err(`${JSON.stringify(r.result)}\n`);
-    await new Promise((f) => { setTimeout(f, 1000); });
-  }
+/** The nearest command to a mistyped one. */
+function nearest(x: string, all: string[]): string | null {
+  const far = (a: string, b: string): number => {
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((r, up, j) => { r.push(j === 0 ? i : Math.min(up + 1, r[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))); return r; }, []);
+    return row[b.length];
+  };
+  const [best] = all.map((c) => [far(x.toLowerCase(), c), c] as const).sort((a, b) => a[0] - b[0]);
+  return best && best[0] <= 2 ? best[1] : null;
 }
 
-/** What works and what does not, one step after the other. It does not wait for the person; the app may show its question to them. */
-async function doctor(app: Partial<Pick<AppClient, 'check'>>, call: (name: string) => Promise<Reply>, json: (x: unknown) => void, version: string): Promise<number> {
-  const at = await app.check!();
-  const report = { app_running: at.running, connected: at.code === null, allowed: null as boolean | null, app_version: at.version, command_line_version: version };
-  if (at.code) { json({ ...report, error: (await call('get_status') as { error?: unknown }).error }); return 1; }
-  const r = await call('get_status');
-  const waits = r.ok && r.result.state === 'waiting_for_person_to_allow';
-  const no = !r.ok && ['REFUSED_CLIENT', 'REQUESTS_OFF'].includes(r.error.code);
-  report.allowed = waits || no ? false : r.ok ? true : null;
-  const { state: _state, ...why } = waits ? r.result : {} as Record<string, unknown>;
-  json({ ...report, ...(waits ? { error: why } : r.ok ? {} : { error: r.error }) });
-  return r.ok && !waits ? 0 : 1;
-}
+interface Asked { cmd: Command; words: string[]; opts: Record<string, string>; flags: Set<string> }
 
-export async function runCli(argv: string[], app: Pick<AppClient, 'call'> & Partial<Pick<AppClient, 'check'>>, io: Io, lang: Lang = 'en', version = '0.0.0'): Promise<number> {
-  const json = (x: unknown) => io.out(`${JSON.stringify(x, null, 2)}\n`);
-  const usage = (why: string) => { json({ error: { ...explain('BAD_ARGUMENTS', lang), message: why } }); io.err(`${why}\n\n${USAGE}`); return 2; };
-  const print = (r: Reply) => { json(r.ok ? r.result : { error: r.error }); return r.ok ? 0 : 1; };
-  if (['help', '--help', '-h'].includes(argv[0])) { io.out(USAGE); return 0; }
-  if (tool(argv[0]) && argv.length <= 2) {
-    let args: unknown;
-    try { args = JSON.parse(argv[1] ?? '{}'); } catch { return usage('The arguments are not JSON.'); }
-    // get_status says by itself that the person has not answered yet; the others wait for the answer.
-    if (argv[0] !== 'get_status') await allowed((name) => app.call(name, {}, 'command line'), io);
-    return print(await app.call(argv[0], args, 'command line'));
-  }
-  const words: string[] = [];
-  let follow = false;
-  const opts: Record<string, string> = {};
+/** The form and the language of the answer, looked for first: a wrong command is answered in them too. */
+function form(argv: string[]): { json: boolean; text: boolean; lang: string | undefined } {
+  const i = argv.findIndex((x) => x === '--lang' || x.startsWith('--lang='));
+  return { json: argv.includes('--json'), text: argv.includes('--text'), lang: i < 0 ? undefined : argv[i].includes('=') ? argv[i].slice(7) : argv[i + 1] };
+}
+const langOf = (x: string | undefined): Lang | null => { const m = LANG.exec(x ?? ''); return m ? (m[1] ? 'en' : 'zh-CN') : null; };
+
+function parse(argv: string[], w: (k: Word, v?: Record<string, string | number>) => string): Asked {
+  const words: string[] = [], opts: Record<string, string> = {}, flags = new Set<string>(), given: string[] = [];
+  const valued = ['image', 'drive', 'timeout', 'lines', 'since', 'speed', 'lang'], plain = ['until-started', 'follow', 'json', 'text', 'help'];
   for (let i = 0; i < argv.length; i++) {
-    const m = /^--([a-z-]+)(?:=(.*))?$/.exec(argv[i]);
+    if (argv[i] === '-h') { flags.add('help'); continue; }
+    if (argv[i] === '-v' || argv[i] === '--version') { words.unshift('version'); continue; }
+    const m = /^--([a-z-]+)(?:=(.*))?$/s.exec(argv[i]);
     if (!m) { words.push(argv[i]); continue; }
-    if (m[1] === 'follow' && m[2] === undefined) { follow = true; continue; }
+    const k = m[1];
+    if (plain.includes(k)) { if (m[2] !== undefined) throw new Misuse(w('noValue', { x: k }), w('seeHelp', { x: '' }).trim()); flags.add(k); given.push(k); continue; }
+    if (!valued.includes(k)) throw new Misuse(w('noOption', { x: k }), /^(yes|confirm|force)/.test(k) ? `${w('neverWrites')} ${w('useRequest')}` : w('seeHelp', { x: words[0] ?? '' }).trim());
     const v = m[2] ?? argv[++i];
-    if (!['image', 'drive', 'lines', 'since', 'speed'].includes(m[1])) return usage(`There is no option --${m[1]}.`);
-    if (v === undefined) return usage(`--${m[1]} needs a value.`);
-    opts[m[1]] = v;
+    if (v === undefined) throw new Misuse(w('needsValue', { x: k }), w('seeHelp', { x: words[0] ?? '' }).trim());
+    opts[k] = v;
+    given.push(k);
   }
-  const [cmd, a, b] = words;
-  if (cmd === 'serial') return runSerial(a, words.slice(2), { ...opts, follow }, { call: (name, args = {}) => app.call(name, args, 'command line'), json, usage, print, io });
-  if (!cmd || !Object.hasOwn(TAKES, cmd)) return usage(cmd ? `There is no command ${cmd}.` : 'Which command?');
-  if (words.length - 1 !== TAKES[cmd]) return usage(`${cmd} takes ${TAKES[cmd]} argument(s).`);
-  const call = (name: string, args: Record<string, unknown> = {}) => app.call(name, args, 'command line');
-  if (cmd === 'doctor') return doctor(app, call, json, version);
-  await allowed(call, io);
-  switch (cmd) {
-    case 'withdraw': return print(await call('withdraw_request'));
-    case 'status': return print(await call('get_status'));
-    case 'boards': return print(await call('list_boards'));
-    case 'ports': return print(await call('list_ports'));
-    case 'drives': return print(await call('list_drives'));
-    case 'progress': return print(await call('get_progress'));
-    case 'log': return print(await call('read_log', opts.lines === undefined ? {} : { lines: Number(opts.lines) }));
-    case 'connect': return print(await call('get_connection_steps', { board: a }));
-    case 'releases': return print(await call('list_releases', { board: a }));
-    case 'explain': return print(await call('explain_error', { code: a }));
-    default:
+  if (flags.has('json') && flags.has('text')) throw new Misuse(w('bothForms'), w('seeHelp', { x: '' }).trim());
+  if (opts.lang !== undefined && !langOf(opts.lang)) throw new Misuse(w('badLang'), w('seeHelp', { x: '' }).trim());
+  // A function of the assistant's by its name, with its arguments in JSON. "download" is a command too.
+  if (tool(words[0]) && (words[1]?.startsWith('{') || !COMMANDS.some((c) => c.name === words[0]))) {
+    const wrong = given.find((k) => !['json', 'text', 'lang'].includes(k));
+    if (wrong) throw new Misuse(w('optionNotHere', { x: wrong, c: words[0] }), w('seeHelp', { x: '' }).trim());
+    if (words.length > 2) throw new Misuse(w('extraArg', { x: words[2] }), w('seeHelp', { x: '' }).trim());
+    return { cmd: { name: words[0], args: ['[JSON]'], options: [], what: ['', ''], examples: [], hidden: true, raw: true }, words: words.slice(1), opts, flags };
   }
-  const plan = await call('plan_task', { board: a, task: b, ...(opts.image !== undefined ? { image: opts.image } : {}), ...(opts.drive !== undefined ? { drive: opts.drive } : {}) });
-  if (cmd === 'plan' || !plan.ok || typeof plan.result.plan_id !== 'string') { print(plan); return cmd === 'plan' && plan.ok ? 0 : 1; }
-  const started = await call(cmd === 'download' ? 'download' : 'request_start', { plan_id: plan.result.plan_id });
-  if (!started.ok) return print(started);
-  for (;;) {
-    const r = await call('get_progress', { wait_seconds: 10 });
-    if (!r.ok) return print(r);
-    if (ENDED.has(String(r.result.state))) { print(r); return r.result.state === 'succeeded' ? 0 : 1; }
-    io.err(`${JSON.stringify(r.result)}\n`);
+  if (!words.length && flags.has('help')) words.push('help');
+  if (!words.length) throw new Misuse(w('noCommand'), w('seeHelp', { x: '' }).trim());
+  const two = words.slice(0, 2).join(' ');
+  const cmd = COMMANDS.find((c) => c.name === two) ?? COMMANDS.find((c) => c.name === words[0]);
+  if (!cmd) {
+    if (words[0] === 'serial') {
+      if (flags.has('help')) return { cmd: COMMANDS.find((c) => c.name === 'help')!, words: ['serial'], opts, flags };
+      const names = COMMANDS.filter((c) => c.name.startsWith('serial ')).map((c) => c.name.slice(7));
+      throw new Misuse(words[1] ? w('unknownCommand', { x: two }) : w('noCommand'), words[1] && (/^(open|close|send|type|write)$/i.test(words[1]) || !nearest(words[1], names)) ? w('useSerialRequest') : w('oneOf', { x: names.map((x) => `serial ${x}`).join(', ') }));
+    }
+    const near = nearest(words[0], COMMANDS.filter((c) => !c.hidden).map((c) => c.name));
+    throw new Misuse(w('unknownCommand', { x: words[0] }), WRITES.test(words[0]) ? `${w('neverWrites')} ${w('useRequest')}` : near ? w('didYouMean', { x: near }) : w('seeHelp', { x: '' }).trim());
   }
+  const rest = words.slice(cmd.name.split(' ').length);
+  const seeIt = w('seeHelp', { x: cmd.name });
+  if (cmd.name === 'help' || flags.has('help')) return { cmd, words: rest, opts, flags };
+  const wrong = given.find((k) => !cmd.options.includes(k) && !['json', 'text', 'lang'].includes(k));
+  if (wrong) throw new Misuse(w('optionNotHere', { x: wrong, c: cmd.name }), seeIt);
+  const missing = cmd.args[rest.length];
+  if (missing && !missing.startsWith('[')) {
+    const x = missing === 'BOARD' ? SIMPLE_BOARDS : missing === 'TASK' ? TASKS : missing === 'SHELL' ? SHELLS : null;
+    throw new Misuse(w('missingArg', { x: missing }), x ? w('oneOf', { x: x.join(', ') }) : seeIt);
+  }
+  if (rest.length > cmd.args.length) throw new Misuse(w('extraArg', { x: rest[cmd.args.length] }), seeIt);
+  cmd.args.forEach((a, i) => {
+    const x = rest[i];
+    if (x === undefined) return;
+    if (/BOARD/.test(a) && !(SIMPLE_BOARDS as string[]).includes(x)) throw new Misuse(w('unknownBoard', { x }), w('oneOf', { x: SIMPLE_BOARDS.join(', ') }), 'UNKNOWN_BOARD');
+    if (a === 'TASK' && !(TASKS as string[]).includes(x)) throw new Misuse(w('unknownTask', { x }), w('oneOf', { x: TASKS.join(', ') }));
+    if (a === 'SHELL' && !SHELLS.includes(x)) throw new Misuse(w('unknownShell', { x }), w('oneOf', { x: SHELLS.join(', ') }));
+    if (a === 'CODE' && !isCliCode(x)) throw new Misuse(w('unknownCode', { x }), seeIt);
+  });
+  for (const [k, [a, b]] of Object.entries(RANGES)) if (opts[k] !== undefined && (!/^\d{1,10}$/.test(opts[k]) || Number(opts[k]) < a || Number(opts[k]) > b)) throw new Misuse(w('number', { x: k, a, b }), seeIt);
+  return { cmd, words: rest, opts, flags };
 }
 
-/** The boot log. Like the assistant's functions it asks and reads; the port is the app's, and a person opens and closes it. */
-async function runSerial(what: string | undefined, rest: string[], o: { since?: string; lines?: string; speed?: string; follow: boolean },
-  to: { call(name: string, args?: Record<string, unknown>): Promise<Reply>; json(x: unknown): void; usage(why: string): number; print(r: Reply): number; io: Io }): Promise<number> {
-  if (!what || !['request', 'read', 'release'].includes(what)) return to.usage('serial takes request, read or release.');
-  if (rest.length > (what === 'request' ? 1 : 0)) return to.usage(`serial ${what} takes ${what === 'request' ? 'one port at most' : 'no argument'}.`);
-  if (o.follow && what !== 'read') return to.usage('--follow is for serial read.');
-  const num = (x: string | undefined, k: string) => (x === undefined ? {} : { [k]: Number(x) });
-  await allowed((name) => to.call(name), to.io);
-  if (what === 'release') return to.print(await to.call('release_port'));
-  const wait = (ms: number) => new Promise((f) => { setTimeout(f, ms); });
-  if (what === 'request') {
-    let r = await to.call('request_port', { ...(rest[0] ? { port: rest[0] } : {}), ...num(o.speed, 'speed') });
-    if (r.ok && r.result.state === 'waiting_for_person') to.io.err(`${JSON.stringify(r.result)}\n`);
-    // The request ends with this connection, so it stays until the person has answered.
-    while (r.ok && ['waiting_for_person', 'opening'].includes(String(r.result.state))) {
-      await wait(500);
-      const l = await to.call('list_ports');
-      r = l.ok ? { ok: true, result: l.result.log as Record<string, unknown> } : l;
+export async function runCli(argv: string[], app: App, io: Io, lang: Lang = 'en', version = '0.0.0'): Promise<number> {
+  const as = form(argv);
+  const fixed = langOf(as.lang);
+  const json = as.json || (!as.text && !io.tty);
+  // The app's language is known once it is reached.
+  const look = (): Look => ({ lang: fixed ?? app.language?.() ?? lang, color: !json && !!io.color });
+  const w = (k: Word, v?: Record<string, string | number>) => word(k, look().lang, v);
+
+  /** One JSON document a line, once the boot log is followed. */
+  let indent = 2;
+  /** The line that is written over holds something. */
+  let open = false;
+  const clear = () => { if (open) io.err('\r\u001b[K'); open = false; };
+  const answer = (data: unknown, text: string) => { clear(); io.out(json ? `${JSON.stringify({ ok: true, data }, null, 2)}\n` : text); };
+  const fail = (e: { code: CliCode; message: string; hint: string }, more: Obj, wrong: boolean) => {
+    clear();
+    if (json) { io.out(`${JSON.stringify({ ok: false, error: { ...e, ...more } }, null, indent)}\n`); return; }
+    const l = { lang: look().lang, color: !!io.color && !!io.errTty };
+    io.err(`${red(l, w(wrong ? 'misuse' : 'error'))}: ${e.message}${wrong ? '' : ` [${e.code}]`}\n${say(more.details) ? `${w('details')}: ${say(more.details)}\n` : ''}${more.partly_written === true ? `${w('partly')}\n` : ''}${e.hint}\n`);
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let halt: (e: Stop) => void = () => {};
+  const halted = new Promise<never>((_r, no) => { halt = no; });
+  halted.catch(() => {});
+  /** Every wait ends with Ctrl+C and with --timeout. */
+  const or = <X>(p: Promise<X>): Promise<X> => Promise.race([p, halted]);
+  const pause = (ms: number) => or(new Promise<void>((f) => { setTimeout(f, ms); }));
+  const interrupt = () => halt(new Stop('INTERRUPTED'));
+  if (io.stop?.aborted) interrupt(); else io.stop?.addEventListener('abort', interrupt, { once: true });
+
+  const ask = (name: string, args: Obj = {}) => or(app.call(name, args, 'command line'));
+  const need = (r: Reply): Obj => { if (!r.ok) throw new Stop(isCliCode(r.error.code) ? r.error.code : 'FAILED', r.error.details ? { details: r.error.details } : {}); return r.result; };
+  const get = async (name: string, args: Obj = {}) => need(await ask(name, args));
+
+  let told = '';
+  /** Something for the person at the window, said once; or how far it is, on one line of a terminal. */
+  const progress = (state: Obj) => {
+    if (json) { io.err(`${JSON.stringify(state)}\n`); return; }
+    const x = live(state, look());
+    if (x.moves && io.errTty) { io.err(`\r${fit(x.text, (io.columns?.() ?? 80) - 1)}\u001b[K`); open = true; told = x.step; return; }
+    if (x.step === told) return;
+    clear();
+    told = x.step;
+    io.err(`${x.text}\n`);
+  };
+  const tell = (k: Word, state: Obj) => { if (json) io.err(`${JSON.stringify(state)}\n`); else { clear(); io.err(`${w(k)}\n`); } };
+
+  /** The first time, the app asks the person whether to allow the command line: waits two minutes at most. */
+  const allowed = async () => {
+    for (let i = 0; i < 120; i++) {
+      const r = await ask('get_status');
+      if (!r.ok || r.result.state !== 'waiting_for_person_to_allow') return;
+      if (i === 0) progress(r.result);
+      await pause(1000);
     }
-    to.print(r);
-    return r.ok && r.result.state === 'open' ? 0 : 1;
-  }
-  let since: Record<string, number> = num(o.since, 'since');
-  for (let told = false; ;) {
-    const r = await to.call('read_serial', { ...since, ...num(o.lines, 'lines'), wait_seconds: o.follow ? 20 : 0 });
-    if (!r.ok && r.error.code === 'SERIAL_READ_WAITING') {
-      if (!told) to.io.err(`${JSON.stringify(r.error)}\n`);
-      told = true;
-      await wait(500);
-      continue;
+  };
+
+  /** How a request, download or job ended: its data, or the end of the command. */
+  const result = (r: Obj): Obj => {
+    if (r.state === 'succeeded') return r;
+    const code = isCliCode(r.code) ? r.code : r.state === 'refused' ? 'REFUSED_BY_PERSON' : r.state === 'ended' ? 'REQUEST_ENDED' : r.state === 'failed' ? 'FAILED' : 'NOT_STARTED';
+    throw new Stop(code, { ...(r.detail || r.message ? { details: r.detail ?? r.message } : {}), ...(typeof r.partly_written === 'boolean' ? { partly_written: r.partly_written } : {}) });
+  };
+  const step = (seconds = io.errTty && !json ? 1 : 10) => get('get_progress', { wait_seconds: seconds });
+  /** Waits for the end; with `started`, for the click on Start only. */
+  const follow = async (started = false): Promise<Obj> => {
+    for (;;) {
+      const r = await step();
+      if (started && r.state === 'running') return r;
+      if (!WAITS.includes(String(r.state)) && !RUNS.includes(String(r.state))) return result(r);
+      progress(r);
     }
-    if (!o.follow || !r.ok) return to.print(r);
-    // One JSON document a line, for as long as the port is open.
-    const { first_line, events } = r.result as { first_line: number | null; events: unknown[] };
-    if (first_line !== null || events.length) to.io.out(`${JSON.stringify(r.result)}\n`);
-    since = { since: r.result.next_since as number };
-    if (r.result.state === 'closed' && !r.result.more) return 0;
+  };
+
+  /** A plan that is ready, however long the person takes to choose what is missing; null: they started the job themselves. */
+  const ready = async (args: Obj): Promise<string | null> => {
+    for (;;) {
+      const p = await get('plan_task', args);
+      if (typeof p.plan_id === 'string') return p.plan_id;
+      const blocked = p.blocked as { code?: unknown; message?: Data } | undefined;
+      if (blocked) throw new Stop(isCliCode(blocked.code) ? blocked.code : 'PLAN_BLOCKED', blocked.message ? { details: blocked.message } : {});
+      if (!p.missing && !p.state) throw new Stop('PLAN_NOT_READY');
+      if (json) progress({ state: 'waiting_for_choice', missing: list(p.missing).map((m) => m.what) });
+      else if (list(p.missing).length) { clear(); io.err(VIEWS.plan({ missing: p.missing }, look())); }
+      const key = (r: Obj) => JSON.stringify([r.state, r.person_must, r.page, r.change_to, r.chosen_now]);
+      let r = await step(0);
+      for (const was = key(r); WAITS.includes(String(r.state)) && key(r) === was;) { progress(r); r = await step(); }
+      if (r.code === 'CHOICE_KEPT') throw new Stop('CHOICE_KEPT');
+      if (r.state === 'preparing' || r.state === 'running') return null;
+      // Something was chosen, or the page has nothing to say: plan again, without haste.
+      await pause(500);
+    }
+  };
+
+  const doctor = async (): Promise<number> => {
+    const at = await or(app.check!());
+    const report = { app_running: at.running, connected: at.code === null, allowed: null as boolean | null, app_version: at.version, command_line_version: version };
+    let code: CliCode | null = at.code;
+    if (!code) {
+      const r = await ask('get_status');
+      if (!r.ok) code = r.error.code; else if (r.result.state === 'waiting_for_person_to_allow') code = 'WAITING_FOR_ALLOW';
+      report.allowed = code === null ? true : ['REFUSED_CLIENT', 'REQUESTS_OFF', 'WAITING_FOR_ALLOW'].includes(code) ? false : null;
+    }
+    const text = VIEWS.doctor(report, look());
+    if (!code) { answer(report, text); return 0; }
+    if (!json) io.out(text);
+    throw new Stop(code, { report });
+  };
+
+  const serial = async (what: string, port: string | undefined, o: Asked): Promise<number> => {
+    const l = look();
+    if (what === 'ports') { const d = await get('list_ports'); answer(d, VIEWS.ports(d, look())); return 0; }
+    if (what === 'release') { const d = await get('release_port'); answer(d, `${w('released')}${d.note ? ` ${w('stays')}` : ''}\n`); return 0; }
+    if (what === 'request') {
+      let r = await get('request_port', { ...(port ? { port } : {}), ...(o.opts.speed ? { speed: Number(o.opts.speed) } : {}) });
+      if (r.state === 'waiting_for_person') tell('serialNow', r);
+      // The request ends with this connection, so it stays until the person has answered.
+      while (['waiting_for_person', 'opening'].includes(String(r.state))) { await pause(500); r = (await get('list_ports')).log as Obj; }
+      if (r.state !== 'open') throw new Stop('SERIAL_NOT_OPENED', r.problem ? { problem: r.problem } : {});
+      answer(r, `${w('portOpen')}\n`);
+      return 0;
+    }
+    const lines = o.opts.lines ? { lines: Number(o.opts.lines) } : {};
+    const wait = o.flags.has('follow');
+    if (wait) indent = 0;
+    let since: Obj = o.opts.since ? { since: Number(o.opts.since) } : {};
+    for (let asked = false; ;) {
+      const r = await ask('read_serial', { ...since, ...lines, wait_seconds: wait ? 20 : 0 });
+      if (!r.ok && r.error.code === 'SERIAL_READ_WAITING') {
+        if (!asked) tell('readNow', r.error as unknown as Obj);
+        asked = true;
+        await pause(500);
+        continue;
+      }
+      asked = false;
+      const d = need(r);
+      const events = list(d.events);
+      if (json && !wait) { answer(d, ''); return 0; }
+      if (json) { if (d.first_line !== null || events.length) io.out(`${JSON.stringify({ ok: true, data: d })}\n`); } else {
+        if (d.missed_lines) io.err(`[${w('missed', { x: say(d.missed_lines) })}]\n`);
+        io.out(VIEWS.serial(d, l));
+        for (const e of wait ? events : []) io.err(`[${VIEWS.status({ state: e.what }, look()).replace(/^\S+\s+/, '').trim()}]\n`);
+      }
+      if (!wait) {
+        const at = say((d.board_is_at as Obj | undefined)?.says);
+        if (!list(d.lines).length) io.err(`${w('emptySerial')}\n`);
+        if (at) io.err(`${w('boardAt')}: ${at}\n`);
+        return 0;
+      }
+      since = { since: d.next_since };
+      if (d.state === 'closed' && !d.more) return 0;
+    }
+  };
+
+  const run = async (o: Asked): Promise<number> => {
+    const { cmd, words: [a, b], opts, flags } = o;
+    if (cmd.name === 'help' || flags.has('help')) {
+      const name = cmd.name === 'help' ? o.words.join(' ') : cmd.name;
+      const which = name && COMMANDS.filter((c) => c.name === (OLD[name] ?? name) || c.name.startsWith(`${name} `));
+      if (which && !which.length) throw new Misuse(w('unknownCommand', { x: name }), w('seeHelp', { x: '' }).trim());
+      const l = { lang: look().lang, color: !!io.color && !!io.tty };
+      io.out(which ? which.map((c) => helpFor(c, l)).join('\n') : overview(l));
+      return 0;
+    }
+    if (cmd.name === 'version') { answer({ version }, `Maskrom Studio ${version}\n`); return 0; }
+    if (cmd.name === 'completion') { io.out(completion(a)); return 0; }
+    if (cmd.name === 'explain') { const e = cliError(a as CliCode, look().lang); answer(e, `${e.message}\n${e.hint}\n`); return 0; }
+    // The launcher takes "mcp" alone before it comes here.
+    if (cmd.name === 'mcp') throw new Misuse(w('extraArg', { x: '--json, --text, --lang' }), w('seeHelp', { x: 'mcp' }));
+    if (cmd.name === 'open') { if (!await or(io.open?.() ?? Promise.resolve(false))) throw new Stop('CANNOT_OPEN_APP'); answer({ opening: true }, `${w('opening')}\n`); return 0; }
+    if (opts.timeout) timer = setTimeout(() => halt(new Stop('TIMEOUT')), Number(opts.timeout) * 1000);
+    if (cmd.raw) {
+      let args: unknown;
+      try { args = JSON.parse(a ?? '{}'); } catch { throw new Misuse(w('notJson'), w('seeHelp', { x: '' }).trim()); }
+      // get_status says by itself that the person has not answered yet; the others wait for the answer.
+      if (cmd.name !== 'get_status') await allowed();
+      const d = await get(cmd.name, args as Obj);
+      answer(d, `${JSON.stringify(d, null, 2)}\n`);
+      return 0;
+    }
+    if (cmd.name === 'doctor') return doctor();
+    await allowed();
+    const name = OLD[cmd.name] ?? cmd.name;
+    const show = (d: Obj, view = name) => { answer(d, VIEWS[view](d, look())); return 0; };
+    if (name.startsWith('serial ')) return serial(name.slice(7), a, o);
+    switch (name) {
+      case 'status': return show(await get('get_status'));
+      case 'boards': {
+        const d = await get('list_boards');
+        return a ? show({ ...d, boards: list(d.boards).filter((x) => x.id === a) }, 'board') : show(d);
+      }
+      case 'connect': return show(await get('get_connection_steps', { board: a }));
+      case 'images': return show(await get('list_releases', { board: a }));
+      case 'drives': return show(await get('list_drives'));
+      case 'devices': {
+        const { connected } = await get('get_status');
+        const { drives } = await get('list_drives');
+        const { ports, log } = await get('list_ports');
+        return show({ board: connected, drives, ports, log });
+      }
+      case 'progress': return show(await get('get_progress'));
+      case 'log': return show(await get('read_log', opts.lines ? { lines: Number(opts.lines) } : {}));
+      case 'withdraw': { const d = await get('withdraw_request'); answer(d, `${w(d.withdrawn ? 'withdrawn' : 'notWithdrawn')}\n`); return 0; }
+      case 'wait': {
+        const r = await step(0);
+        if (r.state === 'idle' && !r.code) throw new Stop('NOTHING_RUNNING');
+        return show(WAITS.includes(String(r.state)) || RUNS.includes(String(r.state)) ? (progress(r), await follow()) : result(r), 'end');
+      }
+      default:
+    }
+    const args = { board: a, task: b, ...(opts.image !== undefined ? { image: opts.image } : {}), ...(opts.drive !== undefined ? { drive: opts.drive } : {}) };
+    if (name === 'plan') {
+      const d = await get('plan_task', args);
+      const again = [a, b, ...['image', 'drive'].filter((k) => opts[k] !== undefined).map((k) => `--${k} ${opts[k]}`)].join(' ');
+      answer(d, `${VIEWS.plan(d, look())}${d.plan_id ? `\n${w('ready', { x: again })}\n` : ''}`);
+      return 0;
+    }
+    const id = await ready(args);
+    if (id) await get(name === 'download' ? 'download' : 'request_start', { plan_id: id });
+    const r = await follow(flags.has('until-started'));
+    if (r.state === 'running') { answer(r, `${w('started')}\n`); return 0; }
+    return show(r, 'end');
+  };
+
+  try {
+    return await run(parse(argv, w));
+  } catch (e) {
+    if (e instanceof Misuse) { fail({ code: e.code, message: e.why, hint: e.hint }, {}, true); return 2; }
+    if (!(e instanceof Stop)) throw e;
+    fail(cliError(e.code, look().lang), e.more, false);
+    return e.code === 'INTERRUPTED' ? 130 : 1;
+  } finally {
+    clearTimeout(timer);
+    io.stop?.removeEventListener('abort', interrupt);
   }
 }
