@@ -87,13 +87,12 @@ describe('what a replaced system leaves behind', () => {
     const t = setup({ now: OLD, first: 0xf000 });
     const r = await dropOldSystems(t.regions, t.probe, o, () => {});
     expect(r.some((x) => x.lba === SLOT_LBA)).toBe(false);
-    expect(readBootOrder(settingsOf(r)!).order).toEqual([10, 2, 11, 9]);
+    expect(settingsOf(r), 'the settings are not touched').toBeNull();
   });
   it('an Armbian that stays keeps its U-Boot and its place as the default', async () => {
     const t = setup({ now: OLD });
     const r = await dropOldSystems(t.regions, t.probe, o, () => {});
-    expect(r.some((x) => x.lba === SLOT_LBA)).toBe(false);
-    expect(settingsOf(r) ?? 'nothing to change').toBe('nothing to change');
+    expect(r).toBe(t.regions);
   });
   it('from the board\'s menu the U-Boot goes too: its slot is not one of the places the firmware keeps', async () => {
     const t = setup();

@@ -113,11 +113,12 @@ process.on('message', (m) => {
 
 function serve(socket) {
   let clientName = null, legacy = null, authed = F.has('token-ignored'), rest = '';
-  const open = new Map();
+  const open = new Map(), names = new Set();
   const send = (m) => { if (!socket.destroyed) socket.write(`${JSON.stringify(m)}\n`); };
   socket.setEncoding('utf8');
   socket.on('error', () => {});
-  socket.on('close', () => { if (active === socket && !F.has('place-stays')) active = null; if (F.has('write-dies-with-client')) for (const j of jobs.values()) if (j.state === 'writing') finish(j, 'stopped', 'stopped', 'The client is gone.'); for (const x of open.values()) x.cancelled = true; });
+  // "Allow" is for the program and ends with it; the command line is a new program with every command.
+  socket.on('close', () => { for (const n of names) if (n !== 'cli' && allowed.get(n) && !F.has('allow-by-name')) allowed.delete(n); if (active === socket && !F.has('place-stays')) active = null; if (F.has('write-dies-with-client')) for (const j of jobs.values()) if (j.state === 'writing') finish(j, 'stopped', 'stopped', 'The client is gone.'); for (const x of open.values()) x.cancelled = true; });
   socket.on('data', (d) => {
     rest += d;
     for (let i; (i = rest.indexOf('\n')) >= 0;) {
@@ -175,6 +176,7 @@ function serve(socket) {
       if (wrong.length) throw new Refused('bad_arguments', wrong.join('; ').slice(0, 500));
       if (active === null) active = socket;
       if (active !== socket && !F.has('many-clients')) throw new Refused('too_many_clients', 'Another assistant is connected.');
+      names.add(who);
       if (!allowed.has(who) && !F.has('no-allow')) { allowed.set(who, null); process.send({ type: 'ask-allow', name: who }); }
       // The command line has nobody who calls again: it waits.
       if (who === 'cli') while (allowed.get(who) === null && !x.cancelled) await new Promise((r) => setTimeout(r, 30));
