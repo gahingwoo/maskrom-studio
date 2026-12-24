@@ -73,7 +73,7 @@ async function look(name) {
       // A picture can fail while the window is being resized.
       const take = () => app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
       const png = await take().catch(() => page.waitForTimeout(500).then(take));
-      writeFileSync(join(shots, `${name}-${lang}-${what}.png`.replace(/[ %]+/g, '-')), Buffer.from(png, 'base64'));
+      writeFileSync(join(shots, `${`${name}-${lang}-${what}`.replace(/[^\w.-]+/g, '-')}.png`), Buffer.from(png, 'base64'));
     }
   }
   await size(1100, 750);
