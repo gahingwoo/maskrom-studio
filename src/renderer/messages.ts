@@ -257,7 +257,7 @@ export const MESSAGES: Dict = {
   'about.network.value': d('Maskrom Studio collects no statistics and has no telemetry. To download files it connects to GitHub, Armbian and similar sites, and to Google if you choose Chrome. With the AI assistant on, what it reads goes to the company that provides that assistant.',
     'Maskrom Studio 不收集统计数据，也没有遥测。下载文件时会连接 GitHub、Armbian 等网站，选了 Chrome 时还会连接 Google。打开 AI 助手后，它读到的内容会发给提供该助手的公司。'),
   'about.network.list': d('Full list', '完整列表'),
-  'about.kept.value': d('Settings and downloads, in {path}. The page Downloads deletes them.', '设置和下载文件，在 {path}。可在“设置”的“下载文件”里清除。'),
+  'about.kept.value': d('Settings and downloads, in {path}. Clear the downloads on the page Downloads.', '设置和下载文件，在 {path}。可在“设置”的“下载文件”里清除。'),
   'about.details': d('Details', '详情'),
   'about.images': d('Images', '映像'),
   'about.images.value': d('Windows and factory images: never shipped, you download them', 'Windows 和出厂映像：不随附，需自行下载'),
