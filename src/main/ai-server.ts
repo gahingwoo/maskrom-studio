@@ -316,7 +316,7 @@ export class AiServer {
       socket.destroy();
     }, this.o.allowMs ?? ALLOW_MS);
     socket.on('close', () => clearTimeout(timer));
-    socket.write(`${JSON.stringify({ ok: true, app: this.o.version })}\n`);
+    socket.write(`${JSON.stringify({ ok: true, app: this.o.version, lang: this.o.lang() })}\n`);
     this.o.log(`assistant control: connected (${conn.role})`);
     this.changed();
     return conn;

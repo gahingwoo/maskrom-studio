@@ -1,0 +1,390 @@
+$ maskrom-studio help
+maskrom-studio 命令 [选项]
+在终端里查看开发板、做计划、提出请求。只有人在 Maskrom Studio 的窗口里才能开始写入。
+
+命令
+  status                 应用、USB 上的开发板、正在做什么
+  boards [BOARD]         开发板列表，或一块开发板的任务
+  connect BOARD          怎样以 MaskROM 模式连接开发板
+  devices                已接上的设备：开发板、卡和硬盘、串口
+  images BOARD           开发板可用的固件、Windows 和 Armbian
+  plan BOARD TASK        会写入和清除什么
+  download BOARD TASK    下载并检查计划需要的文件
+  request BOARD TASK     在应用里请求执行，由人在那里开始
+  wait                   等待应用里的请求或任务结束
+  withdraw               撤回还没有人确认的请求
+  log                    任务日志的最后几行
+  serial ports           串口列表，以及启动日志是否打开
+  serial request [PORT]  在应用里请求打开串口，由人在那里打开
+  serial read            开发板启动时输出的内容
+  serial release         结束请求；已打开的串口保持打开
+  doctor                 命令行能否连上应用，不能时该怎么做
+  explain CODE           错误代码的含义
+  open                   打开 Maskrom Studio 窗口
+  mcp                    给 AI 助手用的 MCP 服务器，使用标准输入和输出
+  completion SHELL       bash、zsh、fish 或 powershell 的命令补全
+  version                版本
+  help [COMMAND]         本说明，或一个命令的说明
+
+选项
+  --json           用 JSON 回答；输出不是终端时默认如此
+  --text           用文字回答；在终端里默认如此
+  --lang en|zh-CN  语言；省略时与应用相同
+  --help           这个命令的说明
+
+退出码：0 完成，1 没有完成，2 用法不对，130 用 Ctrl+C 停止。
+单个命令的说明：maskrom-studio help 命令
+--- exit 0
+
+$ maskrom-studio help request
+maskrom-studio request BOARD TASK [--image ID] [--drive ID] [--timeout SECONDS] [--until-started]
+在应用里请求执行，由人在那里开始
+写入由人在 Maskrom Studio 的窗口里开始，这个命令会等到那时，并等到任务结束。
+需要在应用里选择的内容（例如 Windows 文件），它也会等。
+在点“开始”之前结束命令，请求就会撤回。
+
+选项
+  --image ID         Armbian 映像，编号见 images；省略时用推荐的
+  --drive ID         要写入的卡或硬盘，编号见 devices
+  --timeout SECONDS  超过这个时间就放弃
+  --until-started    点了“开始”就结束，不等任务完成
+  --json             用 JSON 回答；输出不是终端时默认如此
+  --text             用文字回答；在终端里默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio request tspi3m windows
+  maskrom-studio request tspi3m upgrade --until-started --timeout 600
+--- exit 0
+
+$ maskrom-studio help serial
+maskrom-studio serial ports
+串口列表，以及启动日志是否打开
+
+选项
+  --json           用 JSON 回答；输出不是终端时默认如此
+  --text           用文字回答；在终端里默认如此
+  --lang en|zh-CN  语言；省略时与应用相同
+  --help           这个命令的说明
+
+示例
+  maskrom-studio serial ports
+
+maskrom-studio serial request [PORT] [--speed BAUD] [--timeout SECONDS]
+在应用里请求打开串口，由人在那里打开
+
+选项
+  --speed BAUD       省略时为 1500000
+  --timeout SECONDS  超过这个时间就放弃
+  --json             用 JSON 回答；输出不是终端时默认如此
+  --text             用文字回答；在终端里默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio serial request
+  maskrom-studio serial request p1 --speed 115200
+
+maskrom-studio serial read [--lines N] [--since N] [--follow] [--timeout SECONDS]
+开发板启动时输出的内容
+需要有人在应用里允许一次。应用会去掉它认出的密码、名称和地址。
+
+选项
+  --lines N          行数，最多 200
+  --since N          只要这个行号之后的内容（上次回答里的 next_since）
+  --follow           一直读取，直到串口关闭或按 Ctrl+C
+  --timeout SECONDS  超过这个时间就放弃
+  --json             用 JSON 回答；输出不是终端时默认如此
+  --text             用文字回答；在终端里默认如此
+  --lang en|zh-CN    语言；省略时与应用相同
+  --help             这个命令的说明
+
+示例
+  maskrom-studio serial read --lines 200
+  maskrom-studio serial read --follow
+
+maskrom-studio serial release
+结束请求；已打开的串口保持打开
+
+选项
+  --json           用 JSON 回答；输出不是终端时默认如此
+  --text           用文字回答；在终端里默认如此
+  --lang en|zh-CN  语言；省略时与应用相同
+  --help           这个命令的说明
+
+示例
+  maskrom-studio serial release
+--- exit 0
+
+$ maskrom-studio version
+Maskrom Studio 0.5.0
+--- exit 0
+
+$ maskrom-studio status
+应用            Maskrom Studio 0.5.0
+电脑            Linux arm64
+可用空间        40 GB
+网络            是
+模式            简单
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+应用里选择的    TaishanPi 3M
+现在            空闲
+--- exit 0
+
+$ maskrom-studio boards
+开发板  名称                      芯片    任务
+tspi3m  JLCLab (LCKFB) 泰山派 3M  RK3576  windows upgrade
+rock4d  Radxa ROCK 4D             RK3576  armbian
+--- exit 0
+
+$ maskrom-studio boards tspi3m
+开发板  JLCLab (LCKFB) 泰山派 3M
+芯片    RK3576
+
+任务     内容                 这台电脑能否做  清除
+windows  Install Windows      是              Everything on the eMMC
+upgrade  Update the firmware  否              Nothing else
+--- exit 0
+
+$ maskrom-studio connect tspi3m
+JLCLab (LCKFB) TaishanPi 3M
+1. Unplug power.
+2. Hold RECOVERY and plug in USB.
+
+线          USB-C, the port beside HDMI
+驱动        Nothing to install.
+成功的样子  The app shows the board.
+--- exit 0
+
+$ maskrom-studio devices
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+
+卡和硬盘
+ID   名称              大小     种类
+d01  Generic SD/MMC    31.9 GB  卡
+d02  金士顿 U 盘 (E:)  64 GB    USB 硬盘
+
+串口
+ID  名称
+p1  USB Serial[31m CH340
+
+启动日志  已关闭
+--- exit 0
+
+$ maskrom-studio images tspi3m
+固件          edk2-rk3576 0.6.3 (8 MB)
+Windows 工具  woa-rockchip 0.8.1 (540 MB)
+
+Windows 文件
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+  Windows 11 24H2 ARM64  https://example.com/b.iso
+请自己下载，然后在应用里选择。* 为推荐
+
+Armbian
+ID            桌面   内核          大小
+gnome-edge *  GNOME  7.3 (edge)    1.2 GB
+cli-vendor    无     6.1 (vendor)  600 MB
+* 为推荐
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows
+开发板          JLCLab (LCKFB) TaishanPi 3M
+任务            Windows
+清除            Everything on the eMMC
+写入到          开发板的 eMMC
+电脑所需空间    3.1 GB (可用 40 GB)
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+已准备好。提出请求：maskrom-studio request tspi3m windows
+--- exit 0
+
+$ maskrom-studio plan tspi3m windows
+开发板          JLCLab (LCKFB) TaishanPi 3M
+任务            Windows
+清除            Everything on the eMMC
+写入到          开发板的 eMMC
+电脑所需空间    3.1 GB (可用 40 GB)
+USB 上的开发板  RK3576 (TaishanPi 3M、CM5-IO): 已就绪，处于 MaskROM 模式
+
+Windows   Win11_23H2_Arm64.iso
+Firmware  0.6.3
+
+还缺少
+- Windows 文件：在应用的“做什么”页面选择
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+--- exit 0
+
+$ maskrom-studio download tspi3m windows
+完成: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+正在下载 12%
+--- exit 0
+
+$ maskrom-studio request tspi3m windows
+完成: Windows is on the board.
+Read back and compared.
+
+- Unplug USB.
+- Connect a screen and power.
+--- stderr
+还缺少
+- Windows 文件：在应用的“做什么”页面选择
+* Windows 11 23H2 ARM64  https://example.com/a.iso
+Choose the Windows file (What to do, Choose)
+正在准备，还没有写入
+请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。
+正在进行: Write Windows 42%, 剩余 3 min
+--- exit 0
+
+$ maskrom-studio request tspi3m windows
+--- stderr
+请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。
+没有完成: 应用里点了“不开始”，没有写入任何内容。 [REFUSED_BY_PERSON]
+不需要做什么。需要时再运行一次这个命令。
+--- exit 1
+
+$ maskrom-studio request tspi3m upgrade --until-started
+已开始。等待结束：maskrom-studio wait
+--- stderr
+请在 Maskrom Studio 的窗口里确认会被清除的内容，勾选方框，然后点“开始”。
+--- exit 0
+
+$ maskrom-studio request tspi3m upgrade
+--- stderr
+没有完成: 没有连接处于 MaskROM 模式的开发板。 [NO_BOARD]
+查看连接方法：maskrom-studio connect 开发板。请用能传数据的线，不要经过集线器。
+--- exit 1
+
+$ maskrom-studio request tspi3m upgrade
+--- stderr
+没有完成: 应用正忙于别的事情。 [APP_BUSY]
+详情: A request is open already.
+用“maskrom-studio status”查看，用“maskrom-studio wait”等它结束。命令行提出的请求可以撤回：maskrom-studio withdraw。
+--- exit 1
+
+$ maskrom-studio wait
+--- stderr
+没有完成: 没有等待中的请求，也没有任务在运行。 [NOTHING_RUNNING]
+提出请求：maskrom-studio request 开发板 任务。
+--- exit 1
+
+$ maskrom-studio wait
+--- stderr
+正在进行: Write Windows 42%, 剩余 3 min
+没有完成: 写入中断。板子上原来的内容已经没有，暂时不能启动，但是板子没有坏。 [WRITE_FAILED]
+详情: USB error 5
+存储只写入了一部分。
+拔掉电源和 USB 线，等几秒，让开发板重新进入 MaskROM 模式：maskrom-studio connect 开发板。
+--- exit 1
+
+$ maskrom-studio withdraw
+请求已撤回。
+--- exit 0
+
+$ maskrom-studio log
+[省略了前面 5 行]
+first
+  indented
+--- exit 0
+
+$ maskrom-studio serial ports
+ID  名称
+p1  USB Serial[31m CH340
+
+启动日志  已关闭
+--- exit 0
+
+$ maskrom-studio serial request p1
+串口已打开。
+--- stderr
+请在 Maskrom Studio 的“启动日志”页面（“帮助”菜单）选择串口，点“打开”。
+--- exit 0
+
+$ maskrom-studio serial read
+U-Boot SPL
+  BL31: ok
+--- stderr
+开发板现在的位置: The firmware runs.
+--- exit 0
+
+$ maskrom-studio serial release
+请求已结束。 串口在应用里保持打开。
+--- exit 0
+
+$ maskrom-studio doctor
+Maskrom Studio 正在运行  是
+命令行已连上             是
+命令行已得到允许         是
+应用版本                 0.5.0
+命令行版本               0.5.0
+--- exit 0
+
+$ maskrom-studio explain NO_BOARD
+没有连接处于 MaskROM 模式的开发板。
+查看连接方法：maskrom-studio connect 开发板。请用能传数据的线，不要经过集线器。
+--- exit 0
+
+$ maskrom-studio status
+--- stderr
+没有完成: Maskrom Studio 没有运行，或者没有允许命令行连接。 [APP_NOT_REACHABLE]
+用“maskrom-studio open”启动它，然后在窗口里打开“帮助”、“AI 助手”、“允许 AI 助手协助”：命令行用的是同一个开关。
+--- exit 1
+
+$ maskrom-studio boards
+开发板  名称                      芯片    任务
+tspi3m  JLCLab (LCKFB) 泰山派 3M  RK3576  windows upgrade
+rock4d  Radxa ROCK 4D             RK3576  armbian
+--- stderr
+请在 Maskrom Studio 的窗口里点“允许”。
+--- exit 0
+
+$ maskrom-studio flash tspi3m
+--- stderr
+用法不对: 没有命令“flash”。
+没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio request 开发板 任务”提出请求，由人在窗口里点“开始”。
+--- exit 2
+
+$ maskrom-studio bords
+--- stderr
+用法不对: 没有命令“bords”。
+是不是想用“boards”？
+--- exit 2
+
+$ maskrom-studio plan tspi3m
+--- stderr
+用法不对: 缺少 TASK。
+可以是：windows, armbian, upgrade, uefi, uefi-keep, factory, factory-card
+--- exit 2
+
+$ maskrom-studio plan tspi9 windows
+--- stderr
+用法不对: 没有开发板“tspi9”。
+可以是：tspi3m, cm5io, rock4d, tspi1m, tspi4m
+--- exit 2
+
+$ maskrom-studio log --lines 900
+--- stderr
+用法不对: --lines 应为 1 到 200 的整数。
+请看：maskrom-studio help log
+--- exit 2
+
+$ maskrom-studio serial send x
+--- stderr
+用法不对: 没有命令“serial send”。
+用“maskrom-studio serial request”提出请求，由人在窗口里打开串口。应用从不向串口发送内容。
+--- exit 2
+
+$ maskrom-studio request tspi3m upgrade --yes
+--- stderr
+用法不对: 没有选项 --yes。
+没有任何命令可以开始写入、打开串口或代替确认。 用“maskrom-studio request 开发板 任务”提出请求，由人在窗口里点“开始”。
+--- exit 2
+

@@ -172,7 +172,7 @@ const cli = (config, line) => new Promise((resolve) => {
   let out = '';
   p.stdout.on('data', (b) => { out += b; });
   p.stderr.on('data', () => {});
-  p.on('close', (rc) => { let json = null; try { json = JSON.parse(out); } catch { console.log(out); } resolve({ rc, json }); });
+  p.on('close', (rc) => { let json = null; try { json = JSON.parse(out); } catch { if (!line.includes('--text')) console.log(out); } resolve({ rc, json, out }); });
 });
 /** Every text of an answer that is not marked as data. */
 const own = (x) => (Array.isArray(x) ? x.flatMap(own) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => (k === 'untrusted_text' ? [] : own(v))) : typeof x === 'string' ? [x] : []);
@@ -337,12 +337,20 @@ try {
     await person.page.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
     await person.page.click('#ai-allow-yes');
     const st = await asking;
-    check(st.rc === 0 && /^Maskrom Studio /.test(st.json.app), 'status is JSON');
+    check(st.rc === 0 && st.json.ok && /^Maskrom Studio /.test(st.json.data.app), 'status is JSON');
     const w = await cli(config, 'write tspi3m upgrade');
     check(w.rc === 2 && w.json.error.code === 'BAD_ARGUMENTS', 'there is no command that writes');
+    const plan = await cli(config, 'plan tspi3m upgrade');
+    check(plan.rc === 0 && plan.json.data.plan_id && plan.json.data.erases, 'plan');
+    const lone = await cli(config, 'request tspi3m upgrade');
+    check(lone.rc === 1 && lone.json.error.code === 'NO_BOARD' && /maskrom-studio connect/.test(lone.json.error.hint), `without a board: ${lone.json?.error?.code}`);
+    const devices = await cli(config, 'devices --text --lang zh-CN');
+    check(devices.rc === 0 && /USB 上的开发板/.test(devices.out) && /Generic SD\/MMC +31\.9 GB +卡/.test(devices.out) && !/Backup/.test(devices.out), `devices, as a table in Chinese\n${devices.out}`);
+    const boards = await cli(config, 'boards tspi3m --text');
+    check(boards.rc === 0 && /^upgrade /m.test(boards.out), 'the tasks of a board');
     await person.plug();
     const doc = await cli(config, 'doctor');
-    check(doc.rc === 0 && doc.json.app_running && doc.json.connected && doc.json.allowed && doc.json.app_version === doc.json.command_line_version, `doctor: all is well (${JSON.stringify(doc.json)})`);
+    check(doc.rc === 0 && doc.json.data.app_running && doc.json.data.connected && doc.json.data.allowed && doc.json.data.app_version === doc.json.data.command_line_version, `doctor: all is well (${JSON.stringify(doc.json)})`);
     // An assistant beside it: each is allowed by itself, one request at a time, and each takes back only its own.
     const a = await assistant(config);
     const first = cli(config, 'request tspi3m upgrade');
@@ -350,9 +358,9 @@ try {
     same((await a('plan_task', { board: 'tspi3m', task: 'upgrade' })).error?.code, 'APP_BUSY', 'an assistant has to wait while the command line asks');
     same((await a('withdraw_request')).error?.code, 'APP_BUSY', 'and cannot take that request back');
     const back = await cli(config, 'withdraw');
-    check(back.rc === 0 && back.json.withdrawn === true, 'withdraw takes it back');
+    check(back.rc === 0 && back.json.data.withdrawn === true, 'withdraw takes it back');
     const ended = await first;
-    check(ended.rc === 1 && ended.json.state === 'ended' && (await person.board()).writes === 0, `the command that asked is told, and nothing was written (${ended.json?.state})`);
+    check(ended.rc === 1 && ended.json.error.code === 'REQUEST_ENDED' && (await person.board()).writes === 0, `the command that asked is told, and nothing was written (${ended.json?.error?.code})`);
     await a.request();
     await person.window();
     const no = await cli(config, 'withdraw');
@@ -364,12 +372,33 @@ try {
     await person.page.click('#ai-requests-on');
     const req = cli(config, 'request tspi3m upgrade');
     await person.window();
+    const wait = cli(config, 'wait');
+    const late = await cli(config, 'wait --timeout 1');
+    check(late.rc === 1 && late.json.error.code === 'TIMEOUT', 'wait --timeout ends in time, and the request stays');
     await person.tick();
     await person.start();
     const r = await req;
+    const end = await wait;
+    check(end.rc === 0 && end.json.data.state === 'succeeded', `wait, in another terminal, hears of the end too (${end.json?.data?.state})`);
     const d = await person.board();
-    check(r.rc === 0 && r.json.state === 'succeeded' && d.firmware && d.resets === 1, `request waits for the person and for the end (${r.json?.state}, ${JSON.stringify(d)})`);
+    check(r.rc === 0 && r.json.data?.state === 'succeeded' && d.firmware && d.resets === 1, `request waits for the person and for the end (${r.json?.data?.state}, ${JSON.stringify(d)})`);
   });
+
+  if (process.platform === 'win32') {
+    // A console window of its own, through a .cmd as the app writes one: does the program see a terminal there?
+    console.log('--- a console on Windows');
+    const dir = mkdtempSync(join(tmp, '控制台 '));
+    const seen = join(dir, 'seen.json');
+    writeFileSync(join(dir, 'probe.js'), `require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify([!!process.stdout.isTTY, !!process.stderr.isTTY, process.stdout.columns, process.argv.slice(2)]))`);
+    const exe = join(process.cwd(), 'node_modules', 'electron', 'dist', 'electron.exe');
+    writeFileSync(join(dir, 'probe.cmd'), `@echo off\r\nchcp 65001 >nul\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${exe}" "%~dp0probe.js" %*\r\n`);
+    spawn('cmd.exe', ['/d', '/c', 'start', '""', '/wait', 'cmd', '/d', '/c', 'probe.cmd', '"C:\\a b\\泰山派.iso"'], { cwd: dir, windowsVerbatimArguments: true, stdio: 'ignore' });
+    for (let i = 0; i < 60 && !existsSync(seen); i++) await new Promise((f) => { setTimeout(f, 500); });
+    await new Promise((f) => { setTimeout(f, 200); });
+    const got = existsSync(seen) ? JSON.parse(readFileSync(seen, 'utf8')) : null;
+    check(got?.[0] === true && got[1] === true, `a console is seen as a terminal (${JSON.stringify(got)})`);
+    same(got?.[3]?.[0], 'C:\\a b\\泰山派.iso', 'an argument with a space and Chinese characters arrives whole');
+  }
 
   await run('the person is on the pages, and windows that come and go', {}, async (person) => {
     const { page } = person;

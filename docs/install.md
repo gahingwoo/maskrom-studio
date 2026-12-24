@@ -89,6 +89,8 @@ maskrom-studio status
   **Install command line tool**.
 - Windows zip: the same page shows the full path to use.
 
+What it can do: [Command line](command-line.md).
+
 The same page removes the command again. Do that before you delete the app from
 a DMG or the AppImage.
 

@@ -12,8 +12,10 @@ New:
   starts, where it is or where it stopped, with search and save. The app only
   reads. An assistant can ask for it; you open the port, and you decide
   whether it may read.
-- The command line works beside an assistant, with the new commands `doctor`
-  and `withdraw`.
+- A command line for a terminal and for scripts, also beside an assistant: it
+  looks, plans, asks and waits, with tables or JSON. You start the write in
+  the app:
+  [Command line](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/command-line.md).
 - After an installation, type `maskrom-studio status` in a terminal. On a Mac
   and for the AppImage a button on the page "AI assistant" installs the command.
 - Question marks explain the words a beginner may not know, and the new Help

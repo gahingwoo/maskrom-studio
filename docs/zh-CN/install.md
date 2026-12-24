@@ -75,6 +75,8 @@ maskrom-studio status
 - 用 DMG 安装的 macOS 版和 AppImage：点**帮助**，**AI 助手**，再点**安装命令行工具**。
 - Windows zip 版：同一页面会显示要使用的完整路径。
 
+它能做什么：[命令行](command-line.md)。
+
 在同一页面也可以移除这个命令。删除用 DMG 安装的应用或 AppImage 之前，请先移除它。
 
 ## 更新

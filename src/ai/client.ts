@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 import { explain, type ErrorCode } from './codes';
-import type { Lang } from '../shared/i18n';
+import { LANGS, type Lang } from '../shared/i18n';
 import { lineReader, MAX_ANSWER, NONCE, PROTOCOL, proofText, type Answer, type Challenge, type Failure, type LoginAnswer, type Role, type SessionFile } from './protocol';
 
 export type Reply = { ok: true; result: Record<string, unknown> } | { ok: false; error: Failure };
@@ -21,6 +21,8 @@ export class AppClient {
   private nextId = 1;
   /** The version of the app it is or was connected to. */
   private version: string | null = null;
+  /** The app's language, once it was reached. */
+  private spoken: Lang | null = null;
   /** What the app gave when the person allowed this program: shown again when the connection was lost. Never written down. */
   private pass: string | null = null;
 
@@ -31,6 +33,8 @@ export class AppClient {
     if (this.socket) return Promise.resolve(null);
     return (this.opening ??= this.open().finally(() => { this.opening = null; }));
   }
+
+  language(): Lang | null { return this.spoken; }
 
   /** For "doctor": connects, asks nothing. `running` is null when it cannot be told: the app is closed, or its switch is off. */
   async check(): Promise<{ running: boolean | null; code: ErrorCode | null; version: string | null }> {
@@ -88,7 +92,7 @@ export class AppClient {
         if (step === 'login') {
           const h = m as LoginAnswer;
           step = 'in';
-          if (h.ok) { this.socket = socket; this.version = h.app; }
+          if (h.ok) { this.socket = socket; this.version = h.app; this.spoken = LANGS.find((l) => l === h.lang) ?? null; }
           resolve(h.ok ? null : h.code);
           return;
         }
