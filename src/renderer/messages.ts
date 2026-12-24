@@ -934,7 +934,7 @@ export const MESSAGES: Dict = {
   'review.tools': d('Rockchip Tools', 'Rockchip 工具'),
   'review.charsiu': d('Charsiu Desktop', 'Charsiu Desktop'),
   'review.charsiu.on': d('Installed at the first sign-in ({tag}), no model', '首次登录时安装（{tag}），不带模型'),
-  'review.tick': d('Tick the box at the end of this page to confirm what is erased.', '请在本页末尾勾选，确认会被清除的内容。'),
+  'review.tick': d('Tick the box to confirm what is erased.', '请勾选方框，确认会被清除的内容。'),
   'run.restore': d('Writing {what}', '正在写入 {what}'),
   'run.restore.armbian': d('Armbian image: download, SHA-256, signature, decompress', 'Armbian 映像：下载、SHA-256、签名、解压'),
   'run.restore.factory': d('update.img: MD5', 'update.img：MD5'),

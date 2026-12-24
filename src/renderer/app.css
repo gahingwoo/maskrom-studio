@@ -35,6 +35,8 @@ input, textarea, [contenteditable="true"],
 /* A page is made of steps, and a step of parts; one with nothing to show leaves no gap. */
 .step-parts, .step-part { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); }
 .step-part:empty { display: none; }
+/* A mark without words takes no gap. */
+#s-confirm-page { position: absolute; }
 .step .pf-v6-c-title { font-weight: var(--pf-t--global--font--weight--body--default); }
 .step-lead { color: var(--pf-t--global--text--color--subtle); }
 .muted { color: var(--pf-t--global--text--color--subtle); font-size: var(--pf-t--global--font--size--sm); }
@@ -180,6 +182,8 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 /* The smallest windows: the step's name stands above it already, and everything that counts has to be in sight. */
 @media (max-height: 640px) {
   .step:has(.confirm-body) > .pf-v6-l-stack__item:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  /* The box to tick stands right above it. */
+  #why-tick { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .pf-v6-c-wizard__main-body:has(.confirm-body) { padding-block: var(--pf-t--global--spacer--sm); }
   .pf-v6-c-wizard:has(.confirm-body) .pf-v6-c-wizard__footer { padding-block: var(--pf-t--global--spacer--md); }
   .pf-v6-c-modal-box:has(.confirm-body) { --pf-v6-c-modal-box--MaxHeight: calc(100% - var(--pf-t--global--spacer--lg)); }
