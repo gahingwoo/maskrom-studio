@@ -416,8 +416,9 @@ describe.skipIf(process.platform === 'win32')('the program that reads', () => {
     await p.say(text);
     await until(() => got.length >= Buffer.byteLength(text), 'all of it');
     expect(got.toString()).toBe(text);
-    // A second one is kept out by the system.
-    if (process.getuid!() !== 0) expect(spawnSync(exe, [p.path, '115200'], { input: '' }).status).toBe(10);
+    // A second one is kept out by the system. The pseudo terminals of macOS do not do that (its CI, 2026-12-24); for real
+    // ports Apple's SerialPortSample describes TIOCEXCL as here.
+    if (process.getuid!() !== 0 && process.platform !== 'darwin') expect(spawnSync(exe, [p.path, '115200'], { input: '' }).status).toBe(10);
     r.stop();
     expect((await r.ended).code).toBe(0);
     expect(spawnSync(exe, [p.path, '115200'], { input: '' }).status).toBe(0);
@@ -430,7 +431,8 @@ describe.skipIf(process.platform === 'win32')('the program that reads', () => {
     await p.unplug();
     expect((await r.ended).code).toBe(14);
     expect((await startReader({ command: exe }, '/dev/ttyNOTHERE', 115200, false).ended).code).toBe(12);
-    expect((await startReader({ command: exe }, '/dev/null', 115200, false).ended).code).toBe(13);
+    // No terminal: macOS says "no such device" of it.
+    expect((await startReader({ command: exe }, '/dev/null', 115200, false).ended).code).toBe(process.platform === 'darwin' ? 12 : 13);
     expect((await startReader({ command: exe }, '/etc/hosts', 115200, false).ended).code).toBe(2);
     expect((await startReader({ command: join(dir, 'none') }, '/dev/x', 1, false).ended).code).toBeNull();
     // The app was killed: its end of the pipe is gone, and the port is free again.
