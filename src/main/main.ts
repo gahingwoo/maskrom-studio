@@ -942,9 +942,9 @@ async function localArmbianFile(wc: WebContents, x: LocalArmbian, hash: boolean,
   const dir = join(cacheDir(), 'armbian');
   const name = x.name.replace(/\.xz$/i, '');
   const keep = join(dir, name), from = createHash('sha256').update(JSON.stringify(x.mark)).digest('hex');
-  const done = (k: { size: number; sha256: string }) => ({ path: keep, name, ...k, minBytes: minimumDiskBytes(k.size, x.desktop) });
+  const done = (size: number, sha256: string) => ({ path: keep, name, size, sha256, minBytes: minimumDiskBytes(size, x.desktop) });
   const kept = await readKept(keep, from, progress);
-  if (kept) return done({ size: kept.size, sha256: kept.sha256 });
+  if (kept) return done(kept.size, kept.sha256);
   removeDir(dir);
   await needSpace(cacheDir(), x.imageBytes, 'the Armbian image');
   const out = await decompress(x.path, dir, progress, signal, x.imageBytes).catch((e: unknown) => {
@@ -954,7 +954,7 @@ async function localArmbianFile(wc: WebContents, x: LocalArmbian, hash: boolean,
   await gone();
   await moveFile(out.path, keep);
   noteKept(keep, out, from);
-  return done(out);
+  return done(out.size, out.sha256);
 }
 
 /** Armbian's image for the board, downloaded, checked (SHA-256, signature) and decompressed into the cache; or the person's own file. */

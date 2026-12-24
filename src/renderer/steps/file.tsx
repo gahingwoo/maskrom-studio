@@ -237,12 +237,12 @@ export function LocalNotes({ x }: { x: ArmbianChoice | null }) {
   const other = x.local.otherBoard;
   return (
     <>
-      {!x.local.checked && <Alert isInline variant="info" id="armbian-local-unchecked" title={t('local.checked.none')} />}
       {other && (
         <Alert isInline variant="warning" id="armbian-local-other" title={t('local.other', { file: x.file, other, board: f.board!.name })}>
           <Checkbox id="armbian-local-other-ok" label={t('local.other.ok', { board: f.board!.name })} isChecked={c.otherBoardOk === x.id} onChange={(_e, v) => change({ otherBoardOk: v ? x.id : null })} />
         </Alert>
       )}
+      {!x.local.checked && <Alert isInline variant="info" id="armbian-local-unchecked" title={t('local.checked.none')} />}
     </>
   );
 }

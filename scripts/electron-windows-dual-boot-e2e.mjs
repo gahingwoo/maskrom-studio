@@ -163,6 +163,8 @@ async function runIt(page, end) {
 }
 const downloads = () => armbian.asked.filter((x) => x.startsWith('GET https://dl.armbian.com/lckfb-taishanpi-3m/Trixie_vendor_minimal') && !/\.(sha|asc)$/.test(x) && !/ bytes=\d+-\d+$/.test(x));
 
+/** One of the parts that do not need each other: what breaks off in it does not hide the next. */
+const part = async (what, run) => { try { await run(); } catch (e) { check(false, `${what}: broke off: ${e.stack ?? e.message}`); } };
 /** Every byte of the root file system: what the image has where it is filled, zeros everywhere else. */
 function rootOnBoard(saved, image) {
   const { pages, at, parts } = keptStorage(saved), a = parts.find((p) => p.name === 'Armbian'), root = image.rootLba * 512;
@@ -253,7 +255,7 @@ try {
     if (!/cannot start Armbian from the eMMC/.test(r.text)) console.log(r.text, r.log);
   });
   // Images of this computer beside Windows on the 3M's eMMC: packed, and unpacked with a name of one's own.
-  for (const [what, file] of [['packed', ownXz('Lckfb-taishanpi-3m')], ['a name of one\'s own', ownNamed]]) {
+  for (const [what, file] of [['packed', ownXz('Lckfb-taishanpi-3m')], ['a name of one\'s own', ownNamed]]) await part(what, async () => {
     const kept = await session({ gate: OPEN, own: file }, async (page) => {
       await toReview(page, { own: file });
       const r = await runIt(page, 1500000);
@@ -264,17 +266,18 @@ try {
     check(s.parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA,Armbian', `${what}: the partitions of Windows and Armbian`);
     check(s.at(65536, own.fit.length).equals(Buffer.from(own.fit)), `${what}: its U-Boot is in the firmware's slot, whole`);
     rootOnBoard(kept, own);
-  }
+  });
 
   // One with a separate boot partition: said when it is chosen, with what to do.
-  await session({ gate: OPEN, own: twoParts, lang: 'zh-CN' }, async (page) => {
+  await part('two partitions', () => session({ gate: OPEN, own: twoParts, lang: 'zh-CN' }, async (page) => {
     await toReview(page, { own: twoParts, stopAtImage: true });
     await page.waitForSelector('#armbian-parts');
     const t = await body(page);
     check(/有多个分区/.test(t) && /BOOTSIZE=0/.test(t) && await page.isDisabled(PRIMARY), 'two partitions: refused when it is chosen, with the reason and how to build it');
-  });
+  }));
 
   // The CM5-IO: Windows on the eMMC, this computer's image on the SD card, whole.
+  await part('CM5-IO', async () => {
   const cm5 = await session({ gate: OPEN, own: ownXz('Armsom-cm5-io'), firmware: firmwareCm5, card: true }, async (page) => {
     await toReview(page, { board: 'cm5io', own: ownXz('Armsom-cm5-io'), card: true });
     check(/matches the \.sha beside it/.test(await body(page)), 'CM5-IO: the last page says how the image was checked');
@@ -284,6 +287,7 @@ try {
   });
   check(readFileSync(card).equals(ownBytes), `CM5-IO: the card holds every byte of the image (${ownBytes.length})`);
   check(keptStorage(cm5).parts.map((p) => p.name).join() === 'firmware,WOA-STAGE-BOOT,WOA-STAGE-DATA', 'CM5-IO: only Windows is on the eMMC');
+  });
 } catch (e) {
   console.log(`FAIL: ${e.stack ?? e.message}`);
   failures++;
