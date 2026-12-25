@@ -1,7 +1,7 @@
 // What to do with the board. Which tasks there are and which can be chosen is
 // src/job/offered.ts; here are their words and their groups.
-import type { ReactNode } from 'react';
-import { Alert, AlertActionLink, Content, Form, FormGroup, List, ListItem, Radio } from '@patternfly/react-core';
+import { useContext, type ReactNode } from 'react';
+import { Alert, AlertActionLink, Button, Content, Form, FormGroup, List, ListItem, Radio } from '@patternfly/react-core';
 import { offered, type Task } from '../../job';
 import { firmwareText } from '../../job/erased';
 import { firmwareFeatures } from '../../job/summary';
@@ -10,7 +10,7 @@ import { armbianTargets } from '../../woa/armbian-alone';
 import { hasUefi, hasWindows, type WoaBoard } from '../../woa/boards';
 import { simpleWindowsTarget } from '../../woa/simple-mode';
 import { either, m } from '../../job/say';
-import { Help, withHelp } from '../help';
+import { Help, RepairPageContext, withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { useJobView, type JobView } from '../use-job';
 import { Hint, ListState, type StepProps } from './parts';
@@ -82,6 +82,19 @@ function TierNote() {
   );
 }
 
+/** A page of its own and no job to set up, so it opens at once; here because this is where one looks when Windows does not start. */
+function RepairEntry({ b }: { b: WoaBoard }) {
+  const { t } = useI18n();
+  const open = useContext(RepairPageContext);
+  if (!hasWindows(b)) return null;
+  return (
+    <div className="repair-entry">
+      <Button id="task-repair" variant="link" isInline isDisabled={!open} onClick={() => open?.()}>{t('menu.help.repair')}</Button>
+      <Content component="small" className="muted">{t('repair.lead')}</Content>
+    </div>
+  );
+}
+
 export function TaskStep({ amount }: StepProps) {
   const { t, msg } = useI18n();
   const J = useJobView();
@@ -97,6 +110,7 @@ export function TaskStep({ amount }: StepProps) {
         <Form onSubmit={(e) => e.preventDefault()}>
           <FormGroup role="radiogroup" fieldId="s-task" id="s-tasks" aria-label={t('s.step.what')} isStack>
             {tasks.map((x) => radio(x.task, 's-task', shortWords(b, x.task, J, t), x.on))}
+            {tasks.some((x) => x.task === 'usb-drive') && <RepairEntry b={b} />}
             {hasWindows(b) && f.otherMissing && <Content component="p" id="s-windows-nofw">{t('task.windows.noFw', { project: b.otherUefi?.project ?? '', board: b.name })}</Content>}
           </FormGroup>
         </Form>
@@ -121,6 +135,7 @@ export function TaskStep({ amount }: StepProps) {
           return own.length > 0 && (
             <FormGroup key={g.id} role="radiogroup" fieldId={g.id} label={t(g.label)} {...(g.help ? { labelHelp: <Help id={g.help} /> } : {})} isStack>
               {own.map((x) => radio(x.task, 'task', fullWords(b, x.task, J, t), x.on))}
+              {g.id === 'task-drive' && <RepairEntry b={b} />}
               {/* What the release's image for this board supports (FEATURES.json, or the built-in table for older releases). */}
               {g.id === 'task-fw' && features && <Hint id="fw-features" variant={f.noWindows ? 'warning' : 'default'}>{t('fwFeatures.lead', { tag: f.firmwareTag, list: say(features) })}{f.noWindows ? ` ${t('fwFeatures.noWindows')}` : ''}</Hint>}
               {g.id === 'task-fw' && b.otherUefi?.layout === 'rk356x' && <Hint id="fw-other-limit" variant="warning">{t('fw.other.limit')}</Hint>}

@@ -7,7 +7,7 @@ const d = (en: string, zh: string) => ({ en, 'zh-CN': zh });
 export const USB_DRIVE_MESSAGES: Dict = {
   's.what.usb-drive': d('Open the board\'s storage as a USB drive', '把板子的存储当 U 盘打开'),
   's.after.usb-drive': d('The storage appears on this computer like a USB drive. When you are done, click "Eject safely": the board restarts.', '存储会像 U 盘一样出现在这台电脑上。用完后点“安全弹出”，开发板会重启。'),
-  'ud.desc': d('Copy your files off the board, or repair a system. It also works when Windows or Linux on the board no longer starts. Nothing is erased.', '把文件从板子上拷出来，或修复系统。板子上的 Windows 或 Linux 启动不了时也能用。不会清除任何内容。'),
+  'ud.desc': d('Copy your files off the board. It also works when Windows or Linux on the board no longer starts. Nothing is erased.', '把文件从板子上拷出来。板子上的 Windows 或 Linux 启动不了时也能用。不会清除任何内容。'),
   'ud.later': d('This comes with a later firmware for this board.', '这项功能会随这块开发板以后的固件提供。'),
   'task.group.drive': d('Files on the board', '板子上的文件'),
 

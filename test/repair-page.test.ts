@@ -115,6 +115,12 @@ describe('the page', () => {
     expect(p.text()).toContain('USB disk mode');
     await p.click('#repair-close');
     await p.until(() => p!.$('.pf-v6-c-wizard'), 'the steps');
+    // And where one looks for it: among the things to do with the board.
+    await p.click(mode === 'simple' ? '#s-board-input-tspi3m' : '#board-tspi3m');
+    await p.next();
+    expect(p.$('#task-repair')!.textContent).toBe(MESSAGES['menu.help.repair'].en);
+    await p.click('#task-repair');
+    await p.until(() => p!.$('#repair-connect'), 'the same page');
   });
   it('asks before a driver goes off, says what changes, and has the key in Advanced mode only', async () => {
     p = await openPage({ mode: 'advanced', api: { repairKeep: async () => ({ path: '~/kept/x' }) } });

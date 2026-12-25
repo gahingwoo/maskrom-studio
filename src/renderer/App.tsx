@@ -12,7 +12,7 @@ import { assistantHost } from './assistant-host';
 import { api, Shell, type UiMode } from './common';
 import { ConfirmWindow } from './confirm';
 import { ExternalLink } from './external';
-import { AssistantPageContext, SerialPageContext } from './help';
+import { AssistantPageContext, RepairPageContext, SerialPageContext } from './help';
 import { useI18n } from './i18n';
 import { Leaving, useEnterView } from './motion';
 import { PartitionsView } from './partitions-view';
@@ -147,13 +147,15 @@ export function App() {
   };
 
   const mode = live.ready ? live.c.mode : null;
+  const openRepair = work || updates.busy ? null : () => { setTool(NO_TOOL); setRepair({ board: j.facts.board?.id ?? null, ssh: c.mode === 'advanced' }); };
   useEnterView(front ? (front === 'serial' ? front : 'settings') : work && !out ? (run?.result ? 'ended' : work) : `steps ${mode} ${at.key}`);
   return (
     <AssistantPageContext.Provider value={api.ai ? openAssistantPage : null}>
       <SerialPageContext.Provider value={serial ? openSerialPage : null}>
+      <RepairPageContext.Provider value={openRepair}>
       <JobContext.Provider value={{ ...live, setMode: (m) => { void setMode(m); } }}>
         <Shell onSettings={() => { if (!front || front === 'serial') openPage('general'); }} onHome={goHome} middle={<TaskPill tasks={tasks} />} mode={work || front ? null : mode} onMode={(m) => { void setMode(m); }} onAbout={() => openPage('about')}
-          onRepair={work || front || updates.busy ? null : () => { setTool(NO_TOOL); setRepair({ board: j.facts.board?.id ?? null, ssh: c.mode === 'advanced' }); }}>
+          onRepair={front ? null : openRepair}>
           {assistant.element}
           {serial && <SerialBar serial={serial} here={front === 'serial'} onShow={openSerialPage} />}
           <Leaving>{run?.confirm && !run.result && inSight && said && !assistant.asks && <ConfirmWindow key={lang} facts={said} onGo={() => { void R.answer(true); }} onStop={() => { void R.answer(false); }} />}</Leaving>
@@ -204,6 +206,7 @@ export function App() {
           </Modal>
         </Shell>
       </JobContext.Provider>
+      </RepairPageContext.Provider>
       </SerialPageContext.Provider>
     </AssistantPageContext.Provider>
   );

@@ -9,6 +9,8 @@ import type { HelpId } from './messages-help';
 
 /** Opens the page for an AI assistant; null where there is none. */
 export const AssistantPageContext = createContext<(() => void) | null>(null);
+/** Opens "Repair Windows on the board"; null while something else runs. */
+export const RepairPageContext = createContext<(() => void) | null>(null);
 /** Opens the page "Boot log"; null where there is none. */
 export const SerialPageContext = createContext<(() => void) | null>(null);
 
