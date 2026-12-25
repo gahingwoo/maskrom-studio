@@ -8,6 +8,7 @@
 // The threat model: docs/dev/ai-control-security.md, "The serial log".
 import { cleanText } from '../ai/protocol';
 import { scrub, type Who } from './report';
+import { placeOf } from './serial-send';
 
 /** A line longer than this is cut; what follows on the same line is not given out at all. */
 export const MAX_LINE = 4096;
@@ -21,6 +22,8 @@ const R = '<removed>', U = '<user>', N = '<network>', T = '<typed>';
 /** What the kernel and systemd put before a line, also in the middle of somebody's typing. */
 const STAMP = /^(?:<\d+>)?\[ *\d+\.\d{3,6}\]|^\[ {0,2}(?:OK|FAILED|DEPEND|WARN|INFO|TIME|SKIP|\*[* ]*) {0,2}\] /;
 const STAMP_INSIDE = /\[ *\d+\.\d{3,6}\] /;
+/** Words of a question for a secret in the languages a system may speak. */
+const SECRET_WORDS = /pass(?:word|phrase|wd|code|wort|e\b)|kennwort|mot de passe|contrase|senha|parola|has[łl]o|wachtwoord|l[öo]senord|пароль|парол|パスワード|暗証|암호|비밀번호|密码|口令|密碼|密钥|\bPIN\b|\bOTP\b|\bsecret\b|\btoken\b|\bpsk\b|one-time|(?:verification|security|recovery|access|auth\w*|unlock) ?(?:code|key)|(?:enter|wpa|wep|wi-?fi|network|encryption|private|api) ?key/i;
 /** Lines that come after a password prompt and were not typed. */
 const NOT_TYPED = /^\s*(?:Login incorrect|Last login: |Login timed out|Sorry, try again|su: |passwd: |Welcome to [A-Z]|Linux \S+ \d+\.|Permission denied|Authentication (?:failure|token)|BAD PASSWORD|\S+ login: |(?:DDR|U-Boot|NOTICE:|INFO:|INIT:) ?)/;
 const AFTER_SCREEN = /^(?:<\d+>)?\[ *\d+\.\d{3,6}\]|^(?:DDR |U-Boot |NOTICE: |INFO: )/;
@@ -153,6 +156,9 @@ export function asSeen(raw: string, screen: Screen = { mode: 'off' }): Seen[] {
   return lines;
 }
 
+/** A finished line that was a question for a password: nothing was typed behind it yet. */
+export const wasSecretAsk = (line: string): boolean => /[:：?]\s*$/.test(line) && !STAMP.test(line) && (ASK_SECRET.test(line) || SECRET_WORDS.test(line));
+
 /** Takes a console's output in any pieces and gives back whole lines that are safe to pass on. One for each connection; a closed port ends it. */
 export class ConsoleScrub {
   private rest = '';
@@ -197,12 +203,19 @@ export class ConsoleScrub {
     return /^\s*(?:=>|U-Boot>|SAC>|\S+[#$] )\s*$/.test(s) ? scrub(s, this.who).trim().replace(SHELL, `$1${U}$3`) : null;
   }
 
-  /** The board waits for a password or for the name of a user: only the person answers that. Also when a line of the kernel came between. */
-  asksFor(): 'secret' | 'name' | null {
-    const s = this.skipping ? '' : cleanText(asSeen(this.rest, { ...this.screen }).at(-1)?.text ?? '', MAX_LINE);
-    if (ASK_SECRET.test(s) || VALUE_NEXT.test(s) || /(?:pass(?:word|phrase|wd|code)|\bPIN|secret|token|密码|口令|密碼|密钥)[^:：?>]{0,60}[:：?>]\s*\S*\s*$/i.test(s)) return 'secret';
-    if (ASK_NAME.test(s)) return 'name';
-    return this.next?.what === R && !s.trim() ? 'secret' : this.next?.what === T && !s.trim() ? 'name' : null;
+  /**
+   * What the board waits for that only the person answers: a password, a name to log in, or a question the app does
+   * not know. Null at a prompt it knows, and when nothing is asked. Also when a line of the kernel came between.
+   */
+  asksFor(): 'secret' | 'name' | 'question' | null {
+    if (this.skipping) return 'question';
+    const s = cleanText(asSeen(this.rest, { ...this.screen }).at(-1)?.text ?? '', MAX_LINE);
+    const at = placeOf(s);
+    if (at) return SECRET_WORDS.test(at.rest) && /[:：?]\s*$/.test(at.rest) ? 'secret' : null;
+    if (ASK_SECRET.test(s) || VALUE_NEXT.test(s) || (SECRET_WORDS.test(s) && !/[^.]\.\s*$/.test(s) && !STAMP.test(s))) return 'secret';
+    if (ASK_NAME.test(s) || /(?:login as|benutzer(?:name)?|anmelde\w*|identifiant|utilisateur|usuario|usuário|логин|пользовател\S*|ユーザー\S*|사용자\S*|用户名?|使用者|帳號|账号)[^:：]{0,40}[:：]\s*\S*\s*$/i.test(s)) return 'name';
+    if (!s.trim()) return this.next?.what === R ? 'secret' : this.next?.what === T ? 'name' : null;
+    return /[:：?？]\s*$/.test(s) && !STAMP.test(s) ? 'question' : null;
   }
 
   /** The port was closed: the last, unfinished line, and everything begins anew. */

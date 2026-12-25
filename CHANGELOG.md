@@ -17,8 +17,8 @@ New:
 - Type to the board under the boot log: a line for commands, with Enter, Ctrl+C
   and other keys. Passwords are hidden and not kept.
 - An assistant, or the command line with `maskrom-studio serial send`, may send
-  to the board after you allow it. You see every line before it goes out, and
-  "Stop sending" ends it at once:
+  to the board after you allow it. The app asks you for each line, or only for
+  those that are not plainly harmless, and "Stop sending" ends it at once:
   [Boot log](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/boot-log.md#let-it-send).
 
 ## 0.5.0

@@ -98,7 +98,7 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   SERIAL_SEND_WAITING: { say: ['Nobody has allowed sending to the board yet.', '还没有人允许向开发板发送内容。'], hint: ['Click "Let it send" at the top of the window of Maskrom Studio.', '在 Maskrom Studio 窗口顶部点“允许发送”。'] },
   SERIAL_SEND_REFUSED: { say: ['Sending to the board was refused or stopped in the app.', '应用里拒绝或停止了向开发板发送内容。'], hint: ['Type it yourself on the page "Boot log" (Help menu). Closing and opening the port there lets the command ask again.', '请在“启动日志”页面（“帮助”菜单）自己输入。在那里关闭并重新打开串口后，可以再次请求。'] },
   SERIAL_LINE_REFUSED: { say: ['This line was refused in the app. It was not sent.', '应用里拒绝了这一行，没有发送。'], hint: ['If you want it after all, type it on the page "Boot log" (Help menu).', '如果仍然需要，请在“启动日志”页面（“帮助”菜单）自己输入。'] },
-  SERIAL_AT_LOGIN: { say: ['The board asks for a login name or a password. No program answers that.', '开发板在等登录名或密码，程序不能回答。'], hint: ['Type the name and password yourself on the page "Boot log" (Help menu).', '请在“启动日志”页面（“帮助”菜单）自己输入用户名和密码。'] },
+  SERIAL_AT_LOGIN: { say: ['The board asks for a login name, a password or something the app does not know. No program answers that.', '开发板在等登录名、密码或应用不认识的回答，程序不能代答。'], hint: ['Type the answer yourself on the page "Boot log" (Help menu).', '请在“启动日志”页面（“帮助”菜单）自己输入。'] },
   SERIAL_SEND_BUSY: { hint: ['Try again when the line before is over.', '等上一行结束后再试。'] },
   SERIAL_SEND_DURING_WRITE: { say: ['The app is writing now. Nothing is sent to a board meanwhile.', '应用正在写入，期间不会向开发板发送内容。'], hint: ['Wait for the end: maskrom-studio wait.', '等任务结束：maskrom-studio wait。'] },
   SERIAL_TEXT_REFUSED: { hint: ['Send one line at a time. For keys use --key.', '一次发送一行。按键请用 --key。'] },
