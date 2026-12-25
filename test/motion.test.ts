@@ -15,7 +15,7 @@ it('nothing else starts a movement, and no page has one of its own', () => {
   expect(files.filter(({ s }) => /\bmoveAll\(\)/.test(s)).map((x) => x.f).sort()).toEqual(['main.tsx', 'motion.ts']);
 });
 it('a dialog that is there only while it is asked for goes like every other one', () => {
-  for (const { f, s } of files) for (const m of s.matchAll(/<(Modal|LangModal|ConfirmWindow|ChangeWindow)\b[^>]*/g)) {
+  for (const { f, s } of files) for (const m of s.matchAll(/<(Modal|ConfirmWindow|ChangeWindow)\b[^>]*/g)) {
     // PatternFly takes it away when isOpen turns false; one that is not there at all any more needs <Leaving>.
     if (/isOpen=\{/.test(m[0])) continue;
     const before = s.slice(0, m.index), open = before.lastIndexOf('<Leaving>');

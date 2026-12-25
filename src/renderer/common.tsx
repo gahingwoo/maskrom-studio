@@ -1,7 +1,7 @@
 // Pieces of the page that came from Roxora Imager's App.tsx unchanged but
 // for the names: the shell, step layout, copy blocks and the driver note. Offer changes here back to Roxora Imager.
 import { useContext, useEffect, useState } from 'react';
-import { Alert, Button, ClipboardCopy, CodeBlock, CodeBlockAction, CodeBlockCode, Content, Dropdown, DropdownItem, DropdownList, FormHelperText, HelperText, HelperTextItem, Masthead, Menu, MenuContent, MenuItem, MenuList, MastheadBrand, MastheadContent, MastheadLogo, MastheadMain, Modal, ModalBody, ModalFooter, MenuToggle, ModalHeader, Page, Select, SelectList, SelectOption, Stack, StackItem, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem } from '@patternfly/react-core';
+import { Alert, Button, ClipboardCopy, CodeBlock, CodeBlockAction, CodeBlockCode, Content, Dropdown, DropdownItem, DropdownList, FormHelperText, HelperText, HelperTextItem, Masthead, MastheadBrand, MastheadContent, MastheadLogo, MastheadMain, MenuToggle, Page, Select, SelectList, SelectOption, Stack, StackItem, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem } from '@patternfly/react-core';
 import { CogIcon } from '@patternfly/react-icons/dist/esm/icons/cog-icon';
 import { GlobeIcon } from '@patternfly/react-icons/dist/esm/icons/globe-icon';
 import { QuestionCircleIcon } from '@patternfly/react-icons/dist/esm/icons/question-circle-icon';
@@ -11,7 +11,6 @@ import { CHANNELS, type Channel } from '../shared/channel';
 import { AssistantPageContext, Para, SerialPageContext, withHelp } from './help';
 import { ExternalItem, ExternalLink } from './external';
 import { useI18n } from './i18n';
-import { Leaving } from './motion';
 import { between, LANG_NAMES, LANGS } from '../shared/i18n';
 
 declare global {
@@ -35,8 +34,7 @@ export function Shell({ children, onSettings, onHome, middle, mode, onMode, onAb
   /** Simple or Advanced, shown at md and wider; narrower, Settings has it. */
   mode?: UiMode | null; onMode?: (m: UiMode) => void;
 }) {
-  const { t, lang } = useI18n();
-  const [langOpen, setLangOpen] = useState(false);
+  const { t } = useI18n();
   const masthead = (
     <Masthead display={{ default: 'inline' }}>
       <MastheadMain>
@@ -57,12 +55,7 @@ export function Shell({ children, onSettings, onHome, middle, mode, onMode, onAb
                   <ModeMenu mode={mode} onMode={onMode} />
                 </ToolbarItem>
               )}
-              <ToolbarItem>
-                <Button variant="plain" className="bar-button" icon={<GlobeIcon />} aria-label={t('lang.dialog')} title={t('lang.dialog')}
-                  onClick={() => setLangOpen(true)}>
-                  <span lang={lang}>{LANG_NAMES[lang]}</span>
-                </Button>
-              </ToolbarItem>
+              <ToolbarItem><LangMenu /></ToolbarItem>
               <ToolbarItem><HelpMenu onAbout={onAbout} onRepair={onRepair ?? null} /></ToolbarItem>
               <ToolbarItem>
                 <Button variant="plain" className="bar-button" icon={<CogIcon />} title={t('settings')} onClick={onSettings}>{t('settings')}</Button>
@@ -76,7 +69,6 @@ export function Shell({ children, onSettings, onHome, middle, mode, onMode, onAb
   return (
     <Page masthead={masthead} isContentFilled>
       {children}
-      <Leaving>{langOpen && <LangModal onClose={() => setLangOpen(false)} />}</Leaving>
     </Page>
   );
 }
@@ -107,35 +99,15 @@ function HelpMenu({ onAbout, onRepair }: { onAbout: () => void; onRepair: (() =>
   );
 }
 
-/*
- * The language dialog, as Cockpit's "Display language" (shell-modals.jsx):
- * a small modal with a plain menu of the languages, each in its own
- * language, the current one selected, and Select / Cancel.
- */
-function LangModal({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () => void }) {
+/** The language, as the mode beside it: a menu that names the current one, each in its own language. */
+function LangMenu() {
   const { t, lang, setLang } = useI18n();
-  const [picked, setPicked] = useState(lang);
-  const apply = () => { if (picked !== lang) setLang(picked); onClose(); };
+  const [open, setOpen] = useState(false);
   return (
-    <Modal isOpen={isOpen} variant="small" onClose={onClose} aria-labelledby="lang-dialog-title" id="lang-dialog">
-      <ModalHeader title={t('lang.dialog')} labelId="lang-dialog-title" />
-      <ModalBody>
-        <Menu isPlain isScrollable activeItemId={picked} selected={picked}
-          onSelect={(_e, id) => setPicked(id as typeof lang)}>
-          <MenuContent>
-            <MenuList>
-              {LANGS.map((l) => (
-                <MenuItem key={l} itemId={l} isSelected={picked === l} lang={l}>{LANG_NAMES[l]}</MenuItem>
-              ))}
-            </MenuList>
-          </MenuContent>
-        </Menu>
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="link" onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="primary" onClick={apply}>{t('lang.select')}</Button>
-      </ModalFooter>
-    </Modal>
+    <Select id="lang-menu" isOpen={open} selected={lang} onOpenChange={setOpen} popperProps={{ position: 'end' }} onSelect={(_e, v) => { setOpen(false); setLang(v as typeof lang); }}
+      toggle={(ref) => <MenuToggle ref={ref} id="lang-toggle" className="bar-button" title={t('lang.dialog')} variant="plainText" icon={<GlobeIcon />} isExpanded={open} onClick={() => setOpen(!open)} aria-label={`${t('lang.dialog')}: ${LANG_NAMES[lang]}`}><span lang={lang}>{LANG_NAMES[lang]}</span></MenuToggle>}>
+      <SelectList aria-label={t('lang.dialog')}>{LANGS.map((l) => <SelectOption key={l} id={`lang-${l}`} value={l} isSelected={lang === l} lang={l}>{LANG_NAMES[l]}</SelectOption>)}</SelectList>
+    </Select>
   );
 }
 
