@@ -913,7 +913,7 @@ export const MESSAGES: Dict = {
   's.ready.other': d('Other ways', '其他办法'),
   'usb.back.noHelper': d('The app could not open the board\'s disk on this computer.', '软件无法在这台电脑上打开开发板的磁盘。'),
   'usb.back.linkLost': d('The USB connection to the board was lost.', '与开发板的 USB 连接断开了。'),
-  'usb.back.linkLost.again': d('The USB connection to the board was lost. Plug the cable in again; everything is then written once more.', '与开发板的 USB 连接断开了。请重新插好数据线，随后会全部重新写入。'),
+  'usb.back.linkLost.again': d('The USB connection to the board was lost. Plug the cable in again; the app then writes everything from the start by itself.', '与开发板的 USB 连接断开了。请重新插好数据线，软件随后会自动从头写入。'),
   'usb.back.badWrite': d('Writing over USB failed.', '通过 USB 写入失败。'),
   'usb.back.badWrite.again': d('Writing over USB failed. Everything is written once more.', '通过 USB 写入失败，正在全部重新写入。'),
   'usb.back.slow': d('The USB connection is slower than MaskROM. A USB 3 cable and port are faster.', 'USB 连接比 MaskROM 还慢。使用 USB 3 数据线和接口会更快。'),

@@ -18,6 +18,7 @@ import type { ConfirmFacts } from './confirm';
 import { readyWords } from './ready-steps';
 import { inWords } from './steps/confirm';
 import type { JobView } from './use-job';
+import { tellLines, waitsForHand } from './usb-say';
 import type { RunState } from './use-run';
 import { sentences } from '../shared/i18n';
 
@@ -48,7 +49,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     },
     rows: inWords(j.summary.short.filter(([k]) => (k as { key: string }).key !== 's.confirm.erased'), say).map(([k, v]) => [k, String(v)]), erases: say(j.erased.short),
     drive: f.windowsToDrive ? { min: f.driveMin!, chosen: c.disk } : f.driveTask ? { min: f.listFrom!, chosen: c.drive } : null, minDrive: c.task === 'factory-card' ? c.factory?.cardBytes ?? null : null,
-    aside: run?.drive && !run.result ? { free: true, waits: run.drive.state !== 'wait', text: t(run.drive.state === 'wait' ? 'ud.wait' : run.drive.state === 'open' ? 'ud.person' : 'ud.gone') } : run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: false, text: t(run.usb.tell) } : null,
+    aside: run?.drive && !run.result ? { free: true, waits: run.drive.state !== 'wait', text: t(run.drive.state === 'wait' ? 'ud.wait' : run.drive.state === 'open' ? 'ud.person' : 'ud.gone') } : run?.usb?.back ? { waits: true, text: t('ai.usb.back') } : run?.usb?.tell ? { waits: waitsForHand(run.usb), text: tellLines(run.usb).map((x) => t(x)).reduce(sentences) } : null,
     usesBoard: f.fn !== null, usesFresh: f.fresh, image: f.armbian, imageIds: [...(best ? [best] : []), ...shown.filter((x) => x !== best)],
     takeWindows: J.windows.take, takeArmbian: J.armbian.local.take, localImage: f.localImage ? { id: f.localImage.id, name: f.localImage.file, asked: f.localImage.local?.named?.asked ?? null } : null,
     needsFile: c.task === 'windows' ? 'windows' : f.factoryTask ? 'factory' : null, chooseFile: () => { void (c.task === 'windows' ? J.windows : J.factory).choose(); },

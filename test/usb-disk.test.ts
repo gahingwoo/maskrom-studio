@@ -404,6 +404,15 @@ describe('back to MaskROM', () => {
     expect(told).toContain('usb.back.linkLost.again');
     expect(d.order.filter((x) => x === 20000 * S).length).toBe(2);
   });
+  it('the same in a virtual machine: the lost connection is said before the machine is', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    let lost = false;
+    d.onWrite = (n) => { if (n === 4 && !lost) { lost = true; d.present = false; } };
+    const { r, told } = await run({ disks: () => [d], deps: { virtual: async () => true, sleep: async () => { d.present = true; }, waitMs: 1e9 } });
+    expect(r.ok).toBe(true);
+    // The page keeps the second and puts the third under it: usb-lost.test.ts goes on from here.
+    expect(told.filter((x) => x !== 'usb.rights')).toEqual(['usb.wait.vm', 'usb.back.linkLost.again', 'usb.wait.vm']);
+  });
   it('writes that fail twice: the board is sent to MaskROM, no hand needed', async () => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
     const { fail: no } = await import('../src/rockusb/frames');

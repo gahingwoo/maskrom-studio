@@ -75,7 +75,7 @@ function UsbNote({ usb, board, onCode, onRetry }: { usb: NonNullable<Run['usb']>
       </Card>
     );
   }
-  return usb.tell ? <Alert isInline id="usb-tell" variant={usb.tell.endsWith('.again') ? 'warning' : 'info'} title={t(usb.tell)} /> : null;
+  return usb.tell ? <Alert isInline id="usb-tell" variant={usb.tell.endsWith('.again') ? 'warning' : 'info'} title={t(usb.tell)}>{usb.more && <Content component="p" id="usb-tell-more">{t(usb.more)}</Content>}</Alert> : null;
 }
 
 /** Which of them runs: the first that is not done. They stand in the order they run (use-run.ts), so nothing below it has begun. */
