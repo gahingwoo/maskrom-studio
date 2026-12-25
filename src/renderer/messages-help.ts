@@ -146,7 +146,7 @@ export const HELP_MESSAGES: Dict = {
   'cli.install': d('Install command line tool', '安装命令行工具'),
   'cli.remove': d('Remove command line tool', '移除命令行工具'),
   'cli.install.help.windows': d('Adds {place} to your PATH. No administrator rights are needed.', '把 {place} 加入你的 PATH，不需要管理员权限。'),
-  'cli.install.help.mac': d('Makes the link {place}. macOS may ask for your password.', '创建链接 {place}。macOS 可能会要求输入密码。'),
+  'cli.install.help.mac': d('Makes the link {place}.', '创建链接 {place}。'),
   'cli.install.help.appimage': d('Makes the link {place}.', '创建链接 {place}。'),
   'cli.remove.help': d('Removes {place} only. The app stays.', '只移除 {place}，应用不受影响。'),
   'cli.remove.help@win32': d('Takes {place} out of your PATH. The app stays.', '从 PATH 中移除 {place}，应用不受影响。'),
@@ -156,7 +156,7 @@ export const HELP_MESSAGES: Dict = {
   'cli.machine': d('It was installed for all users. It goes when you uninstall the app.', '它是为所有用户安装的，卸载应用时会一起移除。'),
   'cli.stop.taken': d('{place} exists and is not from Maskrom Studio. It stays as it is; use the full path.', '{place} 已存在，而且不属于 Maskrom Studio，所以不会改动它。请使用完整路径。'),
   'cli.stop.move': d('Drag Maskrom Studio to Applications and open it there first.', '请先把 Maskrom Studio 拖到“应用程序”，再从那里打开。'),
-  'cli.cancelled': d('Cancelled. Nothing was changed.', '已取消，没有做任何改动。'),
+  'cli.terminal': d('This folder needs administrator rights. Copy this line into Terminal and press Return; it asks for your password. Nothing has been changed yet.', '这个文件夹需要管理员权限。请把这一行复制到“终端”并按回车，它会要求输入密码。目前还没有做任何改动。'),
   'cli.failed': d('It did not work: {why}', '没有成功：{why}'),
   'aip.docs': d('More about the AI assistant', '进一步了解 AI 助手'),
 };

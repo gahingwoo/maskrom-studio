@@ -4,8 +4,8 @@
 // shows, and what its button does:
 // - Windows installer: the folder "bin" on the person's PATH (path.ps1, which
 //   the installer and the uninstaller use too).
-// - macOS: a link in /usr/local/bin, with the system's own password window
-//   when that folder is not the person's. Homebrew makes its own link.
+// - macOS: a link in /usr/local/bin; when that folder is not the person's, one
+//   line for a terminal is shown instead. Homebrew makes its own link.
 // - AppImage: a link in ~/.local/bin to a script in the app's data folder.
 // - .deb, .rpm: the package brings the command. Windows zip: the full path.
 // A file of that name that is not ours is never replaced or removed.
@@ -36,7 +36,7 @@ export interface CliPlace {
 }
 
 const runFile: Run = (file, args) => new Promise((done) => {
-  execFile(file, args, { windowsHide: true, encoding: 'utf8', timeout: file.endsWith('osascript') ? 0 : 30_000 }, (e, stdout, stderr) => {
+  execFile(file, args, { windowsHide: true, encoding: 'utf8', timeout: 30_000 }, (e, stdout, stderr) => {
     done({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, out: `${stdout}${stderr}`.trim() || (e?.message ?? '') });
   });
 });
@@ -75,7 +75,8 @@ export async function commandLine(p: CliPlace): Promise<CommandLine | null> {
     const at = linkAt(own);
     const stop = /^\/Volumes\/|\/AppTranslocation\//.test(path) ? 'move' as const : at === null || (at && !at.endsWith(MAC_WRAPPER)) ? 'taken' as const : null;
     const isBrew = p.kind === 'brew' || (!linksTo(own, path) && linksTo(brew, path));
-    return { way: isBrew ? 'brew' : 'mac', state: on ? 'installed' : 'off', path, place: isBrew ? null : own, first: on ? short : `${quoted(path)} status`, stop: isBrew || on ? null : stop };
+    return { way: isBrew ? 'brew' : 'mac', state: on ? 'installed' : 'off', path, place: isBrew ? null : own, first: on ? short : `${quoted(path)} status`, stop: isBrew || on ? null : stop,
+      ...(isBrew ? {} : { terminal: macLines(own, path, !!at) }) };
   }
   if (p.kind === 'deb' || p.kind === 'rpm' || p.kind === 'apt') {
     return { way: 'package', state: 'installed', path: `/usr/bin/${NAME}`, place: null, first: short, stop: null };
@@ -107,16 +108,16 @@ export async function setCommandLine(p: CliPlace, on: boolean): Promise<string |
   return macLink(p, now.place, on);
 }
 
-async function macLink(p: CliPlace, link: string, on: boolean): Promise<string | null> {
+/** The same two things for a terminal, where the person gives the rights: shown when the folder is not theirs. */
+export const macLines = (link: string, target: string, stale: boolean) => ({
+  // Without -f a file of that name stays, whatever it is; only an old link of ours is replaced.
+  on: `sudo mkdir -p ${quoted(dirname(link))} && sudo ln ${stale ? '-sfn' : '-sn'} ${quoted(target)} ${quoted(link)}`, off: `sudo rm ${quoted(link)}` });
+
+function macLink(p: CliPlace, link: string, on: boolean): string | null {
   try {
     // An old link of ours, to a copy of the app that was elsewhere, makes way.
     if (linkAt(link)) rmSync(link);
     if (on) symlinkSync(macWrapper(p), link);
     return null;
-  } catch { /* not this person's folder, or it is missing: the system asks for the password */ }
-  // Looks again as root: only a link goes, never a file.
-  const l = quoted(link);
-  const sh = `if [ -e ${l} ] && [ ! -L ${l} ]; then exit 1; fi; ${on ? `/bin/mkdir -p ${quoted(dirname(link))} && /bin/ln -sfn ${quoted(macWrapper(p))} ${l}` : `/bin/rm -f ${l}`}`;
-  const r = await (p.run ?? runFile)('/usr/bin/osascript', ['-e', `do shell script "${sh.replace(/[\\"]/g, '\\$&')}" with administrator privileges`]);
-  return r.code === 0 ? null : /-128/.test(r.out) ? 'cancelled' : r.out || `exit code ${r.code}`;
+  } catch { return 'terminal'; /* not this person's folder, or it is missing */ }
 }

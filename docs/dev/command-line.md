@@ -9,7 +9,7 @@ its exit code. Without arguments every script opens the window.
 | --- | --- | --- | --- |
 | Windows installer | `bin\maskrom-studio.cmd` (`packaging/cli/windows`) | An entry in the person's own PATH, made by the installer | The uninstaller |
 | Windows zip | The same | Nothing: the page shows the full path | The folder |
-| macOS, DMG | `Contents/Resources/bin/maskrom-studio` (`packaging/cli/macos`) | The button: a link in `/usr/local/bin`, with the system's password window if needed | The button |
+| macOS, DMG | `Contents/Resources/bin/maskrom-studio` (`packaging/cli/macos`) | The button: a link in `/usr/local/bin`; without the rights for it, a line for Terminal | The button |
 | macOS, Homebrew | The same | `binary` in the cask (`scripts/bump-cask.mjs`) | `brew uninstall` |
 | .deb, .rpm | `/usr/bin/maskrom-studio` (`packaging/launcher.sh`) | The package | The package |
 | AppImage | A script in the app's data folder (`src/main/ai-install.ts`) | The button: a link in `~/.local/bin` | The button |

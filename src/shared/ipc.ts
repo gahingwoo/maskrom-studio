@@ -327,10 +327,12 @@ export interface CommandLine {
   first: string;
   /** Why the button cannot do it: something else has the name, or the app is not in its final place. */
   stop: 'taken' | 'move' | null;
+  /** macOS: what the button does, as a line for a terminal, for when the folder is not the person's. */
+  terminal?: { on: string; off: string };
 }
 export interface CommandLineApi {
   state(): Promise<CommandLine | null>;
-  /** The person's click on Install or Remove. `error`: `cancelled`, or the system's own words. */
+  /** The person's click on Install or Remove. `error`: `terminal` (it needs the person's rights: show CommandLine.terminal), or the system's own words. */
   set(on: boolean): Promise<{ now: CommandLine | null; error: string | null }>;
 }
 

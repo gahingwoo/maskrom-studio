@@ -11,15 +11,25 @@ export function CommandLineCard() {
   const [now, setNow] = useState<CommandLine | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The line for a terminal, when the app itself has not the rights for it. */
+  const [line, setLine] = useState<string | null>(null);
   useEffect(() => { api.commandLine?.state().then(setNow).catch(() => {}); }, []);
+  // Back from the terminal: is it done?
+  useEffect(() => {
+    if (!line) return undefined;
+    const look = () => { api.commandLine?.state().then((s) => { if (s && now && s.state !== now.state) { setNow(s); setLine(null); } }).catch(() => {}); };
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [line, now]);
   if (!now) return null;
   const on = now.state !== 'off';
   const set = async () => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setLine(null);
     try {
       const r = await api.commandLine!.set(!on);
       if (r.now) setNow(r.now);
-      setError(!r.error ? null : r.error === 'cancelled' ? t('cli.cancelled') : t('cli.failed', { why: r.error }));
+      if (r.error === 'terminal' && now.terminal) setLine(now.terminal[on ? 'off' : 'on']);
+      else setError(r.error ? t('cli.failed', { why: r.error }) : null);
     } catch (e) { setError(t('cli.failed', { why: (e as Error).message })); } finally { setBusy(false); }
   };
   const help = now.stop ? t(`cli.stop.${now.stop}`, { place: now.place ?? '' })
@@ -40,6 +50,7 @@ export function CommandLineCard() {
             {now.place && <Button id="cli-set" variant="secondary" isDisabled={busy || !!now.stop} isLoading={busy} onClick={() => { void set(); }}>{t(on ? 'cli.remove' : 'cli.install')}</Button>}
             <HelperText><HelperTextItem id="cli-help" variant={error ? 'error' : 'default'}>{error ?? help}</HelperTextItem></HelperText>
           </div>
+          {line && <div id="cli-terminal"><Content component="p">{t('cli.terminal')}</Content><CopyBlock text={line} /></div>}
         </Stack>
       </CardBody>
     </Card>

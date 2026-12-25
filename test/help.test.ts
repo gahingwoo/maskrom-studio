@@ -122,10 +122,10 @@ describe('the page for an AI assistant', () => {
     }
   });
   it('command line: the state, the button, the first command, in both languages', async () => {
-    const off = { way: 'windows' as const, state: 'off' as const, path: 'C:\\m\\bin\\maskrom-studio.cmd', place: 'C:\\m\\bin', first: '& "C:\\m\\bin\\maskrom-studio.cmd" status', stop: null };
+    const off = { way: 'windows' as const, state: 'off' as const, path: 'C:\\m\\bin\\maskrom-studio.cmd', place: 'C:\\m\\bin', first: '& "C:\\m\\bin\\maskrom-studio.cmd" status', stop: null, terminal: { on: 'sudo make it', off: 'sudo take it away' } };
     const on = { ...off, state: 'installed' as const, first: 'maskrom-studio status' };
     const asked: boolean[] = [];
-    let error: string | null = 'cancelled';
+    let error: string | null = 'terminal';
     const say = (k: string, lang: 'en' | 'zh-CN') => MESSAGES[k][lang].replace('{place}', off.place);
     const open_ = async (now: object | null, lang: 'en' | 'zh-CN' = 'en') => {
       const p = await page({ platform: 'win32', lang, api: { commandLine: { state: async () => now as never, set: async (v) => { asked.push(v); return { now: error ? off : v ? on : off, error }; } } } });
@@ -139,7 +139,9 @@ describe('the page for an AI assistant', () => {
     expect(p.$('#command-line code')!.textContent).toBe(off.first);
     expect(asked).toEqual([]);
     await p.click('#cli-set');
-    await p.until(() => p.$('#cli-help')!.textContent?.includes(say('cli.cancelled', 'en')), 'the cancel');
+    // On a Mac without the rights: the line for a terminal, and nothing asks for a password by itself.
+    await p.until(() => p.$('#cli-terminal'), 'the line for a terminal');
+    expect(p.$('#cli-terminal code')!.textContent).toBe('sudo make it');
     error = null;
     await p.click('#cli-set');
     await p.until(() => p.$('#cli-state')!.textContent === say('cli.state.installed', 'en'), 'installed');

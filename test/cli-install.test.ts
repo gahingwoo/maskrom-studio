@@ -78,18 +78,23 @@ describe.runIf(unix)('macOS', () => {
     expect(existsSync(own)).toBe(false);
     expect(ran).toEqual([]);
   });
-  it('asks the system where it may not, with the path quoted twice, and takes a cancel', async () => {
+  it('where it may not, a line for a terminal does the same, and never over a file', async () => {
     const { p, own, ran } = mac();
-    expect(await setCommandLine(p, true)).toBe('cancelled');
-    const script = ran[0][1];
-    expect(script).toMatch(/^do shell script ".*" with administrator privileges$/);
-    // What the shell gets does the same as root: a folder, a link, and never over a file.
-    const sh = script.slice('do shell script "'.length, -'" with administrator privileges'.length).replace(/\\([\\"])/g, '$1').replace('/bin/ln -sfn', 'ln -sfn').replace('/bin/mkdir', 'mkdir');
-    execFileSync('/bin/sh', ['-c', sh]);
+    expect(await setCommandLine(p, true)).toBe('terminal');
+    expect(ran, 'nothing asks for a password by itself').toEqual([]);
+    const { on, off } = (await commandLine(p))!.terminal!;
+    expect(on).toMatch(/^sudo mkdir -p .* && sudo ln -sn /);
+    const sh = (l: string) => spawnSync('/bin/sh', ['-c', l.replace(/sudo /g, '')]).status;
+    expect(sh(on)).toBe(0);
     expect(await commandLine(p)).toMatchObject({ state: 'installed' });
-    execFileSync('rm', [own]); writeFileSync(own, 'mine');
-    expect(spawnSync('/bin/sh', ['-c', sh]).status).toBe(1);
+    expect(sh(off)).toBe(0);
+    expect(await commandLine(p)).toMatchObject({ state: 'off' });
+    writeFileSync(own, 'mine');
+    expect(sh(on)).not.toBe(0);
     expect(readFileSync(own, 'utf8')).toBe('mine');
+    execFileSync('rm', [own]); symlinkSync('/gone/Maskrom Studio.app/Contents/Resources/bin/maskrom-studio', own);
+    expect(sh((await commandLine(p))!.terminal!.on), 'an old link of ours is replaced').toBe(0);
+    expect(await commandLine(p)).toMatchObject({ state: 'installed' });
   });
   it('leaves what is not ours, and does not link to a disk image', async () => {
     const { p, own } = mac();
