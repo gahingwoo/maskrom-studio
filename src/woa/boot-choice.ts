@@ -29,7 +29,7 @@ export const DEFAULT_BOOT_OS = 'DefaultBootOs';
 export const OS_PICKER_TIMEOUT = 'OsPickerTimeout';
 export const DEFAULT_BOOT_WINDOWS = 0;
 export const DEFAULT_BOOT_ARMBIAN = 5;
-export const PICKER_TIMEOUT_DEFAULT = 3;
+export const PICKER_TIMEOUT_DEFAULT = 5;
 
 /** The marker, relative to the ESP's root (backslashes for cmd.exe). */
 export const OS_SETUP_PENDING = 'EFI\\Rockchip\\os-setup-pending';

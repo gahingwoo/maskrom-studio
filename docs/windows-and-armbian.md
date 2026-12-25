@@ -48,7 +48,7 @@ The app stops with nothing written if the firmware cannot start Armbian. Then
 
 ## Choose the system at boot
 
-The board shows a list of systems for 3 seconds. Choose with Up and Down, then
+The board shows a list of systems for 5 seconds. Choose with Up and Down, then
 Enter. Without a key, the default system starts.
 
 - No list? Press Esc during the countdown, open Boot Manager and choose
