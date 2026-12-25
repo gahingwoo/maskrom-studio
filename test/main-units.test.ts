@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
@@ -139,6 +140,46 @@ describe('sudo-prompt on Node.js without util.isObject', () => {
     } finally {
       Object.assign(util, saved);
     }
+  });
+});
+
+// Everything else uses a pretend elevation: on 2026-12-25 a real one started nothing, because the library refuses an
+// `env` without entries. Here the library itself runs; only the program it starts last is ours.
+describe('the real sudo-prompt', () => {
+  const cp = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process');
+  const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
+  const on = async (platform: string, run: () => Promise<void>) => {
+    const was = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...was, value: platform });
+    try { await run(); } finally { Object.defineProperty(process, 'platform', was); vi.restoreAllMocks(); }
+  };
+  it.each(['linux', 'win32', 'darwin'])('%s: the app\'s options pass its checks, and it gets as far as starting something', async (platform) => {
+    const { sudoOptions, loadSudoPrompt } = await import('../src/main/elevate');
+    const sudo = await loadSudoPrompt();
+    // Its own folder in the temporary one goes with the test's.
+    const temp = tempDir('sudo-real-');
+    for (const env of [undefined, {}, { A: '1' }] as Array<Record<string, string> | undefined>) await on(platform, async () => {
+      const started: string[] = [];
+      vi.stubEnv('USER', 'me');
+      for (const k of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(k, temp);
+      vi.spyOn(fs, 'stat').mockImplementation(((_p: string, cb: (e: null, s: object) => void) => cb(null, { size: 9 })) as never);
+      vi.spyOn(cp, 'exec').mockImplementation(((cmd: string, _o: unknown, cb: (e: Error) => void) => { started.push(cmd); setImmediate(() => cb(new Error('no rights in this test'))); return { stdin: { end: () => {} } }; }) as never);
+      const err = await new Promise<Error | undefined>((r) => { sudo.exec("'/opt/x/writer' '--disk-session'", sudoOptions(env), r); });
+      expect(started.length, `${JSON.stringify(env)}: ${String(err)}`).toBeGreaterThan(0);
+      expect(started[0]).toMatch({ linux: /(pkexec|kdesudo).*writer/, win32: /powershell\.exe Start-Process.*runAs/, darwin: /unzip/ }[platform]!);
+      vi.unstubAllEnvs();
+    });
+  });
+  it.skipIf(process.platform !== 'linux')('Linux: every character of a file\'s name arrives, through both shells', async () => {
+    const { sudoPromptElevate } = await import('../src/main/elevate');
+    const dir = tempDir('sudo-'), out = join(dir, 'args.json'), nasty = ["it's", 'a "b" c', '$HOME', '`id`', '$(id)', 'back\\slash', 'x; y & z', '中文 名', '100%'];
+    const real = cp.exec;
+    vi.spyOn(fs, 'stat').mockImplementation(((_p: string, cb: (e: null, s: object) => void) => cb(null, {})) as never);
+    vi.spyOn(cp, 'exec').mockImplementation(((cmd: string, o: object, cb: never) => real(cmd.replace(/"[^"]*pkexec" --disable-internal-agent|"[^"]*kdesudo".*? -- /, ''), o, cb)) as never);
+    try {
+      await sudoPromptElevate(commandLine({ exec: process.execPath, env: {} }, ['-e', `require('fs').writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))`, out, ...nasty]), {});
+    } finally { vi.restoreAllMocks(); }
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(nasty);
   });
 });
 

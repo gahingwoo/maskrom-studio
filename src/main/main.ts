@@ -23,7 +23,7 @@ import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer
 import { isLocalImage, type ArmbianChoice, type DriveWriteRequest, type FactoryChoice } from '../shared/ipc';
 import { sha256OfFile } from './local-image';
 import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
-import { helperLaunch, loadSudoPrompt, runHelper, sudoPromptElevate } from './elevate';
+import { helperLaunch, loadSudoPrompt, runHelper, sudoOptions, sudoPromptElevate } from './elevate';
 import { moveFile, needSpace } from './files';
 import { cleanJobTemps, clearHostBuild } from './work-dirs';
 import { decompress, fetchImage, forgetFile, serveChosen, servedFile, serveFile, serveFileAs } from './images';
@@ -1444,7 +1444,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     // The script runs elevated (UAC); its console goes to a file this process follows.
     const consoleFile = join(dir, 'console.txt');
     writeFileSync(consoleFile, '');
-    let seen = 0;
+    let seen = 0, notStarted = '';
     const timer = setInterval(() => {
       try {
         const text = readFileSync(consoleFile, 'utf8');
@@ -1455,9 +1455,9 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     try {
       const sudo = await loadSudoPrompt();
       await new Promise<void>((resolve, reject) => {
-        sudo.exec(`cmd.exe /c ""${join(dir, 'host-build.cmd')}" > "${consoleFile}" 2>&1"`, { name: 'Maskrom Studio' },
+        sudo.exec(`cmd.exe /c ""${join(dir, 'host-build.cmd')}" > "${consoleFile}" 2>&1"`, sudoOptions(),
           (err: Error | undefined) => (err ? reject(err) : resolve()));
-      }).catch(() => { /* the log says what happened */ });
+      }).catch((e: unknown) => { notStarted = String((e as Error)?.message ?? e); /* once it runs, its log says what happened */ });
     } finally {
       clearInterval(timer);
     }
@@ -1466,7 +1466,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
     rmSync(join(dir, 'unattend.xml'), { force: true });
     rmSync(join(dir, 'woa-autologon.ps1'), { force: true });
     if (!/WOA-HOST-BUILD-OK/.test(log)) {
-      return { ok: false, reason: 'host.failed', detail: log.split(/\r?\n/).slice(-30).join('\n') };
+      return { ok: false, reason: 'host.failed', detail: log.trim() ? log.split(/\r?\n/).slice(-30).join('\n') : notStarted };
     }
     built = true;
     const missing = (() => { try { return readFileSync(join(dir, 'host-build.log.left.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim()); } catch { return []; } })();

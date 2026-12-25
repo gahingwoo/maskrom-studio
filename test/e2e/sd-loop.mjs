@@ -26,8 +26,8 @@ import { join, resolve } from 'node:path';
 
 const root = resolve('.');
 const work = mkdtempSync(join(tmpdir(), 'sd-e2e-'));
-await build({ entryPoints: ['src/main/elevate.ts'], bundle: true, platform: 'node', format: 'esm', outfile: join(work, 'elevate.mjs'), logLevel: 'warning' });
-const { helperLaunch, runHelper } = await import(join(work, 'elevate.mjs'));
+await build({ entryPoints: ['src/main/elevate.ts'], bundle: true, platform: 'node', format: 'esm', outfile: join(work, 'elevate.mjs'), banner: { js: "import { createRequire as cr } from 'node:module'; const require = cr(import.meta.url);" }, logLevel: 'warning' });
+const { helperLaunch, runHelper, sudoPromptElevate } = await import(join(work, 'elevate.mjs'));
 await build({ stdin: { contents: "export * from './src/main/drive-ids'; export * from './src/shared/drive-id';", resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: join(work, 'ids.mjs'), logLevel: 'warning' });
 const { packDriveId, readDriveIds } = await import(join(work, 'ids.mjs'));
 // Inside the checkout, so that etcher-sdk is found.
@@ -56,6 +56,8 @@ const loop = sh('sudo', ['losetup', '-f', '--show', backing]);
 console.log(`loop device ${loop}`);
 
 function elevateWith(extraEnv) {
+  // REAL_ELEVATE: as the app does it, sudo-prompt and pkexec, with a polkit rule that says yes (ci.yml).
+  if (process.env.REAL_ELEVATE) return (cmd, env) => sudoPromptElevate(Object.keys(extraEnv).length ? `env ${Object.entries(extraEnv).map(([k, v]) => `${k}=${v}`).join(' ')} ${cmd}` : cmd, env);
   return (cmd, env) => new Promise((resolveP, reject) => {
     const vars = Object.entries({ ...env, ...extraEnv }).map(([k, v]) => `${k}=${v}`);
     const p = spawn('sudo', ['env', ...vars, 'sh', '-c', cmd], { stdio: ['ignore', 'inherit', 'inherit'] });

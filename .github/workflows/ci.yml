@@ -644,6 +644,15 @@ jobs:
         run: node test/e2e/packed-jobs.mjs
       - name: The writer as the helper for the board as a USB disk
         run: node test/e2e/disk-session-linux.mjs
+      # The rights asked for as in the app: sudo-prompt and pkexec, not sudo. A polkit rule gives the answer.
+      - name: The same two through pkexec, as the app starts the writer
+        env: { REAL_ELEVATE: '1' }
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq pkexec polkitd
+          echo 'polkit.addRule(function (a) { if (a.id === "org.freedesktop.policykit.exec") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-ci.rules
+          sudo systemctl restart polkit
+          node test/e2e/sd-loop.mjs
+          node test/e2e/disk-session-linux.mjs
 
   rawdisk-win:
     name: Disk helper on Windows ${{ matrix.arch }}, against a virtual disk
@@ -671,6 +680,8 @@ jobs:
           node --input-type=module -e "import { buildRawdisk } from './scripts/lib/rawdisk-win.mjs'; buildRawdisk('build-res/writer/maskrom-studio-rawdisk.exe');"
       - name: Refusals, volume locks, protected regions, read back
         run: node scripts/rawdisk-win-check.mjs
+      - name: Administrator rights asked for as in the app, and a write to a virtual disk with them
+        run: node scripts/elevate-win-check.mjs
       - name: The reader of the boot log compiles
         run: node scripts/build-serial.mjs
 

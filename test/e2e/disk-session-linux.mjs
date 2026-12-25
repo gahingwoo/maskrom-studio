@@ -9,7 +9,7 @@ import { exec, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-await build({ stdin: { contents: "export * from './test/fake-usb-disk'; export * from './src/usbdisk/contract'; export * from './src/usbdisk/frames'; export * from './src/rockusb/frames'; export { elevatedDiskHelper } from './src/main/disk-helper'; export { NoRights } from './src/main/usb-disk';", resolveDir: process.cwd(), loader: 'ts' },
+await build({ stdin: { contents: "export * from './test/fake-usb-disk'; export * from './src/usbdisk/contract'; export * from './src/usbdisk/frames'; export * from './src/rockusb/frames'; export { sudoPromptElevate } from './src/main/elevate'; export { elevatedDiskHelper } from './src/main/disk-helper'; export { NoRights } from './src/main/usb-disk';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'cjs', platform: 'node', outfile: resolve('build/e2e/kit.cjs'), external: ['drivelist', 'etcher-sdk', '@balena/sudo-prompt'], logLevel: 'warning' });
 const kit = createRequire(import.meta.url)(resolve('build/e2e/kit.cjs'));
 let failures = 0;
@@ -17,7 +17,8 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); i
 const why = async (p) => { try { kit.answerData(await p); return null; } catch (e) { return e.message; } };
 const launch = () => ({ exec: resolve('build-res/writer/maskrom-studio-writer'), env: {} });
 let ended = false;
-const elevate = (cmd, env) => new Promise((r, no) => { exec(cmd, { env: { PATH: process.env.PATH, HOME: process.env.HOME } }, (e, _out, err) => { ended = true; if (err) console.log(`helper: ${err.trim()}`); if (e) no(e); else r(); }); });
+// REAL_ELEVATE: sudo-prompt and pkexec as in the app, with a polkit rule that says yes (ci.yml).
+const elevate = process.env.REAL_ELEVATE ? (cmd, env) => kit.sudoPromptElevate(cmd, env).finally(() => { ended = true; }) : (cmd, env) => new Promise((r, no) => { exec(cmd, { env: { PATH: process.env.PATH, HOME: process.env.HOME } }, (e, _out, err) => { ended = true; if (err) console.log(`helper: ${err.trim()}`); if (e) no(e); else r(); }); });
 
 const h = await kit.elevatedDiskHelper({ launch, elevate });
 const disks = execFileSync('lsblk', ['-dnpo', 'NAME'], { encoding: 'utf8' }).split('\n').filter(Boolean);

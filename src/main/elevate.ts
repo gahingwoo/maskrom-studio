@@ -150,11 +150,20 @@ export async function loadSudoPrompt(): Promise<{ exec: Function }> {
   return ((m as { default?: unknown }).default ?? m) as { exec: Function };
 }
 
+/** What sudo-prompt takes: it refuses an `env` without entries, and then starts nothing. */
+export const sudoOptions = (env: Record<string, string> = {}): { name: string; env?: Record<string, string> } => ({ name: 'Maskrom Studio', ...(Object.keys(env).length ? { env } : {}) });
+
+/**
+ * On Linux sudo-prompt puts the command between double quotes for one more shell and only looks after the double
+ * quotes in it: a dollar sign, a backtick or a backslash in the name of a file would be that shell's.
+ */
+export const forSudoPrompt = (cmd: string, platform: string = process.platform): string => (platform === 'linux' ? cmd.replace(/[\\$`]/g, '\\$&') : cmd);
+
 /** sudo-prompt, wrapped in a promise. */
 export async function sudoPromptElevate(cmd: string, env: Record<string, string>): Promise<void> {
   const sudo = await loadSudoPrompt();
   await new Promise<void>((resolve, reject) => {
-    sudo.exec(cmd, { name: 'Maskrom Studio', env }, (err: Error | undefined) => {
+    sudo.exec(forSudoPrompt(cmd), sudoOptions(env), (err: Error | undefined) => {
       if (err) reject(err); else resolve();
     });
   });
