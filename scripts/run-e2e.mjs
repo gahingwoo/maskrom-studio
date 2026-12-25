@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const SECONDS = {
   maskrom: 21, woa: 11, rock4d: 18, 'rock4d-hybrid': 23, 'rock4d-armbian': 32, 'rock4d-simple': 8, 'simple-firmware': 79,
   'cm5io-hybrid': 27, 'tspi1m-armbian': 45, 'tspi1m-windows': 54, tspi4m: 2, 'release-lists': 20, retry: 52, rockusb: 62,
-  'usb-disk': 29, 'windows-emmc': 20, 'maskrom-off': 80, drivers: 7, scroll: 19, 'setup-pickers': 6, layout: 190, home: 40, motion: 15, 'motion-choices': 290, drop: 40,
+  'usb-disk': 29, 'windows-emmc': 20, 'maskrom-off': 80, drivers: 7, scroll: 19, 'setup-pickers': 6, layout: 190, home: 40, motion: 15, 'motion-choices': 400, drop: 40,
 };
 /** What one needs besides: Armbian's pretend image unpacks to 4.5 GiB by itself, 512 MiB do here. */
 const ENV = { 'windows-dual-boot': { ROOT_MIB: '512' } };

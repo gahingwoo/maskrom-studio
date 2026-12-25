@@ -126,6 +126,22 @@ export function auditLayout({ loose = false } = {}) {
     say('stuck to its neighbour', a.el, `${gap.toFixed(1)} to ${name(b.el)}`);
   }
 
+  // Lists of facts: a question mark beside its name, one line for a name, and one column of values for all lists of a page.
+  const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter((q) => q.width > 1 && q.height > 4).map((q) => Math.round((q.top + q.bottom) / 2 / 12))).size; };
+  const values = new Map();
+  for (const dl of elements.filter((el) => el.matches('.pf-v6-c-description-list.pf-m-horizontal'))) for (const g of dl.querySelectorAll('.pf-v6-c-description-list__group')) {
+    const term = g.querySelector('dt'), value = g.querySelector('dd'), help = term?.querySelector('.help');
+    if (!term || !value || !seen(term)) continue;
+    const text = term.querySelector('.name-help, .pf-v6-c-description-list__text') ?? term, r = term.getBoundingClientRect(), v = value.getBoundingClientRect(), beside = v.top < r.bottom - 4;
+    if (help) { const h = help.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(text); const f = t.getClientRects()[0]; if (f && Math.abs((h.top + h.bottom) / 2 - (f.top + f.bottom) / 2) > 10) say('a question mark away from its name', term); }
+    if (!loose && innerWidth >= 900 && beside && lines(text) > 1) say('a name on several lines', term);
+    if (beside) { const box = dl.closest('.confirm-body, .settings-panel') ?? dl; values.set(box, [...(values.get(box) ?? []), [v.left, term]]); }
+  }
+  for (const list of values.values()) { const x = Math.min(...list.map(([l]) => l)); const other = list.find(([l]) => l - x > 0.6); if (other) say('values in two columns', other[1], `${x.toFixed(1)} and ${other[0].toFixed(1)}`); }
+  // The page has most of the window beside the steps' names.
+  const main = document.querySelector('.pf-v6-c-wizard__main-body'), whole = document.querySelector('.pf-v6-c-wizard');
+  if (main && whole && seen(main) && main.getBoundingClientRect().width < whole.getBoundingClientRect().width * 0.72) say('little room for the page', main, `${Math.round(main.getBoundingClientRect().width)} of ${Math.round(whole.getBoundingClientRect().width)}`);
+
   // The mark of a link that opens in the browser stays with the last letter.
   for (const el of elements) if (el.matches('.external.pf-m-inline')) {
     const words = el.querySelector('.pf-v6-c-button__text'), last = [...(words?.getClientRects() ?? [])].at(-1), mark = el.querySelector('svg')?.getBoundingClientRect();

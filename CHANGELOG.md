@@ -118,6 +118,12 @@ Safer:
 
 Fixed:
 
+- While a job runs, the page lists its steps in the order they run: a tick for
+  what is done, the bar and the time left for what runs now. The bar moves
+  evenly.
+- The confirmation is wider and shorter: each fact once, names on one line, and
+  the steps at the left take less room.
+- The language is chosen from a menu in the top bar.
 - Everything that comes or goes on a page moves in the same way in both
   directions.
 - After a run the page says first how it ended and what to do next, then how far

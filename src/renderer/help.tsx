@@ -29,3 +29,5 @@ export const Para = ({ id, className, children }: { id?: string; className?: str
 
 /** A text with its question mark. */
 export const withHelp = (text: ReactNode, id: HelpId): ReactNode => <>{text}{typeof text === 'string' ? between(text) : ' '}<Help id={id} /></>;
+/** The name of a fact with its question mark: the two are never on different lines. */
+export const nameWithHelp = (text: string, id: HelpId): ReactNode => <span className="name-help">{withHelp(text, id)}</span>;

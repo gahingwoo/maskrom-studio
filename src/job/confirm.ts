@@ -177,7 +177,7 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const place = m(c.dest === 'nvme' && f.windowsToDrive || task === 'stick' ? 'cf.drive' : 'cf.card');
   const places: Text[] = [...(onBoard ? [the(storage)] : []), ...(f.windowsToDrive ? [place] : []), ...(nvmeInBoard ? own : []), ...(f.hybridSd && !(f.windowsToDrive && place.key === 'cf.card') ? [m('cf.card')] : []), ...(oneDrive ? [place] : [])];
   // The first lines say these already.
-  const said = simple ? ['s.confirm.board', 's.confirm.file', 's.confirm.version', 's.confirm.time'] : ['review.board'];
+  const said = simple ? ['s.confirm.board', 's.confirm.what', 's.confirm.file', 's.confirm.version', 's.confirm.time', ...(f.hybridSd ? [] : ['s.confirm.where'])] : ['review.board'];
   const page = (simple ? shortSummary(c, w, f) : fullSummary(c, w, f)).filter(([k]) => !said.includes((k as Msg).key));
   return {
     board: { board: board.name }, where: join(nvmeInBoard ? [...cards, ...own] : [...own, ...cards], ', '), title: !read && f.installsOrUpdates ? m('s.erase.depends.title') : null, lost, erases: !replaces, installs, ...(named.length ? { files: named } : {}), time, warnings,

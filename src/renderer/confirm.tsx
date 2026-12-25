@@ -9,7 +9,7 @@ import {
 import { CopyIcon } from '@patternfly/react-icons/dist/esm/icons/copy-icon';
 import { cleanText } from '../ai/protocol';
 import { copyText } from './common';
-import { withHelp } from './help';
+import { nameWithHelp } from './help';
 import { useI18n } from './i18n';
 import { oncePerName, shortPath, type Row } from './confirm-facts';
 
@@ -51,7 +51,7 @@ export function Rows({ rows, compact }: { rows: Row[]; compact?: boolean }) {
   return (
     <DescriptionList isHorizontal isCompact={compact}>
       {rows.map(([k, v, help]) => (
-        <DescriptionListGroup key={k}><DescriptionListTerm>{help ? withHelp(k, help) : k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
+        <DescriptionListGroup key={k}><DescriptionListTerm>{help ? nameWithHelp(k, help) : k}</DescriptionListTerm><DescriptionListDescription>{v}</DescriptionListDescription></DescriptionListGroup>
       ))}
     </DescriptionList>
   );

@@ -140,8 +140,6 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
   .update-notice .pf-v6-c-alert { --pf-v6-c-alert--PaddingBlockStart: var(--pf-t--global--spacer--sm); --pf-v6-c-alert--PaddingBlockEnd: var(--pf-t--global--spacer--sm); }
   .pf-v6-c-wizard { --pf-v6-c-wizard__toggle--PaddingBlockStart: var(--pf-t--global--spacer--md); --pf-v6-c-wizard__toggle--PaddingBlockEnd: var(--pf-t--global--spacer--md);
     --pf-v6-c-wizard__footer--PaddingBlockStart: var(--pf-t--global--spacer--md); --pf-v6-c-wizard__footer--PaddingBlockEnd: var(--pf-t--global--spacer--md); }
-  /* What is missing stands beside the buttons. */
-  .next-footer { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: var(--pf-t--global--spacer--md); }
 }
 
 /* The Windows setup form: fields at a readable width. */
@@ -163,7 +161,12 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
 
 /* Movement: PatternFly's times and curves, for what it changes at once. motion.ts has what needs a script; with "reduce
    motion" PatternFly's own switch (pf-v6-m-no-motion) ends all of it. */
-.pf-v6-c-progress__indicator { transition: width var(--pf-t--global--motion--duration--md) var(--pf-t--global--motion--timing-function--default); }
+/* The bar of a job goes on evenly to the last value that was reported, never beyond it. */
+.pf-v6-c-progress__indicator { transition: width var(--pf-t--global--motion--duration--3xl) linear; }
+.job-now .pf-v6-c-progress__indicator { width: var(--exact) !important; }
+.job-steps { --pf-v6-c-progress-stepper--m-vertical__step-main--MarginBlockEnd: var(--pf-t--global--spacer--md); }
+.job-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--md); font-variant-numeric: tabular-nums; }
+.job-now > .pf-v6-c-progress { grid-column: 1 / -1; --pf-v6-c-progress--GridGap: 0; }
 .pf-v6-c-wizard__nav-link, .pf-v6-c-wizard__nav-link::before, .pf-v6-c-wizard__nav-link-main { transition: background-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default), color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
 .pf-v6-c-menu { transition: opacity var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--decelerate); }
 @starting-style { .pf-v6-c-menu { opacity: 0; } }
@@ -263,13 +266,28 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 /* What an assistant or the command line called (assistant.tsx). */
 .ai-calls { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm); }
 
+/* What is missing stands beside the buttons, a box to tick above both: the page keeps the height. */
+.next-footer { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md); }
+.start-footer > .pf-v6-c-check { flex: 0 0 100%; }
+.pf-v6-c-wizard { --pf-v6-c-wizard__footer--PaddingBlockStart: var(--pf-t--global--spacer--md); --pf-v6-c-wizard__footer--PaddingBlockEnd: var(--pf-t--global--spacer--md); }
+/* The steps' names take what they need and the page gets the rest; the one that is open is marked as wide as its name. */
+.pf-v6-c-wizard { --pf-v6-c-wizard__nav--lg--Width: 13rem; }
+.pf-v6-c-wizard__nav-link-main { flex: 0 1 auto; }
+/* What scrolls away fades out instead of being cut off at the edge. At rest there is only empty room under it. */
+.pf-v6-c-wizard__main { mask-image: linear-gradient(to bottom, transparent, #000 .75rem, #000 calc(100% - .75rem), transparent); }
+
+/* Lists of facts: the names in one column of the same width in every list of a page, each on one line with its question
+   mark; where that leaves too little, the names stand above. */
+.name-help { white-space: nowrap; }
+:is(.step, .pf-v6-c-modal-box) .pf-v6-c-description-list.pf-m-horizontal { --pf-v6-c-description-list--m-horizontal__term--width: 10rem; }
+@media (max-width: 40rem) { :is(.step, .pf-v6-c-modal-box) .pf-v6-c-description-list.pf-m-horizontal .pf-v6-c-description-list__group { grid-template-columns: minmax(0, 1fr); row-gap: 0; } }
+
 /* The question before a write (confirm.tsx): the box to tick on its own line above the two buttons, both always in sight. */
 .confirm-title:focus, .confirm-title:focus-visible { outline: none; }
 .confirm-footer { flex-wrap: wrap; row-gap: var(--pf-t--global--spacer--md); }
 .confirm-footer > .pf-v6-c-check { flex: 0 0 100%; }
 .confirm-buttons { display: flex; gap: var(--pf-t--global--spacer--md); }
 .confirm-body { --pf-v6-l-stack--m-gutter--Gap: var(--pf-t--global--spacer--lg); }
-.confirm-facts .pf-v6-c-description-list { --pf-v6-c-description-list--m-horizontal__term--width: 7rem; }
 .confirm-body .pf-v6-c-description-list__description, .confirm-body .pf-v6-c-alert__description { overflow-wrap: anywhere; }
 
 /* The smallest windows: the step's name stands above it already, and everything that counts has to be in sight. */

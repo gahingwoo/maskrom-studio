@@ -42,7 +42,7 @@ export const FLOW_MESSAGES: Dict = {
   'cf.checked.usb': d('With the board as a USB disk everything is read back and compared. If the app has to change to MaskROM:', '开发板显示为 U 盘时，写入的全部内容都会读回比较。如果应用只能改用 MaskROM：'),
   'cf.checked.useUsb': d('To have everything read back, choose "Automatic" under "How to write": this board can be written as a USB disk.', '想全部读回，请在“写入方式”里选“自动”：这块板可以作为 U 盘写入。'),
   'cf.checked.full': d('Everything written is read back and compared.', '写入的内容全部读回比较。'),
-  'cf.backup': d('Copy of the old settings', '旧设置的副本'),
+  'cf.backup': d('Old settings', '旧设置的副本'),
   'cf.backup.copy': d('Copy the path', '复制路径'),
   'cf.drivers.missing': d('{list}: no driver yet in this install.', '{list}：这次安装还没有驱动。'),
   'cf.drivers.more': d('{n} devices have no driver in this install. Details lists them.', '有 {n} 个设备在这次安装里没有驱动，见“详细信息”。'),

@@ -137,7 +137,7 @@ async function simple() {
   await page.click('#update-cancel'); await page.waitForSelector('#update-result'); await look('settings, about, cancelled');
   // Narrow, the tabs fold into one line; unfolded.
   await size(720, 640); await page.click('.pf-v6-c-tabs__toggle-button button'); await look('settings, tabs unfolded'); await page.click('#settings-back');
-  await bar(LANGUAGE); await page.waitForSelector('#lang-dialog'); await look('language'); await close();
+  await page.click('#lang-toggle'); await page.waitForSelector('#lang-en'); await look('language'); await page.keyboard.press('Escape');
   await page.click('#help-toggle'); await page.click('#help-assistant'); await page.waitForSelector('#ai-clients'); await page.click('label[for="set-ai"]'); await page.waitForSelector('#ai-say');
   await look('AI assistant'); await page.click('#ai-config button'); await page.click('#ai-skill button'); await look('AI assistant, by hand'); await page.click('label[for="set-ai"]'); await page.click('#settings-back');
   await page.click('#help-toggle'); await page.waitForSelector('#help-about'); await look('help menu'); await page.keyboard.press('Escape');

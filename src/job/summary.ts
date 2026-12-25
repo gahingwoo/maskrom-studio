@@ -138,9 +138,10 @@ export function shortSummary(c: Choices, w: World, f: Facts): Row[] {
     ...localRow(f),
     ...(f.keepOffered ? [[m('armbian.boot'), [m(f.keep ? 'armbian.boot.keep' : f.armbianTo === 'drive' ? 'armbian.boot.card' : 'armbian.boot.replace'),
       ...(f.keepSd ? ['. ', m('armbian.boot.keep.windows')] : [])]] as Row] : []),
-    [m('s.confirm.erased'), erasedShort(c, w, f)],
+    // The storage is named in the first line of the question; what it is, is explained here.
+    task === 'windows' && !f.hybridSd ? [m('s.confirm.erased'), erasedShort(c, w, f), 'storage'] : [m('s.confirm.erased'), erasedShort(c, w, f)],
     [m('s.confirm.checked'), checkedHow(c, f)],
-    ...(task === 'windows' ? [[m('setup.updates'), m('review.updates.off')] as Row] : []),
+    ...(task === 'windows' ? [[m('review.updates'), m('review.updates.off')] as Row] : []),
     ...(task === 'windows' ? [[m('s.confirm.time'), m(f.windowsToDrive ? 's.time.windows.drive' : 's.time.windows')] as Row]
       : task === 'armbian' && f.armbian ? [[m('s.confirm.time'), f.localImage ? m('cf.time.bar') : m('s.time.armbian', { size: sizeWords(f.armbian.size) })] as Row] : []),
     ...(ADVANCED_NAMES[task] ? [] : [[m('s.confirm.after'), [target ? firmwareText(board, target, 'done') : m(task === 'windows' && f.windowsToDrive ? 's.after.windows.drive' : f.keepSd ? 's.after.armbianKeepSd' : f.keep ? 's.after.armbianKeep'
@@ -161,7 +162,7 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
     [m('review.setup'), f.skipSetup ? m('review.setup.skip', { user: c.account.user, auto: c.account.autoLogonAlways ? m('review.setup.auto') : '' }) : m('review.setup.oobe')],
     ...(f.skipSetup ? [[m('review.intl'), m('review.intl.value', { locale: c.account.locale || m('setup.locale.none'), keyboard: c.account.keyboard || c.account.locale || m('setup.locale.none'),
       zone: c.account.timeZone || m('setup.timezone.none') })] as Row] : []),
-    [m('setup.updates'), m(f.skipUpdates ? 'review.updates.off' : 'review.updates.on')],
+    [m('review.updates'), m(f.skipUpdates ? 'review.updates.off' : 'review.updates.on')],
     [m('review.ssh'), c.ssh ? m('review.ssh.on', { key: c.sshKey.trim() ? m('review.ssh.key') : '' }) : m('review.ssh.off')],
     [m('review.drivers'), [m(f.packageThere ? 'review.drivers.package' : 'review.drivers.value', { label, file: f.driverRelease?.file ?? r?.winpe?.drivers?.file ?? '', extra: c.drivers ? m('review.drivers.extra', { name: c.drivers.name }) : '' }),
       f.driverNotice === 'warn' ? m('review.drivers.win10') : '', f.optionalDrivers.length ? m('review.drivers.optional', { list: f.optionalDrivers.join(', ') }) : '',

@@ -72,7 +72,7 @@ function StartFooter({ onStart, wait }: { onStart: () => void; /** Why nothing c
   const { c, j, change, say } = useJobView();
   return (
     <WizardFooterWrapper>
-      <Stack hasGutter>
+      <Stack hasGutter className="next-footer start-footer">
         {j.facts.erases && j.question && <Checkbox id={c.mode === 'simple' ? 's-understand' : 'review-understood'} label={say(j.question.tick)} isChecked={c.understood} onChange={(_e, v) => change({ understood: v })} />}
         {wait !== null ? <Content component="p" className="footer-note" id="start-wait">{wait}</Content> : j.start.why !== null && <Content component="p" className="footer-note" {...(j.missing[0].id === 'tick' ? { id: 'why-tick' } : {})}>{say(j.start.why)}</Content>}
         <ActionList>
