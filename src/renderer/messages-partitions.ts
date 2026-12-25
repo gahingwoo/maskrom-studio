@@ -69,7 +69,6 @@ export const PARTITION_MESSAGES: Dict = {
   'parts.start.erase': d('Erase {target}', '清除{target}'),
   'parts.quick': d('Only the first {size}', '只清除开头 {size}'),
   'parts.quick.desc': d('Much faster. The file system is gone, but data behind it could still be recovered.', '快得多。文件系统会消失，但后面的数据仍有可能被恢复。'),
-  'parts.file.choose': d('Choose a file', '选择文件'),
   'parts.file.checking': d('Checking the file', '正在检查文件'),
   'parts.file.help': d('An unpacked image, such as boot.img or rootfs.img. Android sparse images are unpacked while writing.', '未压缩的映像，例如 boot.img 或 rootfs.img。Android sparse 映像会在写入时展开。'),
   'parts.file.what': d('{name}, {size}: {what}', '{name}，{size}：{what}'),

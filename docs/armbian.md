@@ -48,8 +48,8 @@ For an image you downloaded already, or built yourself: `.img.xz`, or `.img`
 unpacked.
 
 1. Turn on **Advanced** mode, choose the board, then **Armbian**.
-2. In the list choose the last row, **An image file on this computer**, then
-   **Choose a file**. The list does not have to load for this.
+2. Under **Armbian from**, choose **A file on this computer**. Then drop the file
+   on the page or click **Choose a file**.
 3. Go on as above.
 
 Keep Armbian's `.sha` or `.asc` file in the same folder, if you have it: the app

@@ -67,6 +67,7 @@ import { hashWindowsImage, type WindowsImage } from './windows-image';
 import { heavy, watchLoop } from './heavy';
 import { dropExtras, holdExtras, packExtras } from './extras-store';
 import { ARMBIAN_PATH, ARMBIAN_RULE, ISO_PATH, IsoPathError, isoFile } from './iso-path';
+import { droppedOf, droppedPath } from './chosen-file';
 import { inspectLocalArmbian, localArmbianGone, type LocalArmbian } from './local-armbian';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
@@ -592,20 +593,25 @@ async function describeWindows(path: string, soc: Soc): Promise<WindowsChoice | 
   }
 }
 
+/** A file from the system's dialog, or the one that was dropped (chosen-file.ts): from here on there is no difference. */
+async function chosenPath(from: unknown, o: Electron.OpenDialogOptions, test?: string): Promise<string | { error: string } | null> {
+  const drop = droppedOf(from);
+  if (drop) return droppedPath(drop, o.properties?.includes('openDirectory'));
+  if (test) return test;
+  const r = await dialog.showOpenDialog(win!, o);
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+}
+
 const TEST_PICK = !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK : undefined;
 
-ipcMain.handle('woa:pick-windows', async (_e, soc: unknown) => {
-  if (TEST_PICK) return describeWindows(TEST_PICK, socOf(soc));
-  const r = await dialog.showOpenDialog(win!, {
+ipcMain.handle('woa:pick-windows', async (_e, soc: unknown, from: unknown) => {
+  const path = await chosenPath(from, {
     title: 'Choose the Windows ARM64 image',
     properties: ['openFile'],
     filters: [{ name: 'Windows images', extensions: ['iso', 'wim', 'esd'] }, { name: 'All files', extensions: ['*'] }],
-  });
-  if (r.canceled || r.filePaths.length === 0) return null;
-  return describeWindows(r.filePaths[0], socOf(soc));
+  }, TEST_PICK);
+  return typeof path === 'string' ? describeWindows(path, socOf(soc)) : path;
 });
-
-ipcMain.handle('woa:drop-windows', (_e, path: unknown, soc: unknown) => (typeof path === 'string' && path ? describeWindows(path, socOf(soc)) : { error: 'That is not a file on this computer.' }));
 
 ipcMain.handle('woa:hash-windows', (e, token: string) => exclusive(async (signal) => {
   const img = windowsImages.get(token);
@@ -625,7 +631,7 @@ ipcMain.handle('woa:hash-windows', (e, token: string) => exclusive(async (signal
 /** Where the copies of the boards' UEFI settings are kept. */
 const nvdataDir = () => join(app.getPath('userData'), 'nvdata-backups');
 
-ipcMain.handle('upgrade:prepare', (e, board: BoardId, from: 'release' | 'file') => exclusive(async (signal): Promise<UpgradeImage | { error: string } | null> => {
+ipcMain.handle('upgrade:prepare', (e, board: BoardId, from: 'release' | 'file', dropped: unknown) => exclusive(async (signal): Promise<UpgradeImage | { error: string } | null> => {
   try {
     let path: string;
     let origin: string;
@@ -634,16 +640,12 @@ ipcMain.handle('upgrade:prepare', (e, board: BoardId, from: 'release' | 'file') 
     const testImage = !app.isPackaged ? process.env.WOA_IMAGER_TEST_FIRMWARE : undefined;
     if (from === 'release' && FAKE_RELEASES && testImage) from = 'file';
     if (from === 'file') {
-      const pick = testImage;
-      if (pick) path = pick;
-      else {
-        const r = await dialog.showOpenDialog(win!, {
-          title: 'Choose an edk2-rk3576 eMMC image', properties: ['openFile'],
-          filters: [{ name: 'Firmware image', extensions: ['img'] }, { name: 'All files', extensions: ['*'] }],
-        });
-        if (r.canceled || r.filePaths.length === 0) return null;
-        path = r.filePaths[0];
-      }
+      const pick = await chosenPath(dropped, {
+        title: 'Choose an edk2-rk3576 eMMC image', properties: ['openFile'],
+        filters: [{ name: 'Firmware image', extensions: ['img'] }, { name: 'All files', extensions: ['*'] }],
+      }, testImage);
+      if (typeof pick !== 'string') return pick;
+      path = pick;
       name = path.split(/[\\/]/).pop()!;
       origin = name;
     } else {
@@ -757,14 +759,10 @@ const backups = new Map<string, BackupFile>();
 /** Unpackaged builds only: files instead of the dialogs, for tests and screenshots. */
 const TEST_PARTS: { file?: string; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
 
-ipcMain.handle('parts:pick-file', (e) => exclusive(async (signal): Promise<PartitionFile | { error: string } | null> => {
-  let path = TEST_PARTS.file;
-  if (!path) {
-    const r = await dialog.showOpenDialog(win!, { title: 'Choose the file to write', properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] });
-    if (r.canceled || r.filePaths.length === 0) return null;
-    path = r.filePaths[0];
-  }
+ipcMain.handle('parts:pick-file', (e, from: unknown) => exclusive(async (signal): Promise<PartitionFile | { error: string } | null> => {
+  const path = await chosenPath(from, { title: 'Choose the file to write', properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] }, TEST_PARTS.file);
+  if (typeof path !== 'string') return path;
   let mark: FileMark;
   try { const s = fileSource(path); try { mark = markOf(s.fd); } finally { s.close(); } } catch (err) { return { error: String((err as Error).message ?? err) }; }
   const f = await describeFile(path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
@@ -781,15 +779,11 @@ ipcMain.handle('parts:serve-file', async (_e, token: string) => {
   try { return await servePicked(f.path, basename(f.path), f.mark); } catch (err) { return { error: String((err as Error).message ?? err) }; }
 });
 
-ipcMain.handle('parts:pick-table', async () => {
+ipcMain.handle('parts:pick-table', async (_e, from: unknown) => {
   try {
-    let path = TEST_PARTS.table;
-    if (!path) {
-      const r = await dialog.showOpenDialog(win!, { title: 'Choose a partition table', properties: ['openFile'],
-        filters: [{ name: 'Partition tables', extensions: ['bin', 'txt', 'img'] }, { name: 'All files', extensions: ['*'] }] });
-      if (r.canceled || r.filePaths.length === 0) return null;
-      path = r.filePaths[0];
-    }
+    const path = await chosenPath(from, { title: 'Choose a partition table', properties: ['openFile'],
+      filters: [{ name: 'Partition tables', extensions: ['bin', 'txt', 'img'] }, { name: 'All files', extensions: ['*'] }] }, TEST_PARTS.table);
+    if (typeof path !== 'string') return path;
     if (statSync(path).size > 1 << 20) return { error: 'This file is too large to be a partition table.' };
     return { name: basename(path), data: new Uint8Array(readFileSync(path)) };
   } catch (err) {
@@ -910,18 +904,14 @@ async function localArmbian(wc: WebContents, path: string, board: BoardId, signa
     signed: x.signed, desktop: x.desktop, imageBytes: x.imageBytes, minBytes: x.minBytes, local: x.local };
 }
 
-ipcMain.handle('restore:pick-armbian', (e, board: BoardId) => exclusive(async (signal): Promise<ArmbianChoice | { error: string } | null> => {
+ipcMain.handle('restore:pick-armbian', (e, board: BoardId, from: unknown) => exclusive(async (signal): Promise<ArmbianChoice | { error: string } | null> => {
   try {
     if (!ARMBIAN_RESTORE[board]) return { error: 'Unknown board.' };
-    let path = !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK_ARMBIAN : undefined;
-    if (!path) {
-      const r = await dialog.showOpenDialog(win!, {
-        title: 'Choose an Armbian image', properties: ['openFile'],
-        filters: [{ name: 'Armbian image', extensions: ['img', 'xz'] }, { name: 'All files', extensions: ['*'] }],
-      });
-      if (r.canceled || r.filePaths.length === 0) return null;
-      path = r.filePaths[0];
-    }
+    const path = await chosenPath(from, {
+      title: 'Choose an Armbian image', properties: ['openFile'],
+      filters: [{ name: 'Armbian image', extensions: ['img', 'xz'] }, { name: 'All files', extensions: ['*'] }],
+    }, !app.isPackaged ? process.env.WOA_IMAGER_TEST_PICK_ARMBIAN : undefined);
+    if (typeof path !== 'string') return path;
     return await localArmbian(e.sender, path, board, signal);
   } catch (err) {
     if (signal.aborted) return { error: 'Cancelled.' };
@@ -1103,18 +1093,13 @@ async function factoryMd5Problem(wc: WebContents, f: FactoryImage & { md5Checked
   return bad ?? changed;
 }
 
-ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null> => {
-  const pick = !app.isPackaged ? process.env.WOA_IMAGER_TEST_FACTORY : undefined;
-  let path = pick;
-  if (!path) {
-    const r = await dialog.showOpenDialog(win!, {
-      title: 'Choose the factory update.img',
-      properties: ['openFile'],
-      filters: [{ name: 'Rockchip firmware', extensions: ['img'] }, { name: 'All files', extensions: ['*'] }],
-    });
-    if (r.canceled || r.filePaths.length === 0) return null;
-    path = r.filePaths[0];
-  }
+ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card', from: unknown): Promise<FactoryChoice | { error: string } | null> => {
+  const path = await chosenPath(from, {
+    title: 'Choose the factory update.img',
+    properties: ['openFile'],
+    filters: [{ name: 'Rockchip firmware', extensions: ['img'] }, { name: 'All files', extensions: ['*'] }],
+  }, !app.isPackaged ? process.env.WOA_IMAGER_TEST_FACTORY : undefined);
+  if (typeof path !== 'string') return path;
   try {
     const f = inspectFactory(path);
     const token = randomBytes(16).toString('hex');
@@ -1379,10 +1364,9 @@ async function ehciFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ 
   return selectEhci(unzip(bytes, (d) => new Uint8Array(inflateRawSync(d, { maxOutputLength: 1 << 30 }))), createHash('sha256').update(bytes).digest('hex'));
 }
 
-ipcMain.handle('woa:pick-drivers', async () => {
-  const r = await dialog.showOpenDialog(win!, { title: 'Choose a folder with driver packages (.inf, .cat, .sys)', properties: ['openDirectory'] });
-  if (r.canceled || r.filePaths.length === 0) return null;
-  return readDriverFolder(r.filePaths[0]);
+ipcMain.handle('woa:pick-drivers', async (_e, from: unknown) => {
+  const path = await chosenPath(from, { title: 'Choose a folder with driver packages (.inf, .cat, .sys)', properties: ['openDirectory'] });
+  return typeof path === 'string' ? readDriverFolder(path) : path;
 });
 
 ipcMain.handle('woa:prepare-extras', (e, o: ExtrasWanted) => exclusive(async (signal) => {

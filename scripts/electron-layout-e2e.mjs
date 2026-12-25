@@ -153,7 +153,7 @@ async function advanced() {
   await look('board, all of it');
   await page.click('label[for="board-tspi3m"]'); await next();
   await page.waitForSelector('#task-windows'); await page.click('label[for="task-windows"]'); await page.click('label[for="dest-sd"]'); await look('what to write'); await next();
-  await page.waitForSelector('.drop'); await page.click('.step-part > .pf-v6-l-flex button.pf-m-secondary'); await page.waitForSelector('.pf-v6-c-table');
+  await page.waitForSelector('.drop'); await page.click('#win-file'); await page.waitForSelector('.pf-v6-c-table');
   await look('Windows image'); await next();
   await page.waitForSelector('#first-skip'); await page.click('label[for="first-skip"]'); await page.fill('#acc-user', 'woa'); await page.fill('#acc-password', 'example'); await page.fill('#acc-password2', 'example');
   await page.click('label[for="layout-custom"]'); await page.fill('#layout-win', '40'); await page.click('label[for="ssh"]');
@@ -161,7 +161,7 @@ async function advanced() {
   await page.waitForSelector('.confirm-body'); await look('review');
   for (let i = 0; i < 3; i++) await page.click(BACK);
   await page.click('label[for="task-armbian"]'); await next(); await page.waitForSelector('#armbian-offers'); await look('Armbian images');
-  await page.click('#offer-local'); await page.click('#armbian-local-choose'); await page.waitForSelector('#armbian-local-other'); await look('Armbian from this computer'); await page.click(BACK);
+  await page.click('#armbian-from-file'); await page.click('#armbian-local-choose'); await page.waitForSelector('#armbian-local-other'); await look('Armbian from this computer'); await page.click(BACK);
   await page.click('label[for="task-factory"]'); await next(); await page.waitForSelector('#choose-factory'); await look('maker\'s system'); await page.click(BACK);
   await page.click('label[for="task-upgrade"]'); await next(); await page.waitForSelector('text=rk3576-lckfb-tspi-3m'); await look('firmware upgrade');
   await app.close();

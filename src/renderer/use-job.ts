@@ -39,12 +39,12 @@ export interface JobView {
   /** What Armbian publishes for the board, and the chosen image of it, for either task. */
   armbian: { offers: Asked<ArmbianOffer[]>; image: Asked<ArmbianChoice>; again(): void;
     /** An image on this computer instead; `note`: how far the reading of it is. */
-    local: { error: string | null; note: string | null; choose(): Promise<void>; /** A file a program named, as if it had been picked; Simple mode keeps the image it has when the file is no good. */ take(r: ArmbianChoice | { error: string }): void; clear(): void } };
+    local: { error: string | null; note: string | null; choose(file?: File): Promise<void>; /** None is chosen any more; one of this computer is still wanted. */ remove(): void; /** A file a program named, as if it had been picked; Simple mode keeps the image it has when the file is no good. */ take(r: ArmbianChoice | { error: string }): void; clear(): void } };
   /** `take`: a file a program named (an assistant, the command line), as if it had been picked. */
-  windows: { error: string | null; choose(file?: File): Promise<void>; take(r: WindowsChoice | { error: string }): void };
-  factory: { error: string | null; choose(): Promise<void> };
-  drivers: { error: string | null; choose(): Promise<void> };
-  upgrade: { loading: boolean; error: string | null; note: string | null; load(from: 'release' | 'file'): Promise<void>; /** Ends one that is on its way. */ stop(): Promise<void>; drop(): void };
+  windows: { error: string | null; reading: boolean; remove(): void; choose(file?: File): Promise<void>; take(r: WindowsChoice | { error: string }): void };
+  factory: { error: string | null; reading: boolean; remove(): void; choose(file?: File): Promise<void> };
+  drivers: { error: string | null; reading: boolean; remove(): void; choose(folder?: File): Promise<void> };
+  upgrade: { loading: boolean; error: string | null; note: string | null; load(from: 'release' | 'file', file?: File): Promise<void>; /** Ends one that is on its way. */ stop(): Promise<void>; drop(): void };
   drives: { list: Target[] | null; refresh(): void; /** The drives an assistant was told of, so its choice names the same ones. */ set(list: Target[]): void };
   /** The language was picked by hand: a new image no longer changes it. */
   localePicked(): void;
@@ -203,11 +203,17 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
       return byHand.current ? next : { ...next, account: { ...next.account, locale: defaultLanguage(api.systemLocale, languagesOf(r)) } };
     });
   };
+  /** What is being read now. A dialog that is open is no reading yet: the page says so only once a file is named. */
+  const [reads, setReads] = useState<{ windows?: boolean; factory?: boolean; drivers?: boolean }>({});
+  const read = async <R,>(what: 'windows' | 'factory' | 'drivers', dropped: boolean, get: () => Promise<R>): Promise<R | { error: string }> => {
+    if (dropped) setReads((x) => ({ ...x, [what]: true }));
+    try { return await get(); } catch (e) { return { error: String((e as Error)?.message ?? e) }; } finally { setReads((x) => ({ ...x, [what]: false })); }
+  };
   const chooseWindows = async (file?: File) => {
     fault('windows', null);
-    const soc = f.board?.soc;
-    const r = await (file ? api.dropWindows(file, soc) : api.pickWindows(soc));
-    if (r) takeWindows(r);
+    const { board } = now.current, r = await read('windows', !!file, () => api.pickWindows(f.board?.soc, file));
+    // Another board was chosen while the file was read: it was checked for the other one.
+    if (r && now.current.board === board) takeWindows(r);
   };
   const [localNote, setLocalNote] = useState<string | null>(null);
   const takeLocal = (r: ArmbianChoice | { error: string }) => {
@@ -218,7 +224,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     const id_ = 'error' in r ? LOCAL_ROW : r.id;
     change((x) => (x.task === 'armbian' ? { ...x, armbian: id_ } : { ...x, hybridImage: id_ }));
   };
-  const chooseLocal = async () => {
+  const chooseLocal = async (file?: File) => {
     const { board, task } = now.current;
     if (!board || localNote !== null) return;
     // Reading it takes the main process's one job, which the run needs for its next step.
@@ -226,22 +232,22 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     fault('armbian', null);
     setLocalNote('');
     const off = api.onProgress((x) => setLocalNote(t(`progress.${x.stage}`, { done: formatBytes(x.bytes), total: formatBytes(x.total) })));
-    const r = await api.pickArmbian(board).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+    const r = await api.pickArmbian(board, file).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
     off();
     setLocalNote(null);
     // Another board or task was chosen while the file was read: it is not for that one.
     if (r && now.current.board === board && now.current.task === task && now.current.mode === 'advanced') takeLocal(r);
   };
-  const chooseFactory = async () => {
+  const chooseFactory = async (file?: File) => {
     fault('factory', null);
-    const r = await api.pickFactory(c.board!, c.task === 'factory-card' ? 'card' : 'emmc');
-    if (!r) return;
+    const { board, task } = now.current, r = await read('factory', !!file, () => api.pickFactory(board!, task === 'factory-card' ? 'card' : 'emmc', file));
+    if (!r || now.current.board !== board || now.current.task !== task) return;
     if ('error' in r) { change({ factory: null }); fault('factory', errorText(r.error)); return; }
     change({ factory: r });
   };
-  const chooseDrivers = async () => {
+  const chooseDrivers = async (folder?: File) => {
     fault('drivers', null);
-    const r = await api.pickDrivers();
+    const r = await read('drivers', !!folder, () => api.pickDrivers(folder));
     if (!r) return;
     if ('error' in r) { fault('drivers', errorText(r.error)); return; }
     change({ drivers: r });
@@ -253,7 +259,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
   const onItsWay = useRef<Promise<void> | null>(null);
   /** Another board: the image that was loaded, is loading or failed was not for it. */
   const drop = () => { asked.current++; setUpgrade({ loading: false, error: null, note: null }); change({ upgrade: null }); };
-  const loadUpgrade = async (from: 'release' | 'file') => {
+  const loadUpgrade = async (from: 'release' | 'file', file?: File) => {
     if (!c.board || runs.current) return;
     const mine = ++asked.current;
     change({ upgradeFrom: from, upgrade: null });
@@ -262,7 +268,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     if (onItsWay.current) { void api.cancel(); await onItsWay.current; }
     if (mine !== asked.current) return;
     const off = api.onProgress((x) => { if (mine === asked.current) setUpgrade({ loading: true, error: null, note: t(`progress.${x.stage}`, { done: formatBytes(x.bytes), total: formatBytes(x.total) }) }); });
-    const answer = api.prepareUpgrade(c.board, from).catch((e: unknown): { error: string } => ({ error: String((e as Error)?.message ?? e) }));
+    const answer = api.prepareUpgrade(c.board, from, file).catch((e: unknown): { error: string } => ({ error: String((e as Error)?.message ?? e) }));
     onItsWay.current = answer.then(() => { off(); onItsWay.current = null; });
     const r: UpgradeImage | { error: string } | null = await answer;
     if (mine !== asked.current) { if (r && 'served' in r) void api.releaseServed(r.served.token); return; }
@@ -303,8 +309,10 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     // The image that goes with Simple mode has the recommended one in its place.
     setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
     lists: { loading, load },
-    armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, clear: () => { if (errors.armbian) fault('armbian', null); } } },
-    windows: { error: errors.windows, choose: chooseWindows, take: takeWindows }, factory: { error: errors.factory, choose: chooseFactory }, drivers: { error: errors.drivers, choose: chooseDrivers },
+    armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, remove: () => { fault('armbian', null); change((x) => (x.task === 'armbian' ? { ...x, armbian: LOCAL_ROW } : { ...x, hybridImage: LOCAL_ROW })); }, clear: () => { if (errors.armbian) fault('armbian', null); } } },
+    windows: { error: errors.windows, reading: !!reads.windows, choose: chooseWindows, take: takeWindows, remove: () => { fault('windows', null); change({ windows: null, edition: null }); } },
+    factory: { error: errors.factory, reading: !!reads.factory, choose: chooseFactory, remove: () => { fault('factory', null); change({ factory: null }); } },
+    drivers: { error: errors.drivers, reading: !!reads.drivers, choose: chooseDrivers, remove: () => { fault('drivers', null); change({ drivers: null }); } },
     upgrade: { ...upgrade, ...(running && !c.upgrade && !upgrade.error ? { error: t('wait.run') } : {}), load: loadUpgrade, drop, stop: async () => { if (onItsWay.current && !runs.current) { drop(); void api.cancel(); await onItsWay.current; } } },
     drives: { list: drives, refresh, set: (x) => { before.current = x; setDrives(x); } },
     localePicked: () => { byHand.current = true; },

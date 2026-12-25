@@ -86,8 +86,14 @@ describe('a write that goes on', () => {
     const { p, to } = await start();
     await to(10); await p.click('#home'); await p.next();
     await p.click('#task-armbian'); await p.next();
-    await p.click('#offer-local input'); await p.click('#armbian-local-choose');
-    expect(p.$('#armbian-local-error')!.textContent).toContain(en('wait.run'));
+    await p.click('#armbian-from-file'); await p.click('#armbian-local-choose');
+    expect(p.$('#armbian-local-choose-error')!.textContent).toContain(en('wait.run'));
+    // A dropped one is no other case.
+    const e = new p.win.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: { files: [new File(['x'], 'mine.img')], items: [], types: ['Files'] } });
+    p.$('#armbian-local-choose-area')!.dispatchEvent(e);
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect([p.$('#armbian-local-choose-error')!.textContent!.includes(en('wait.run')), e.defaultPrevented]).toEqual([true, true]);
     expect(p.calls.map(([n]) => n)).not.toContain('pickArmbian');
     expect(pill(p)).toMatch(/10%/);
   }, 60000);

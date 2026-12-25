@@ -14,23 +14,24 @@ const on = <T>(channel: string, cb: (v: T) => void) => {
   return () => { ipcRenderer.off(channel, h); };
 };
 
+/** Only the preload script can tell where a dropped file is; a File the page made itself has no place (main/chosen-file.ts). */
+const at = (file?: File) => (file ? { dropped: webUtils.getPathForFile(file) } : undefined);
+
 const api: ImagerApi = {
   ...info,
   releases: (force) => ipcRenderer.invoke('woa:releases', force === true),
   prepareFirmware: (board) => ipcRenderer.invoke('woa:prepare-firmware', board),
   prepareWinpe: () => ipcRenderer.invoke('woa:prepare-winpe'),
-  pickWindows: (soc) => ipcRenderer.invoke('woa:pick-windows', soc),
-  // Only the preload script can tell where a dropped file is.
-  dropWindows: (file, soc) => ipcRenderer.invoke('woa:drop-windows', webUtils.getPathForFile(file), soc),
+  pickWindows: (soc, file) => ipcRenderer.invoke('woa:pick-windows', soc, at(file)),
   hashWindows: (token) => ipcRenderer.invoke('woa:hash-windows', token),
   listArmbian: (board) => ipcRenderer.invoke('restore:list-armbian', board),
   findArmbian: (board, id) => ipcRenderer.invoke('restore:find-armbian', board, id),
-  pickArmbian: (board) => ipcRenderer.invoke('restore:pick-armbian', board),
+  pickArmbian: (board, file) => ipcRenderer.invoke('restore:pick-armbian', board, at(file)),
   prepareArmbian: (board, id) => ipcRenderer.invoke('restore:prepare-armbian', board, id),
-  pickFactory: (board, to) => ipcRenderer.invoke('restore:pick-factory', board, to),
+  pickFactory: (board, to, file) => ipcRenderer.invoke('restore:pick-factory', board, to, at(file)),
   writeDrive: (req) => ipcRenderer.invoke('restore:write-drive', req),
   prepareFactory: (token) => ipcRenderer.invoke('restore:prepare-factory', token),
-  prepareUpgrade: (board, from) => ipcRenderer.invoke('upgrade:prepare', board, from),
+  prepareUpgrade: (board, from, file) => ipcRenderer.invoke('upgrade:prepare', board, from, at(file)),
   saveNvdata: (board, data) => ipcRenderer.invoke('upgrade:save-nvdata', board, data),
   reportProblem: (f) => ipcRenderer.invoke('report:open', f),
   saveLog: (f) => ipcRenderer.invoke('report:save-log', f),
@@ -39,16 +40,16 @@ const api: ImagerApi = {
   pickSettingsBackup: () => ipcRenderer.invoke('settings:pick-backup'),
   repairKeep: (board, files, notes) => ipcRenderer.invoke('repair:keep', board, files, notes),
   repairPick: (what) => ipcRenderer.invoke('repair:pick', what),
-  pickPartitionFile: () => ipcRenderer.invoke('parts:pick-file'),
+  pickPartitionFile: (file) => ipcRenderer.invoke('parts:pick-file', at(file)),
   servePartitionFile: (token) => ipcRenderer.invoke('parts:serve-file', token),
-  pickTable: () => ipcRenderer.invoke('parts:pick-table'),
+  pickTable: (file) => ipcRenderer.invoke('parts:pick-table', at(file)),
   backupBegin: (name, size) => ipcRenderer.invoke('parts:backup-begin', name, size),
   backupWrite: (token, data) => ipcRenderer.invoke('parts:backup-write', token, data),
   backupEnd: (token, sum) => ipcRenderer.invoke('parts:backup-end', token, sum),
   backupAbort: (token) => ipcRenderer.invoke('parts:backup-abort', token),
   serveWindows: (token) => ipcRenderer.invoke('woa:serve-windows', token),
   boardHere: () => ipcRenderer.invoke('woa:board-here'),
-  pickDrivers: () => ipcRenderer.invoke('woa:pick-drivers'),
+  pickDrivers: (folder) => ipcRenderer.invoke('woa:pick-drivers', at(folder)),
   prepareExtras: (o) => ipcRenderer.invoke('woa:prepare-extras', o),
   writeBoard: (req) => ipcRenderer.invoke('woa:write-board', req),
   hostBuild: (req) => ipcRenderer.invoke('woa:host-build', req),

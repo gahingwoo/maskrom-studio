@@ -21,6 +21,7 @@ import { ExternalLink } from '../external';
 import { Help, withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { errorOf, languagesOf, LOCAL_ROW, useJobView } from '../use-job';
+import { PickFile, type Chosen } from '../pick-file';
 import { FactList, Hint, Looking, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
@@ -107,20 +108,26 @@ export function NoWindows() {
   );
 }
 
-function WindowsShort() {
+/** The Windows file, for either mode: what it is once it was read, or why it is no good. */
+function WindowsFile({ id, label, help }: { id: string; label?: string; help?: string }) {
   const { t, msg } = useI18n();
-  const { c, j: { facts: f }, windows: file, say } = useJobView();
-  const b = f.board!, e = f.edition, w = c.windows, tooBig = useTooBig();
+  const { c, j: { facts: f }, windows: file, say } = useJobView(), w = c.windows, e = f.edition;
+  const first = w?.editions.find((x) => !x.refuse) ?? w?.editions[0], bad = w && (w.refuse || w.editions.every((x) => x.refuse)) ? w.refuse ? msg(w.refuse) : say((first && refusal(first)) ?? '') : null;
+  const chosen: Chosen | null = w && { name: w.fileName, size: w.fileSize, bad: bad === null ? null : sentences(t('s.windows.bad'), bad),
+    found: e ? t('s.windows.ok', { edition: e.name, version: say(versionText(e)) }) : first ? t('pick.windows', { name: w.editions.length === 1 ? first.name : t('win.found.editions.short', { n: w.editions.length }), version: say(versionText(first)), arch: first.archName }) : null };
+  return <PickFile id={id} kind={w && w.container !== 'iso' ? 'wim' : 'windows'} {...(label ? { label } : {})} {...(help ? { help } : {})} chosen={chosen} reading={file.reading} error={file.error && sentences(t('s.windows.bad'), file.error)} onChoose={file.choose} onRemove={file.remove} />;
+}
+
+function WindowsShort() {
+  const { t } = useI18n();
+  const { c, j: { facts: f }, say } = useJobView();
+  const b = f.board!, w = c.windows, tooBig = useTooBig();
   const can = w?.editions.filter((x) => !x.refuse) ?? [];
-  const bad = w && !e ? w.refuse ? msg(w.refuse) : say((w.editions[0] && refusal(w.editions[0])) ?? '') : null;
   const place = simpleWindowsTarget(b, c.withArmbian) ?? 'emmc';
   return (
     <FormGroup fieldId="s-win" label={t('s.windows.label')} labelHelp={<Help id="windowsVersion" />}>
-      <Flex><FlexItem><Button id="s-win" variant="secondary" onClick={() => { void file.choose(); }}>{t('s.windows.choose')}</Button></FlexItem></Flex>
+      <WindowsFile id="s-win" label={t('s.windows.choose')} help={t(b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')} />
       <FormHelperText><HelperText>
-        {file.error ?? bad ? <HelperTextItem variant="error">{sentences(t('s.windows.bad'), file.error ?? bad ?? '')}</HelperTextItem>
-          : e ? <HelperTextItem variant="success" id="s-win-ok">{t('s.windows.ok', { edition: e.name, version: say(versionText(e)) })}</HelperTextItem>
-            : <HelperTextItem>{t(b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')}</HelperTextItem>}
         {tooBig && <HelperTextItem variant="error" id="s-win-too-big">{sentences(tooBig, t('win.tooBig.text'))}</HelperTextItem>}
         {/* Only what the version lacks on the place that is written. */}
         {windowsNotes(b, f, [place]).map((x) => <HelperTextItem key={x.key} id="s-ver-note">{say(x)}</HelperTextItem>)}
@@ -133,8 +140,8 @@ function WindowsShort() {
 }
 
 function WindowsFull() {
-  const { t, msg } = useI18n();
-  const { c, j: { facts: f }, windows: file, say } = useJobView();
+  const { t } = useI18n();
+  const { c, j: { facts: f }, say } = useJobView();
   const b = f.board!, w = c.windows, e = f.edition, soc = b.soc, newer = maxBuild(soc) === null, tooBig = useTooBig(), notes = windowsNotes(b, f, b.windowsTargets);
   const once = (xs: string[]) => [...new Set(xs)].join(', ');
   const boot = !w || w.container !== 'iso' ? null : (['arm64', 'x64', 'x86'] as const).filter((k) => w.boot?.[k]).map((k) => t(`win.found.boot.${k}`)).join(', ') || t('win.found.boot.none');
@@ -142,11 +149,8 @@ function WindowsFull() {
     <>
       {newer ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t('win.24h2.ok.text', { soc })}</Alert> : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
       <Sources all />
-      <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}><FlexItem><Button variant="secondary" onClick={() => { void file.choose(); }}>{t('win.choose')}</Button></FlexItem></Flex>
-      <div className="drop" onDragOver={(x) => x.preventDefault()} onDrop={(x) => { x.preventDefault(); const one = x.dataTransfer.files[0]; if (one) void file.choose(one); }}>{t('win.drop')}</div>
-      {file.error && <Alert isInline variant="danger" title={file.error} />}
+      <WindowsFile id="win-file" />
       {w && <FactList label={t('win.found')} rows={[
-        [t('win.found.file'), `${w.fileName}, ${formatBytes(w.fileSize)}`],
         [t('win.found.image'), `${w.container === 'iso' ? t('win.inIso', { name: w.imageName }) : w.imageName}, ${formatBytes(w.imageSize)}`],
         [t('win.found.arch'), once(w.editions.map((x) => x.archName))],
         [t('win.found.build'), once(w.editions.map((x) => say(versionText(x))))],
@@ -154,7 +158,6 @@ function WindowsFull() {
         [t('win.found.languages'), languagesOf(w).join(', ') || '?'],
         [t('win.found.editions'), t('win.found.editions.value', { all: String(w.editions.length), ok: String(w.editions.filter((x) => !x.refuse).length) })],
       ]} />}
-      {w && (w.refuse || w.editions.every((x) => x.refuse)) && <Alert isInline variant="danger" title={t('win.refused', { soc })}>{w.refuse ? msg(w.refuse) : say((w.editions[0] && refusal(w.editions[0])) ?? '')}</Alert>}
       {tooBig && <Alert isInline variant="danger" id="win-too-big" title={tooBig}>{t('win.tooBig.text')}</Alert>}
       {e && notes.length > 0 && <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: say(versionText(e)) })}>{notes.map((x) => <Content component="p" key={x.key}>{say(x)}</Content>)}</Alert>}
       {w && <Editions list={w.editions} />}
@@ -215,19 +218,26 @@ export function ImageLine({ there }: { there: string | null }) {
   return armbian.image === 'looking' ? <HelperTextItem>{t('s.armbian.checking')}</HelperTextItem> : there ? <HelperTextItem>{there}</HelperTextItem> : null;
 }
 
-/** The button for an image on this computer, under its row; how far the reading is, or why the file is no good. */
-export function LocalChoose() {
+/** Where Armbian comes from, the same for Armbian alone and beside Windows: `download` is what belongs to the first, the file to the second. */
+export function ArmbianFrom({ chosen, onChoose, download }: { chosen: string | null; onChoose: (id: string | null) => void; download: React.ReactNode }) {
   const { t } = useI18n();
-  const { armbian: { local } } = useJobView();
+  const { armbian: { local } } = useJobView(), own = isLocalImage(chosen);
   return (
     <>
-      <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
-        <FlexItem><Button variant="secondary" id="armbian-local-choose" isDisabled={local.note !== null} onClick={() => { void local.choose(); }}>{t('win.choose')}</Button></FlexItem>
-      </Flex>
-      {local.note ? <Content component="p" id="armbian-local-note">{t('local.reading')} {local.note}</Content> : null}
-      {local.error && <Alert isInline variant="danger" id="armbian-local-error" title={local.error} />}
+      <FormGroup role="radiogroup" fieldId="armbian-from" label={t('armbian.from')} isRequired isStack>
+        <Radio id="armbian-from-list" name="armbian-from" label={t('armbian.from.list')} description={t('armbian.from.list.desc')} isChecked={!own} onChange={() => { if (own) { local.clear(); onChoose(null); } }} />
+        <Radio id="armbian-from-file" name="armbian-from" label={t('armbian.from.file')} description={t('armbian.from.file.desc')} isChecked={own} onChange={() => { if (!own) onChoose(LOCAL_ROW); }} />
+      </FormGroup>
+      {own ? <LocalFile /> : download}
     </>
   );
+}
+/** The Armbian image of this computer: whatever the image of the chosen task is. */
+function LocalFile() {
+  const { t } = useI18n();
+  const { c, j: { facts: f }, armbian: { local } } = useJobView(), x = c.task === 'armbian' ? f.armbian : f.hybridImage, a = x?.local ? x : null;
+  return <PickFile id="armbian-local-choose" kind="linux" help={t('armbian.file.help')} chosen={a && { name: a.file, size: a.size, found: a.version ? t('pick.armbian', { version: a.version, distro: distroWords(a.distro), kernel: a.kernel }) : t('pick.armbian.plain'), bad: f.armbianPartsProblem ? t(`local.fault.${f.armbianPartsProblem}`) : null }}
+    reading={local.note !== null} note={local.note} error={local.error} onChoose={local.choose} onRemove={local.remove} />;
 }
 
 /** What there is to know of an image on this computer before it is written: whether it was checked, and a name that says another board. */
@@ -254,7 +264,6 @@ export function LocalFacts({ x }: { x: ArmbianChoice }) {
   const { say } = useJobView();
   return (
     <FactList label={t('restore.found')} rows={[
-      [t('restore.file'), `${x.file}, ${formatBytes(x.size)}`],
       ...(x.version ? [[t('restore.version'), x.version], [t('restore.distro'), `${distroWords(x.distro)}, ${variantWords(x.variant)}`],
         [t('restore.kernel'), t('restore.withNote', { what: x.kernel, note: say({ key: `restore.branch.${x.branch}`, or: x.branch }) })]] as Array<[string, string]> : []),
       ...(x.imageBytes !== null && x.imageBytes !== x.size ? [[t('restore.image'), formatBytes(x.imageBytes)] as [string, string]] : []),
@@ -280,16 +289,17 @@ function ArmbianFull() {
   const { t } = useI18n();
   const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), a = f.armbian, b = f.board!;
   const local = isLocalImage(c.armbian);
-  const pick = (id: string) => { if (id !== LOCAL_ROW || !local) change({ armbian: id }); };
+  const pick = (id: string) => change({ armbian: id });
   return (
     <>
-      <Looking what={armbian.offers} words={t('restore.list.looking')} />
-      <Table aria-label={t('restore.list')} variant="compact" id="armbian-offers">
-        {offers.length > 0 && <Thead><Tr>
+      <Controls><ArmbianFrom chosen={c.armbian} onChoose={(id) => change({ armbian: id })} download={null} /></Controls>
+      {!local && <Looking what={armbian.offers} words={t('restore.list.looking')} />}
+      {!local && offers.length > 0 && <Table aria-label={t('restore.list')} variant="compact" id="armbian-offers">
+        <Thead><Tr>
           <Th screenReaderText={t('restore.list.pick')} />
           <Th>{t('restore.col.desktop')}</Th><Th>{t('restore.col.system')}</Th><Th>{withHelp(t('restore.col.kernel'), 'kernel')}</Th>
           <Th modifier="nowrap">{t('restore.col.download')}</Th><Th modifier="nowrap">{t('restore.col.date')}</Th>
-        </Tr></Thead>}
+        </Tr></Thead>
         <Tbody>
           {offers.map((o, i) => (
             <Tr key={o.id} id={`offer-${o.id}`} isClickable isRowSelected={c.armbian === o.id} onRowClick={() => pick(o.id)}>
@@ -301,18 +311,13 @@ function ArmbianFull() {
               <Td dataLabel={t('restore.col.date')} modifier="nowrap">{o.date}</Td>
             </Tr>
           ))}
-          <Tr id="offer-local" isClickable isRowSelected={local} onRowClick={() => pick(LOCAL_ROW)}>
-            <Td select={{ rowIndex: offers.length, onSelect: () => pick(LOCAL_ROW), isSelected: local, variant: 'radio' }} />
-            <Td colSpan={5}>{t('upgrade.useFile')}</Td>
-          </Tr>
         </Tbody>
-      </Table>
-      {local && <LocalChoose />}
+      </Table>}
       {/* What to look out for comes before the facts, so that it is in sight. */}
       <LocalNotes x={a} />
       {a?.local && <LocalFacts x={a} />}
       {!local && <Content component="p" className="muted">{t('restore.branches')}</Content>}
-      <Looking what={armbian.image} words={t('restore.looking')} />
+      {!local && <Looking what={armbian.image} words={t('restore.looking')} />}
       {a && !a.local && <FactList label={t('restore.found')} rows={[
         [t('restore.file'), a.file], [t('restore.version'), a.version], [t('restore.kernel'), t('restore.withNote', { what: a.kernel, note: a.branch })],
         [t('restore.distro'), `${distroWords(a.distro)}, ${variantWords(a.variant)}`], [t('restore.signed'), a.signed ?? '?'], [t('restore.download'), formatBytes(a.size)],
@@ -335,10 +340,9 @@ function FactoryFile({ amount }: StepProps) {
     <>
       {card ? <Alert isInline variant="info" id="factory-card-boot" title={t('sd.factory.title', { board: b.name })}>{t(`sd.factory.${b.id}`)}</Alert> : <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>}
       <Content component="p">{t(`restore.factory.${b.id}`)}{between(t(`restore.factory.${b.id}`))}<ExternalLink href={lang === 'en' ? page?.en : page?.zh}>{t('restore.factory.where')}</ExternalLink></Content>
-      <Flex><FlexItem><Button variant="secondary" id="choose-factory" onClick={() => { void factory.choose(); }}>{t('restore.factory.choose')}</Button></FlexItem></Flex>
-      {factory.error && <Alert isInline variant="danger" title={factory.error} />}
+      <PickFile id="choose-factory" kind="firmware" label={t('restore.factory.choose')} reading={factory.reading} error={factory.error} onChoose={factory.choose} onRemove={factory.remove}
+        chosen={x && { name: x.fileName, size: x.size, found: t('pick.factory', { model: [x.manufacturer, x.model].filter(Boolean).join(' ') || '?', chip: x.chip, version: x.version }), bad: x.refuse ? msg(x.refuse) : null }} />
       {x && <FactList label={t('restore.factory.choose')} rows={[
-        [t('restore.file'), `${x.fileName}, ${formatBytes(x.size)}`],
         [t('restore.factory.chip'), x.loaderChip && x.loaderChip !== x.chip ? `${x.chip} (loader ${x.loaderChip})` : x.chip],
         [t('restore.factory.model'), [x.manufacturer, x.model].filter(Boolean).join(' ') || '?'],
         [t('restore.factory.version'), `${x.version}, ${x.released}`],
@@ -346,7 +350,6 @@ function FactoryFile({ amount }: StepProps) {
         [t('restore.factory.md5'), t(x.hasMd5 ? 'restore.factory.md5.yes' : 'restore.factory.md5.no')],
         ...(card ? [[t('restore.factory.card'), t('restore.factory.card.value', { size: formatBytes(x.cardBytes) })] as [string, string]] : []),
       ]} />}
-      {x?.refuse && <Alert isInline variant="danger" title={t(card ? 'restore.factory.refused.card' : 'restore.factory.refused')}>{msg(x.refuse)}</Alert>}
     </>
   );
   return amount === 'basic' ? <FormGroup fieldId="s-factory" label={t(`s.what.${c.task}`)}>{group}</FormGroup> : group;
@@ -366,7 +369,7 @@ function UpdateShort() {
 
 function UpdateFull() {
   const { t } = useI18n();
-  const { c, j: { facts: f }, upgrade: u } = useJobView(), x = c.upgrade;
+  const { c, j: { facts: f }, upgrade: u } = useJobView(), x = c.upgrade, b = f.board!;
   return (
     <>
       <Alert isInline variant="info" title={t('upgrade.kept.title')}>{t('upgrade.kept.text')}</Alert>
@@ -374,16 +377,18 @@ function UpdateFull() {
         <CardTitle>{t('upgrade.card')}</CardTitle>
         <CardBody>
           <Stack hasGutter>
-            {u.loading && <Content component="p">{t('upgrade.loading')}{u.note && <><br />{u.note}</>}</Content>}
-            {u.error && <Alert isInline variant="danger" title={u.error} />}
+            {u.loading && c.upgradeFrom !== 'file' && <Content component="p">{t('upgrade.loading')}{u.note && <><br />{u.note}</>}</Content>}
+            {u.error && c.upgradeFrom !== 'file' && <Alert isInline variant="danger" title={u.error} />}
             {x && <FactList label={t('upgrade.card')} rows={[
               [t('upgrade.installed'), t('upgrade.installed.value')], [t('upgrade.new'), `${x.version ?? t('upgrade.noVersion')} (${x.origin})`], [t('upgrade.for'), x.dt],
               [t('upgrade.settingsAt'), t('upgrade.settingsAt.value', { lba: x.nvdataLba, n: x.nvdataSectors })],
             ]} />}
             <Flex spaceItems={{ default: 'spaceItemsMd' }}>
               <FlexItem><Button variant="secondary" isDisabled={u.loading || !f.firmware} onClick={() => { void u.load('release'); }}>{t('upgrade.useRelease', { tag: f.firmwareTag })}</Button></FlexItem>
-              <FlexItem><Button variant="secondary" isDisabled={u.loading} onClick={() => { void u.load('file'); }}>{t('upgrade.useFile')}</Button></FlexItem>
             </Flex>
+            <PickFile id="upgrade-file" kind="firmware" label={t('upgrade.useFile')} reading={u.loading && c.upgradeFrom === 'file'} note={u.note} error={c.upgradeFrom === 'file' ? u.error : null}
+              chosen={x && c.upgradeFrom === 'file' ? { name: x.origin, size: x.served.size, found: t('pick.firmware', { version: x.version ?? t('upgrade.noVersion'), board: b.name }) } : null}
+              onChoose={(file) => u.load('file', file)} onRemove={() => { void u.load('release'); }} />
           </Stack>
         </CardBody>
       </Card>

@@ -121,6 +121,11 @@ These cannot be closed inside the app, and the user documentation says so:
     - the question before the write shows the whole path and "chosen by" with
       the name the program gives itself. It never replaces a file the person
       picked without asking.
+    The page itself cannot name a file either. What the person drops on the
+    window goes to the preload script as the File of the drop event; it asks
+    Electron where that is, and the main process checks that it is one file (or
+    folder) of this computer and treats it like one from the dialog
+    (`src/main/chosen-file.ts`). A File made up by the page has no place.
 11. **Answers are lean and clean.** Logs go through the same filter as a
     problem report, and then through an allow list of fields. No path, user
     name, computer name, serial number, network name, password, product key,

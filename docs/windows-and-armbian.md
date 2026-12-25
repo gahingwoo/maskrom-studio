@@ -36,9 +36,9 @@ Armbian does not start, write both once more.
 
 ### With your own Armbian image
 
-In Advanced mode, choose **An image file on this computer** at the end of the
-Armbian images ([more](armbian.md#from-a-file-on-your-computer)). An image you
-built yourself needs the U-Boot Armbian uses for your board. For the TaishanPi
+In Advanced mode, under **Armbian from**, choose **A file on this computer**
+([more](armbian.md#from-a-file-on-your-computer)). An image you built yourself
+needs the U-Boot Armbian uses for your board. For the TaishanPi
 3M it also needs one ext4 partition and a GPT table: build with `BOOTSIZE=0`,
 `UEFISIZE=0` and `IMAGE_PARTITION_TABLE=gpt`. The app copies the image as it is:
 the user name and other settings you enter are for Windows only.

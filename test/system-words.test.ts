@@ -85,7 +85,7 @@ async function walk(platform: System, lang: 'en' | 'zh-CN', see: (where: string,
         // On from here as far as the page lets one go without a file or a board.
         for (let n = 0; n < 6; n++) {
           see(`${mode} ${board} ${task}: page ${n}`, shown(p));
-          if (p.$('.drop')) { await p.click([...p.doc.querySelectorAll('.page-here button')].find((b) => b.textContent === MESSAGES['win.choose'][lang])!); await p.until(() => /Windows 11 Pro/.test(p.text()), 'the editions'); }
+          if (p.$('#win-file-area.drop')) { await p.click([...p.doc.querySelectorAll('.page-here button')].find((b) => b.textContent === MESSAGES['win.choose'][lang])!); await p.until(() => /Windows 11 Pro/.test(p.text()), 'the editions'); }
           if (p.$('#first-oobe')) await p.click('#first-oobe');
           const next = p.$<HTMLButtonElement>('.pf-v6-c-wizard__footer button.pf-m-primary');
           const last = !!p.$('#review-understood, #s-confirm-page');

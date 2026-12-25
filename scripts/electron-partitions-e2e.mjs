@@ -104,7 +104,7 @@ try {
   await choose(page, 4, 'write');
   check(await page.isDisabled('#parts-start'), 'no write without a file');
   await page.click('#parts-file');
-  await page.waitForSelector('#parts-file-is');
+  await page.waitForSelector('#parts-file-ok, #parts-file-bad');
   await page.click('#parts-start');
   await page.waitForSelector('#parts-confirm', { timeout: 60000 });
   check(/TaishanPi 3M/.test(await text(page, '#parts-confirm')) && /sectors 34816 to 38911/.test(await text(page, '#parts-confirm')), 'the confirmation names the board and the sectors');

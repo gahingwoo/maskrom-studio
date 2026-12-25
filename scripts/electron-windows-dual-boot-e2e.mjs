@@ -145,7 +145,7 @@ async function toReview(page, o = {}) {
   if (o.keepFirmware) await page.click('label[for="fresh-on"]');
   await page.click('label[for="hybrid-on"]');
   if (o.own) {
-    await page.click('label[for="hybrid-local"]');
+    await page.click('label[for="armbian-from-file"]');
     await page.click('#armbian-local-choose');
     await page.waitForFunction(() => document.querySelector('dl[aria-label="Armbian image"], dl[aria-label="Armbian 映像"]') || document.querySelector('#armbian-local-error'), null, { timeout: 60000 });
     if (o.stopAtImage) return;

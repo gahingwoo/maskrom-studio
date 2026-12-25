@@ -68,7 +68,7 @@ async function start(lang) {
   await next();
   await page.click('label[for="task-armbian"]');
   await next();
-  await page.waitForSelector('#offer-local');
+  await page.waitForSelector('#armbian-from-file');
 }
 /** Picks the file as the dialog would give it; the text of the page afterwards. */
 async function pick(path) {
@@ -120,8 +120,8 @@ const onBoard = () => page.evaluate((bytes) => new Promise((resolve) => {
 try {
   await start('zh-CN');
   await page.waitForSelector('.armbian-again');
-  check(await page.$$eval('#armbian-offers tbody tr', (x) => x.length) === 1, 'no list without a network, and the row for a file is there');
-  await page.click('#offer-local');
+  check(await page.$('#armbian-offers') === null && await page.isEnabled('#armbian-from-file'), 'no list without a network, and a file of this computer can be chosen');
+  await page.click('#armbian-from-file');
   check(await off() === true, 'the row alone is no image: Next stays off');
   await shot('1-没有网络');
 
@@ -159,7 +159,7 @@ try {
   await app.close();
 
   await start('zh-CN');
-  await page.click('#offer-local');
+  await page.click('#armbian-from-file');
   await pick(files.packed);
   let r = await write();
   check(r.review.includes(NAME) && /与旁边的 \.sha 一致/.test(r.review), 'the last page names the file and how it was checked');
@@ -169,7 +169,7 @@ try {
   await app.close();
 
   await start('en');
-  await page.click('#offer-local');
+  await page.click('#armbian-from-file');
   t = await pick(files.plain);
   check(/cannot be checked/.test(t), 'the unpacked image beside no .sha of its own: said');
   r = await write();
@@ -178,7 +178,7 @@ try {
   await app.close();
 
   await start('en');
-  await page.click('#offer-local');
+  await page.click('#armbian-from-file');
   t = await pick(files.gone);
   check(t.includes('my own build.img') && await off() === false, 'a name of one\'s own is no error');
   rmSync(files.gone);

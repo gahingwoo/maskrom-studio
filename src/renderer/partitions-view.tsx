@@ -25,6 +25,7 @@ import { ReportLink } from './external';
 import type { ToolNow } from './task-pill';
 import { withHelp } from './help';
 import { useI18n } from './i18n';
+import { PickFile } from './pick-file';
 import { MaskromLive } from './maskrom-live';
 import { ReadySteps } from './ready-steps';
 import { runParts, type PartsRun } from './partitions-client';
@@ -260,10 +261,10 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     patch({ plan: null });
     run.current?.confirm({ ok, zones, backup }, token);
   };
-  const pickFile = async () => {
+  const pickFile = async (dropped?: File) => {
     setFileError(null);
     setPicking(true);
-    const f = await api.pickPartitionFile().catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+    const f = await api.pickPartitionFile(dropped).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
     setPicking(false);
     if (!f) return;
     if ('error' in f) { setFile(null); setFileError(msg(f.error)); return; }
@@ -279,9 +280,9 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     const r = 'error' in b || bad !== null ? { error: bad! } : await api.backupEnd(b.token, kind === 'gpt');
     setDone('error' in r ? { ok: false, title: msg(r.error), lines: [] } : { ok: true, title: t('parts.done.table'), lines: [t('parts.backup.at', { path: r.path })] });
   };
-  const importTable = async () => {
+  const importTable = async (dropped?: File) => {
     if (!read) return;
-    const f = await api.pickTable();
+    const f = await api.pickTable(dropped);
     if (!f) return;
     if ('error' in f) { setDone({ ok: false, title: msg(f.error), lines: [] }); return; }
     await act(t('parts.run.import'), { kind: 'import', boardId: board.id, shown: read.shown, fileName: f.name, file: f.data }, (r) => ({ title: t('parts.done.import'), lines: [t(r.compared === r.written ? 'parts.done.compared' : 'parts.done.table.part'), t('parts.done.restart')] }));
@@ -386,12 +387,8 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
             )}
             {chosen !== null && action === 'write' && (
               <FormGroup fieldId="parts-file" label={t('parts.row.file')}>
-                <Button id="parts-file" variant="secondary" isDisabled={picking} onClick={pickFile}>{t(picking ? 'parts.file.checking' : 'parts.file.choose')}</Button>
-                <FormHelperText><HelperText>
-                  {fileError ? <HelperTextItem variant="error">{fileError}</HelperTextItem>
-                    : file ? <HelperTextItem id="parts-file-is">{t('parts.file.what', { name: file.name, size: formatBytes(file.size), what: found(fileKind!) })}{file.checked ? ` ${t('parts.file.checked')}` : ''}</HelperTextItem>
-                      : <HelperTextItem>{t('parts.file.help')}</HelperTextItem>}
-                </HelperText></FormHelperText>
+                <PickFile id="parts-file" kind="image" help={t('parts.file.help')} reading={picking} note={t('parts.file.checking')} error={fileError} onChoose={pickFile} onRemove={() => { setFile(null); setFileError(null); }}
+                  chosen={file && { name: file.name, size: file.size, found: `${found(fileKind!)}${file.checked ? `. ${t('parts.file.checked')}` : ''}`, bad: fileBad ? t(`parts.file.bad.${fileBad}`, { need: formatBytes(file.size), room: area ? formatBytes(area.sectors * SECTOR) : '?' }) : null }} />
               </FormGroup>
             )}
             {chosen !== null && action === 'erase' && large && (
@@ -412,9 +409,9 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
               <ActionListGroup>
                 <ActionListItem><Button id="parts-save-gpt" variant="secondary" isDisabled={read.table.kind !== 'gpt'} onClick={() => saveTable('gpt')}>{t('parts.table.save')}</Button></ActionListItem>
                 <ActionListItem><Button id="parts-save-parameter" variant="secondary" isDisabled={paramBad !== null} onClick={() => saveTable('parameter')}>{t('parts.table.parameter')}</Button></ActionListItem>
-                <ActionListItem><Button id="parts-import" variant="secondary" isDisabled={!!board.spi || read.table.kind === 'parameter'} onClick={importTable}>{t('parts.table.import')}</Button></ActionListItem>
               </ActionListGroup>
             </ActionList>
+            <PickFile id="parts-import" kind="table" label={t('parts.table.import')} isDisabled={!!board.spi || read.table.kind === 'parameter'} chosen={null} onChoose={importTable} />
           </StackItem>
           <ActionList>
             <ActionListGroup>

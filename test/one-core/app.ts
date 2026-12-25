@@ -216,7 +216,7 @@ export class Page {
   private async windows(c: Choices, simple: boolean) {
     if (!simple) { await this.set(`dest-${c.dest}`); if (this.find(`method-${c.method}`)) await this.set(`method-${c.method}`); }
     if (c.windows) {
-      if (simple) await this.use('s-win', this.find('s-win'), (p) => (p.onClick as () => void)()); else await this.press('@win.choose');
+      if (simple) await this.use('s-win', this.all((e) => e.props.id === 's-win' && typeof e.props.onClick === 'function')[0] ?? null, (p) => (p.onClick as () => void)()); else await this.press('@win.choose');
     }
     if (!simple) {
       await this.set(c.skipSetup ? 'first-skip' : 'first-oobe');

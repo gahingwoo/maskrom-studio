@@ -367,10 +367,11 @@ export interface ImagerApi {
   prepareFirmware(board: BoardId): Promise<Served | { error: string }>;
   /** Download and decompress the WinPE image from the release, and serve it. */
   prepareWinpe(): Promise<Served | { error: string }>;
-  /** Choose the Windows ISO, WIM or ESD (dialog), and read its editions. */
-  pickWindows(soc?: Soc): Promise<WindowsChoice | { error: string } | null>;
-  /** The same for a file dropped onto the window. */
-  dropWindows(file: File, soc?: Soc): Promise<WindowsChoice | { error: string }>;
+  /**
+   * Choose the Windows ISO, WIM or ESD (dialog), and read its editions. Here and below, `file` is one that was dropped on
+   * the window: it is taken instead of the dialog, with the same checks (main/chosen-file.ts).
+   */
+  pickWindows(soc?: Soc, file?: File): Promise<WindowsChoice | { error: string } | null>;
   /** Read the whole image once for its SHA-256, which the board checks again. */
   hashWindows(token: string): Promise<{ sha256: string } | { error: string }>;
   /** What Armbian publishes for the board (its image index). */
@@ -378,17 +379,17 @@ export interface ImagerApi {
   /** One of those images: name, kernel, date, sizes (only its .sha, .asc and the end of the file are downloaded). */
   findArmbian(board: BoardId, id: string): Promise<ArmbianChoice | { error: string }>;
   /** Choose an Armbian image on this computer (dialog), read and checked; null when none was chosen. Its id works as one of the list. */
-  pickArmbian(board: BoardId): Promise<ArmbianChoice | { error: string } | null>;
+  pickArmbian(board: BoardId, file?: File): Promise<ArmbianChoice | { error: string } | null>;
   /** Download it, check SHA-256 and signature, decompress it, and serve it. */
   prepareArmbian(board: BoardId, id: string): Promise<Served | { error: string }>;
   /** Write Armbian or the SD card firmware to a drive of this computer (download, check, write, read back). */
   writeDrive(req: DriveWriteRequest): Promise<JobResult>;
   /** Choose a factory update.img (dialog) and read it, checked for the board's eMMC or for a card. */
-  pickFactory(board: BoardId, to: 'emmc' | 'card'): Promise<FactoryChoice | { error: string } | null>;
+  pickFactory(board: BoardId, to: 'emmc' | 'card', file?: File): Promise<FactoryChoice | { error: string } | null>;
   /** Check its MD5 and serve it. */
   prepareFactory(token: string): Promise<Served | { error: string }>;
   /** The firmware for an upgrade: the latest release's eMMC image (downloaded, checked) or a file chosen here; read and checked for this board. */
-  prepareUpgrade(board: BoardId, from: 'release' | 'file'): Promise<UpgradeImage | { error: string } | null>;
+  prepareUpgrade(board: BoardId, from: 'release' | 'file', file?: File): Promise<UpgradeImage | { error: string } | null>;
   /** Keep a copy of the board's UEFI settings (nvdata) on this computer; returns its path. */
   saveNvdata(board: BoardId, data: Uint8Array): Promise<{ path: string } | { error: string }>;
   /** Keep what a write is about to replace (partition table, UEFI settings) in a folder of its own; returns the folder. */
@@ -406,10 +407,10 @@ export interface ImagerApi {
   repairKeep(board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]): Promise<{ path: string } | { error: string }>;
   /** A kept copy (change.undo) or a public SSH key the person picks; null when the dialog was closed. */
   repairPick(what: 'copy' | 'key'): Promise<{ data: Uint8Array } | { error: string } | null>;
-  pickPartitionFile(): Promise<PartitionFile | { error: string } | null>;
+  pickPartitionFile(file?: File): Promise<PartitionFile | { error: string } | null>;
   servePartitionFile(token: string): Promise<Served | { error: string }>;
   /** Choose a partition table: a saved GPT or a parameter.txt, of at most 1 MiB. */
-  pickTable(): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
+  pickTable(file?: File): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;
   /** Ask where a backup of `size` bytes goes and open it; then its pieces in order, then the end. `sum`: with a .sha256 file. */
   backupBegin(name: string, size: number): Promise<{ token: string } | { error: string } | null>;
   backupWrite(token: string, data: Uint8Array): Promise<string | null>;
@@ -418,7 +419,7 @@ export interface ImagerApi {
   /** Serve the chosen Windows file to the Maskrom worker. */
   serveWindows(token: string): Promise<Served | { error: string }>;
   /** Choose a folder of extra driver packages (wddm-mali-g52, gt9271, ...). Errors are translation keys or messages. */
-  pickDrivers(): Promise<DriverFolder | { error: string } | null>;
+  pickDrivers(folder?: File): Promise<DriverFolder | { error: string } | null>;
   /** The files that go onto the staging volume besides the image: OpenSSH (pinned release), the board's drivers from the release's driver package (boardId), the added driver folder, Chrome, the Rockchip Tools, Charsiu Desktop. */
   /** The files stay with the app: the worker reads them at `url` until `token` is given back (releaseServed). */
   prepareExtras(o: ExtrasWanted): Promise<{ token: string | null; files: ExtraFile[]; audit?: InstallAudit } | { error: string }>;

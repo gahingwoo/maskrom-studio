@@ -10,7 +10,6 @@ import { typedBytes } from '../../job/facts';
 import { join, m } from '../../job/say';
 import { driverLabel, kindOfImage, layoutRows } from '../../job/summary';
 import { formatBytes } from '../../shared/format';
-import { isLocalImage } from '../../shared/ipc';
 import { defaultDriverRelease, WIN10_REFERENCE, win10Support, type DriverRelease } from '../../shared/driver-releases';
 import { imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices } from '../../shared/windows-intl';
 import { distroWords } from '../../woa/armbian-restore';
@@ -25,8 +24,9 @@ import { useI18n } from '../i18n';
 import { Picker } from '../picker';
 import { FlashSettingsPicker } from '../uefi-settings-view';
 import { DriveChoice } from '../usb-drive';
-import { languagesOf, LOCAL_ROW, useJobView } from '../use-job';
-import { ArmbianCards, Controls, ImageLine, LocalChoose, LocalFacts, LocalNotes } from './file';
+import { languagesOf, useJobView } from '../use-job';
+import { PickFile } from '../pick-file';
+import { ArmbianCards, ArmbianFrom, Controls, ImageLine, LocalFacts, LocalNotes } from './file';
 import { FactList, Hint, Looking, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
@@ -126,7 +126,7 @@ function BothShort() {
 
 function BothFull() {
   const { t } = useI18n();
-  const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), b = f.board!, x = f.hybridImage, time = f.boot?.timeout, local = isLocalImage(c.hybridImage);
+  const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), b = f.board!, x = f.hybridImage, time = f.boot?.timeout;
   if (!f.hybridPossible) return null;
   const where = m(`where.${c.dest}`), board = { board: b.name }, late = f.pickerTimeout === null;
   return (
@@ -143,14 +143,17 @@ function BothFull() {
       )}
       {f.hybrid && (
         <>
-          <FormGroup role="radiogroup" fieldId="hybrid-image" label={t('hybrid.image')} isRequired isStack>
-            <Looking what={armbian.offers} words={t('restore.list.looking')} />
-            {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={`${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
-              description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : '')} />)}
-            <Radio id="hybrid-local" name="hybrid-image" isChecked={local} onChange={() => { if (!local) change({ hybridImage: LOCAL_ROW }); }} label={t('upgrade.useFile')} {...(local ? { body: <LocalChoose /> } : {})} />
-            {!x?.local && <Hint variant={c.hybridImage && !local ? 'default' : 'warning'}>{t(c.hybridImage && !local ? 'hybrid.image.help' : 'why.hybrid.pick')}</Hint>}
-          </FormGroup>
-          <Looking what={armbian.image} words={t('restore.looking')} />
+          <ArmbianFrom chosen={c.hybridImage} onChoose={(id) => change({ hybridImage: id })} download={(
+            <>
+              <FormGroup role="radiogroup" fieldId="hybrid-image" label={t('hybrid.image')} isRequired isStack>
+                <Looking what={armbian.offers} words={t('restore.list.looking')} />
+                {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={`${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
+                  description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : '')} />)}
+                <Hint variant={c.hybridImage ? 'default' : 'warning'}>{t(c.hybridImage ? 'hybrid.image.help' : 'why.hybrid.pick')}</Hint>
+              </FormGroup>
+              <Looking what={armbian.image} words={t('restore.looking')} />
+            </>
+          )} />
           <LocalNotes x={x} />
           <PartsProblem />
           {x?.local && <LocalFacts x={x} />}
@@ -395,11 +398,8 @@ function Drivers() {
       <Content component="p" id="drivers-auto">{f.packageThere ? say(m('setup.drivers.auto', { all: m(BOARD_BASE_KIND[b.id]), board: b.name, soc: b.soc,
         extra: extra.length > 1 ? [join(extra.slice(0, -1), m('drivers.sep')), m('drivers.and'), extra[extra.length - 1]] : extra })) : t('setup.drivers.winpe')}</Content>
       <Content component="p" className="muted">{t('setup.drivers.desc')}</Content>
-      <Flex spaceItems={{ default: 'spaceItemsMd' }} alignItems={{ default: 'alignItemsCenter' }}>
-        <FlexItem><Button variant="secondary" onClick={() => { void drivers.choose(); }}>{t('setup.drivers.choose')}</Button></FlexItem>
-        {c.drivers && <FlexItem>{t('setup.drivers.chosen', { name: c.drivers.name, infs: c.drivers.infs, files: c.drivers.files, size: formatBytes(c.drivers.bytes) })}{between(t('setup.drivers.chosen'))}<Button variant="link" isInline onClick={() => change({ drivers: null })}>{t('setup.drivers.remove')}</Button></FlexItem>}
-      </Flex>
-      {drivers.error && <Alert isInline variant="danger" title={drivers.error} />}
+      <PickFile id="add-drivers" kind="folder" folder label={t('setup.drivers.choose')} reading={drivers.reading} error={drivers.error} onChoose={drivers.choose} onRemove={drivers.remove}
+        chosen={c.drivers && { name: c.drivers.name, size: c.drivers.bytes, found: t('pick.drivers', { infs: c.drivers.infs, files: c.drivers.files }) }} />
     </FormGroup>
   );
 }

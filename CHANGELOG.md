@@ -4,6 +4,12 @@
 
 New:
 
+- Files can be dragged onto the window wherever one is chosen: Windows (in
+  Simple mode too), an Armbian image, firmware, the maker's image, a file or
+  table for the Partitions page, and a folder with drivers. A card then shows
+  the file and what was found in it.
+- Armbian from this computer is now one of two choices at the top, "Download it"
+  or "A file on this computer", for Armbian alone and beside Windows.
 - **Fix Wi-Fi** in the desktop folder "Rockchip Tools": says why Wi-Fi does not
   work, gets missing firmware files (a USB stick, GitHub, or jsDelivr where
   GitHub is blocked) and restarts the Wi-Fi device. The first start uses the same
@@ -112,6 +118,8 @@ Safer:
 
 Fixed:
 
+- Everything that comes or goes on a page moves in the same way in both
+  directions.
 - After a run the page says first how it ended and what to do next, then how far
   each part was. While it runs, "Cancel" is in sight.
 - The pages say exactly what is read back after a write in MaskROM mode. The

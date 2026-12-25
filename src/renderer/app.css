@@ -65,14 +65,23 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
 .detail { font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--sm); word-break: break-all; }
 .log .pf-v6-c-code-block__code { max-height: 18rem; overflow: auto; display: block; }
 
-/* The drop zone for the Windows image: a dashed hairline box. */
-.drop {
-  border: 1px dashed var(--pf-t--global--border--color--default);
-  border-radius: var(--pf-t--global--border--radius--small);
-  padding: var(--pf-t--global--spacer--lg);
-  color: var(--pf-t--global--text--color--subtle);
-  text-align: center;
-}
+/* Where a file is chosen (pick-file.tsx): an area to drop it on, then a card. While one is dragged over the window, the
+   area shows itself; the outline is always there, so nothing moves. */
+.pick-file { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--sm); border-radius: var(--pf-t--global--border--radius--medium); outline: 2px solid transparent; outline-offset: 2px;
+  transition: outline-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default), background-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
+.pick-file.drop { border: 1px dashed var(--pf-t--global--border--color--default); padding: var(--pf-t--global--spacer--md); }
+.pick-file-drag { outline-color: var(--pf-t--global--color--brand--default); background-color: var(--pf-t--global--background--color--primary--hover); }
+.file-icon { display: block; width: 2.5rem; height: 2.5rem; flex: none; fill: none; stroke: var(--pf-t--global--icon--color--subtle); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
+.pick-file-drag .file-icon { stroke: var(--pf-t--global--color--brand--default); }
+.file-words { min-width: 0; }
+.file-name { overflow-wrap: anywhere; }
+.file-choose { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pf-t--global--spacer--sm); }
+.file-choose + .muted { margin-block-start: var(--pf-t--global--spacer--sm); }
+.file-or { color: var(--pf-t--global--text--color--subtle); }
+.file-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pf-t--global--spacer--sm); }
+.file-ok svg, .file-bad svg { vertical-align: -0.125em; }
+.file-ok svg { color: var(--pf-t--global--icon--color--status--success--default); }
+.file-bad { color: var(--pf-t--global--text--color--status--danger--default); }
 
 /* PatternFly leaves focus to the browser's outline (inset on a search box);
    give it PatternFly's focus colour instead of the system accent. */

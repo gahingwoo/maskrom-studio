@@ -379,7 +379,7 @@ const partsFlow = async (page, shot) => {
   await shot('17-parts-table');
   await page.click('label[for="parts-action-write"]');
   await page.click('#parts-file');
-  await page.waitForSelector('#parts-file-is');
+  await page.waitForSelector('#parts-file-ok, #parts-file-bad');
   await top('#parts-table');
   await shot('18-parts-write');
   await page.click('#parts-start');

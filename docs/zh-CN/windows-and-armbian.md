@@ -29,7 +29,7 @@
 
 ### 使用自己的 Armbian 映像
 
-在高级模式里，Armbian 映像的最后一项是**本电脑上的映像文件**（[详见](armbian.md#使用本电脑上的映像文件)）。自己编译的映像要使用 Armbian 为你这块板提供的 U-Boot。装到泰山派 3M 时，还要求只有一个 ext4 分区和 GPT 分区表：编译时设置 `BOOTSIZE=0`、`UEFISIZE=0` 和 `IMAGE_PARTITION_TABLE=gpt`。应用会原样复制映像：你填写的用户名等设置只用于 Windows。
+在高级模式里，在 **Armbian 来自**下面选**本电脑上的文件**（[详见](armbian.md#使用本电脑上的映像文件)）。自己编译的映像要使用 Armbian 为你这块板提供的 U-Boot。装到泰山派 3M 时，还要求只有一个 ext4 分区和 GPT 分区表：编译时设置 `BOOTSIZE=0`、`UEFISIZE=0` 和 `IMAGE_PARTITION_TABLE=gpt`。应用会原样复制映像：你填写的用户名等设置只用于 Windows。
 
 如果固件不能启动 Armbian，应用会停止，不写入任何内容。请先[更新固件](firmware.md#安装或更新)。
 
