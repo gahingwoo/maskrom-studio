@@ -2,7 +2,7 @@
 // while the person stands before Start (C3, D7), and asks and takes back again
 // and again (E1). A pretend board and pretend drives; Start is not clicked.
 //   npm run build && node scripts/electron-ai-security-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { Client } from '../test/ai-control/client.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

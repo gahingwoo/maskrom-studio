@@ -3,7 +3,7 @@
 // that process is board-process.ts here, on any system. What the app calls
 // its switch, its question and its launcher stands in binding.json ("ui",
 // "launcher", "callLog"); without it, it is looked for by its words.
-import { _electron as electron } from 'playwright-core';
+import { electron } from '../../scripts/lib/electron.mjs';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';

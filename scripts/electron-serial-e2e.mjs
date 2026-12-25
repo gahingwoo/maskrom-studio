@@ -4,7 +4,7 @@
 // full speed, search, pause; unplugged and back; the app closes; an assistant asks, reads only when allowed; the
 // command line; the page during a write; nothing is ever sent to the board. Linux and macOS.
 //   npm run build && node scripts/electron-serial-e2e.mjs [OUTPUT_DIR]     OUTPUT_DIR gets the screenshots
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

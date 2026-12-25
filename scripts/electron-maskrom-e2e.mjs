@@ -4,7 +4,7 @@
 // app://local/file/<token>, the read-back hash. Only navigator.usb is
 // replaced (test/fake-rockchip.ts); everything else is the app's code.
 //   node scripts/electron-maskrom-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

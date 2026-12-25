@@ -11,7 +11,7 @@
 // "keep the partitions" over an older firmware writes its two partitions
 // around the saved settings, keeping the table, the settings and the system.
 //   node scripts/electron-tspi1m-armbian-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

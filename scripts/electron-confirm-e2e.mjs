@@ -3,7 +3,7 @@
 // scrolling, on Simple mode's last page for every board and in the window after the board was read. The board is a
 // worker that only says what it "found" and waits.
 //   npm run build && node scripts/electron-confirm-e2e.mjs [SCREENSHOT_DIR]
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

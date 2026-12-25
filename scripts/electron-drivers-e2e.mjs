@@ -6,7 +6,7 @@
 // of test/fixtures; the package is test/fixtures' manifest with stand-in
 // driver files.
 //   node scripts/electron-drivers-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

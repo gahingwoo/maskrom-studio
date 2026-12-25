@@ -6,7 +6,7 @@
 // shown as Windows, and on Windows itself, with its paths, files and pipes.
 // No Rockusb driver and no board take part.
 //   npm run build && node scripts/electron-windows-emmc-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';

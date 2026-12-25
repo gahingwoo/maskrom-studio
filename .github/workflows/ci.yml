@@ -22,6 +22,21 @@ jobs:
     name: rkdeveloptool WASM
     uses: ./.github/workflows/wasm.yml
 
+  # The real download, never from the cache; the tests in Electron take theirs from .github/actions/loaders.
+  loaders:
+    name: Maskrom loader built from rkbin matches its pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-loader.mjs
+
   test:
     name: Tests, Maskrom in Electron, screenshots
     needs: wasm
@@ -76,8 +91,7 @@ jobs:
           git -C /tmp/edk2 sparse-checkout set MdePkg/Include MdeModulePkg/Include
           VARSTORE_OUT=/tmp/varstores npx vitest run test/uefi-vars.test.ts test/boot-options.test.ts test/system-table.test.ts
           sh scripts/varstore/check-all.sh /tmp/edk2 /tmp/varstores
-      - name: Maskrom loader built from rkbin matches its pin
-        run: node scripts/check-loader.mjs
+      - uses: ./.github/actions/loaders
       - name: The release catalog, made and compared with GitHub's API
         env:
           GH_TOKEN: ${{ github.token }}
@@ -526,6 +540,7 @@ jobs:
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
+      - uses: ./.github/actions/loaders
       - run: npm run build
       - name: Pages, ISO, staged layout, worker, main process and a helper process, on Windows itself
         run: node scripts/electron-windows-emmc-e2e.mjs

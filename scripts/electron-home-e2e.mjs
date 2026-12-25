@@ -2,7 +2,7 @@
 // label in the bar says how far it is, leads back, and tells the end. The firmware upgrade against a pretend board
 // whose writes are slow (test/electron/fake-firmware-worker.ts); at the end its bytes are compared.
 //   npm run build && node scripts/electron-home-e2e.mjs [SCREENSHOT_DIR]
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

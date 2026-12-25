@@ -8,7 +8,7 @@
 //      and ends on the same page, never stuck.
 //   4. a second start of the app ends at once and leaves the first alone.
 //   npm run build && node scripts/electron-retry-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
 import electronPath from 'electron';

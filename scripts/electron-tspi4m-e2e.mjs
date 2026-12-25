@@ -9,7 +9,7 @@
 // same tasks, Windows off with the same reason; its Get ready step shows the
 // 4M's own MaskROM steps (OTG, MSK, RST) and the live line for 2207:350b.
 //   node scripts/electron-tspi4m-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

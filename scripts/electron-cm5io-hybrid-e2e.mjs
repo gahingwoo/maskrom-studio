@@ -11,7 +11,7 @@
 // Windows on the NVMe drive the box is offered too, with both drives to pick.
 // Screenshots go to shots/ (CI uploads them with the others).
 //   node scripts/electron-cm5io-hybrid-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

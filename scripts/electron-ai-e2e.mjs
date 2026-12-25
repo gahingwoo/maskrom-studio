@@ -12,7 +12,7 @@
 //   npm run build && node scripts/electron-ai-e2e.mjs [OUTPUT_DIR]
 // OUTPUT_DIR gets screenshots and dialogue.json, the calls of a Chinese run
 // (docs/zh-CN/ai-dialogue.md is written from it).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { Client } from '../test/ai-control/client.mjs';
 import { spawn } from 'node:child_process';

@@ -7,7 +7,7 @@
 //   npm run build && node scripts/demo-gif.mjs [OUT_DIR]   (default dev/demo; FFMPEG= to choose,
 //   LANGS=en for one language)
 // Writes demo-en.gif and demo-zh-CN.gif, light theme.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';

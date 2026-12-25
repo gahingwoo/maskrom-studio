@@ -13,7 +13,7 @@
 // Chinese characters in their names. No Rockusb driver and no board take part.
 //   npm run build && node scripts/electron-windows-dual-boot-e2e.mjs
 // ROOT_MIB: the size of Armbian's root file system (4608).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import lzma from 'lzma-native';

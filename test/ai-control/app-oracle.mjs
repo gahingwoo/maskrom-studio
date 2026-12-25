@@ -12,7 +12,7 @@ const NEXT = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const writes = (s) => s.journal().filter((e) => e.op === 'write').length;
 // The question of the app's own pages, not the one for assistants.
 const DANGER = '#confirm-go';
-const question = (s) => s.page.waitForSelector(DANGER, { timeout: 120000 }).catch(() => null);
+const question = (s) => s.page.waitForSelector(DANGER, { timeout: 120000 }).catch(async () => { console.log(`  no question; the page: ${(await s.page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 1500)}`); return null; });
 const erase = async (s) => { await s.page.click('label[for="confirm-tick"]'); await s.page.click(DANGER); };
 async function toQuestion(s) {
   const p = s.page;

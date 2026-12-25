@@ -2,7 +2,7 @@
 // holds up no click, no key and no focus, and moves nothing sideways; and that there is none at all with "reduce
 // motion", which every other test runs with.
 //   npm run build && node scripts/electron-motion-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

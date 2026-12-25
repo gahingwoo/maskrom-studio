@@ -8,7 +8,7 @@
 //   4. "MaskROM only": no disk helper is started.
 // No USB disk, no driver and no board take part.
 //   npm run build && node scripts/electron-usb-disk-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -67,6 +67,7 @@ jobs:
         with:
           name: rkdeveloptool-wasm
           path: vendor/rkdeveloptool-wasm
+      - uses: ./.github/actions/loaders
       - run: npm run build
       - name: The simulated board and the window
         run: ${{ matrix.x }} node test/ai-control/app-oracle.mjs

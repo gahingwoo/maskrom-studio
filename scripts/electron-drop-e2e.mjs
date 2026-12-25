@@ -3,7 +3,7 @@
 // chosen. What the pointer says over the area and beside it, a wrong kind, two files, a folder, a drop beside the area
 // (the page stays), and one while the app is busy.
 //   npm run build && node scripts/electron-drop-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

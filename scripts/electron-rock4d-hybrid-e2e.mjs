@@ -7,7 +7,7 @@
 // SPL stops the job before anything is written; the rock4d-parity SPL lets it
 // go on to the Windows write (which then fails here: the releases are made up).
 //   node scripts/electron-rock4d-hybrid-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -5,7 +5,7 @@
 // TaishanPi 3M running edk2-rk3576 0.4.1 (test/electron/fake-board-worker.ts).
 // Paths show a neutral profile, not the machine's.
 //   npm run build && node scripts/readme-shots.mjs [OUT_DIR]
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -10,7 +10,7 @@
 //   Linux and macOS: the same reviews show the MaskROM steps and the live line.
 // Only the platform name is changed; this is not a test on Windows.
 //   npm run build && node scripts/electron-maskrom-off-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';

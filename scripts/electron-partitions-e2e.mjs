@@ -12,7 +12,7 @@
 //   8. as on Windows: closed, with the reason.
 // VIA_ROCKUSB=1: the same through the Windows way (src/rockusb), simulated.
 //   npm run build && node scripts/electron-partitions-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

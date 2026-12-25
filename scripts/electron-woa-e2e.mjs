@@ -8,7 +8,7 @@
 // edk2-rk3576 image (test/edk2-fixture.ts) first.
 // With LOADER_MODE=1 the pretend board is in Rockchip's Loader mode: the same install, and no loader sent.
 //   node scripts/electron-woa-e2e.mjs      (needs mkfs.vfat, mtools, sgdisk, xz)
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

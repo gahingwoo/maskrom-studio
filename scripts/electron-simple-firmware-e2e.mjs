@@ -6,7 +6,7 @@
 // tick), Cancel there (nothing written), a read that fails (no fresh install
 // offered, nothing written).
 //   npm run build && node scripts/electron-simple-firmware-e2e.mjs [SCREENSHOT_DIR]
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

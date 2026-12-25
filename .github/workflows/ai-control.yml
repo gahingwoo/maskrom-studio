@@ -69,6 +69,7 @@ jobs:
           else
             test "$(code build-res/serial/maskrom-studio-serial /dev/ttyNONE 1500000 | tail -1)" = 12
           fi
+      - uses: ./.github/actions/loaders
       - run: npm run build
       - name: From the switch in Settings to the end of a write
         run: ${{ matrix.x }} node scripts/electron-ai-e2e.mjs ai-out

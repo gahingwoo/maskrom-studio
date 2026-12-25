@@ -6,7 +6,7 @@
 // eMMC of a pretend TaishanPi 1M (test/electron/fake-tspi1m-worker.ts), which
 // must hold every byte of it. Back in Simple mode the file is not used.
 //   npm run build && node scripts/electron-local-armbian-e2e.mjs [SCREENSHOT_DIR]
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

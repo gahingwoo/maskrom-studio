@@ -6,7 +6,7 @@
 // the table and settings first, and puts the staging partitions behind 16 MiB.
 // On the factory eMMC (no firmware) the same job stops before writing.
 //   node scripts/electron-tspi1m-windows-e2e.mjs   (needs mkfs.vfat, mtools, sgdisk, xz)
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

@@ -4,7 +4,7 @@
 // mouse, cleared, and shown on the review as the codes the answer file gets.
 // Runs hidden, with made-up releases and the Windows image of test/fixtures.
 //   node scripts/electron-setup-pickers-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

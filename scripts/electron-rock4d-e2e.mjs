@@ -6,7 +6,7 @@
 // Then the read-only check for the Armbian one-shot: the SPL of the
 // rock4d-parity build passes, a release's SPL is refused, nothing is written.
 //   node scripts/electron-rock4d-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

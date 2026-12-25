@@ -4,7 +4,7 @@
 // "Keep the UEFI firmware" for Armbian must stay possible and chosen all the
 // time: a list that is missing says nothing about the firmware.
 //   npm run build && node scripts/electron-release-lists-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

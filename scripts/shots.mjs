@@ -3,7 +3,7 @@
 // (no network), the Windows image of test/fixtures and, for the "this board"
 // pictures, a pretend TaishanPi 3M (a folder laid out like /proc and /sys).
 //   node scripts/shots.mjs OUT_DIR
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

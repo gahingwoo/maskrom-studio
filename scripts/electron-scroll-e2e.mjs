@@ -4,7 +4,7 @@
 // Ctrl+A outside a text field selects nothing. Runs hidden, with made-up
 // releases, the Windows image of test/fixtures and a pretend update.img.
 //   node scripts/electron-scroll-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

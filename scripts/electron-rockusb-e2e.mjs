@@ -11,7 +11,7 @@
 //      factory image, and refused where Loader mode is closed.
 // This is not a test on Windows: no driver and no board take part.
 //   npm run build && node scripts/electron-rockusb-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -3,7 +3,7 @@
 // no sideways scroll bar, nothing a person cannot scroll to (layout-audit.mjs says how each is found).
 // A new page or dialog: one more `look('its name')` below.
 //   npm run build && node scripts/electron-layout-e2e.mjs [SCREENSHOT_DIR]     only the faults; ALL=1: every page; SHOW=125: these sizes
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -5,7 +5,7 @@
 // with Armbian. SHOTS=folder keeps the frames of that one.
 // The two boards have every kind of page between them; BOARDS=tspi3m,rock4d,cm5io,tspi1m,tspi4m for more.
 //   npm run build && node scripts/electron-motion-choices-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

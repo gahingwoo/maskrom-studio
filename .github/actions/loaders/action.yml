@@ -1,0 +1,19 @@
+name: Rockchip's loaders for the tests
+description: >-
+  Fetches the pinned MaskROM loaders once, with long retries, and keeps them for later runs. scripts/lib/electron.mjs
+  puts them where the app keeps its own, so a test in Electron does not depend on GitHub's file host. The download
+  itself is checked in ci.yml (job "loaders").
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/test-loaders
+        key: rockchip-loaders-${{ hashFiles('src/maskrom/loaders.ts', 'src/maskrom/loader-merge.ts') }}
+        enableCrossOsArchive: true
+    - shell: bash
+      env:
+        INTO: ${{ runner.temp }}/test-loaders
+      run: |
+        node scripts/check-loader.mjs --into "$INTO"
+        echo "TEST_LOADERS=$INTO" >> "$GITHUB_ENV"

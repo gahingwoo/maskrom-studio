@@ -7,7 +7,7 @@
 // firmware is read first) and for an SD card that is not the NVMe drive; the
 // firmware update is the SPI image keeping the settings. Nothing is started.
 //   node scripts/electron-rock4d-simple-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

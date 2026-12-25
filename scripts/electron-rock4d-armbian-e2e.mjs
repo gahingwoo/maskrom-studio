@@ -9,7 +9,7 @@
 // changed; the card is never written. A board that can take it gets Armbian
 // as its default and the job goes on to the card. Simple mode offers the task too.
 //   node scripts/electron-rock4d-armbian-e2e.mjs
-import { _electron as electron } from 'playwright-core';
+import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
