@@ -128,7 +128,8 @@ there. Nothing here chooses, ticks, confirms or opens a file dialog.
 
 ## The way to the app
 
-Off by default. The switch on the page "AI assistant" (Help menu) opens a Unix socket (folder 0700,
+Off by default, and kept as the person leaves it (`assistant` in
+`settings.json`). The switch on the page "AI assistant" (Help menu) opens a Unix socket (folder 0700,
 socket 0600) or a named pipe with a random name, and writes `session.json`
 (0600) with the address and a secret of 32 bytes, new at every start. No
 network port. One assistant and up to four command lines are connected at a time. In each run of the app the
@@ -136,7 +137,8 @@ person allows each program once; until then
 `get_status` and `get_progress` say that they wait and everything else fails, and after two
 minutes the place is free for another. The launcher and the app each prove with an HMAC over two fresh
 nonces and the address that they know the secret; it is never sent. "Stop the
-assistant" closes every connection and turns the switch off.
+assistant" closes every connection and turns the switch off, for the next
+start too.
 
 "Allow" holds for the program, not for its name. With it the launcher gets a
 key of 32 bytes, keeps it in memory, and proves it when it connects again after

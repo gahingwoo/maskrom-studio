@@ -48,8 +48,8 @@ async function quit(app) {
   clearTimeout(late);
 }
 
-/** One start of the app, control off; `body` gets what a person and an assistant can do. */
-async function run(title, { has = 'ours', pid = '', pull = 0, lang = 'en', env: more = {} }, body) {
+/** One start of the app, with a new profile (control off) or the one given; `body` gets what a person and an assistant can do. */
+async function run(title, { has = 'ours', pid = '', pull = 0, lang = 'en', profile = mkdtempSync(join(tmp, 'user ')), env: more = {} }, body) {
   console.log(`--- ${title}`);
   const home = mkdtempSync(join(tmp, 'home '));
   mkdirSync(join(home, '.cursor'));
@@ -63,7 +63,7 @@ async function run(title, { has = 'ours', pid = '', pull = 0, lang = 'en', env: 
       { device: '/dev/sdc', description: 'Backup disk 4 TB', size: 4000787030016, mountpoints: ['/media/ann/Backup'], kind: 'disk', internal: null, warning: 'not removable', disabled: null },
     ]), ...more };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmp, 'user '))}`], env });
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(60000);
@@ -528,6 +528,43 @@ try {
     await person.page.waitForSelector('text=The firmware is upgraded');
     const d = await person.board();
     check(d.firmware && d.settingsKept && d.resets === 1, `the write goes on without the assistant (${JSON.stringify(d)})`);
+  });
+
+  // The switch is kept over a restart, "Allow" is not.
+  const profile = mkdtempSync(join(tmp, 'user '));
+  const kept = () => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).assistant;
+  let config;
+  await run('turned on, and closed', { profile }, async (person) => {
+    config = await person.turnOn();
+    const a = await assistant(config, 'Kept');
+    check(Array.isArray((await a('list_boards')).boards) && kept() === true, 'allowed, and the switch is kept');
+  });
+  await run('started again', { profile }, async (person) => {
+    for (let i = 0; i < 50 && !existsSync(person.session); i++) await person.page.waitForTimeout(200);
+    check(existsSync(person.session), 'on again without a click');
+    const a = await assistant({ ...config, person }, 'Kept', null);
+    same((await a('list_boards')).error?.code, 'WAITING_FOR_ALLOW', 'the program that was allowed before is asked about again');
+    await person.page.waitForSelector('#ai-allow');
+    await person.page.click('#ai-allow-no');
+    await person.page.waitForSelector('#ai-allow', { state: 'detached' });
+    await a.close();
+    const b = await assistant({ ...config, person }, 'Kept', null);
+    same((await b('list_boards')).error?.code, 'REFUSED_CLIENT', 'refused once: connecting again brings no new question');
+    check(!await person.page.$('#ai-allow'), 'and nothing is on the screen');
+    const asking = cli(config, 'status');
+    await person.page.waitForSelector('#ai-allow');
+    check(true, 'the command line is asked about too');
+    await person.settings(async () => {
+      check(await person.page.isChecked('#set-ai'), 'the page shows it on');
+      await person.page.click('label[for="set-ai"]');
+      await person.page.waitForFunction(() => !document.getElementById('set-ai').checked);
+    });
+    check(!existsSync(person.session) && kept() === false, 'turned off, and kept as off');
+    check((await asking).rc !== 0, 'the command that waited got nothing');
+  });
+  await run('started once more', { profile }, async (person) => {
+    await person.page.waitForTimeout(2000);
+    check(!existsSync(person.session), 'still off');
   });
 
   await run('closed on Windows', { env: { WOA_IMAGER_SHOW_PLATFORM: 'win32', WOA_IMAGER_FAKE_PNP: '[{"productId":13582,"service":""}]' } }, async (person) => {

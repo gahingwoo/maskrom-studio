@@ -16,7 +16,8 @@ New:
   sources, and "Collect diagnostics" has the Wi-Fi driver's state.
 - An AI assistant can guide you: it sees which board is connected, explains,
   downloads and prepares a write. Only your click in the app starts it. Off
-  until you turn it on. It answers in the language of the app:
+  until you turn it on; the app remembers the switch, and asks about each
+  program again every time it runs. It answers in the language of the app:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
 - Boot log (Help menu): what the board prints on its serial port while it
   starts, where it is or where it stopped, with search and save. The app only

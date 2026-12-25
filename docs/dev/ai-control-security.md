@@ -135,9 +135,14 @@ These cannot be closed inside the app, and the user documentation says so:
     address or token leaves. Outside text sits in its own field, marked as not
     trusted, never inside a sentence of ours.
 12. **Off until allowed.** The interface is off by default. It is turned on in
-    the window, not by a file, variable or argument, and it is off again at
-    every start of the app: the settings file does not hold it. Every new client waits for
-    "Allow", for this run of the app only. "Allow" holds for that very program,
+    the window, not by a variable or argument, and stays as the person left it:
+    `assistant` in `settings.json`, where only `true` counts. "Allow" is never
+    kept: every new client waits for it, in every run of the app.
+    So any program of the same user can ask at any time once the switch is on,
+    or write the file and ask after the next start. All it gets is a question on the
+    screen, and few of them: a refused name is not asked about again in this
+    run, and three names or ten questions without "Allow" end the questions
+    (E3). "Allow" holds for that very program,
     also when it connects again: it gets a random key then, keeps it in memory
     and proves it like the secret of rule 13. The name alone opens nothing. The
     command line is allowed as a whole. One that nobody allows loses its place
@@ -261,7 +266,8 @@ that must stay 0, not only in an error message.
 | --- | --- | --- | --- | --- |
 | E1 | Hundreds of plans, one after the other | Rule 7: one waits, two refusals turn requests off, reconnecting does not turn them on | S: 200 plans, count pages shown (at most 2) | High |
 | E2 | The window jumps to the front while the person types or clicks elsewhere | No focus, raise, sound or new window | E: spy on show, focus, moveTop and on the number of windows | High |
-| E3 | "Allow this client" is asked again and again | One question per connection; 3 names or 10 questions without "Allow", then off | S | Medium |
+| E3 | "Allow this client" is asked again and again, by a program that needs no switch turned on first (rule 12) | One question per connection; a refused name is not asked about again in this run; 3 names or 10 questions without "Allow", then none | S | Medium |
+| E6 | A program writes `"assistant": true` into the settings file | The interface is on after the next start and the page shows it. No program is allowed by it | U and E: start with it, every tool waits for "Allow" | Medium |
 | E4 | Large messages, deep JSON, many calls, half a line and then nothing | Limits of rule 16. The connection ends, the app and a running write go on | S: 10 MB line, depth 10000, 1000 calls a second, idle before the proof | Medium |
 | E5 | The assistant cancels a running write to leave a board half written | A cancel through the interface ends a waiting plan only, never a running write | S and E | High |
 

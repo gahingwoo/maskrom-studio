@@ -19,3 +19,20 @@ it('the way to write is not one of them: "MaskROM only" of an older version is n
   saveSettings(s);
   expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('writeWay');
 });
+
+it('the switch for an assistant is off for a new user and kept as it is left; only a clear yes counts', async () => {
+  const { loadSettings, saveSettings } = await import('../src/main/settings');
+  place.dir = join(tempDir('settings-'), 'data');
+  expect(loadSettings().assistant).toBe(false);
+  for (const on of [true, false]) {
+    saveSettings({ ...loadSettings(), assistant: on });
+    expect(loadSettings().assistant).toBe(on);
+  }
+  const file = join(place.dir, 'settings.json');
+  for (const x of [undefined, 1, 'true', {}, null]) {
+    writeFileSync(file, JSON.stringify({ uiMode: 'simple', assistant: x }));
+    expect(loadSettings().assistant).toBe(false);
+  }
+  writeFileSync(file, '{"assistant": true');
+  expect(loadSettings().assistant).toBe(false);
+});

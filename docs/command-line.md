@@ -9,9 +9,9 @@ yourself, in the window of Maskrom Studio.
 
 1. Open Maskrom Studio: `maskrom-studio open`. `install` opens it by itself.
 2. Click **Help**, **AI assistant** and turn on **Let an AI assistant help**.
-   The command line uses the same switch.
+   The command line uses the same switch. The app remembers it.
 3. Run `maskrom-studio status` and click **Allow** in the window. This holds
-   until you close the app.
+   until you close the app; the next time it asks again.
 
 If something does not work, `maskrom-studio doctor` says what is missing.
 
