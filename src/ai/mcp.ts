@@ -7,7 +7,8 @@
 // checks it again.
 import { StringDecoder } from 'node:string_decoder';
 import type { AppClient, Reply } from './client';
-import { GUIDE, PROMPT } from './guide';
+import type { Lang } from '../shared/i18n';
+import { guideIn, PROMPT } from './guide';
 import { inputSchema, tool, TOOLS } from './tools';
 
 export const MODERN = '2026-07-28';
@@ -28,7 +29,13 @@ export class McpServer {
   private readonly cancelled = new Set<string>();
   private readonly open = new Set<string>();
 
-  constructor(private readonly app: Pick<AppClient, 'call' | 'ready'>, private readonly version: string, private readonly send: (m: Obj) => void) {}
+  constructor(private readonly app: Pick<AppClient, 'call' | 'ready'> & Partial<Pick<AppClient, 'language'>>, private readonly version: string, private readonly send: (m: Obj) => void, private readonly system: Lang = 'en') {}
+
+  /** The instructions in the app's language; in that of the system when the app is closed or does not say it at once. */
+  private async guide(): Promise<string> {
+    await Promise.race([this.app.ready().catch(() => null), new Promise((r) => { setTimeout(r, 1500).unref?.(); })]);
+    return guideIn(this.app.language?.() ?? this.system);
+  }
 
   tooLong(): void { this.send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'The message is too long.' } }); }
 
@@ -58,7 +65,7 @@ export class McpServer {
     if (m.method === 'initialize' && v === undefined) {
       this.legacy = true;
       this.name(p.clientInfo);
-      ok({ protocolVersion: LEGACY.includes(p.protocolVersion as string) ? p.protocolVersion : LEGACY[0], capabilities: { tools: {}, prompts: {} }, serverInfo: this.info(), instructions: GUIDE });
+      ok({ protocolVersion: LEGACY.includes(p.protocolVersion as string) ? p.protocolVersion : LEGACY[0], capabilities: { tools: {}, prompts: {} }, serverInfo: this.info(), instructions: await this.guide() });
       return;
     }
     if (v !== undefined) this.legacy = false;
@@ -68,7 +75,7 @@ export class McpServer {
       this.name(meta[`${META}clientInfo`]);
     }
     switch (m.method) {
-      case 'server/discover': if (this.legacy) break; ok({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {}, prompts: {} }, instructions: GUIDE }, true); return;
+      case 'server/discover': if (this.legacy) break; ok({ supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {}, prompts: {} }, instructions: await this.guide() }, true); return;
       case 'ping': if (!this.legacy) break; ok({}); return;
       case 'tools/list':
         // Listed without the app too, for an assistant that starts first; not to one the app turns away.
@@ -105,8 +112,8 @@ export class McpServer {
 }
 
 /** The server on this process's stdin and stdout; `end` when the client closed its side. */
-export function serveMcp(app: AppClient, version: string, end: () => void): void {
-  const server = new McpServer(app, version, (m) => process.stdout.write(`${JSON.stringify(m)}\n`));
+export function serveMcp(app: AppClient, version: string, end: () => void, lang: Lang = 'en'): void {
+  const server = new McpServer(app, version, (m) => process.stdout.write(`${JSON.stringify(m)}\n`), lang);
   const utf8 = new StringDecoder('utf8');
   let rest = '', skipping = false;
   process.stdin.on('data', (b: Buffer) => {

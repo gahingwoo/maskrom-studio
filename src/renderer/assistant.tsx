@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
-import { GUIDE_MORE, HINTS } from '../ai/guide';
+import { GUIDE_MORE, HINTS, inLang } from '../ai/guide';
 import { asData, BOTH, cleanText, dataLines, MAX_LOG_LINES, pageTask, type AssistantTask, type Choice, type Data } from '../ai/protocol';
 import type { AiState, Client, PageAnswer, PageRequest } from '../main/ai-server';
 import { simpleOffers } from '../woa/armbian-restore';
@@ -644,7 +644,7 @@ export function useAssistant(host: Host) {
         const pc = await api.ai?.computer().catch(() => null);
         return yes({ app: `Maskrom Studio ${api.version}`, computer: pc?.words ?? api.platform,
           ...(pc ? { ...(pc.freeBytes === null ? {} : { free_space_gb: Math.floor(pc.freeBytes / 1e9) }), internet: pc.online, ...(pc.windowsOnArm ? { help: HINTS.windows_on_arm } : {}), ...(pc.freeBytes !== null && pc.freeBytes < LOW_SPACE ? { help_space: HINTS.low_space } : {}) } : {}), language: words.current.lang, simple_mode: h.mode === 'simple', connected: await connected(h.board, words.current.lang),
-          ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state, ...(first ? { guide: GUIDE_MORE } : {}) });
+          ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state, ...(first ? { guide: inLang(GUIDE_MORE, words.current.lang) } : {}) });
       }
       case 'boards': {
         const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;

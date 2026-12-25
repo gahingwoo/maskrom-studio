@@ -2,7 +2,7 @@
 // task, the repair page named, the guide with the first get_status, and a message to the person that never looks
 // like the app's own words and never stands at the Confirm page.
 import { afterEach, describe, expect, it } from 'vitest';
-import { GUIDE_MORE } from '../src/ai/guide';
+import { GUIDE_MORE, inLang } from '../src/ai/guide';
 import { openPage, type Opened, type Options } from './page-harness';
 
 const open: Opened[] = [];
@@ -65,7 +65,7 @@ describe('help that names things', () => {
   it('the longer rules come with an assistant\'s first get_status, once', async () => {
     const p = await page();
     await p.assistant.connect();
-    expect((await p.assistant.say({ method: 'status' })).result.guide).toBe(GUIDE_MORE);
+    expect((await p.assistant.say({ method: 'status' })).result.guide).toBe(inLang(GUIDE_MORE, 'zh-CN'));
     expect((await p.assistant.say({ method: 'status' })).result.guide).toBeUndefined();
   });
 });

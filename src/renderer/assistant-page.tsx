@@ -6,6 +6,7 @@ import {
   Alert, AlertActionLink, Button, Card, CardBody, CardTitle, Content, DataList, DataListCell, DataListItem, DataListItemCells, DataListItemRow, ExpandableSection, Form, FormGroup, FormHelperText, Grid,
   HelperText, HelperTextItem, List, ListItem, Stack, Switch,
 } from '@patternfly/react-core';
+import { skillIn } from '../ai/guide';
 import type { ClientEntry } from '../main/ai-clients';
 import type { AiInfo } from '../shared/ipc';
 import { Calls } from './assistant-guide';
@@ -123,7 +124,7 @@ export function AssistantPage({ simple, onSimple }: {
               <ExpandableSection id="ai-skill" toggleText={t('aip.skill')} isExpanded={rules} onToggle={(_e, v) => setRules(v)}>
                 <Stack hasGutter>
                   <Content component="p">{t('aip.skill.text')}</Content>
-                  <CopyBlock text={info.skill} />
+                  <CopyBlock text={skillIn(info.skill, lang)} />
                 </Stack>
               </ExpandableSection>
             )}

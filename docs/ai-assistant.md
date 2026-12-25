@@ -86,10 +86,13 @@ before you allow it, and do not log in on the board while the assistant reads.
 
 ## Rules for your assistant
 
-If your assistant takes skills, open **Rules for your assistant** on the page
-**AI assistant**, copy the text and save it as `SKILL.md` where the assistant
-keeps its skills. It is not needed: the assistant gets the main rules when it
-connects.
+Open **Rules for your assistant** on the page **AI assistant** and click
+**Copy**. Paste the text into the chat, or save it as `SKILL.md` where the
+assistant keeps its skills: then it knows the rules in every chat. A connected
+assistant gets the main rules by itself.
+
+The text asks for answers in the language of the app, and has its buttons in
+that language. After you change the language, copy it again.
 
 ## Add it by hand
 

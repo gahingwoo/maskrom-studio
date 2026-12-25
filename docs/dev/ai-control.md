@@ -195,6 +195,10 @@ only. A closed port calls `end()`. The permission to read is kept by
 
 The rules for an assistant are also a skill file, `resources/assistant/SKILL.md`,
 shown on the page "AI assistant" to copy. It says the same as `ai/texts.json`.
+Both name buttons in two languages, `允许 (Allow)`; `src/ai/guide.ts` leaves the
+one the app is in, and adds in which language to answer. An assistant that
+connects gets the instructions in the app's language, which the app says at the
+login; with the app closed it is the system's.
 
 ## Error codes
 

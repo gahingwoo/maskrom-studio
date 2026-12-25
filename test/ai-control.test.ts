@@ -20,7 +20,7 @@ import { codeOf, ERROR_CODES, explain } from '../src/ai/codes';
 import { asData, cleanText, clientName, lineReader, MAX_CALLS_A_MINUTE, MAX_REQUEST, proofText } from '../src/ai/protocol';
 import { argumentProblem, inputSchema, tool, TOOLS } from '../src/ai/tools';
 import { driveId, namedDrives, openHere, taskFacts } from '../src/ai/board-tasks';
-import { GUIDE } from '../src/ai/guide';
+import { GUIDE, guideIn } from '../src/ai/guide';
 import { woaBoard } from '../src/woa/boards';
 import { SIMPLE_BOARDS, simpleTasks } from '../src/woa/simple-mode';
 import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
@@ -539,7 +539,7 @@ describe('the launcher, as an assistant starts it', () => {
       for (let i = 0; i < 50 && (await c.call('get_status')).result.structuredContent.state === 'waiting_for_person_to_allow'; i++) await new Promise((f) => { setTimeout(f, 10); });
       return (await c.call(name)).result.structuredContent;
     };
-    expect((await c.hello()).result.instructions).toBe(GUIDE);
+    expect((await c.hello()).result.instructions).toBe(guideIn('en'));
     expect(await get('get_status')).toEqual({ app: 'Maskrom Studio 9.9.9' });
     expect(await get('list_boards')).toMatchObject({ error: { code: 'APP_BUSY', next_steps: expect.any(Array) } });
     expect((await c.call('confirm')).error.code).toBe(-32602);

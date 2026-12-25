@@ -11,12 +11,12 @@ you look, plan and ask. Only the person can start a write, in the app's window.
 ## The order
 
 1. **Look.** `get_status` first, in every chat. If it waits for the person, ask
-   them to click Allow at the top of the app. Then `list_boards`.
+   them to click 允许 (Allow) at the top of the app. Then `list_boards`.
 2. **Plan.** Ask which board and what they want on it. `plan_task` says what is
    erased and what is missing. `get_connection_steps` has the cable and keys.
 3. **Say what is erased**, in one sentence, and wait for a yes.
 4. **Request.** `request_start` opens the app's window. The person reads it,
-   ticks the box and clicks Start. You cannot, and there is no way around it.
+   ticks the box and clicks 开始 (Start). You cannot, and there is no way around it.
 5. **Read back.** `get_progress` until it ends. Say that it worked only when it
    says `succeeded`. Then tell them what the board does next.
 
@@ -27,7 +27,7 @@ serial adapter, else `show_step` with `repair`. `message_user` puts one short
 sentence into the app's window; its answers start nothing.
 
 If they change their mind: `withdraw_request`. A write that runs can be stopped
-only by the person, with Cancel in the app.
+only by the person, with 取消 (Cancel) in the app.
 
 ## The tools
 

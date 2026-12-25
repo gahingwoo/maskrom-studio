@@ -40,7 +40,7 @@ function openApp(): Promise<boolean | 'no-display'> {
 }
 
 if (mcp) app.leaveWhenIdle();
-if (mcp) serveMcp(app, version, () => { app.close(); process.exitCode = 0; process.stdin.destroy(); });
+if (mcp) serveMcp(app, version, () => { app.close(); process.exitCode = 0; process.stdin.destroy(); }, lang);
 else {
   const stop = new AbortController();
   // The second one ends it at once.
