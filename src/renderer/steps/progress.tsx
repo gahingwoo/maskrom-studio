@@ -1,11 +1,12 @@
 // The job while it runs and once it has ended: what it waits for, how far it
 // is, what was checked, and what comes next.
 import {
-  ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, CodeBlock, CodeBlockCode, Content, ExpandableSection, Flex, FlexItem, HelperText, HelperTextItem,
-  List, ListItem, OrderType, Progress, ProgressMeasureLocation, ProgressSize, Stack, StackItem, Title,
+  ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, CodeBlock, CodeBlockCode, Content, ExpandableSection, 
+  List, ListItem, OrderType, Progress, ProgressMeasureLocation, ProgressSize, ProgressStep as Step, ProgressStepper, Stack, StackItem, Title,
 } from '@patternfly/react-core';
 import { TIMEOUT_S } from '../../usbdisk/contract';
 import type { WoaBoard } from '../../woa/boards';
+import { sentences } from '../../shared/i18n';
 import type { SettingsRequest } from '../../woa/uefi-settings';
 import { api } from '../common';
 import { ReportLink } from '../external';
@@ -60,27 +61,39 @@ function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: 
   return usb.tell ? <Alert isInline id="usb-tell" variant={usb.tell.endsWith('.again') ? 'warning' : 'info'} title={t(usb.tell)} /> : null;
 }
 
-function ProgressList({ stages, waiting }: { stages: Stage[]; waiting: string }) {
+/** Which of them runs: the first that is not done. They stand in the order they run (use-run.ts), so nothing below it has begun. */
+export const runningStage = (stages: Stage[]): number => stages.findIndex((s) => s.percent !== 100);
+
+/** The steps of the job: done with a tick, the running one with its bar and the time left, the coming ones by name. */
+function JobSteps({ stages, over, failed, detailed }: { stages: Stage[]; over: boolean; failed: boolean; /** With what is known of the ones that are done. */ detailed: boolean }) {
+  const { t } = useI18n();
+  const now = runningStage(stages);
   return (
-    <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsLg' }}>
-      {stages.map((s) => (
-        <FlexItem key={s.id}>
-          <Progress size={ProgressSize.sm} title={s.label} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.top} aria-label={s.label}
-            {...(s.percent === null ? { label: s.note ?? waiting, valueText: s.note ?? waiting } : s.note ? { label: s.note } : {})}
-            {...(s.eta && s.percent !== null && s.percent < 100 ? {
-              'aria-describedby': `eta-${s.id}`,
-              helperText: <HelperText id={`eta-${s.id}`}><HelperTextItem>{s.eta}</HelperTextItem></HelperText>,
-            } : {})} />
-        </FlexItem>
-      ))}
-    </Flex>
+    <ProgressStepper isVertical aria-label={t('run.steps')} className="job-steps">
+      {stages.map((s, i) => {
+        const done = s.percent === 100, here = i === now, runs = here && !over;
+        return (
+          <Step key={s.id} id={`stage-${s.id}`} titleId={`stage-${s.id}-title`} variant={done ? 'success' : here && failed ? 'danger' : runs ? 'info' : 'pending'} isCurrent={runs}
+            aria-label={`${s.label}: ${t(done ? 'run.state.done' : here && failed ? 'run.state.failed' : runs ? 'run.state.runs' : 'run.waiting')}`}
+            description={runs ? (
+              <div className="job-now" style={{ '--exact': `${s.percent === null ? 0 : s.exact ?? s.percent}%` } as React.CSSProperties}>
+                <Progress size={ProgressSize.sm} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.none} aria-label={s.label} valueText={s.note ?? `${s.percent ?? 0}%`} {...(s.eta && s.percent !== null ? { 'aria-describedby': `eta-${s.id}` } : {})} />
+                <span className="job-note">{s.note ?? (s.percent === null ? t('run.starting') : `${s.percent}%`)}</span>
+                {s.eta && s.percent !== null && <span className="job-eta" id={`eta-${s.id}`}>{s.eta}</span>}
+              </div>
+            ) : (done && detailed) || (here && failed) ? s.note : undefined}>
+            {s.label}
+          </Step>
+        );
+      })}
+    </ProgressStepper>
   );
 }
 
 /** `onLeave`: back to the pages, or with `again` the same job once more. */
 export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () => void; onLeave: (again: boolean) => void }) {
   const { t } = useI18n();
-  const { c, j: { facts: f } } = useJobView(), { board } = f;
+  const { c, j, say } = useJobView(), { facts: f } = j, { board } = f;
   /** The board installs Windows after this computer is done: "Done" alone made people switch it off. */
   const boardGoesOn = c.task === 'windows' && c.dest === 'emmc' && f.staged && c.via !== 'here' && !f.hybridSd;
   const { run, savedLog } = R;
@@ -115,7 +128,8 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           onDone={() => { R.setStage('drive', { percent: 100 }); R.finish({ ok: true, title: t('ud.done') }); }}
           onStop={() => R.finish({ ok: false, title: t('ud.stopped'), detail: t('ud.stopped.text'), reason: 'The board did not appear as a USB drive.' })} />
       )}
-      {!run.result && <ProgressList stages={run.stages} waiting={t('run.waiting')} />}
+      {!run.result && run.stages.length > 1 && <Content component="p" id="run-step">{sentences(t('run.step', { n: runningStage(run.stages) < 0 ? run.stages.length : runningStage(run.stages) + 1, of: run.stages.length }), j.question && !run.settings && !run.drive ? t('run.time', { time: say(j.question.time) }) : '')}</Content>}
+      {!run.result && <JobSteps stages={run.stages} over={false} failed={false} detailed={c.mode === 'advanced'} />}
       {run.result && (
         <Alert isInline isLiveRegion variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
           {run.result.few && <p><strong>{t('result.few')}</strong></p>}
@@ -189,7 +203,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           ? t(run.result.ok ? 'report.saved' : 'report.saved.failed', { path: savedLog.path }) : t('report.notSaved', { why: savedLog.error })} />
       )}
       {/* How it ended and what to do come first; how far each part was, after that. */}
-      {run.result && <ProgressList stages={run.stages} waiting={t('run.waiting')} />}
+      {run.result && <JobSteps stages={run.stages} over failed={!run.result.ok} detailed />}
       {run.log.length > 0 && (
         <ExpandableSection toggleText={t('log')} className="log">
           <CodeBlock><CodeBlockCode>{run.log.slice(-400).join('\n')}</CodeBlockCode></CodeBlock>

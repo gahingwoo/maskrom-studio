@@ -8,7 +8,7 @@ import { firmwareText } from '../job/erased';
 import { driverLabel } from '../job/summary';
 import { formatBytes } from '../shared/format';
 import { sentences } from '../shared/i18n';
-import { EtaBoard, etaMessage } from '../shared/eta';
+import { EtaBoard, etaMessage, SteadyMinutes } from '../shared/eta';
 import type { EditionInfo, ExtraFile, ExtrasWanted, HostBuildRequest, JobProgress, JobResult, Served } from '../shared/ipc';
 import { MASKROM_OFF } from '../shared/maskrom-host';
 import type { Cause } from '../usbdisk/fallback';
@@ -34,7 +34,7 @@ import type { JobView } from './use-job';
 type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
 
 /** eta: "about N min left" (shared/eta.ts), only while bytes are moving and there is enough to go on. */
-export interface Stage { id: string; /** What is done in it now, when the app says it: a card's stage first downloads. */ doing?: JobProgress['stage']; label: string; percent: number | null; note?: string; eta?: string }
+export interface Stage { id: string; /** What is done in it now, when the app says it: a card's stage first downloads. */ doing?: JobProgress['stage']; label: string; percent: number | null; /** The same with its decimals, for the bar. */ exact?: number; note?: string; eta?: string }
 export interface Run {
   title: string;
   stages: Stage[];
@@ -70,7 +70,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   /** Ends the wait for the board to come back in MaskROM after USB disk mode failed. */
   const backWait = useRef<(() => void) | null>(null);
   const servedTokens = useRef<string[]>([]);
-  const etas = useRef(new EtaBoard());
+  const etas = useRef(new EtaBoard()), steady = useRef(new SteadyMinutes());
   /** Stop was pressed: what runs between two downloads or writes looks here, since there is nothing to end then. */
   const stopped = useRef(false);
   /** This run has written something, or been told to over MaskROM. */
@@ -107,20 +107,20 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   // A patch without an eta drops the old one: the bar moved on to something else.
   const setStage = (id: string, patch: Partial<Stage>) => update((r) => ({ ...r, stages: r.stages.map((s) => (s.id === id ? { ...s, eta: undefined, ...patch } : s)) }));
   const etaFor = (id: string, done: number, total: number): string | undefined => {
-    const m = etaMessage(etas.current.update(id, done, total));
+    const m = steady.current.show(id, etaMessage(etas.current.update(id, done, total)));
     return m ? t(m.key, { n: m.n }) : undefined;
   };
   const addLog = (line: string) => update((r) => ({ ...r, log: [...r.log.slice(-5000), line] }));
   const noteWifiSetting = () => update((r) => (r.audit && !r.audit.leftOut.some((x) => x.why === 'setting')
     ? { ...r, audit: { ...r.audit, leftOut: [...r.audit.leftOut, { what: 'audit.what.wifi', why: 'setting', detail: 'SDIO Wi-Fi' }] } } : r));
-  const finish = (result: Run['result']) => { etas.current.clear(); update((r) => ({ ...r, result, confirm: null, started: r.started ?? startedAt.current, ended: Date.now(), stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
+  const finish = (result: Run['result']) => { etas.current.clear(); steady.current.clear(); update((r) => ({ ...r, result, confirm: null, started: r.started ?? startedAt.current, ended: Date.now(), stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
     const off = api.onProgress((p: JobProgress) => {
       if (p.stage === 'write' || p.stage === 'verify') driveTouched.current = true;
       setStage(id, {
         doing: p.stage,
-        percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0,
+        percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0, exact: p.total > 0 ? Math.min(100, (p.bytes * 100) / p.total) : 0,
         note: t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }),
         eta: etaFor(`${id}.${p.stage}`, p.bytes, p.total),
       });
@@ -166,12 +166,12 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   };
 
   const startMaskrom = async (jobFor: (served: Record<string, Served>, extras: ExtraFile[]) => WoaJob,
-    prep: Array<{ id: string; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
+    prep: Array<{ id: string; /** Its bar is full already: this only hands the file over. */ ready?: true; get: () => Promise<Served | { error: string }> }>, extras: ExtrasWanted | null, onWritten?: () => Promise<void>) => {
     if (maskromOffHere) { finish({ ok: false, title: errorText(MASKROM_OFF) }); return; }
     const served: Record<string, Served> = {};
     for (const p of prep) {
-      setStage(p.id, { percent: 0, note: t('run.starting') });
-      const s = await withProgress(p.id, p.get);
+      if (!p.ready) setStage(p.id, { percent: 0, note: t('run.starting') });
+      const s = await (p.ready ? p.get() : withProgress(p.id, p.get));
       if (stopHere()) { if ('token' in s) api.releaseServed(s.token); return; }
       if ('error' in s) { finish({ ok: false, title: errorText(s.error), reason: s.error }); return; }
       served[p.id] = s;
@@ -212,7 +212,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         }).catch(() => {});
       }, 1500);
       backWait.current = () => { live = false; clearInterval(id); backWait.current = null; };
-      etas.current.clear();
+      etas.current.clear(); steady.current.clear();
       update((r) => ({ ...r, confirm: null, usb: { back: { say: FALLBACK[usb.cause].say, boot: usb.boot, ended: usb.ended, vm: vmTold } },
         stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: null, note: undefined, eta: undefined } : s)) }));
     };
@@ -243,7 +243,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         setStage(target, { note: t(m.stage === 'probe' && board && !board.emmc ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
       } else if (m.type === 'progress') {
         const bar = m.of ?? 'write';
-        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total) });
+        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), exact: Math.min(100, (m.done * 100) / Math.max(1, m.total)), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total) });
       } else if (m.type === 'backup') {
         api.saveNvdata(m.boardId as BoardId, m.data).then((r) => {
           if ('path' in r) addLog(t('upgrade.backupSaved', { path: r.path }));
@@ -316,12 +316,13 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const storageWord = (b: WoaBoard, tk: Task) => t(tk !== 'windows' && b.firmwareStorage === 'spinor' ? 'storage.spinor' : 'storage.emmc');
 
   // The staged install over MaskROM: its stages, then the job (WinPE, the image, extras, Armbian on the eMMC).
+  // In the order they run: stageWindows checks the image, startMaskrom gets the files, then what goes with them.
   const windowsStages = (): Stage[] => [
+    { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
     ...freshStage(),
     { id: 'winpe', label: t('run.winpe', { tag: releases?.winpe?.tier.label ?? '' }), percent: null },
-    { id: 'image', label: t('run.image', { file: windows!.fileName }), percent: null },
-    ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere || ehciOn ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
     ...(hybridEmmc ? [{ id: 'armbian', label: getArmbian, percent: null }] : []),
+    ...(ssh || drivers || trim.chrome || rkTools || charsiuDesktop || packageThere || ehciOn ? [{ id: 'extras', label: t('run.extras'), percent: null }] : []),
     { id: 'board', label: t('run.board'), percent: null },
     { id: 'write', label: t('run.write'), percent: 0 },
     { id: 'check', label: t('run.check'), percent: null },
@@ -334,6 +335,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     const hash = await withProgress('image', () => api.hashWindows(windows!.token));
     if (stopHere()) return;
     if ('error' in hash) { finish({ ok: false, title: errorText(hash.error), reason: hash.error }); return; }
+    setStage('image', { percent: 100, note: undefined });
     await startMaskrom((s, extras) => ({
       kind: 'stage', boardId: b.id, appVersion: api.version, spotCheck: true, resetAfter: true, setup, extras,
       winpe: { url: s.winpe.url, size: s.winpe.size },
@@ -347,7 +349,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     }), [
       ...freshPrep(b),
       { id: 'winpe', get: () => api.prepareWinpe() },
-      { id: 'image', get: () => api.serveWindows(windows!.token) },
+      { id: 'image', ready: true, get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
     ], extrasFor(b, ed), onWritten);
   };
@@ -558,11 +560,11 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
    * with Windows written and no Armbian. False: the run has ended.
    */
   const fetchArmbianSd = async (b: WoaBoard): Promise<boolean> => {
-    const s = await withProgress('sd', () => api.prepareArmbian(b.id, hybridId!));
+    const s = await withProgress('sdget', () => api.prepareArmbian(b.id, hybridId!));
     if ('token' in s) servedTokens.current.push(s.token);
     if (stopHere()) return false;
     if ('error' in s) { finish({ ok: false, title: errorText(s.error) }); return false; }
-    setStage('sd', { percent: 0, note: t('run.hybridSd.fetched') });
+    setStage('sdget', { percent: 100, note: `${s.name}, ${formatBytes(s.size)}` });
     return true;
   };
   /** Armbian's own image onto the SD card (downloaded and checked as for "Armbian onto an SD card"). */
@@ -577,6 +579,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const startHybridSdEmmc = async (b: WoaBoard) => {
     setRun({ title: t('run.hybridSd.emmc'), log: [], confirm: null, result: null, stages: [
       ...(fresh ? [] : [{ id: 'fwcheck', label: t('run.hybridSd.check', { board: b.name }), percent: null }]),
+      { id: 'sdget', label: getArmbian, percent: null },
       ...windowsStages(),
       { id: 'sd', label: t(f.localImage ? 'run.local.sd' : 'run.hybridSd.sd'), percent: 0 },
     ] });
@@ -604,6 +607,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     const req = { target: dest, boardId: b.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) };
     setRun({ title: t('run.hybridSd'), log: driversLog(), confirm: null, result: null, stages: [
       { id: 'board', label: t('run.hybridSd.check', { board: b.name }), percent: null },
+      { id: 'sdget', label: getArmbian, percent: null },
       { id: 'write', label: method === 'host' ? t('run.host.disk') : t('run.stagingDisk.stage'), percent: method === 'host' ? null : 0 },
       { id: 'sd', label: t(f.localImage ? 'run.local.sd' : 'run.hybridSd.sd'), percent: 0 },
     ] });

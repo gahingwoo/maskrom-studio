@@ -90,3 +90,18 @@ describe('time left', () => {
     }
   });
 });
+
+describe('the minutes that are shown', () => {
+  it('go down at once, and up only when it stays so', async () => {
+    const { SteadyMinutes } = await import('../src/shared/eta');
+    let now = 0;
+    const s = new SteadyMinutes(() => now), min = (n: number) => ({ key: 'eta.min' as const, n }), at = (ms: number, n: number) => { now = ms; return s.show('write', min(n))?.n; };
+    expect([at(0, 9), at(1000, 8), at(2000, 9), at(3000, 8), at(4000, 9), at(5000, 7)]).toEqual([9, 8, 8, 8, 8, 7]);
+    expect([at(6000, 12), at(10000, 12), at(14000, 12)], 'a slow stretch').toEqual([7, 7, 12]);
+    now = 15000;
+    expect(s.show('write', { key: 'eta.lessMin', n: 1 })).toEqual({ key: 'eta.lessMin', n: 1 });
+    now = 16000;
+    expect(s.show('write', min(2)), 'not back to minutes for a moment').toEqual({ key: 'eta.lessMin', n: 1 });
+    expect(s.show('write', null), 'no estimate for a moment: the last one').toEqual({ key: 'eta.lessMin', n: 1 });
+  });
+});

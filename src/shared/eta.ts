@@ -81,3 +81,24 @@ export class EtaBoard {
 
   clear(): void { this.trackers.clear(); }
 }
+
+/**
+ * What is shown of it: the minutes go down as they come, and up only when it stays so for a while. An estimate that goes
+ * back and forth between two numbers tells nobody anything.
+ */
+export class SteadyMinutes {
+  private shown = new Map<string, { n: number; higher: number | null }>();
+  constructor(private readonly clock: () => number = () => Date.now()) {}
+  show(id: string, m: ReturnType<typeof etaMessage>): ReturnType<typeof etaMessage> {
+    const was = this.shown.get(id);
+    if (!m) return was ? this.words(was.n) : null;
+    const n = m.key === 'eta.lessMin' ? 0 : m.n;
+    if (!was || n <= was.n) { this.shown.set(id, { n, higher: null }); return m; }
+    if (was.higher === null) was.higher = this.clock();
+    if (this.clock() - was.higher >= HOLD_MS) { this.shown.set(id, { n, higher: null }); return m; }
+    return this.words(was.n);
+  }
+  private words(n: number): ReturnType<typeof etaMessage> { return n === 0 ? { key: 'eta.lessMin', n: 1 } : { key: 'eta.min', n }; }
+  clear(): void { this.shown.clear(); }
+}
+const HOLD_MS = 8_000;
