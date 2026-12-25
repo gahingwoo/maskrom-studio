@@ -28,8 +28,9 @@ export type PageRequest =
   | { method: 'status' | 'boards' | 'drives' | 'withdraw' | 'progress' | 'dropped'; client: Client }
   | { method: 'steps' | 'releases'; client: Client; board: string }
   | { method: 'log'; client: Client; lines: number }
-  | { method: 'show'; client: Client; step: 'board' | 'task' | 'file' | 'drive' | 'connect' | 'repair' }
-  | { method: 'plan'; client: Client; choice: Choice }
+  | { method: 'show'; client: Client; step: 'board' | 'task' | 'file' | 'image' | 'drive' | 'connect' | 'repair' }
+  /** `again`: the person said in the chat that "Keep mine" was a wrong click. */
+  | { method: 'plan'; client: Client; choice: Choice; again?: boolean }
   /** A message to the person, cleaned already (messageText). The same one again asks how it stands. */
   | { method: 'message'; client: Client; text: string; answers: string[] }
   | { method: 'download' | 'request'; client: Client; choice: Choice; digest: string };
@@ -443,7 +444,7 @@ export class AiServer {
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
     const bad = argumentProblem(def, args);
     if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
-    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'drive' | 'connect' | 'repair' } & Choice;
+    const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'image' | 'drive' | 'connect' | 'repair'; ask_again?: 'yes' } & Choice;
     switch (def.name) {
       case 'get_status': return this.o.page({ method: 'status', client });
       case 'list_boards': return this.o.page({ method: 'boards', client });
@@ -458,7 +459,7 @@ export class AiServer {
       case 'message_user': return this.message(c, client, (args as { text: string }).text, (args as { answers?: string[] }).answers ?? [], a.wait_seconds ?? 0);
       case 'plan_task': {
         const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}), ...(a.armbian !== undefined ? { armbian: a.armbian } : {}) };
-        const r = await this.o.page({ method: 'plan', client, choice });
+        const r = await this.o.page({ method: 'plan', client, choice, ...(a.ask_again === 'yes' ? { again: true } : {}) });
         if (!r.ok) return r;
         const { digest, ...result } = r.result;
         if (typeof digest !== 'string') return { ok: true, result };

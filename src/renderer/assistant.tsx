@@ -45,6 +45,8 @@ export interface Host {
   why: string | null;
   /** A release list this choice needs is not there. */
   listMissing: boolean;
+  /** The image on this computer is named for another board, and the person has not said yet that it is for theirs. */
+  otherBoard: boolean;
   /** The page has this choice already (a drive aside): nothing on it has to change. */
   shows(c: Choice): boolean;
   /** What is chosen on the pages, by whomever; `both`: Windows and Armbian, `replace`: Armbian without the kept firmware. */
@@ -203,6 +205,8 @@ export function useAssistant(host: Host) {
   const asked = useRef<Request | null>(null);
   const setAsk = (a: Request | null) => { asked.current = a; setAskState(a); };
   const refusals = useRef(0);
+  /** A change the person agreed to that could not be made, and why. */
+  const notChanged = useRef<{ key: string; why: PageAnswer } | null>(null);
   const [off, setOff] = useState(false);
   const last = useRef<Outcome | null>(null);
   const loading = useRef<Download | null>(null);
@@ -402,6 +406,9 @@ export function useAssistant(host: Host) {
   const askChange = (client: Client, c: Choice, x: { from: string; to: string }): PageAnswer => {
     const key = JSON.stringify([c, x.from]);
     if (kept.current.has(key) || refusals.current >= REFUSALS) return no('CHOICE_KEPT', asData('app', x.from, 200));
+    // The person agreed to this very change, and it could not be made: the reason, not the same question again.
+    const failed = notChanged.current;
+    if (failed?.key === JSON.stringify(c)) { notChanged.current = null; return failed.why; }
     if (!changing.current) setChange({ client, choice: c, ...x, key });
     return yes({ ...changeView(), next: 'Tell the person to answer that window. get_progress with wait_seconds returns as soon as they did; then plan_task again.' });
   };
@@ -418,7 +425,11 @@ export function useAssistant(host: Host) {
     refusals.current = 0;
     last.current = null;
     planning.current = true;
-    try { if (!('ok' in await choose(x.client, x.choice, true))) lead(); } finally { planning.current = false; }
+    try {
+      const r = await choose(x.client, x.choice, true);
+      notChanged.current = 'ok' in r ? { key: JSON.stringify(x.choice), why: r } : null;
+      if (!('ok' in r)) lead();
+    } finally { planning.current = false; }
   };
 
   /** The one thing the person has to do now, from what the pages show, by whomever it was chosen. */
@@ -439,6 +450,7 @@ export function useAssistant(host: Host) {
     if (h.needsFile && (!h.file || h.file.refuse)) {
       return at('file', `af.${h.needsFile === 'factory' ? 'factory' : 'file'}${h.file ? '.other' : ''}`, 'file', () => { if (h.page !== 2) h.goTo(2); h.chooseFile(); });
     }
+    if (h.otherBoard) return at('image', 'af.image');
     if (!h.ready) return null;
     if (h.drive && !h.drive.chosen) return at('drive', 'af.drive');
     if (h.usesBoard && usbNow.current !== null && usbNow.current !== 'ready') return at('connect', 'af.connect', 'af.steps');
@@ -743,6 +755,8 @@ export function useAssistant(host: Host) {
         try {
           if (req.method === 'plan') {
             last.current = null;
+            // Their word in the chat undoes "Keep mine"; the limit of refusals in a row stays.
+            if (req.again) kept.current.clear();
             const p = await makePlan(req.client, req.choice);
             if ('ok' in p) return p;
             lead();

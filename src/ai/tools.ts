@@ -33,7 +33,7 @@ function def(name: Name, title: string, readOnly: boolean, shape: Record<string,
 const board: Shape = { type: 'string', enum: SIMPLE_BOARDS };
 const plan: Shape = { type: 'string', maxLength: 40 };
 /** The pages show_step opens (renderer/assistant-guide.tsx STEPS), and `repair`, which it only names: that page is opened by the person. The Confirm page is not one of them. */
-export const STEP_IDS = ['board', 'task', 'file', 'drive', 'connect', 'repair'];
+export const STEP_IDS = ['board', 'task', 'file', 'image', 'drive', 'connect', 'repair'];
 
 export const TOOLS: Tool[] = [
   def('get_status', 'What the app is doing', true),
@@ -42,7 +42,7 @@ export const TOOLS: Tool[] = [
   def('list_releases', 'Firmware, Windows tools and Armbian images', true, { board }, ['board']),
   def('list_drives', 'SD cards and USB drives that can be written', true),
   // It moves the pages of the app, so it is not announced as only reading.
-  def('plan_task', 'Plan a task', false, { board, task: { type: 'string', enum: TASKS }, image: { type: 'string', maxLength: 80 }, drive: { type: 'string', maxLength: 40 }, iso: { type: 'string', maxLength: 1000 }, armbian: { type: 'string', maxLength: 1000 } }, ['board', 'task']),
+  def('plan_task', 'Plan a task', false, { board, task: { type: 'string', enum: TASKS }, image: { type: 'string', maxLength: 80 }, drive: { type: 'string', maxLength: 40 }, iso: { type: 'string', maxLength: 1000 }, armbian: { type: 'string', maxLength: 1000 }, ask_again: { type: 'string', enum: ['yes'] } }, ['board', 'task']),
   // Turns the page and marks a control; chooses, ticks and opens nothing.
   def('show_step', 'Show the person where to click', false, { step: { type: 'string', enum: STEP_IDS } }, ['step']),
   def('download', 'Download what a plan needs', false, { plan_id: plan }, ['plan_id']),

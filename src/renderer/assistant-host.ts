@@ -33,7 +33,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
   return {
     mode: J.ready ? c.mode : null, releases: w.releases, board: f.board, task: c.task, run, facts: said, errorText: J.errorText, toolsOpen: tools, page, goTo, toSimple, leaveRun: leave,
     // Simple mode's own answers, a drive aside: that one an assistant names itself.
-    ready: !why || j.missing.every((x) => ['tick', 'disk', 'drive', 'sd-drive'].includes(x.id)), why: c.task === 'upgrade' && upgrade.error ? upgrade.error : why ? say(why.say) : null, listMissing: j.missing.some((x) => x.id === 'lists'),
+    ready: !why || j.missing.every((x) => ['tick', 'disk', 'drive', 'sd-drive'].includes(x.id)), why: c.task === 'upgrade' && upgrade.error ? upgrade.error : why ? say(why.say) : null, listMissing: j.missing.some((x) => x.id === 'lists'), otherBoard: j.missing.some((x) => x.id === 'armbian-other-board'),
     loading: !w.releases || J.lists.loading || (f.listFrom !== null && J.drives.list === null) || (!!c.board && w.settings === null)
       || (c.task === 'armbian' && (J.armbian.offers === null || J.armbian.offers === 'looking' || J.armbian.image === 'looking' || (w.offers.length > 0 && !J.armbian.image)))
       || (f.hybrid && (J.armbian.offers === null || J.armbian.offers === 'looking' || J.armbian.image === 'looking' || (w.offers.length > 0 && !f.hybridImage)))

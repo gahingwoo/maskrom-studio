@@ -353,6 +353,13 @@ describe('an Armbian image named by its path', () => {
     expect(r.result).toMatchObject({ state: 'blocked' });
     expect(r.result.digest).toBeFalsy();
     await p.until(() => p.$('#armbian-local-other-ok'), 'the question about the board');
+    expect(r.result, 'what the person has to do, and where').toMatchObject({ person_must: expect.stringMatching(/another board/), page: 'What to do' });
+    await p.until(() => /says another board/.test(now(p)), 'the bar says it too');
+    expect(p.$('[name="s-armbian"]'), 'no cards for downloads beside a file').toBeNull();
+    await p.click('#armbian-local-other-ok');
+    expect((await plan(p, 'tspi1m', 'armbian', { armbian: '/home/me/taishanpi-4m.img' })).result.person_must ?? '').not.toMatch(/another board/);
+    await p.click('#s-armbian-list');
+    await p.until(() => !p.$('#s-armbian-list') && !p.$('#armbian-local-other'), 'the file is gone, the list is back');
   });
 });
 
@@ -374,4 +381,37 @@ describe('a file that cannot be what it is named as', () => {
     expect(await plan(p, 'tspi3m', 'armbian', { armbian: '/home/me/own-build.img.xz' })).toMatchObject({ ok: true, result: { state: 'waiting_for_person' } });
     await p.until(() => p.$('#ai-change'), 'the question');
   });
+});
+
+describe('a change the person agreed to that cannot be made', () => {
+  it('is answered with the reason, not with the same question again', async () => {
+    const p = await page();
+    await p.assistant.connect();
+    await pickBoard(p, 'rock4d');
+    // Can be an image by its name, and cannot be read when the change is made.
+    const c = { armbian: '/home/me/broken.img' };
+    expect((await plan(p, 'tspi1m', 'armbian', c)).result.state).toBe('waiting_for_person');
+    await p.hand('#ai-change-yes');
+    await p.until(() => !p.$('#ai-change') && p.$('#armbian-local-error'), 'the reason on the page');
+    expect(await plan(p, 'tspi1m', 'armbian', c)).toMatchObject({ ok: false, code: 'ARMBIAN_NOT_USED' });
+  }, 60000);
+});
+
+describe('a wrong click on "Keep mine"', () => {
+  it('is asked again only when the program says that the person said so', async () => {
+    const p = await page();
+    p.plug(0x350e);
+    await p.assistant.connect();
+    await pickBoard(p, 'rock4d');
+    expect((await plan(p)).result.state).toBe('waiting_for_person');
+    await p.hand('#ai-change-no');
+    await p.until(() => !p.$('#ai-change'), 'closed');
+    expect((await plan(p)).code).toBe('CHOICE_KEPT');
+    const again = await p.assistant.say({ method: 'plan', choice: { board: 'tspi3m', task: 'windows' }, again: true });
+    expect(again.result.state).toBe('waiting_for_person');
+    await p.hand('#ai-change-no');
+    await p.until(() => !p.$('#ai-change'), 'closed again');
+    // Two refusals in a row: no more questions, whatever the program says.
+    expect((await p.assistant.say({ method: 'plan', choice: { board: 'tspi3m', task: 'windows' }, again: true })).code).toBe('CHOICE_KEPT');
+  }, 60000);
 });

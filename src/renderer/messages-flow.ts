@@ -57,6 +57,7 @@ export const FLOW_MESSAGES: Dict = {
 
   // who waits for whom
   'af.board': d('Now choose your board', '现在请选择开发板'),
+  'af.image': d('The name of the image says another board. If the image is for yours, tick the box on this page', '映像的文件名写的是另一块板。确实适用于你的板子的话，请在这一页勾选确认'),
   'af.task': d('Now choose what to do', '现在请选择做什么'),
   'af.file': d('Now choose the Windows file', '现在请选择 Windows 文件'),
   'af.file.other': d('This file does not fit. Choose another Windows file', '这个文件不适用，请换一个 Windows 文件'),

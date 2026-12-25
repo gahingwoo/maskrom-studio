@@ -114,7 +114,10 @@ rest; one that contradicts it (another board, task, image or card) is a
 question to the person, with "Change to this" and "Keep mine". The question
 comes when it stands over nothing: not on the Confirm page, not under an open
 window, not during a job. After "Keep mine" the same change gets
-`CHOICE_KEPT`, and it counts as a refusal.
+`CHOICE_KEPT`, and it counts as a refusal. When the person says in the chat
+that it was a wrong click, `ask_again: yes` has the app ask once more; two
+refusals in a row still end the questions. A change the person agreed to that
+cannot be made is answered with its reason, not with the same question.
 
 What the person has to do now is worked out in one place (`needNow` in
 `assistant.tsx`) from what the pages show. The bar says it with a button that

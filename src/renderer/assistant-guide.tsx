@@ -12,12 +12,13 @@ import { settled } from './motion';
 import { sentences } from '../shared/i18n';
 
 /** The places of Simple mode an assistant may open (tools.ts show_step). */
-export type StepId = 'board' | 'task' | 'file' | 'drive' | 'connect';
+export type StepId = 'board' | 'task' | 'file' | 'image' | 'drive' | 'connect';
 /** The wizard's page of each, and the control that is marked there. */
 export const STEPS: Record<StepId, { page: 1 | 2 | 3; name: string; mark: string }> = {
   board: { page: 1, name: 's.step.board', mark: '#s-boards' },
   task: { page: 2, name: 's.step.what', mark: '#s-tasks' },
   file: { page: 2, name: 's.step.what', mark: '#s-win, #choose-factory' },
+  image: { page: 2, name: 's.step.what', mark: '#armbian-local-other' },
   drive: { page: 3, name: 's.step.ready', mark: '#s-ready-drives' },
   connect: { page: 3, name: 's.step.ready', mark: '#maskrom-live' },
 };

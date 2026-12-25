@@ -45,7 +45,7 @@ const CODES = {
   PLAN_UNKNOWN: { zh: ['没有这个编号的计划。', ['重新调用 plan_task。']] },
   PLAN_TOO_OLD: { zh: ['这个计划超过 10 分钟，已经失效。文件不用重新下载。', ['重新调用 plan_task，内容相同就直接继续，不用再问一遍使用者。']] },
   PLAN_USED: { zh: ['这个计划已经用过一次。每个计划只能提出一次请求。', ['先调用 get_progress 看请求的情况。要再提出请求，重新调用 plan_task。']] },
-  CHOICE_KEPT: { zh: ['使用者保留了自己在应用里的选择。details 或 chosen_now 里是现在的选择。', ['不要再为同一件事提出改变。问使用者想要哪一个，然后按现在的选择做计划，或请使用者自己在页面上改。']] },
+  CHOICE_KEPT: { zh: ['使用者保留了自己在应用里的选择。details 或 chosen_now 里是现在的选择。', ['不要自己再为同一件事提出改变。问使用者想要哪一个，然后按现在的选择做计划，或请使用者自己在页面上改。', '只有使用者在聊天里说点错了，才用同样的参数加上 ask_again: yes 再调用一次 plan_task。']] },
   PLAN_CHANGED: { zh: ['计划做好之后情况有变化。', ['重新调用 plan_task，说明哪里不同。']],
     match: /was replaced or changed after it was checked/ },
   REFUSED_BY_PERSON: { zh: ['使用者点了“不开始”，没有写入任何内容。', ['问使用者想怎么做，不要自己再打开窗口。']],
