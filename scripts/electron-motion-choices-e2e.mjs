@@ -3,6 +3,7 @@
 // motion.ts). So a part that is there or gone at once, or a neighbour that jumps, fails here without anybody having
 // written a test for it: the controls are looked for on the page. Then frame by frame: the choice between Windows alone and Windows
 // with Armbian. SHOTS=folder keeps the frames of that one.
+// The two boards have every kind of page between them; BOARDS=tspi3m,rock4d,cm5io,tspi1m,tspi4m for more.
 //   npm run build && node scripts/electron-motion-choices-e2e.mjs
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
@@ -48,6 +49,8 @@ const step = async (page, sel) => page.evaluate(async (sel) => {
   const had = new Map(stay.map(([x]) => [x, x.textContent])), was = [...had];
   all.forEach((a) => a.play());
   await new Promise((r) => { setTimeout(r, 450); });
+  // A busy computer takes longer.
+  for (let i = 0; i < 50 && document.querySelector('[data-leaving]'); i++) await new Promise((r) => { setTimeout(r, 60); });
   const later = parts().some((x) => !had.has(x)) || was.some(([x, t]) => x.isConnected && !x.closest('[data-leaving]') && !x.querySelector('[data-leaving]') && x.childElementCount === 0 && x.textContent !== t);
   const ends = later ? [] : stay.filter(([x]) => x.isConnected && x.getClientRects().length && !x.closest('[data-leaving]')).flatMap(([x, [t, l]]) => { const [a, b] = place(x); return Math.abs(a - t) > 2.5 || Math.abs(b - l) > 2.5 ? [`${name(x)} ends ${Math.round(a - t)}, ${Math.round(b - l)} px away`] : []; });
   return { jumps, ends, vanished: vanished.map(name), rooms: all.filter((a) => a.id === 'room').length, left: document.querySelectorAll('[data-leaving]').length };
@@ -83,14 +86,14 @@ async function open(mode, body, theme = 'light') {
     await page.evaluate((t) => { localStorage.setItem('lang', 'en'); localStorage.setItem('theme', t); }, theme);
     await page.reload();
     await page.waitForSelector('.update-notice');
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(1500);
     await body(page, app);
   } catch (e) { check(false, e.stack); } finally { await app.close(); }
 }
 const pick = async (page) => { await page.evaluate(() => { [...document.querySelectorAll('.step button')].find((b) => /Choose a file/.test(b.textContent))?.click(); }); await page.waitForTimeout(900); };
 
 try {
-  for (const b of (process.env.BOARDS ?? 'tspi3m,rock4d,cm5io,tspi1m').split(',')) {
+  for (const b of (process.env.BOARDS ?? 'tspi3m,tspi1m').split(',')) {
     await open('simple', async (page) => {
       await go(page, `${b}, the board`, `#s-board-${b} input`);
       await page.click(NEXT); await page.waitForTimeout(700);

@@ -113,7 +113,7 @@ export function PickFile({ id, kind, label, chosen, reading = false, note, error
       {chosen || reading ? (
         <Card isCompact className="file-card" id={`${id}-card`} aria-busy={reading}>
           <CardBody>
-            <Flex alignItems={{ default: 'alignItemsCenter' }} spaceItems={{ default: 'spaceItemsMd' }} flexWrap={{ default: 'nowrap' }}>
+            <Flex alignItems={{ default: 'alignItemsFlexStart' }} spaceItems={{ default: 'spaceItemsMd' }} flexWrap={{ default: 'nowrap' }}>
               <FlexItem><FileIcon kind={kind} /></FlexItem>
               <FlexItem grow={{ default: 'grow' }} className="file-words">
                 <div className="file-name selectable">{name ?? t('pick.reading')}{!reading && chosen?.size ? <span className="muted"> {formatBytes(chosen.size)}</span> : null}</div>

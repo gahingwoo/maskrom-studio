@@ -113,6 +113,7 @@ export function moveAll(): void {
         const tall = (el: Element, where: 'previousElementSibling' | 'nextElementSibling') => { let x = beside(el, where, all, true); while (x && runs.some((r) => r.opens === opens && r.list.includes(x as HTMLElement))) x = beside(x, where, all, true); return x; };
         const before = tall(list[0], 'previousElementSibling'), after = tall(list[list.length - 1], 'nextElementSibling'), only = !before && !after;
         list.forEach((el, i) => {
+          if (el.tagName === 'TABLE') { go(el, way({ opacity: 0, marginBlockEnd: `${-el.getBoundingClientRect().height - (gap && !grid && !only ? gap : 0)}px` }, { marginBlockEnd: '0px' }), fill); return; }
           const own = margins?.[i] ?? getComputedStyle(el), stays = { height: `${(opens ? null : heights.get(el)?.h) ?? el.getBoundingClientRect().height}px`, minHeight: '0px', marginBlockStart: own.marginBlockStart, marginBlockEnd: own.marginBlockEnd, overflow: 'clip', alignContent: 'start' };
           // A flex column takes a margin less than nothing for the gap.
           const a = goes(el, way({ ...SHUT, ...(gap && !grid && !(only && i === list.length - 1) ? { marginBlockEnd: `${-gap}px` } : {}) }, stays), fill);
@@ -200,6 +201,8 @@ export function moveAll(): void {
       plain.append(box);
       put = [plain];
     }
+    // A table is never lower than what is in it: something around it closes.
+    put = put.map((x) => { if (x.tagName !== 'TABLE') return x; const plain = document.createElement('div'); plain.append(x); return plain; });
     put.forEach(picture);
     // What stood first stands first: some margins depend on it.
     if (!before) parent.prepend(...put);
