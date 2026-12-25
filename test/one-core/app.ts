@@ -84,7 +84,7 @@ export class Page {
     const known: Record<string, unknown> = {
       platform: w.platform, version: '9.9.9', dataDir: '/data', systemLocale: LOCALE, timeZone: ZONE, ...(w.rockusb ? { rockusb: { ...w.rockusb, blockSectors: 128 } } : {}), usbDiskTest: w.usbDiskTest,
       releases: async () => w.releases, boardHere: async () => w.here ?? { rk3576: false, boardId: null, boardName: null, compatible: [], smbiosProduct: null, emmc: null, emmcRefusal: null, mtd: [], noMtdHelp: '' },
-      getSettings: async () => ({ updateCheck: false, appChannel: 'stable', firmwareChannel: 'stable', resetAfterMaskrom: true, writeWay: 'auto', uiMode: this.mode }), setSettings: none, checkUpdate: async () => null,
+      getSettings: async () => ({ updateCheck: false, appChannel: 'stable', firmwareChannel: 'stable', resetAfterMaskrom: true, uiMode: this.mode }), setSettings: none, checkUpdate: async () => null,
       settingsSchema: async () => (w.settings ? { tag: w.settings.tag, firmwareVersion: w.settings.firmwareVersion, section: w.settings.options ? { schema: 1, options: w.settings.options.map((o) => ({ ...o, prompt: { 'en-US': o.prompt.en, 'zh-Hans': o.prompt.zh ?? undefined }, values: o.values.map((v) => ({ ...v, label: { 'en-US': v.label.en, 'zh-Hans': v.label.zh ?? undefined } })) })) } : undefined } : new Promise(() => {})),
       listArmbian: async () => ({ offers: w.offers }), findArmbian: async (_b: string, id: string) => w.images[id] ?? { error: `No ${id}.` },
       listDrives: async (min: number) => ({ targets: w.drives.map((d): Target => (d.size < min ? { ...d, disabled: 'too small' } : d)), hidden: [] }),

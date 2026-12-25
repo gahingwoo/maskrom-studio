@@ -11,9 +11,9 @@
 import { _electron as electron } from 'playwright-core';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const tmp = mkdtempSync(join(tmpdir(), 'usb-disk-e2e-'));
 for (const n of ['fake-rockusb-process', 'fake-usb-disk-process']) {
@@ -99,11 +99,28 @@ try {
     check(starts() === 1, 'the rights were asked for once');
   });
 
-  await app(ON, {}, async (page) => {
+  // The same settings for three starts: a choice for one emergency does not become the way of every later write.
+  const kept = { ...ON, XDG_CONFIG_HOME: join(tmp, 'config-kept') };
+  let settings = '';
+  await app(kept, {}, async (page) => {
     await page.click('label[for="way-maskrom"]');
+    settings = join(await page.evaluate(() => window.imager.dataDir), 'settings.json');
+    await page.click('.pf-v6-c-wizard__footer button.pf-m-secondary');
+    await page.waitForSelector('#armbian-offers');
+    await next(page);
+    check(await page.locator('#way-maskrom').isChecked(), 'the choice stays while the app is open');
     await go(page);
     check(starts() === 0 && same(), '"MaskROM only" starts no disk helper');
   });
+  check(!existsSync(settings) || !/writeWay/.test(readFileSync(settings, 'utf8')), 'it is not kept in the settings');
+  // As 0.5.0's test versions left it.
+  mkdirSync(dirname(settings), { recursive: true });
+  writeFileSync(settings, JSON.stringify({ ...(existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {}), uiMode: 'advanced', writeWay: 'maskrom' }));
+  await app(kept, {}, async (page) => {
+    check(await page.locator('#way-auto').isChecked(), 'the next start begins with Automatic, also when an older version had kept "MaskROM only"');
+    await page.evaluate(() => window.imager.setSettings({ resetAfterMaskrom: true }));
+  });
+  check(!/writeWay/.test(readFileSync(settings, 'utf8')), 'the old value is gone from the file');
 } finally { rmSync(tmp, { recursive: true, force: true }); }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

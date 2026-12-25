@@ -93,7 +93,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
       // Simple mode always uses the Stable firmware and WinPE.
       const stable = st.uiMode === 'simple' && st.firmwareChannel !== 'stable';
       if (stable) await api.setSettings({ firmwareChannel: 'stable' });
-      change({ mode: st.uiMode, writeWay: st.writeWay });
+      change({ mode: st.uiMode });
       setReady(true);
       void load(stable);
     });

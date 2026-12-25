@@ -74,7 +74,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://app.local/index.html', runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window as unknown as Window & typeof globalThis & Record<string, unknown>;
   const calls: Opened['calls'] = [];
-  const settings = { updateCheck: false, appChannel: 'stable', firmwareChannel: 'stable', resetAfterMaskrom: true, writeWay: 'auto', uiMode: o.mode ?? 'simple' };
+  const settings = { updateCheck: false, appChannel: 'stable', firmwareChannel: 'stable', resetAfterMaskrom: true, uiMode: o.mode ?? 'simple' };
   const l = launcher(platform, o.exe ?? EXE[platform]);
   const { clientCommands } = await import('../src/main/ai-clients');
   let ai = { on: false, clients: [], calls: [], asks: null, launcher: { ...l, commands: clientCommands(l, platform) }, skill: readFileSync(join(root, 'resources/assistant/SKILL.md'), 'utf8') } as unknown as Awaited<ReturnType<NonNullable<ImagerApi['ai']>['state']>>;

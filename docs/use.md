@@ -111,7 +111,8 @@ Where the board's firmware can do it, the page **Get ready** shows
 **How to write**:
 
 - **Automatic (USB 3 first):** much faster. Use a USB 3 cable and port.
-- **MaskROM only:** slower.
+- **MaskROM only:** slower. It holds until you close the app; each start begins
+  with Automatic.
 
 With Automatic:
 

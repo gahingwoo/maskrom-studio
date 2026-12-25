@@ -2023,9 +2023,9 @@ function uiMode(): 'simple' | 'advanced' {
 
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, writeWay: s.writeWay, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
 });
-ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; writeWay?: unknown; uiMode?: unknown }) => {
+ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
   const s = loadSettings();
   saveSettings({
     ...s,
@@ -2034,7 +2034,6 @@ ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?:
     ...(isChannel(patch.appChannel) ? { appChannel: patch.appChannel, lastUpdateCheck: 0, knownRelease: null } : {}),
     ...(isChannel(patch.firmwareChannel) ? { firmwareChannel: patch.firmwareChannel } : {}),
     ...(patch.uiMode === 'simple' || patch.uiMode === 'advanced' ? { uiMode: patch.uiMode } : {}),
-    ...(patch.writeWay === 'auto' || patch.writeWay === 'maskrom' ? { writeWay: patch.writeWay } : {}),
     ...(typeof patch.resetAfterMaskrom === 'boolean' ? { resetAfterMaskrom: patch.resetAfterMaskrom } : {}),
   });
 });

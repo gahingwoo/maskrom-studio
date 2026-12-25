@@ -87,6 +87,7 @@ export interface Choices {
 
   /** The task "usb-drive": the person may change what is on the storage. */
   driveChanges: boolean;
+  /** How a board's eMMC is written: through the firmware's USB disk mode where there is one, or only over MaskROM. For this run of the app: each start begins with "auto". */
   writeWay: 'auto' | 'maskrom';
   /** The board shows its storage as a USB disk already. */
   usbShown: boolean;

@@ -4,7 +4,7 @@ import { Card, CardBody, CardTitle, Content, List, ListItem, OrderType, Stack } 
 import type { T } from '../../shared/i18n';
 import { maskromOff } from '../../shared/maskrom-host';
 import { maskromSteps as boardMaskrom, type WoaBoard } from '../../woa/boards';
-import { api, DriversNote, RockusbTestNote } from '../common';
+import { DriversNote, RockusbTestNote } from '../common';
 import { withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { MaskromLive } from '../maskrom-live';
@@ -26,7 +26,7 @@ export function ConnectStep({ amount }: StepProps) {
   const { c, j: { facts: f }, change } = useJobView(), b = f.board;
   if (!b || f.fn === null) return null;
   if (f.off) return <OffHere />;
-  const way = f.usbDisk && <WriteWayPicker way={c.writeWay} onWay={(writeWay) => { change({ writeWay }); void api.setSettings({ writeWay }); }} shown={f.usbShownOffered ? c.usbShown : null} onShown={(usbShown) => change({ usbShown })} />;
+  const way = f.usbDisk && <WriteWayPicker way={c.writeWay} onWay={(writeWay) => change({ writeWay })} shown={f.usbShownOffered ? c.usbShown : null} onShown={(usbShown) => change({ usbShown })} />;
   if (amount === 'basic') return (
     <>
       <RockusbTestNote />

@@ -12,8 +12,6 @@ export interface Settings {
   lastUpdateCheck: number;
   /** Reset the board after a Maskrom write. */
   resetAfterMaskrom: boolean;
-  /** How a board's eMMC is written: through the firmware's USB disk mode where there is one, or only over MaskROM. */
-  writeWay: 'auto' | 'maskrom';
   /** Which releases of the app are offered as updates (channel.ts); was betaUpdates. */
   appChannel: Channel;
   /** Which releases of edk2-rk3576 and woa-rk3576 the writes use. */
@@ -24,7 +22,7 @@ export interface Settings {
   knownRelease: AppRelease | null;
 }
 
-const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, writeWay: 'auto', appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', knownRelease: null };
+const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', knownRelease: null };
 
 function file(): string {
   return join(app.getPath('userData'), 'settings.json');
@@ -37,7 +35,8 @@ export function loadSettings(): Settings {
       updateCheck: typeof raw.updateCheck === 'boolean' ? raw.updateCheck : DEFAULTS.updateCheck,
       lastUpdateCheck: Number.isFinite(raw.lastUpdateCheck) ? raw.lastUpdateCheck : 0,
       resetAfterMaskrom: typeof raw.resetAfterMaskrom === 'boolean' ? raw.resetAfterMaskrom : DEFAULTS.resetAfterMaskrom,
-      writeWay: raw.writeWay === 'maskrom' ? 'maskrom' : 'auto',
+      // Until 0.5.0 the way to write ("MaskROM only") was kept here too. It is a choice for this run of the app
+      // (job/types.ts); an old one is not read, and goes with the next save.
       // The earlier on/off for betas is the Prerelease tier.
       appChannel: isChannel(raw.appChannel) ? raw.appChannel : raw.betaUpdates === true ? 'prerelease' : 'stable',
       firmwareChannel: isChannel(raw.firmwareChannel) ? raw.firmwareChannel : 'stable',
