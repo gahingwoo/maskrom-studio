@@ -220,6 +220,10 @@ html.pf-v6-theme-dark .credit-badge__name { fill: var(--pf-t--global--text--colo
 html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--color--subtle); opacity: 0.7; }
 
 
+/* A spinner beside a text of several lines. */
+.pf-v6-l-stack__item.busy-line { display: flex; align-items: flex-start; gap: var(--pf-t--global--spacer--sm); }
+.pf-v6-l-stack__item.busy-line > * + * { margin-block-start: 0; }
+.busy-line > .pf-v6-c-spinner { flex: none; }
 /* In a list of choices, in line with their names (task.tsx). */
 .repair-entry { padding-inline-start: calc(var(--pf-t--global--spacer--sm) + .8125rem); }
 .repair-entry > * + * { margin-block-start: var(--pf-t--global--spacer--sm); }

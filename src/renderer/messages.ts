@@ -1834,7 +1834,7 @@ export const MESSAGES: Dict = {
   'am.note.answers': d('The assistant wrote this, not Maskrom Studio. The buttons only send your answer to the assistant: they allow and start nothing.', '这段话是助手写的，不是 Maskrom Studio 写的。按钮只是把你的回答告诉助手，不会允许或开始任何操作。'),
   'am.answer': d('Answer', '回答'),
   'am.close': d('Close', '关闭'),
-  'ai.repair.open': d('Click {menu}, then {item}. Connect the board in flashing mode when the page asks for it.', '点击“{menu}”，再点“{item}”。页面提示时，让板子进入刷机模式并连接电脑。'),
+  'ai.repair.open': d('Click {menu}, then {item}. The page shows how the board gets into its USB disk mode; flashing mode does not work there.', '点击“{menu}”，再点“{item}”。页面会说明怎样让板子进入 USB 磁盘模式，刷机模式在这里不适用。'),
   'ai.need.drive': d('The person puts the SD card or drive in; list_drives shows it. Plan again with the drive the person names.', '请使用者插入 SD 卡或硬盘，用 list_drives 可以看到。由使用者指定后，带上它重新做计划。'),
   'ai.notReady': d('Something on the app\'s page is not chosen or not loaded yet.', '应用页面上还有内容没有选择或没有加载。'),
   'ai.downloaded': d('The files are downloaded and checked.', '文件已下载并校验。'),

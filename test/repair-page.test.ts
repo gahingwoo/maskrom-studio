@@ -122,6 +122,18 @@ describe('the page', () => {
     await p.click('#task-repair');
     await p.until(() => p!.$('#repair-connect'), 'the same page');
   });
+  it('a board in flashing mode is told apart at once, and nothing waits for it', async () => {
+    p = await openPage({ mode: 'simple' });
+    const ended: string[] = [];
+    Object.assign(p.win, { Worker: class { onmessage = null; onerror = null; postMessage() {} terminate() { ended.push('ended'); } }, MessageChannel });
+    await p.click('#s-board-input-tspi3m'); await p.next(); await p.click('#task-repair');
+    await p.click('#repair-connect');
+    await p.until(() => p!.$('#repair-busy'), 'the search');
+    p.plug(0x350e);
+    await p.until(() => p!.$('#repair-note'), 'the note');
+    expect(p.$('#repair-note')!.textContent).toContain(MESSAGES['repair.maskrom'].en);
+    expect([p.$('#repair-busy'), p.$('#repair-connect') !== null, ended.length > 0]).toEqual([null, true, true]);
+  });
   it('asks before a driver goes off, says what changes, and has the key in Advanced mode only', async () => {
     p = await openPage({ mode: 'advanced', api: { repairKeep: async () => ({ path: '~/kept/x' }) } });
     const asked: unknown[] = [];

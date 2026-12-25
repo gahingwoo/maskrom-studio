@@ -11,8 +11,9 @@ import { parseKey } from '../repair/boot-task';
 import type { RepairEvent, RepairRequest } from '../repair/repair-worker';
 import type { Answer, RepairAsk } from '../repair/session';
 import type { DriverState, WindowsState } from '../repair/windows';
-import { WOA_BOARDS, type BoardId } from '../woa/boards';
+import { WOA_BOARDS, woaBoard, type BoardId } from '../woa/boards';
 import { api } from './common';
+import { look } from './maskrom-live';
 import { ReportLink } from './external';
 import type { ToolNow } from './task-pill';
 import { Leaving } from './motion';
@@ -45,6 +46,20 @@ export function RepairView({ board: chosen, ssh, version, onNow, onClose }: {
   useEffect(() => { onNow({ busy: busy !== null, needs: code !== null, open: phase === 'open', ended }); }, [busy, code, phase, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => { worker.current?.terminate(); worker.current = null; answer.current = null; };
   useEffect(() => stop, []);
+
+  // In flashing mode the board has no disk to show, and would never have one: said at once instead of waiting for it.
+  useEffect(() => {
+    if (phase !== 'connecting' || code !== null) return undefined;
+    let live = true;
+    const see = () => look(woaBoard(board)!.maskromPid).then((s) => {
+      if (!live || s.kind !== 'ready') return;
+      stop(); setBusy(null); setPhase('start');
+      setNote({ ok: false, title: t('repair.maskrom'), lines: [t('repair.maskrom.text'), t('repair.maskrom.menu')] });
+    }).catch(() => {});
+    void see();
+    const id = setInterval(() => { void see(); }, 1500);
+    return () => { live = false; clearInterval(id); };
+  }, [phase, code, board]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const post = (m: RepairRequest) => worker.current?.postMessage(m);
   const hear = async (m: RepairEvent) => {
@@ -150,7 +165,7 @@ export function RepairView({ board: chosen, ssh, version, onNow, onClose }: {
           </CardBody>
         </Card>
       )}
-      {busy && !code && <StackItem id="repair-busy" aria-live="polite"><Spinner size="md" aria-label={t('repair.working')} /> {busy}</StackItem>}
+      {busy && !code && <StackItem id="repair-busy" className="busy-line" aria-live="polite"><Spinner size="md" aria-label={t('repair.working')} /><span>{busy}</span></StackItem>}
       {phase === 'connecting' && !code && <ActionList><ActionListGroup>{button('repair-cancel', t('cancel'), () => { stop(); setBusy(null); setPhase('start'); })}</ActionListGroup></ActionList>}
       {phase === 'start' && (
         <>
