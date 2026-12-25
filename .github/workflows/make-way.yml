@@ -1,0 +1,38 @@
+name: Make way for a version
+
+# A version tag is built before anything else: the unfinished builds of
+# branches stop, new ones stop at once, and main's newest commit gets its
+# builds again when the version is done. scripts/make-way.sh.
+on:
+  push:
+    tags: ["v[0-9]*"]
+  workflow_run:
+    workflows: [Release, CI, Checks, AI control, "AI control, acceptance", "AI control, security", README walkthrough GIF, contributor]
+    types: [requested, completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  make-way:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.action == 'requested' && !startsWith(github.event.workflow_run.head_branch, 'v')) ||
+      (github.event.action == 'completed' && github.event.workflow_run.name == 'Release' &&
+      github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ github.event.action }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          case "$ACTION" in
+            requested) sh scripts/make-way.sh check "$RUN" ;;
+            completed) sh scripts/make-way.sh end ;;
+            *) sh scripts/make-way.sh begin ;;
+          esac

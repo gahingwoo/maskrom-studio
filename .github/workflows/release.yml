@@ -15,6 +15,8 @@ on:
   push:
     tags: ["v[0-9]*"]
     branches: [main]
+    # Only code is built (a version tag always is): texts and pictures for the documentation are not in the packages.
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
   workflow_dispatch:
     inputs:
       only_macos:
@@ -29,6 +31,11 @@ on:
 # Only the two jobs that publish may write; the builds run other people's code.
 permissions:
   contents: read
+
+# A newer commit of main takes the place of the older one; a version is never stopped.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   wasm:

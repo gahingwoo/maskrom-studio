@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # Only code is built: texts and pictures for the documentation are not in the packages.
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
   # Pull requests get the short check (contributor.yml); all of this runs there
   # when a maintainer sets the label "full-test" (full-test.yml).
   workflow_call:
@@ -16,6 +18,11 @@ on:
 
 permissions:
   contents: read
+
+# A newer commit takes the place of the older one. The caller's name is in it, for full-test.yml calls this file.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   wasm:
