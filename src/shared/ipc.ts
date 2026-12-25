@@ -294,6 +294,8 @@ export interface AiApi {
   set(on: boolean): Promise<AiInfo | { error: string }>;
   /** The person's answer to "Allow", for the program shown (AiState.asks.key). */
   allow(key: string, yes: boolean): Promise<void>;
+  /** Whether the file at a path a program named can be a Windows ISO or an Armbian image at all (main/named-file.ts); asked before the person is. */
+  canBe(kind: 'iso' | 'armbian', path: string): Promise<boolean>;
   /** The Windows ISO at a path an allowed program named (main/iso-path.ts); `by`: its name. */
   windowsAt(path: string, soc: Soc, by: string): Promise<WindowsChoice | { error: string }>;
   /** Whether that file is still the one that was read; with a path, also whether the path leads to it. */

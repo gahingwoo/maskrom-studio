@@ -96,6 +96,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
       set: async (on: boolean) => (ai = { ...ai, on }), allow: async () => {}, onState: (f: never) => { page_.state = f; return () => {}; }, onRequest: (f: never) => { page_.request = f; return () => {}; }, reply: (n: number, a: never) => { waiting.get(n)?.(a); }, attention: () => {}, setLang: () => {},
       clients: async () => [{ id: 'claude-desktop', name: 'Claude Desktop', state: 'ready' }, { id: 'chatgpt', name: 'ChatGPT', state: 'absent' }, { id: 'cursor', name: 'Cursor', state: 'added' }], addToClient: async () => true,
       windowsAt: async (path: string, soc: never, by: string) => (/gone|text/.test(path) ? { error: 'There is no file at this path.' } : { ...windowsFile(soc), token: `at ${path} ${calls.push(['ai.windowsAt', [path, soc, by]])}`, fileName: path.split(/[\\/]/).pop()!, named: { asked: path, path, by } }),
+      canBe: async (kind: string, path: string) => { calls.push(['ai.canBe', [kind, path]]); return !/passwd|gone|text/.test(path); },
       windowsSame: async (token: string, path?: string) => { calls.push(['ai.windowsSame', [token, path]]); return !changed.iso && (path === undefined || path === '/home/me/picked.iso'); },
       armbianAt: async (path: string, _board: string, by: string) => { calls.push(['ai.armbianAt', [path, by]]); return /gone/.test(path) ? { error: 'There is no file at this path.' } : armbianFile(path.split('/').pop()!, { asked: path, path, by }); },
       armbianSame: async () => !changed.iso } as never,

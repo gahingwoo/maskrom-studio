@@ -106,6 +106,7 @@ const api: ImagerApi = {
     clients: () => ipcRenderer.invoke('ai:clients'),
     addToClient: (id) => ipcRenderer.invoke('ai:add-client', id),
     allow: (key, yes) => ipcRenderer.invoke('ai:allow', key, yes === true),
+    canBe: (kind, path) => ipcRenderer.invoke('ai:can-be', kind, path),
     windowsAt: (path, soc, by) => ipcRenderer.invoke('ai:windows-at', path, soc, by),
     windowsSame: (token, path) => ipcRenderer.invoke('ai:windows-same', token, path),
     armbianAt: (path, board, by) => ipcRenderer.invoke('ai:armbian-at', path, board, by),

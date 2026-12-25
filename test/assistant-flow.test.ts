@@ -355,3 +355,23 @@ describe('an Armbian image named by its path', () => {
     await p.until(() => p.$('#armbian-local-other-ok'), 'the question about the board');
   });
 });
+
+describe('a file that cannot be what it is named as', () => {
+  it('is refused before the person is asked whether it may replace their choice, and their page stays', async () => {
+    const p = await page();
+    p.plug(0x350e);
+    await p.assistant.connect();
+    await pickBoard(p, 'tspi3m');
+    await p.next(); await p.click('#s-task-windows'); await p.click('#s-win'); await p.until(() => p.$('#s-win-ok'), 'the file');
+    for (const [task, more, code] of [['armbian', { armbian: '/etc/passwd' }, 'ARMBIAN_NOT_USED'], ['windows-armbian', { armbian: '/etc/passwd' }, 'ARMBIAN_NOT_USED'], ['windows', { iso: '/etc/passwd' }, 'ISO_NOT_USED']] as const) {
+      expect((await plan(p, 'tspi3m', task, more)).code, task).toBe(code);
+      expect(p.$('#ai-change'), task).toBeNull();
+    }
+    expect(chosen(p)).toBe('s-task-windows');
+    expect(p.$('#s-win-ok')).toBeTruthy();
+    expect(p.calls.filter(([n]) => /windowsAt|armbianAt/.test(n))).toEqual([]);
+    // One that can be: now the person is asked.
+    expect(await plan(p, 'tspi3m', 'armbian', { armbian: '/home/me/own-build.img.xz' })).toMatchObject({ ok: true, result: { state: 'waiting_for_person' } });
+    await p.until(() => p.$('#ai-change'), 'the question');
+  });
+});

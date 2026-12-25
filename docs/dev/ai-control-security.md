@@ -118,6 +118,9 @@ These cannot be closed inside the app, and the user documentation says so:
       when it is read and compared before the write;
     - an `.asc` or `.sha` beside an Armbian image is read only when it is a file
       itself, no link, and at most 64 KiB; nothing of it is in the answer;
+    - when it would replace something the person chose, a short look comes first
+      (`src/main/named-file.ts`: name, kind of file, size, first bytes). A file
+      that cannot be one is refused, and the person is not asked;
     - the question before the write shows the whole path and "chosen by" with
       the name the program gives itself. It never replaces a file the person
       picked without asking.

@@ -68,6 +68,7 @@ import { heavy, watchLoop } from './heavy';
 import { dropExtras, holdExtras, packExtras } from './extras-store';
 import { ARMBIAN_PATH, ARMBIAN_RULE, ISO_PATH, IsoPathError, isoFile } from './iso-path';
 import { droppedOf, droppedPath } from './chosen-file';
+import { canBe } from './named-file';
 import { inspectLocalArmbian, localArmbianGone, type LocalArmbian } from './local-armbian';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
@@ -1835,6 +1836,8 @@ ipcMain.handle('ai:windows-at', async (_e, path: unknown, soc: unknown, by: unkn
     return r.container === 'iso' ? { ...r, named: { asked: path, path: file, by: clientName(by) } } : { error: ISO_PATH.ending };
   } catch (e) { return { error: e instanceof IsoPathError ? e.message : ISO_PATH.gone }; }
 });
+// Whether it can be such a file at all, before the person is asked to let it replace their own choice.
+ipcMain.handle('ai:can-be', async (_e, kind: unknown, path: unknown) => ai.state().on && (kind === 'iso' || kind === 'armbian') && typeof path === 'string' && canBe(kind, path));
 ipcMain.handle('ai:windows-same', async (_e, token: unknown, path: unknown) => {
   const x = windowsImages.get(String(token));
   if (!x) return false;

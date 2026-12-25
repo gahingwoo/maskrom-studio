@@ -301,6 +301,12 @@ export function useAssistant(host: Host) {
     if (c.drive !== undefined && !facts.needs.includes('drive')) return no('BAD_ARGUMENTS', asData('app', 'this task does not write a drive of this computer'));
     if (c.iso !== undefined && task !== 'windows') return no('BAD_ARGUMENTS', asData('app', 'iso is for the tasks windows and windows-armbian only'));
     if (c.armbian !== undefined && ((c.task !== 'armbian' && !both) || c.image !== undefined)) return no('BAD_ARGUMENTS', asData('app', 'armbian is for the tasks armbian and windows-armbian only, and not together with image'));
+    // Before anything is asked about it or changed on the page: a file that cannot be what it is named as is refused. The person's page stays, so it has no reason either.
+    const mine = own.current || atConfirm();
+    if (!agreed && mine) for (const kind of ['iso', 'armbian'] as const) {
+      const path = c[kind];
+      if (path !== undefined && !await api.ai!.canBe(kind, path)) return no(kind === 'iso' ? 'ISO_NOT_USED' : 'ARMBIAN_NOT_USED', asData('app', 'The page still shows what the person chose. This file is not one.'));
+    }
     // What the person chose stays: a plan that agrees fills in the rest, one that contradicts is a question to the person.
     const other = contradiction(c);
     if (other && !agreed && (own.current || atConfirm())) return askChange(client, c, other);
