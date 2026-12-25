@@ -134,7 +134,7 @@ await session('x64', { env: { WOA_IMAGER_TEST_PICK: x64 } }, async (page, shot) 
   await next(page);
   await page.waitForSelector('.drop');
   await button(page, 'Choose a file');
-  await page.waitForSelector('text=cannot be installed');
+  await page.waitForSelector('#win-file-bad');
   await page.locator('.pf-v6-c-table').scrollIntoViewIfNeeded();
   await shot('windows-image-refused');
 });
@@ -183,7 +183,7 @@ const simple = (boardId) => async (page, shot) => {
   await page.waitForSelector('#s-task-windows');
   await page.click('label[for="s-task-windows"]');
   await button(page, 'Choose the Windows file|选择 Windows 文件');
-  await page.waitForSelector('.pf-m-success');
+  await page.waitForSelector('#s-win-ok');
   if (boardId === 'tspi3m') await shot('simple-what');
   await next(page);
   await page.waitForSelector('.pf-v6-c-card ol');

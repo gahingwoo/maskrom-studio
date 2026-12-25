@@ -30,6 +30,9 @@ const drives = [{ device: '/dev/sdy', description: 'SD card reader', size: 64e9,
 const step = async (page, sel) => page.evaluate(async (sel) => {
   const target = document.querySelector(sel);
   if (!target || target.disabled) return null;
+  // A page that still comes in moves as a whole, and its parts wait for it (motion.ts): on a busy computer the first page may do so seconds after the start.
+  const comes = () => document.getAnimations().some((a) => ['room', 'enter', 'leave'].includes(a.id));
+  for (let i = 0, quiet = 0; i < 100 && quiet < 6; i++) { await new Promise((r) => { setTimeout(r, 60); }); quiet = comes() ? 0 : quiet + 1; }
   const parts = () => [...document.querySelectorAll('.pf-v6-c-page__main *, .pf-v6-c-wizard__footer *, .pf-v6-c-masthead *')].filter((x) => x instanceof HTMLElement && !x.closest('[data-leaving], .pf-v6-c-slider, .pf-v6-c-toggle-group__button, .pf-v6-c-expandable-section__content') && !x.closest('.pf-v6-c-toggle-group, .pf-v6-c-menu-toggle') && !/button__(text|icon)/.test(x.className) && x.getClientRects().length);
   const place = (x) => { const r = x.getBoundingClientRect(); return [r.top, r.left]; };
   const name = (x) => `${x.tagName.toLowerCase()}${x.id ? `#${x.id}` : `.${String(x.className).split(' ')[0]}`} "${x.textContent.slice(0, 30)}"`;
