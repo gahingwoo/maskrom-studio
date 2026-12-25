@@ -101,12 +101,13 @@ async function startRun(page, shot) {
   if (await page.$('#review-understood')) await page.click('label[for="review-understood"]');
   await page.screenshot({ path: join(shots, `${shot}-review.png`), fullPage: true });
   await next(page);
-  await page.waitForSelector('.pf-v6-c-progress', { timeout: 30000 });
+  await page.waitForSelector('.job-steps', { timeout: 30000 });
   await page.waitForFunction(() => /Try again|再试一次|Back|返回/.test(document.body.textContent) && !!document.querySelector('.pf-v6-c-alert__title'), null, { timeout: 120000 });
   await page.screenshot({ path: join(shots, `${shot}-run.png`), fullPage: true });
   const run = await page.evaluate(() => ({
     titles: [...document.querySelectorAll('.pf-v6-c-alert__title')].map((x) => x.textContent),
-    progress: [...document.querySelectorAll('.pf-v6-c-progress')].map((p) => p.textContent),
+    // The steps, with 100% for the ones that are done.
+    progress: [...document.querySelectorAll('.job-steps > li')].map((p) => `${p.textContent}${p.classList.contains('pf-m-success') ? ' 100%' : ''}`),
   }));
   return { setup, review, run };
 }

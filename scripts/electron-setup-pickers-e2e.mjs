@@ -98,7 +98,7 @@ try {
     await next();
     // Under "Details".
     await page.click('.confirm-more button');
-    const row = await page.locator('.pf-v6-c-description-list__group:has-text("Language, keyboard, time zone") .pf-v6-c-description-list__description').innerText();
+    const row = await page.locator('.pf-v6-c-description-list__group:has-text("Language and region") .pf-v6-c-description-list__description').innerText();
     expect('review shows the answer file values', row.trim(), 'en-NZ; keyboard 1409:00001409; Tokyo Standard Time');
     await app.close();
   }

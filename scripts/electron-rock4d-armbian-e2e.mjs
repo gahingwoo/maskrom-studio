@@ -73,12 +73,13 @@ async function review(page, start) {
   if (!start) return { review: r };
   await page.click('label[for="review-understood"]');
   await next(page);
-  await page.waitForSelector('.pf-v6-c-progress', { timeout: 30000 });
+  await page.waitForSelector('.job-steps', { timeout: 30000 });
   await page.waitForFunction(() => /Try again|再试一次|Back|返回/.test(document.body.textContent) && !!document.querySelector('.pf-v6-c-alert__title'), null, { timeout: 120000 })
     .catch(async (e) => { console.log('RUN STATE', await page.evaluate(() => document.querySelector('main')?.innerText ?? document.body.innerText)); throw e; });
   const run = await page.evaluate(() => ({
     titles: [...document.querySelectorAll('.pf-v6-c-alert__title')].map((x) => x.textContent),
-    progress: [...document.querySelectorAll('.pf-v6-c-progress')].map((p) => p.textContent),
+    // The steps, with 100% for the ones that are done.
+    progress: [...document.querySelectorAll('.job-steps > li')].map((p) => `${p.textContent}${p.classList.contains('pf-m-success') ? ' 100%' : ''}`),
   }));
   return { review: r, run };
 }

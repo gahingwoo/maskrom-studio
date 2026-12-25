@@ -81,12 +81,13 @@ async function startRun(page) {
   await page.click('label[for="review-understood"]');
   const go = await page.evaluate(() => [...document.querySelectorAll('.pf-v6-c-wizard__footer button.pf-m-primary')].map((b) => ({ t: b.textContent, d: b.disabled })));
   await next(page);
-  await page.waitForSelector('.pf-v6-c-progress', { timeout: 30000 });
+  await page.waitForSelector('.job-steps', { timeout: 30000 });
   // The result: an alert with a title once the run has ended.
   await page.waitForFunction(() => /Try again|再试一次|Back|返回/.test(document.body.textContent) && !!document.querySelector('.pf-v6-c-alert__title'), null, { timeout: 120000 });
   const run = await page.evaluate(() => ({
     titles: [...document.querySelectorAll('.pf-v6-c-alert__title')].map((x) => x.textContent),
-    progress: [...document.querySelectorAll('.pf-v6-c-progress')].map((p) => p.textContent),
+    // The steps, with 100% for the ones that are done.
+    progress: [...document.querySelectorAll('.job-steps > li')].map((p) => `${p.textContent}${p.classList.contains('pf-m-success') ? ' 100%' : ''}`),
   }));
   return { setup, review, go, run };
 }

@@ -78,7 +78,8 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
 .file-choose { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pf-t--global--spacer--sm); }
 .file-choose + .muted { margin-block-start: var(--pf-t--global--spacer--sm); }
 .file-or { color: var(--pf-t--global--text--color--subtle); }
-.file-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pf-t--global--spacer--sm); }
+.file-buttons { display: flex; flex: none; gap: var(--pf-t--global--spacer--sm); }
+@media (max-width: 48rem) { .file-buttons { flex-direction: column; align-items: flex-end; } }
 .file-ok svg, .file-bad svg { vertical-align: -0.125em; }
 .file-ok svg { color: var(--pf-t--global--icon--color--status--success--default); }
 .file-bad { color: var(--pf-t--global--text--color--status--danger--default); }
