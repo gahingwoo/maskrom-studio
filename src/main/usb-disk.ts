@@ -112,6 +112,8 @@ export function serveUsbDisk(port: DiskPort, d: DiskDeps): { stop(): void } {
   async function find(o: { board: number; bytes: number | null; again?: boolean; token?: Uint8Array; ask(device: string, bytes: number): OpenRequest; take(i: Info): string | null }): Promise<void> {
     device = null;
     ended = false;
+    // A first open after one that got no helper is the person's own "Try again" (usbdisk/flow.ts): the rights are asked for once more.
+    if (!helper && o.again === false) asked = false;
     const virtual = await d.virtual?.() ?? false;
     const waitMs = d.waitMs ?? (virtual ? VM_WAIT_MS : DISK_WAIT_MS);
     const until = now() + waitMs;

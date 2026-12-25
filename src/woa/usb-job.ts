@@ -27,6 +27,7 @@ export interface UsbHooks {
   tell(key: string): void;
   /** The six digits on the board's screen, for the user to compare. */
   sameCode(code: string): Promise<boolean>;
+  tryAgain?(why: string): Promise<boolean>;
   stage(s: 'firmware' | 'write' | 'check'): void;
   progress(of: 'write' | 'check', done: number, total: number): void;
 }
@@ -102,7 +103,7 @@ export const OVER_USB = 'Writing over the USB disk mode did not work';
 const flowHooks = (o: UsbJob, hooks: RegionHooks) => {
   let of: 'write' | 'check' = 'write';
   return {
-    open: o.usb.open, log: hooks.log, tell: o.usb.tell,
+    open: o.usb.open, log: hooks.log, tell: o.usb.tell, ...(o.usb.tryAgain ? { tryAgain: o.usb.tryAgain } : {}),
     hooks: { stage: (s: 'write' | 'check') => { of = s; o.usb.stage(s); }, progress: (done: number, total: number) => o.usb.progress(of, done, total), log: hooks.log },
   };
 };

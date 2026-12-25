@@ -22,7 +22,7 @@ import { DriveCard } from '../usb-drive';
 import { Live } from './connect';
 
 /** What USB disk mode needs from the user: nothing, a look at the number, or MaskROM. */
-function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; onCode: (same: boolean) => void }) {
+function UsbNote({ usb, board, onCode, onRetry }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; onCode: (same: boolean) => void; onRetry: (again: boolean) => void }) {
   const { t } = useI18n();
   if (usb.code) {
     return (
@@ -40,6 +40,23 @@ function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: 
       </Card>
     );
   }
+  if (usb.retry !== undefined) {
+    return (
+      <Card id="usb-retry">
+        <CardTitle>{t('usb.retry.title')}</CardTitle>
+        <CardBody>
+          <Stack hasGutter>
+            <Content component="p">{t('usb.retry.text')}</Content>
+            {usb.retry && <Content component="p" className="detail">{usb.retry}</Content>}
+            <ActionList><ActionListGroup>
+              <ActionListItem><Button variant="secondary" id="usb-retry-maskrom" onClick={() => onRetry(false)}>{t('usb.retry.maskrom')}</Button></ActionListItem>
+              <ActionListItem><Button variant="primary" id="usb-retry-again" onClick={() => onRetry(true)}>{t('task.retry')}</Button></ActionListItem>
+            </ActionListGroup></ActionList>
+          </Stack>
+        </CardBody>
+      </Card>
+    );
+  }
   if (usb.back) {
     const b = usb.back;
     return (
@@ -51,7 +68,7 @@ function UsbNote({ usb, board, onCode }: { usb: NonNullable<Run['usb']>; board: 
             {b.boot && <Alert isInline variant="warning" id="usb-back-boot" title={t('usb.back.boot')} />}
             <Content component="p">{t(b.ended ? 'usb.back.itself' : 'usb.back.hand', { n: Math.ceil(TIMEOUT_S / 60) })}</Content>
             {b.vm && <Content component="p" id="usb-back-vm">{t('usb.back.vm')}</Content>}
-            {board && <ReadySteps board={board} />}
+            {board && <ReadySteps board={board} ours />}
             {board && <Live />}
           </Stack>
         </CardBody>
@@ -121,7 +138,8 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           }} />
       )}
       {run.usb && !run.result && <UsbNote usb={run.usb} board={board}
-        onCode={(same) => { R.update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); R.send({ type: 'usb-code-answer', same }); }} />}
+        onCode={(same) => { R.update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); R.send({ type: 'usb-code-answer', same }); }}
+        onRetry={(again) => { R.update((r) => ({ ...r, usb: {} })); R.send({ type: 'usb-retry-answer', again }); }} />}
       {run.drive && !run.result && (
         <DriveCard token={run.drive.token} changes={run.drive.changes}
           onState={(state) => { R.update((r) => ({ ...r, ...(r.drive ? { drive: { ...r.drive, state } } : {}) })); if (state === 'open') R.setStage('drive', { percent: 100 }); }}

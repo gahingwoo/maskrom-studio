@@ -185,7 +185,7 @@ function both(disks: FakeDisk[]) {
   return { close: () => {}, ask: (q: Uint8Array) => { if (q[0] === DISK_OP.open) h = disks['xyz'.indexOf(decodeOpen(q).device.slice(-1))].helper(); return h.ask(q); } };
 }
 
-interface Setup { disks: () => FakeDisk[]; deps?: Partial<DiskDeps>; request?: { wholeDisk: boolean }; regions?: Region[]; slow?: number }
+interface Setup { tryAgain?: (why: string) => Promise<boolean>; disks: () => FakeDisk[]; deps?: Partial<DiskDeps>; request?: { wholeDisk: boolean }; regions?: Region[]; slow?: number }
 async function run(o: Setup): Promise<{ r: FlowResult; told: string[]; log: string[] }> {
   const told: string[] = [];
   const log: string[] = [];
@@ -207,7 +207,7 @@ async function run(o: Setup): Promise<{ r: FlowResult; told: string[]; log: stri
   const r = await writeOverUsb({
     request: { token: TOKEN, boardId: 'tspi4m', storage: 'emmc', wholeDisk: false, ...o.request },
     diskBytes: BYTES, regions: o.regions ?? plan(), boot: REGIONS.tspi4m!,
-  }, { open, log: (l) => log.push(l), tell: (k) => told.push(k), hooks: { stage: () => {}, progress: () => {}, log: (l) => log.push(l), now: () => { t += o.slow ?? 1; return t; } } });
+  }, { open, log: (l) => log.push(l), tell: (k) => told.push(k), ...(o.tryAgain ? { tryAgain: o.tryAgain } : {}), hooks: { stage: () => {}, progress: () => {}, log: (l) => log.push(l), now: () => { t += o.slow ?? 1; return t; } } });
   return { r, told, log };
 }
 
@@ -356,6 +356,20 @@ describe('back to MaskROM', () => {
     expect(failed(r)).toMatchObject({ cause: 'no-helper', partly: false, boot: false });
     expect([asked, d.writes]).toEqual([1, 0]);
     expect(log.join('\n')).toMatch(/the disk helper ended at once/);
+  });
+  it('a helper that did not start: the person says "Try again", is asked for the rights once more, and it goes on over USB', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    let asked = 0;
+    const why: string[] = [];
+    const { r } = await run({ disks: () => [d], tryAgain: async (x) => { why.push(x); return why.length < 3; }, deps: { helper: async () => { if (++asked < 3) throw new Error('options.env must not be empty if provided.'); return d.helper(); } } });
+    expect(why).toEqual(['options.env must not be empty if provided.', 'options.env must not be empty if provided.']);
+    expect([asked, r.ok]).toEqual([3, true]);
+  });
+  it('and with "Use MaskROM" nothing more is asked', async () => {
+    const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES });
+    let asked = 0;
+    const { r } = await run({ disks: () => [d], tryAgain: async () => false, deps: { helper: async () => { asked++; throw new Error('no'); } } });
+    expect([asked, failed(r).cause, d.writes]).toEqual([1, 'no-helper', 0]);
   });
   it('a helper that dies at any request: never a second question', async () => {
     for (const op of [DISK_OP.open, DISK_OP.write, DISK_OP.read, DISK_OP.flush]) {

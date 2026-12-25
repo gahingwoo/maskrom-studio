@@ -124,6 +124,8 @@ export type WoaWorkerRequest =
       confirmed?: { capacity: number; heads: string[] } }
   /** `why`: not confirmed because of this (a chosen file changed while the question was open). */
   | { type: 'woa-confirm'; ok: boolean; why?: string }
+  /** After usb-retry: once more over USB, or MaskROM. */
+  | { type: 'usb-retry-answer'; again: boolean }
   /** Does the board's screen show the number of usb-code? */
   | { type: 'usb-code-answer'; same: boolean }
   /** The page saved the settings backup (or could not). */
@@ -138,6 +140,8 @@ export type WoaWorkerEvent =
   /** USB disk mode: which part runs, and what to tell the user (messages.ts usb.*). */
   | { type: 'usb-stage'; stage: 'firmware' | 'write' | 'check' }
   | { type: 'usb-tell'; key: string }
+  /** The app's helper for the disk did not start: why. Waits for usb-retry-answer. */
+  | { type: 'usb-retry'; why: string }
   | { type: 'usb-code'; code: string }
   | { type: 'planned'; summary: unknown }
   /** Save this copy of the board's UEFI settings on the computer before anything is written. */
@@ -153,6 +157,7 @@ const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalSco
 let answer: ((ok: boolean) => void) | null = null;
 let refused: string | null = null;
 let codeAnswer: ((same: boolean) => void) | null = null;
+let retryAnswer: ((again: boolean) => void) | null = null;
 let saved: ((r: { path: string | null; error?: string }) => void) | null = null;
 let settingsAnswer: ((r: SettingsRequest | { kind: 'close' }) => void) | null = null;
 
@@ -241,6 +246,7 @@ async function loadExtras(files: Extract<WoaJob, { kind: 'stage' }>['extras']): 
 self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   const m = ev.data;
   if (m.type === 'woa-confirm') { refused = m.ok ? null : m.why ?? null; answer?.(m.ok); answer = null; return; }
+  if (m.type === 'usb-retry-answer') { retryAnswer?.(m.again); retryAnswer = null; return; }
   if (m.type === 'usb-code-answer') { codeAnswer?.(m.same); codeAnswer = null; return; }
   if (m.type === 'woa-backup-saved') { saved?.({ path: m.path, ...(m.error ? { error: m.error } : {}) }); saved = null; return; }
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
@@ -334,6 +340,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
       const u: UsbHooks = {
         ...disk,
         tell: (key) => post({ type: 'usb-tell', key }),
+        tryAgain: (why) => new Promise((resolve) => { retryAnswer = resolve; post({ type: 'usb-retry', why }); }),
         sameCode: (code) => new Promise((resolve) => { codeAnswer = resolve; post({ type: 'usb-code', code }); }),
         stage: (stage) => { if (stage !== 'firmware') last[stage] = -1; post({ type: 'usb-stage', stage }); },
         progress: (of, done, total) => {

@@ -44,7 +44,7 @@ export interface Run {
   drive?: { token: Uint8Array; changes: boolean; state: DriveState };
   result: { ok: boolean; /** Most of what was written could not be read back. */ few?: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
   /** USB disk mode: what is said while it runs, the number to compare, and the way back to MaskROM (usbdisk/fallback.ts). */
-  usb?: { tell?: string; code?: string; back?: { say: string; boot: boolean; ended: boolean; vm?: boolean } | null };
+  usb?: { tell?: string; code?: string; /** The app's helper did not start: why. */ retry?: string; back?: { say: string; boot: boolean; ended: boolean; vm?: boolean } | null };
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
   backup?: string;
   /** A Windows install: its drivers, and what it leaves out (install-audit.ts), known before anything is written. */
@@ -224,6 +224,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       const m = e.data;
       if (m.type === 'log') addLog(m.line);
       else if (m.type === 'usb-tell') { const key = m.key; vmTold ||= key === 'usb.wait.vm'; update((r) => ({ ...r, usb: { ...r.usb, tell: key } })); if (key.startsWith('usb.wait')) setStage('board', { percent: 100, note: t('run.connected') }); }
+      else if (m.type === 'usb-retry') { const { why } = m; update((r) => ({ ...r, usb: { retry: why } })); }
       else if (m.type === 'usb-code') { const code = m.code; update((r) => ({ ...r, usb: { ...r.usb, code } })); }
       else if (m.type === 'usb-stage') {
         writing.current = true;

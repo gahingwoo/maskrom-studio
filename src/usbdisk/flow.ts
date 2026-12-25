@@ -18,6 +18,8 @@ export interface FlowDeps {
   log(line: string): void;
   /** For the page: what the user is told or asked while it goes on. */
   tell(key: string): void;
+  /** The app's own helper did not start, and nothing was touched: once more over USB (true), or over MaskROM. */
+  tryAgain?(why: string): Promise<boolean>;
   hooks: WriteHooks;
 }
 
@@ -81,6 +83,7 @@ export async function writeOverUsb(o: { request: DiskRequest; diskBytes: number;
     partly ||= state.touched;
     stopped ||= state.stopped;
     d.log(`USB disk, try ${tried}: ${cause}: ${detail}${state.touched ? ` (after ${state.written} bytes)` : ''}`);
+    if (cause === 'no-helper' && !opened && !state.touched && !state.boot && await d.tryAgain?.(detail)) { tried--; before = null; continue; }
     if (nextStep(cause, tried, state.boot) === 'maskrom') return { ok: false, cause, detail, partly, boot: stopped || state.boot, ended };
     d.tell(`${FALLBACK[cause].say}.again`);
   }
