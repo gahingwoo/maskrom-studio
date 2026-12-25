@@ -30,9 +30,12 @@ async function open(how, body) {
     await page.waitForTimeout(600);
     /** Clicks, and says what moves right after it: its kind, how long; and how high the page is then and at rest. */
     const click = (sel) => page.evaluate(async (sel) => {
+      const menu = !!document.querySelector('.pf-v6-c-menu');
       document.querySelector(sel).click();
       await Promise.resolve();
       await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); });
+      // PatternFly puts a menu in its place first and shows it then.
+      if (/toggle$/.test(sel)) for (let i = 0; i < 10 && !document.getAnimations().some((a) => (menu ? a.id === 'leave' : a.transitionProperty === 'opacity')); i++) await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); });
       const moving = document.getAnimations().filter((a) => a.playState === 'running' && Number(a.effect.getComputedTiming().iterations) === 1);
       const what = moving.map((a) => a.id || a.transitionProperty || a.animationName), ms = moving.map((a) => a.effect.getComputedTiming().activeDuration).filter((x) => x > 5);
       return { what: [...new Set(what.filter((_x, i) => moving[i].effect.getComputedTiming().activeDuration > 5))], longest: Math.max(0, ...ms) };
