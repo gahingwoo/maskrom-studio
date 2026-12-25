@@ -88,13 +88,20 @@ export function isPinnedLoader(pin: LoaderPin, data: Uint8Array): boolean {
 
 /**
  * Download the pieces of `pin` and build the loader. Throws an Error whose
- * message is one sentence for the page.
+ * message is one sentence for the page. The host answers 503 or 429 now and
+ * then: like every other download, a piece is asked for again (`waits`, ms).
  */
-export async function buildLoader(pin: LoaderPin, fetchFn: (url: string) => Promise<Response> = fetch): Promise<Uint8Array> {
+export async function buildLoader(pin: LoaderPin, fetchFn: (url: string) => Promise<Response> = fetch, waits: number[] = [1000, 2000, 4000]): Promise<Uint8Array> {
+  const ask = async (url: string, tried = 0): Promise<Response> => {
+    const r = await fetchFn(url).catch((e: unknown) => { if (tried >= waits.length) throw e; return null; });
+    if (r && (tried >= waits.length || (r.status !== 429 && r.status < 500))) return r;
+    await new Promise((go) => { setTimeout(go, waits[tried]); });
+    return ask(url, tried + 1);
+  };
   const get = async (path: string): Promise<Uint8Array> => {
     let r: Response;
     try {
-      r = await fetchFn(rkbinUrl(pin, path));
+      r = await ask(rkbinUrl(pin, path));
     } catch {
       throw new Error(`Could not download Rockchip's loader from ${RKBIN_HOST}. Check the internet connection and try again.`);
     }

@@ -48,8 +48,18 @@ describe('loader pins', () => {
     expect(LOADERS['rk356x_spl_loader.bin'].ini).toBe('RKBOOT/RK3568MINIALL.ini');
   });
   it('fails in one sentence when offline', async () => {
-    await expect(buildLoader(pin, () => Promise.reject(new TypeError('fetch failed'))))
+    await expect(buildLoader(pin, () => Promise.reject(new TypeError('fetch failed')), [1, 1]))
       .rejects.toThrow("Could not download Rockchip's loader from raw.githubusercontent.com. Check the internet connection and try again.");
+  });
+  it('asks again when the host is busy or the line breaks, and not for a file that is not there', async () => {
+    const asked = async (...answers: Array<number | null>) => {
+      let n = 0;
+      const e = await buildLoader(pin, async () => { const s = answers[Math.min(n++, answers.length - 1)]; if (s === null) throw new TypeError('fetch failed'); return new Response('x', { status: s }); }, [1, 1, 1]).catch((x: Error) => x.message);
+      return [n, e];
+    };
+    expect(await asked(503, null, 429, 200)).toEqual([4, expect.stringContaining('does not match its pinned checksum')]);
+    expect(await asked(503)).toEqual([4, expect.stringContaining('answered 503')]);
+    expect(await asked(404)).toEqual([1, expect.stringContaining('answered 404')]);
   });
   it('refuses a piece that does not match its pin', async () => {
     await expect(buildLoader(pin, async () => new Response('not the ini')))
