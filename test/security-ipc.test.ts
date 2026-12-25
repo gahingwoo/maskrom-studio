@@ -61,11 +61,13 @@ describe('who a message comes from', () => {
 });
 
 describe('the assistant\'s interface and the settings file', () => {
-  it('nothing in the settings turns it on, and turning it on is not kept', () => {
-    expect(src('settings.ts')).not.toMatch(/aiControl/);
-    expect(src('main.ts')).not.toMatch(/aiControl/);
-    // It starts in one place only: the switch in the window.
-    expect(src('main.ts').match(/\baiStart\(\)/g)).toHaveLength(2); // its definition and 'ai:set'
+  it('the switch is kept, by the switch alone, and never who was allowed', () => {
+    const main = src('main.ts');
+    expect(main.match(/\baiStart\(\)/g)).toHaveLength(2); // its definition and aiSet
+    expect(main.match(/\baiSet\(/g)).toHaveLength(3); // its definition, 'ai:set' and the start of the app
+    expect(main).toMatch(/if \(loadSettings\(\)\.assistant\) aiSet\(true\)/);
+    expect(main.match(/\bassistant: /g)).toHaveLength(1); // written by 'ai:set'; 'settings:set' has no such field
+    expect(src('ai-server.ts')).not.toMatch(/settings/i);
   });
 });
 

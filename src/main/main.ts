@@ -1763,6 +1763,13 @@ async function aiStart(): Promise<void> {
   putLauncher();
   await ai.start();
 }
+/** One after the other: the start of the app and a click on the switch can come together. */
+let aiTurn: Promise<void> = Promise.resolve();
+function aiSet(on: boolean): Promise<void> {
+  const now = aiTurn.then(() => (on ? aiStart() : ai.stop()));
+  aiTurn = now.catch(() => {});
+  return now;
+}
 /** Where the assistants keep their settings; tests (unpackaged builds) have a home of their own. */
 const aiPlaces = () => {
   const test = !app.isPackaged ? process.env.WOA_IMAGER_TEST_HOME : undefined;
@@ -1818,8 +1825,9 @@ ipcMain.handle('ai:add-client', (_e, id: unknown) => { try { return addToClient(
 ipcMain.handle('ai:state', () => aiInfo());
 ipcMain.handle('ai:set', async (_e, on: unknown): Promise<AiInfo | { error: string }> => {
   try {
-    // For this run of the app only: nothing is kept, so that no file can turn the interface on (rule 12).
-    if (on === true) await aiStart(); else ai.stop();
+    await aiSet(on === true);
+    // Kept for the next start. Which programs the person allowed is not: each is asked about again in every run (rule 12).
+    saveSettings({ ...loadSettings(), assistant: on === true });
     return aiInfo();
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -2100,6 +2108,7 @@ app.whenReady().then(() => {
   installUsbHandlers(session.defaultSession, { origins: [ORIGIN], vendorIds }, askUsb, portList);
   createWindow();
   cliRenew();
+  if (loadSettings().assistant) aiSet(true).catch((e: Error) => console.log(`assistant control: not turned on: ${e.message}`));
 });
 
 app.on('window-all-closed', () => app.quit());

@@ -8,8 +8,8 @@ Studio 的窗口里开始。
 ## 打开
 
 1. 打开 Maskrom Studio：`maskrom-studio open`。`install` 会自己打开它。
-2. 点**帮助**、**AI 助手**，打开**允许 AI 助手协助**。命令行用的是同一个开关。
-3. 运行 `maskrom-studio status`，在窗口里点**允许**。在关闭应用之前一直有效。
+2. 点**帮助**、**AI 助手**，打开**允许 AI 助手协助**。命令行用的是同一个开关，应用会记住它。
+3. 运行 `maskrom-studio status`，在窗口里点**允许**。在关闭应用之前一直有效，下次运行会再问。
 
 如果不能用，`maskrom-studio doctor` 会说明缺少什么。
 
