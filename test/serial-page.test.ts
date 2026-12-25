@@ -24,7 +24,7 @@ describe('the page "Boot log"', () => {
     await p.click('#serial-open');
     expect(called(p, 'serial.open')).toEqual([]);
     await p.hand('#serial-open');
-    expect(called(p, 'serial.open')).toEqual([['p1', 1500000, false]]);
+    expect(called(p, 'serial.open')).toEqual([['p1', 1500000, false, false]]);
     expect(p.$('#serial-dtr')).toBeNull();
     await p.serial.state(isOpen);
     await p.click('#serial-close');
@@ -130,5 +130,38 @@ describe('a program and the boot log', () => {
     await visit(p);
     await p.hand('#serial-readers button');
     expect(called(p, 'serial.allowRead').at(-1)).toEqual(['mcp:Claude', false]);
+  });
+});
+
+describe('a port another program has', () => {
+  const only = (more: object) => ({ get: async () => ({ state: { open: null, problem: null, request: null, readAsk: null, readers: [] }, log: { lines: [], tail: '', first: 1, heard: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), onState: () => () => {}, onLines: () => () => {}, ...more });
+  const at = async (port: object, o: { lang?: 'en' | 'zh-CN' } = {}) => {
+    const opened: unknown[][] = [];
+    const p = await page({ ...o, api: { serial: only({ ports: async () => [{ id: 'p1', name: 'FT232R', path: '/dev/ttyUSB0', ...port }], open: async (...a: unknown[]) => { opened.push(a); } }) as never } });
+    await visit(p);
+    return { p, opened };
+  };
+  it('is marked in the list, and named with "Try again" before anything is opened', async () => {
+    const { p, opened } = await at({ usedBy: 'cat' });
+    expect(p.$('#serial-port option[value="p1"]')!.textContent).toBe('FT232R (ttyUSB0), in use by cat');
+    expect(p.$('#serial-used')!.textContent).toMatch(/cat is using this port[^]*leaves it alone[^]*Try again/);
+    expect(p.$<HTMLButtonElement>('#serial-open')!.disabled).toBe(true);
+    // Nothing there ends or takes over.
+    expect([...p.doc.querySelectorAll('#serial-used button')]).toHaveLength(1);
+    await p.hand('#serial-again');
+    expect(opened).toEqual([['p1', 1500000, false, false]]);
+  });
+  it('that is probably open says so, and is opened only by a button that says it', async () => {
+    const { p, opened } = await at({ use: 'likely' }, { lang: 'zh-CN' });
+    expect(p.$('#serial-port option[value="p1"]')!.textContent).toBe('FT232R (ttyUSB0)，可能正在使用');
+    expect(p.$('#serial-used')!.textContent).toMatch(/可能正在使用[^]*另一个用户/);
+    expect(p.$('#serial-open')!.textContent).toBe('仍然打开');
+    await p.hand('#serial-open');
+    expect(opened).toEqual([['p1', 1500000, false, true]]);
+  });
+  it('where the app cannot see other users\' programs, a line says so', async () => {
+    const { p } = await at({ use: 'unseen' });
+    expect(p.$('#serial-unseen')!.textContent).toMatch(/cannot see/);
+    expect(p.$('#serial-open')!.textContent).toBe('Open');
   });
 });

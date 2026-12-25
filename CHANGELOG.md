@@ -16,12 +16,13 @@ New:
   sources, and "Collect diagnostics" has the Wi-Fi driver's state.
 - An AI assistant can guide you: it sees which board is connected, explains,
   downloads and prepares a write. Only your click in the app starts it. Off
-  until you turn it on:
+  until you turn it on. It answers in the language of the app:
   [AI assistant](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/ai-assistant.md).
 - Boot log (Help menu): what the board prints on its serial port while it
   starts, where it is or where it stopped, with search and save. The app only
-  reads. An assistant can ask for it; you open the port, and you decide
-  whether it may read.
+  reads. A port another program has is marked with its name and left alone. An
+  assistant can ask for the log; you open the port, and you decide whether it
+  may read.
 - A command line for a terminal and for scripts, also beside an assistant: it
   looks, plans, asks and waits, with tables or JSON. You start the write in
   the app:

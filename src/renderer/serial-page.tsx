@@ -2,7 +2,7 @@
 // (open a port, read the log). The port is opened and closed here, by the person's click, and nowhere else; nothing
 // is ever sent to it (main/serial.ts, docs/dev/serial-log.md).
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Button, Checkbox, Content, Flex, FlexItem, Form, FormGroup, FormSelect, FormSelectOption, PageSection, SearchInput, Title } from '@patternfly/react-core';
+import { Alert, AlertActionLink, Button, Checkbox, Content, Flex, FlexItem, Form, FormGroup, FormSelect, FormSelectOption, PageSection, SearchInput, Title } from '@patternfly/react-core';
 import { DEFAULT_SPEED, QUIET_MS, SPEEDS, type Line, type Lines, type Port, type SerialState } from '../shared/serial';
 import { api, CopyBlock } from './common';
 import { useArmed } from './confirm';
@@ -164,6 +164,9 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
   }, [wanted]);
   // One port is no choice; of several, the person says which.
   const port = ports?.find((p) => p.id === chosen) ?? (ports?.length === 1 ? ports[0] : null);
+  // Said before anything is opened: another program's port is never taken, nor its speed changed.
+  const used = o ? undefined : port?.usedBy, likely = !o && !used && port?.use === 'likely';
+  const bad = (used || likely) && state.problem && ['busy', 'likely'].includes(state.problem.code) ? null : state.problem;
 
   const find = typed.trim().toLowerCase();
   const words = useCallback((m: NonNullable<Line['mark']>) => t(`serial.mark.${m}`), [t]);
@@ -182,11 +185,10 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
   const [, tick] = useState(0);
   useEffect(() => { if (o?.status !== 'open') return undefined; const id = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(id); }, [o?.status]);
   const quiet = o?.status === 'open' && log.heard !== null ? Date.now() - log.heard : 0;
-  const bad = state.problem;
   const stage = log.lines.length || log.tail || o?.status === 'open' ? log.stage : null;
   const [where, hint] = stage ? (lang === 'en' ? [stage.text_en, stage.hint_en] : [stage.text_zh, stage.hint_zh]) : [];
   const empty = !source.lines.some((l) => !l.mark) && !source.tail;
-  const doOpen = () => { if (!port) return; setSaved(null); setOpening(true); toEnd(); api.serial!.open(port.id, speed, dtr).finally(() => setOpening(false)); };
+  const open = (anyway: boolean) => { if (!port) return; setSaved(null); setOpening(true); toEnd(); api.serial!.open(port.id, speed, dtr, anyway).finally(() => setOpening(false)); };
   return (
     <div className="serial-page" id="serial-page">
       <PageHead id="serial-back" title={t('serial.title')} lead={t('serial.lead')} onBack={onBack} />
@@ -197,7 +199,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
               <FormSelect id="serial-port" value={o ? o.port.id : port?.id ?? ''} isDisabled={!!o || !ports?.length} onChange={(_e, v) => setChosen(v)}>
                 {o ? <FormSelectOption value={o.port.id} label={portName(o.port)} /> : [
                   ...(!port ? [<FormSelectOption key="" value="" isPlaceholder label={t(!ports ? 'serial.port.looking' : ports.length ? 'serial.port.choose' : 'serial.port.none')} />] : []),
-                  ...(ports ?? []).map((p) => <FormSelectOption key={p.id} value={p.id} label={portName(p)} />)]}
+                  ...(ports ?? []).map((p) => <FormSelectOption key={p.id} value={p.id} label={p.usedBy ? t('serial.port.used', { port: portName(p), name: p.usedBy }) : p.use === 'likely' ? t('serial.port.likely', { port: portName(p) }) : portName(p)} />)]}
               </FormSelect>
             </FormGroup>
           </FlexItem>
@@ -210,14 +212,22 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
           </FlexItem>
           <FlexItem>
             {o && o.status !== 'opening' ? <Button id="serial-close" variant="secondary" onClick={trusted(() => { void api.serial!.close(); })}>{t('serial.close')}</Button>
-              : <Button id="serial-open" variant="primary" isDisabled={!port || opening} isLoading={opening} onClick={trusted(doOpen)}>{t(opening ? 'serial.opening' : 'serial.open')}</Button>}
+              : <Button id="serial-open" variant="primary" isDisabled={!port || !!used || opening} isLoading={opening} onClick={trusted(() => open(likely))}>{t(opening ? 'serial.opening' : likely ? 'serial.open.anyway' : 'serial.open')}</Button>}
           </FlexItem>
         </Flex>
         {!o && api.platform === 'win32' && <Checkbox id="serial-dtr" label={t('serial.dtr')} isChecked={dtr} onChange={(_e, v) => setDtr(v)} />}
       </Form>
       {!o && ports && !ports.length && <Content component="p" id="serial-none">{t('serial.port.none.text')}</Content>}
+      {(used || likely) && (
+        <Alert isInline variant="warning" id="serial-used" title={used ? t('serial.used', { name: used }) : t('serial.bad.likely')}
+          actionLinks={<AlertActionLink id="serial-again" onClick={trusted(() => open(false))}>{t('task.retry')}</AlertActionLink>}>
+          <p>{t(used ? 'serial.used.text' : 'serial.bad.likely.text', { name: used ?? '' })}</p>
+        </Alert>
+      )}
+      {!o && port?.use === 'unseen' && <Content component="p" className="muted" id="serial-unseen">{t('serial.unseen')}</Content>}
       {bad && o?.status !== 'open' && (
-        <Alert isInline variant={o ? 'warning' : 'danger'} id="serial-problem" title={t(`serial.bad.${bad.code}`)}>
+        <Alert isInline variant={o ? 'warning' : 'danger'} id="serial-problem" title={t(`serial.bad.${bad.code}`)}
+          {...(bad.code === 'busy' && !o ? { actionLinks: <AlertActionLink id="serial-again" onClick={trusted(() => open(false))}>{t('task.retry')}</AlertActionLink> } : {})}>
           <p>{bad.code === 'busy' ? t(bad.holder ? 'serial.bad.busy.holder' : bad.modemManager ? 'serial.bad.busy.mm' : 'serial.bad.busy.text', { holder: bad.holder ?? '' }) : t(`serial.bad.${bad.code}.text`)}</p>
           {bad.code === 'denied' && api.platform === 'linux' && <CopyBlock text="sudo usermod -aG dialout $USER" />}
           {bad.detail && bad.code !== 'busy' && <p className="detail">{bad.detail}</p>}

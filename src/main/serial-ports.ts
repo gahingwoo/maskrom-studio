@@ -2,28 +2,120 @@
 // Electron's own list of serial ports (Chromium's, for Web Serial) has their names on every system, and listing
 // opens nothing. Web Serial itself is not used to read: on Windows Chromium switches DTR and RTS on when it opens
 // a port, which can reset a board, and it opens for writing too (docs/dev/serial-log.md).
-import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { WebContents } from 'electron';
 import type { RawPort, Reader } from './serial';
 
-/** The names of the programs of this user that have `path` open. Others' programs cannot be looked into. */
-export function linuxHolders(path: string, proc = '/proc'): { names: string[]; modemManager: boolean } {
-  const names = new Set<string>();
-  let modemManager = false;
-  let real = path;
-  try { real = realpathSync(path); } catch { /* gone; opening says so */ }
-  for (const pid of readdirSync(proc).filter((x) => /^\d+$/.test(x))) {
-    let comm = '';
-    try { comm = readFileSync(`${proc}/${pid}/comm`, 'utf8').trim(); } catch { continue; }
-    if (comm === 'ModemManager') modemManager = true;
-    let fds: string[] = [];
-    try { fds = readdirSync(`${proc}/${pid}/fd`); } catch { continue; }
-    for (const fd of fds) {
-      try { if (readlinkSync(`${proc}/${pid}/fd/${fd}`) === real) { names.add(comm); break; } } catch { /* closed meanwhile */ }
-    }
+/** Who has a port open, as far as the system tells without the port being touched. */
+export interface PortUse {
+  /** The programs; one of another user by its command line or its lock file. */
+  names: string[];
+  modemManager: boolean;
+  /** The driver says that somebody has it, and nobody was found: likely a program of another user. */
+  maybe: boolean;
+  /** Programs of other users could not be seen, and nothing else tells either. */
+  unseen: boolean;
+}
+export const NOBODY: PortUse = { names: [], modemManager: false, maybe: false, unseen: false };
+
+const read = (path: string): string | null => { try { return readFileSync(path, 'latin1'); } catch { return null; } };
+const LOCKS = ['/run/lock', '/var/lock', '/var/spool/lock', '/var/spool/uucp'];
+
+/** The program that wrote the lock file terminal programs agree on (LCK..ttyUSB0): its process number, as text or as four bytes. Null when there is none, or it has ended. */
+function lockedBy(name: string, dirs: string[], proc: string): string | null {
+  for (const d of dirs) {
+    const text = read(`${d}/LCK..${name}`);
+    if (text === null) continue;
+    const pid = /^\s*(\d+)/.exec(text)?.[1] ?? (text.length === 4 ? String(Buffer.from(text, 'latin1').readUInt32LE()) : null);
+    const comm = pid && pid !== '0' ? read(`${proc}/${pid}/comm`)?.trim() : null;
+    if (comm) return comm;
   }
-  return { names: [...names], modemManager };
+  return null;
+}
+
+/**
+ * Whether a USB serial adapter is open, from the power management of its USB device: usb-serial (FTDI, CP210x, CH34x,
+ * PL2303...) keeps its interface awake from the first open() to the last close(), and an idle interface sleeps.
+ * Read from /sys, which touches nothing. Null for other drivers (cdc-acm sleeps while it is open), for an adapter
+ * with other things in it, and where the kernel does not say.
+ */
+export function usbSerialOpen(name: string, sys: string): boolean | null {
+  try {
+    const port = realpathSync(`${sys}/class/tty/${name}/device`), usb = dirname(dirname(port));
+    if (!existsSync(`${port}/tty`) || !/\/usb\d+\//.test(`${port}/`)) return null;
+    const parts = readdirSync(usb).filter((x) => /:\d+\.\d+$/.test(x));
+    // One interface with one port, and this driver: then what is awake is the port.
+    if (parts.length !== 1 || !/^ttyUSB\d+$/.test(basename(port)) || readdirSync(join(usb, parts[0])).filter((x) => /^ttyUSB\d+$/.test(x)).length !== 1) return null;
+    const kids = read(`${usb}/power/runtime_active_kids`);
+    return kids === null || !/^\d+\s*$/.test(kids) ? null : Number(kids) > 0;
+  } catch { return null; }
+}
+
+/**
+ * Linux: all ports in one look. Programs of this user by their open files; of other users, whose files cannot be
+ * seen, by a command line that names the port; lock files; and what the adapter's driver tells. Opens no port.
+ */
+export async function linuxUse(paths: string[], o: { proc?: string; sys?: string; locks?: string[] } = {}): Promise<Map<string, PortUse>> {
+  const { proc = '/proc', sys = '/sys', locks = LOCKS } = o;
+  const real = new Map(paths.map((p) => { try { return [p, realpathSync(p)]; } catch { return [p, p]; /* gone; opening says so */ } }));
+  const names = new Map(paths.map((p) => [p, new Set<string>()]));
+  let modemManager = false, hidden = false, n = 0;
+  for (const pid of readdirSync(proc).filter((x) => /^\d+$/.test(x))) {
+    // Hundreds of programs with thousands of files: the window goes on meanwhile.
+    if (++n % 8 === 0) await new Promise((r) => { setImmediate(r); });
+    const comm = read(`${proc}/${pid}/comm`)?.trim();
+    if (comm === undefined) continue;
+    if (comm === 'ModemManager') modemManager = true;
+    let fds: string[] | null = null;
+    try { fds = readdirSync(`${proc}/${pid}/fd`); } catch { /* another user's */ }
+    if (fds) {
+      for (const fd of fds) {
+        let to: string;
+        try { to = readlinkSync(`${proc}/${pid}/fd/${fd}`); } catch { continue; /* closed meanwhile */ }
+        if (to.startsWith('/dev/')) for (const p of paths) if (to === real.get(p)) names.get(p)!.add(comm);
+      }
+      continue;
+    }
+    const line = read(`${proc}/${pid}/cmdline`);
+    // A thread of the kernel has none, and no files.
+    if (!line) continue;
+    hidden = true;
+    for (const p of paths) if (line.split(/[\0\s=,:]/).some((w) => w === p || w === real.get(p) || w === basename(p))) names.get(p)!.add(comm);
+  }
+  return new Map(paths.map((p) => {
+    const by = names.get(p)!, lock = lockedBy(basename(p), locks, proc);
+    if (lock) by.add(lock);
+    const open = usbSerialOpen(basename(p), sys);
+    return [p, { names: [...by], modemManager, maybe: !by.size && open === true, unseen: !by.size && open === null && hidden }];
+  }));
+}
+
+/** macOS: the same from lsof, which looks at the open files of this user's programs; it opens no port. */
+export async function macUse(paths: string[], run: (args: string[]) => Promise<string> = lsof): Promise<Map<string, PortUse>> {
+  const out = new Map(paths.map((p) => [p, { ...NOBODY, names: [] as string[], unseen: true }]));
+  // A port has two names there; a program may have it by either.
+  const both = (p: string) => [p, p.replace(/^\/dev\/cu\./, '/dev/tty.')];
+  let name = '';
+  for (const l of (await run(['-nP', '-F', 'cn', '--', ...paths.flatMap(both)]).catch(() => '')).split('\n')) {
+    if (l[0] === 'c') name = l.slice(1);
+    if (l[0] === 'n') for (const p of paths) if (both(p).includes(l.slice(1)) && name && !out.get(p)!.names.includes(name)) { const u = out.get(p)!; u.names.push(name); u.unseen = false; }
+  }
+  return out;
+}
+const lsof = (args: string[]) => new Promise<string>((done) => { execFile('/usr/sbin/lsof', args, { timeout: 4000 }, (_e, out) => done(out ?? '')); });
+
+let last: { key: string; at: number; use: Promise<Map<string, PortUse>> } | null = null;
+/**
+ * Who has these ports. The page asks every few seconds for its list; before a port is opened it is looked at anew
+ * (`fresh`). Windows refuses a second program by itself, before anything of the port is changed.
+ */
+export async function portUse(paths: string[], fresh = false, platform: string = process.platform): Promise<Map<string, PortUse>> {
+  if (!paths.length || !['linux', 'darwin'].includes(platform)) return new Map(paths.map((p) => [p, NOBODY]));
+  const key = paths.join('\n');
+  if (fresh || last?.key !== key || Date.now() - last.at > 5000) last = { key, at: Date.now(), use: platform === 'linux' ? linuxUse(paths) : macUse(paths) };
+  return last.use;
 }
 
 export function startReader(exe: { command: string; args?: string[]; env?: NodeJS.ProcessEnv }, path: string, speed: number, dtr: boolean): Reader {

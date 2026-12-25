@@ -12,14 +12,16 @@ export const MAX_CHARS = 8_000_000;
 export const MAX_LINE = 4096;
 
 /** A port as the page shows it: by its name, not its path. */
-export interface Port { id: string; name: string; path: string }
+export interface Port { id: string; name: string; path: string;
+  /** The program that has it open. */ usedBy?: string;
+  /** `likely`: somebody has it, and the app cannot see who; `unseen`: it cannot see programs of other users at all. */ use?: 'likely' | 'unseen' }
 
 /** What the app itself notes between the lines. */
 export type Mark = 'opened' | 'lost' | 'back' | 'closed';
 /** `n` counts up from 1 in one run of the app and is never used again, also after "Clear". */
 export interface Line { n: number; at: number; text: string; mark?: Mark }
 
-export type ProblemCode = 'busy' | 'denied' | 'not-there' | 'refused' | 'helper';
+export type ProblemCode = 'busy' | 'likely' | 'denied' | 'not-there' | 'refused' | 'helper';
 export interface Problem { code: ProblemCode; /** The program that has the port, where the system tells. */ holder?: string; modemManager?: boolean; detail?: string }
 
 export interface SerialState {

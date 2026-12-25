@@ -50,11 +50,24 @@ board.
 
 ## A port that is in use
 
-Windows refuses a second program by itself. Linux and macOS do not: both would
-get half of the text. The reader sets `TIOCEXCL`, which keeps later ones out.
-Earlier ones are looked for in `/proc/*/fd` before the reader is started; that
-finds programs of the same user, not ModemManager or another user's. No
-program is ever ended.
+Windows refuses a second program by itself, before anything changes. Linux and
+macOS do not: both would get half of the text, and the speed the app sets would
+be the other program's too. The reader sets `TIOCEXCL`, which keeps later ones
+out. Earlier ones are looked for before a port is offered, and again before the
+reader is started, without touching the port (`portUse()`):
+
+| System | How | Tells |
+| --- | --- | --- |
+| Linux | open files in `/proc/*/fd` | programs of the same user |
+| | command lines in `/proc/*/cmdline` that name the port; `LCK..` lock files | programs of other users |
+| | `runtime_active_kids` of the USB device: usb-serial keeps its interface awake while the port is open | that somebody has an adapter with one port (FTDI, CP210x, CH34x), not who |
+| macOS | `lsof` | programs of the same user |
+
+A program that is named is never disturbed: Open is off. When only the driver
+tells, the page warns, and the person decides. cdc-acm adapters and built-in
+ports tell nothing; there the page says that it cannot see other users'
+programs. `flock()` and `TIOCGICOUNT` need the port open, and the first `open()`
+moves DTR and RTS, so they are not used. No program is ever ended.
 
 ## What an assistant gets
 

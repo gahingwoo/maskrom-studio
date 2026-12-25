@@ -337,7 +337,7 @@ export interface SerialApi {
   get(): Promise<{ state: SerialState; log: Lines }>;
   ports(): Promise<Port[]>;
   /** `dtr`: for adapters that pass nothing on without it (Windows; elsewhere the system switches it on). */
-  open(id: string, speed: number, dtr?: boolean): Promise<void>;
+  open(id: string, speed: number, dtr?: boolean, anyway?: boolean): Promise<void>;
   close(): Promise<void>;
   clear(): Promise<void>;
   save(): Promise<{ path: string } | { error: string } | null>;

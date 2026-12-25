@@ -56,7 +56,7 @@ import { usbIdentities } from './usb-identity';
 import { inVirtualMachine } from './virtual';
 import { knownUsbIds } from '../usbdisk/identity';
 import { SerialLog, type RawPort } from './serial';
-import { linuxHolders, PortList, startReader } from './serial-ports';
+import { PortList, portUse, startReader } from './serial-ports';
 import { asFile } from '../shared/serial';
 import { Resources, THE_BOARD, WINDOW, type Lease } from './resources';
 import { elevatedDiskHelper, macDiskHelper, pipedDiskHelper } from './disk-helper';
@@ -1723,7 +1723,7 @@ const SERIAL = `maskrom-studio-serial${process.platform === 'win32' ? '.exe' : '
 const serial = new SerialLog({
   ports: async () => (FAKE_PORTS ? JSON.parse(readFileSync(FAKE_PORTS, 'utf8')) as RawPort[] : portList.list()),
   read: (path, speed, dtr) => startReader({ command: app.isPackaged ? join(process.resourcesPath, 'serial', SERIAL) : join(appDir, 'build-res', 'serial', SERIAL) }, path, speed, dtr),
-  holders: (path) => (process.platform === 'linux' ? linuxHolders(path) : { names: [], modemManager: false }),
+  use: portUse,
   resources, who: reporter(),
   onState: (s) => { aiPage()?.send('serial:changed', s); },
   onLines: (l) => { aiPage()?.send('serial:lines', l); },
@@ -1735,7 +1735,7 @@ const serial = new SerialLog({
 const fromPage = (e: { senderFrame: unknown }) => !!e.senderFrame && e.senderFrame === aiPage()?.mainFrame;
 ipcMain.handle('serial:ports', (e) => (fromPage(e) ? serial.ports() : []));
 ipcMain.handle('serial:get', () => ({ state: serial.state(), log: serial.all() }));
-ipcMain.handle('serial:open', async (e, id: unknown, speed: unknown, dtr: unknown) => { if (fromPage(e) && typeof id === 'string' && typeof speed === 'number') await serial.open(id, speed, dtr === true); });
+ipcMain.handle('serial:open', async (e, id: unknown, speed: unknown, dtr: unknown, anyway: unknown) => { if (fromPage(e) && typeof id === 'string' && typeof speed === 'number') await serial.open(id, speed, dtr === true, anyway === true); });
 ipcMain.handle('serial:close', async (e) => { if (fromPage(e)) await serial.close(); });
 ipcMain.handle('serial:clear', (e) => { if (fromPage(e)) serial.clear(); });
 ipcMain.handle('serial:refuse', (e, key: unknown) => { if (fromPage(e)) serial.refuseRequest(key); });

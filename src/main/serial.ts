@@ -15,6 +15,7 @@ import type { Who } from '../shared/report';
 import { LineMaker, MAX_CHARS, MAX_LINES, SPEEDS, type Line, type Lines, type Mark, type Port, type Problem, type ProblemCode, type SerialState } from '../shared/serial';
 import type { Client, PageAnswer } from './ai-server';
 import { WINDOW, type Lease, type Resources } from './resources';
+import { NOBODY, type PortUse } from './serial-ports';
 
 /** A port as the system lists it. */
 export interface RawPort { path: string; name: string; usb?: { vid: string; pid: string; serial: string } }
@@ -32,7 +33,7 @@ export interface SerialOptions {
   ports(): Promise<RawPort[]>;
   read(path: string, speed: number, dtr: boolean): Reader;
   /** Programs that have the port open, as far as the system tells (serial-ports.ts). */
-  holders(path: string): { names: string[]; modemManager: boolean };
+  use(paths: string[], fresh?: boolean): Promise<Map<string, PortUse>>;
   resources: Resources;
   onState(s: SerialState): void;
   onLines(l: Lines): void;
@@ -134,11 +135,15 @@ export class SerialLog {
 
   async ports(): Promise<Port[]> {
     this.known = await this.o.ports();
-    return this.known.map((p) => this.portOf(p));
+    const use = await this.o.use(this.known.map((p) => p.path)).catch(() => new Map<string, PortUse>());
+    return this.known.map((p): Port => {
+      const u = use.get(p.path) ?? NOBODY;
+      return { ...this.portOf(p), ...(u.names.length ? { usedBy: u.names.join(', ') } : u.maybe ? { use: 'likely' } : u.unseen ? { use: 'unseen' } : {}) };
+    });
   }
 
-  /** The person's click on Open. */
-  async open(id: string, speed: number, dtr = false): Promise<void> {
+  /** The person's click on Open. `anyway`: they were told that somebody seems to have it. */
+  async open(id: string, speed: number, dtr = false, anyway = false): Promise<void> {
     if (this.open_) return;
     let raw = this.find(id);
     if (!raw) { await this.ports(); raw = this.find(id); }
@@ -152,7 +157,7 @@ export class SerialLog {
     this.earlier.clear();
     this.open_ = { raw, port: this.portOf(raw), speed, dtr, since: Date.now(), askedBy, status: 'opening', reader: null, lease, over: false };
     this.changed();
-    await this.start('opened');
+    await this.start('opened', anyway);
   }
 
   /** The person's click on Close, or the end of the app. */
@@ -197,12 +202,13 @@ export class SerialLog {
 
   // --- the port -----------------------------------------------------------
 
-  private async start(mark: 'opened' | 'back'): Promise<boolean> {
+  private async start(mark: 'opened' | 'back', anyway = false): Promise<boolean> {
     const p = this.open_!;
-    const held = this.o.holders(p.raw.path);
+    const held = await this.o.use([p.raw.path], true).then((m) => m.get(p.raw.path) ?? NOBODY, () => NOBODY);
+    if (p.over) { if (p.status === 'opening') this.gone(p); return false; }
     let end: { code: number | null; detail: string };
-    // A second reader would take half of the other program's text away, so it is not even tried.
-    if (held.names.length) end = { code: 10, detail: '' };
+    // Opening it would change its speed under the other program, and take half of its text away: not even tried.
+    if (held.names.length || (held.maybe && !anyway)) end = { code: 10, detail: '' };
     else {
       const r = this.o.read(p.raw.path, p.speed, p.dtr);
       p.reader = r;
@@ -221,7 +227,7 @@ export class SerialLog {
     }
     p.reader = null;
     if (p.over) { if (p.status === 'opening') this.gone(p); return false; }
-    this.problem = { code: end.code === null ? 'helper' : EXIT[end.code] ?? 'refused', ...(held.names.length ? { holder: held.names.join(', ') } : {}),
+    this.problem = { code: held.maybe && !anyway ? 'likely' : end.code === null ? 'helper' : EXIT[end.code] ?? 'refused', ...(held.names.length ? { holder: held.names.join(', ') } : {}),
       ...(end.code === 10 && held.modemManager ? { modemManager: true } : {}), ...(end.detail ? { detail: end.detail.slice(0, 200) } : {}) };
     if (p.status === 'opening') this.gone(p); else this.changed();
     return false;

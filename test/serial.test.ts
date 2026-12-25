@@ -10,7 +10,7 @@ import { TOOLS } from '../src/ai/tools';
 import type { Client } from '../src/main/ai-server';
 import { Resources, WINDOW } from '../src/main/resources';
 import { SerialLog, type RawPort, type Reader, type SerialOptions } from '../src/main/serial';
-import { linuxHolders, namedPorts, startReader } from '../src/main/serial-ports';
+import { linuxUse, macUse, namedPorts, startReader, usbSerialOpen, type PortUse } from '../src/main/serial-ports';
 import { asFile, LineMaker, MAX_CHARS, MAX_LINE, MAX_LINES, plainText, type Lines, type SerialState } from '../src/shared/serial';
 import { openPty } from './pty-port.mjs';
 import { tempDir } from './temp';
@@ -62,13 +62,15 @@ class FakeReader implements Reader {
 }
 const ftdi: RawPort = { path: '/dev/ttyUSB0', name: 'FT232R USB UART', usb: { vid: '1027', pid: '24577', serial: 'A1' } };
 const probe: RawPort = { path: '/dev/ttyACM0', name: 'Debug Probe', usb: { vid: '11914', pid: '12', serial: 'B2' } };
+/** What the system tells of the ports, for the rig. */
+const usedBy = (u: Partial<PortUse>) => ({ use: async (paths: string[]) => new Map(paths.map((p) => [p, { names: [], modemManager: false, maybe: false, unseen: false, ...u }])) });
 const claude = { id: 1, name: 'Claude', role: 'mcp' as const, program: 1 };
 const textOf = (r: Record<string, unknown>) => ((r.lines ?? []) as Array<{ untrusted_text: string }>).map((x) => x.untrusted_text).join('\n');
 
 function rig(more: Partial<SerialOptions> = {}) {
   const r = { ports: [ftdi, probe], readers: [] as FakeReader[], asked: [] as unknown[][], codes: [] as Array<number | undefined>, state: null as SerialState | null, lines: [] as Lines[], resources: new Resources(), log: null as unknown as SerialLog };
   r.log = new SerialLog({
-    ports: async () => r.ports, read: (...a) => { r.asked.push(a); const x = new FakeReader(r.codes.shift()); r.readers.push(x); return x; }, holders: () => ({ names: [], modemManager: false }),
+    ports: async () => r.ports, read: (...a) => { r.asked.push(a); const x = new FakeReader(r.codes.shift()); r.readers.push(x); return x; }, use: async () => new Map(),
     resources: r.resources, onState: (s) => { r.state = s; }, onLines: (l) => { r.lines.push(l); }, lang: () => 'en', retryMs: 5, batchMs: 1, ...more,
   });
   const id = async (path = ftdi.path) => (await r.log.ports()).find((p) => p.path === path)!.id;
@@ -92,12 +94,12 @@ describe('the port', () => {
     expect(r.log.all().lines.map((l) => l.mark ?? l.text)).toEqual(['opened', 'hello', 'wor', 'closed']);
   });
   it('that is busy is not tried a second time and names who has it', async () => {
-    const { r, id } = rig({ holders: () => ({ names: ['picocom'], modemManager: false }) });
+    const { r, id } = rig(usedBy({ names: ['picocom'] }));
     await r.log.open(await id(), 1500000);
     expect(r.asked).toEqual([]);
     expect(r.state).toMatchObject({ open: null, problem: { code: 'busy', holder: 'picocom' } });
     expect(r.resources.list()).toEqual([]);
-    const b = rig({ holders: () => ({ names: [], modemManager: true }) });
+    const b = rig(usedBy({ modemManager: true }));
     b.r.codes.push(10);
     await b.r.log.open(await b.id(), 1500000);
     expect(b.r.state!.problem).toMatchObject({ code: 'busy', modemManager: true });
@@ -366,13 +368,63 @@ describe('the list of ports', () => {
     for (const [n, t] of [['ttyS0', '4'], ['ttyS1', '0']]) { mkdirSync(join(sys, n)); writeFileSync(join(sys, n, 'type'), `${t}\n`); }
     expect(namedPorts([{ portName: 'ttyS0' }, { portName: 'ttyS1' }], 'linux', sys).map((p) => p.name)).toEqual(['ttyS0']);
   });
-  it('finds the program that has a port, and ModemManager', () => {
-    const proc = tempDir('proc-');
-    for (const [pid, comm] of [['10', 'picocom'], ['11', 'ModemManager']]) { mkdirSync(join(proc, pid, 'fd'), { recursive: true }); writeFileSync(join(proc, pid, 'comm'), `${comm}\n`); }
-    if (process.platform === 'win32') return;
-    symlinkSync('/dev/ttyNONE', join(proc, '10', 'fd', '3'));
-    expect(linuxHolders('/dev/ttyNONE', proc)).toEqual({ names: ['picocom'], modemManager: true });
-    expect(linuxHolders('/dev/ttyOTHER', proc).names).toEqual([]);
+  // Nothing here opens a port: made-up /proc, /sys and lock files.
+  it.skipIf(process.platform === 'win32')('finds the program that has a port: of this user, of another by its command line or lock file, and ModemManager', async () => {
+    const dir = tempDir('proc-'), proc = join(dir, 'proc'), lock = join(dir, 'lock');
+    mkdirSync(lock);
+    const program = (pid: string, comm: string, fd: string | null, cmdline = '') => {
+      mkdirSync(join(proc, pid), { recursive: true });
+      writeFileSync(join(proc, pid, 'comm'), `${comm}\n`); writeFileSync(join(proc, pid, 'cmdline'), cmdline);
+      if (fd !== null) { mkdirSync(join(proc, pid, 'fd')); if (fd) symlinkSync(fd, join(proc, pid, 'fd', '3')); }
+    };
+    program('10', 'picocom', '/dev/ttyNONE'); program('11', 'ModemManager', '');
+    const use = async (p: string) => (await linuxUse([p], { proc, sys: join(dir, 'sys'), locks: [lock] })).get(p);
+    expect(await use('/dev/ttyNONE')).toEqual({ names: ['picocom'], modemManager: true, maybe: false, unseen: false });
+    expect(await use('/dev/ttyOTHER')).toEqual({ names: [], modemManager: true, maybe: false, unseen: false });
+    // Another user's: its files cannot be seen, its command line can. A thread of the kernel has none.
+    program('12', 'kworker/0:1', null); expect((await use('/dev/ttyOTHER'))!.unseen).toBe(false);
+    program('13', 'minicom', null, 'minicom\0-D\0/dev/ttyOTHER\0-b\x001500000\0'); program('14', 'agetty', null, 'agetty\0--noclear\0ttyS3\0linux\0');
+    expect(await use('/dev/ttyOTHER')).toMatchObject({ names: ['minicom'], unseen: false });
+    expect((await use('/dev/ttyS3'))!.names).toEqual(['agetty']);
+    expect(await use('/dev/ttyOTHE')).toMatchObject({ names: [], unseen: true });
+    // The lock file of terminal programs: as text, as four bytes, and one whose program has ended.
+    program('15', 'cu', null); program('16', 'kermit', null);
+    writeFileSync(join(lock, 'LCK..ttyA'), '        15\n'); const four = Buffer.alloc(4); four.writeUInt32LE(16); writeFileSync(join(lock, 'LCK..ttyB'), four); writeFileSync(join(lock, 'LCK..ttyC'), '      9999\n');
+    expect([(await use('/dev/ttyA'))!.names, (await use('/dev/ttyB'))!.names, (await use('/dev/ttyC'))!.names]).toEqual([['cu'], ['kermit'], []]);
+  });
+  it.skipIf(process.platform === 'win32')('knows from the driver whether a USB serial adapter is open, and says nothing where it cannot', async () => {
+    const sys = tempDir('sys-');
+    const adapter = (usb: string, kids: string | null, parts: string[][]) => {
+      const dev = join(sys, 'devices', 'pci0', 'usb1', usb);
+      mkdirSync(join(dev, 'power'), { recursive: true });
+      if (kids !== null) writeFileSync(join(dev, 'power', 'runtime_active_kids'), `${kids}\n`);
+      parts.forEach((names, i) => { for (const n of names.length ? names : ['']) { const d = join(dev, `${usb}:1.${i}`, n); mkdirSync(n ? join(d, 'tty') : d, { recursive: true }); if (n) { mkdirSync(join(sys, 'class', 'tty', n), { recursive: true }); symlinkSync(d, join(sys, 'class', 'tty', n, 'device')); } } });
+    };
+    adapter('1-1', '1', [['ttyUSB0']]); adapter('1-2', '0', [['ttyUSB1']]); adapter('1-3', '1', [['ttyUSB2'], ['ttyUSB3']]); adapter('1-4', null, [['ttyUSB4']]); adapter('1-5', '1', [['ttyUSB5'], []]);
+    expect(['ttyUSB0', 'ttyUSB1', 'ttyUSB2', 'ttyUSB4', 'ttyUSB5', 'ttyACM0', 'ttyS0'].map((n) => usbSerialOpen(n, sys))).toEqual([true, false, null, null, null, null, null]);
+    const proc = join(sys, 'proc'); mkdirSync(join(proc, '20'), { recursive: true }); writeFileSync(join(proc, '20', 'comm'), 'x\n'); writeFileSync(join(proc, '20', 'cmdline'), 'x\0');
+    const all = await linuxUse(['/dev/ttyUSB0', '/dev/ttyUSB1', '/dev/ttyACM0'], { proc, sys, locks: [] });
+    expect([...all.values()].map((u) => [u.maybe, u.unseen])).toEqual([[true, false], [false, false], [false, true]]);
+  });
+  it('asks lsof on a Mac, for both names of a port', async () => {
+    const asked: string[][] = [];
+    const all = await macUse(['/dev/cu.usbserial-1', '/dev/cu.usbserial-2'], async (a) => { asked.push(a); return 'p51\ncscreen\nf5\nn/dev/tty.usbserial-1\np60\ncCoolTerm\nf3\nn/dev/cu.other\n'; });
+    expect(asked[0]).toEqual(expect.arrayContaining(['/dev/cu.usbserial-1', '/dev/tty.usbserial-1']));
+    expect([...all.values()].map((u) => [u.names, u.unseen])).toEqual([[['screen'], false], [[], true]]);
+    expect((await macUse(['/dev/cu.x'], async () => { throw new Error(); })).get('/dev/cu.x')).toMatchObject({ names: [], unseen: true });
+  });
+  it('the port is not opened when somebody seems to have it, unless the person says so; the list tells it before', async () => {
+    const { r, id } = rig(usedBy({ maybe: true }));
+    expect((await r.log.ports())[0]).toMatchObject({ use: 'likely' });
+    await r.log.open(await id(), 1500000);
+    expect([r.asked, r.state!.problem?.code]).toEqual([[], 'likely']);
+    await r.log.open(await id(), 1500000, false, true);
+    expect(r.state!.open!.status).toBe('open');
+    const b = rig(usedBy({ names: ['cat'] }));
+    expect((await b.r.log.ports())[0]).toMatchObject({ usedBy: 'cat' });
+    // A program that is known is never disturbed, whatever was clicked.
+    await b.r.log.open(await b.id(), 1500000, false, true);
+    expect([b.r.asked, b.r.state!.problem]).toEqual([[], { code: 'busy', holder: 'cat' }]);
   });
 });
 
@@ -445,7 +497,7 @@ describe.skipIf(process.platform === 'win32')('the program that reads', () => {
   it.runIf(process.platform === 'linux')('is not even started while another program reads the port', async () => {
     const p = await pty();
     const fd = openSync(p.path, 'r+');
-    const { r } = rig({ ports: async () => [{ path: p.path, name: 'x' }], holders: (x) => linuxHolders(x), read: (...a) => startReader({ command: exe }, ...a) });
+    const { r } = rig({ ports: async () => [{ path: p.path, name: 'x' }], use: async (x) => linuxUse(x), read: (...a) => startReader({ command: exe }, ...a) });
     await r.log.open((await r.log.ports())[0].id, 1500000);
     expect(r.state!.problem?.code).toBe('busy');
     expect(r.state!.problem?.holder).toBeTruthy();

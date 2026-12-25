@@ -89,7 +89,7 @@ const api: ImagerApi = {
   serial: {
     get: () => ipcRenderer.invoke('serial:get'),
     ports: () => ipcRenderer.invoke('serial:ports'),
-    open: (id, speed, dtr) => ipcRenderer.invoke('serial:open', id, speed, dtr === true),
+    open: (id, speed, dtr, anyway) => ipcRenderer.invoke('serial:open', id, speed, dtr === true, anyway === true),
     close: () => ipcRenderer.invoke('serial:close'),
     clear: () => ipcRenderer.invoke('serial:clear'),
     save: () => ipcRenderer.invoke('serial:save'),

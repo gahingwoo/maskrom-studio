@@ -36,7 +36,8 @@ keeps the newest 50000 lines. Closing the app frees the port.
 
 | The app says | Do this |
 |---|---|
-| Another program has this port open | Close it there. On Linux the app names the program |
+| ... is using this port | Close the port in that program, then click **Try again**. The app never takes a port away from another program |
+| This port seems to be in use (Linux) | Perhaps a program of another user has it. Open it only if you know that nobody uses it |
 | ModemManager runs on this computer | Wait half a minute, then try again |
 | This user may not open the port (Linux) | Run the command shown there, then sign out and in |
 

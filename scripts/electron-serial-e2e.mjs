@@ -87,13 +87,17 @@ try {
   const other = spawn('python3', ['-c', 'import os,sys,time\nf=os.open(sys.argv[1],os.O_RDONLY|os.O_NOCTTY)\nprint("x",flush=True)\ntime.sleep(60)', board.path], { stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise((r) => other.stdout.once('data', r));
   if (process.platform === 'linux') {
-    await page.click('#serial-open');
-    await page.waitForSelector('#serial-problem');
-    check(/python3/.test(await page.textContent('#serial-problem')), 'a port that is in use is left alone, and the program is named');
+    await page.waitForSelector('#serial-used');
+    check(/python3/.test(await page.textContent('#serial-used')) && /python3/.test(await page.textContent('#serial-port option:checked')), 'a port that is in use is named with its program, in the list and beside the button');
+    check(await page.isDisabled('#serial-open'), 'and cannot be opened');
+    await page.click('#serial-again');
+    await page.waitForTimeout(500);
+    check(await page.isVisible('#serial-used') && await page.isHidden('#serial-close'), '"Try again" leaves it alone as well');
     await a.shot('busy');
   }
   other.kill('SIGKILL');
   await new Promise((r) => other.once('close', r));
+  if (process.platform === 'linux') { await page.waitForSelector('#serial-used', { state: 'detached' }); check(!(await page.isDisabled('#serial-open')), 'when the program has gone, the page notices by itself'); }
   await page.click('#serial-open');
   await page.waitForSelector('#serial-close');
   await board.say(`${BOOT.join('\r\n')}\r\n`);
