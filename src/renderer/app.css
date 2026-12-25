@@ -251,6 +251,8 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
   font-family: var(--pf-t--global--font--family--mono); font-size: var(--pf-t--global--font--size--body--sm);
 }
 .serial-sent { color: var(--pf-t--global--color--brand--default); font-weight: var(--pf-t--global--font--weight--body--bold); }
+/* As the letters come, not as a script wants them turned: what stands there is what goes. */
+.serial-exact, .serial-sent { direction: ltr; unicode-bidi: bidi-override; }
 .serial-exact { margin-block: var(--pf-t--global--spacer--xs); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--pf-t--global--font--family--mono); }
 .serial-mark { color: var(--pf-t--global--text--color--subtle); font-style: italic; }
 @media (max-height: 640px) { .serial-page .step-lead { display: none; } .serial-page { gap: var(--pf-t--global--spacer--sm); } }

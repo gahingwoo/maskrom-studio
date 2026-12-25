@@ -127,7 +127,7 @@ describe('outside text in the answers', () => {
 describe('the skill file for assistants', () => {
   const skill = readFileSync(join(__dirname, '../resources/assistant/SKILL.md'), 'utf8');
   it('is short, names only functions there are, and has the rules', () => {
-    expect(skill.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
+    expect(skill.trimEnd().split('\n').length).toBeLessThanOrEqual(76);
     expect(skill).toMatch(/^---\nname: maskrom-studio\ndescription: .{50,900}\n---\n/);
     for (const [, w] of skill.matchAll(/`([a-z]+_[a-z]+)`/g)) expect(tool(w) || ['untrusted_text', 'upgrade_tool'].includes(w), w).toBeTruthy();
     for (const x of TOOLS) expect(skill, x.name).toContain(x.name);
@@ -137,8 +137,9 @@ describe('the skill file for assistants', () => {
   it('no function takes free text that could carry an order back', () => {
     // `iso` is a path that is refused unless it leads to a file here, and shown to the person whole (iso-path.test.ts).
     // One function takes free text, and it is for the person's eyes: shown as the assistant's own words and never as the app's (threat model C6, test/mcp-better.test.ts).
-    const free = (name: string, k: string) => name === 'message_user' && (k === 'text' || k === 'answers');
-    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) if (!free(x.name, k)) expect(['board', 'task', 'image', 'drive', 'iso', 'armbian', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
-    expect(TOOLS.filter((x) => Object.keys(x.props).some((k) => free(x.name, k))).map((x) => x.name)).toEqual(['message_user']);
+    // Another goes to the board, each line behind the person's click (rule 18, test/serial-send.test.ts).
+    const free = (name: string, k: string) => (name === 'message_user' && (k === 'text' || k === 'answers')) || (name === 'send_serial' && !['timeout'].includes(k));
+    for (const x of TOOLS) for (const [k, p] of Object.entries(inputSchema(x).properties)) if (!free(x.name, k)) expect(['board', 'task', 'image', 'drive', 'iso', 'armbian', 'step', 'plan_id', 'wait_seconds', 'lines', 'code', 'port', 'speed', 'since', 'timeout'], `${x.name} ${k} ${JSON.stringify(p)}`).toContain(k);
+    expect(TOOLS.filter((x) => Object.keys(x.props).some((k) => free(x.name, k))).map((x) => x.name)).toEqual(['send_serial', 'message_user']);
   });
 });

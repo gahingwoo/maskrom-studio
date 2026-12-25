@@ -99,7 +99,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
       windowsSame: async (token: string, path?: string) => { calls.push(['ai.windowsSame', [token, path]]); return !changed.iso && (path === undefined || path === '/home/me/picked.iso'); },
       armbianAt: async (path: string, _board: string, by: string) => { calls.push(['ai.armbianAt', [path, by]]); return /gone/.test(path) ? { error: 'There is no file at this path.' } : armbianFile(path.split('/').pop()!, { asked: path, path, by }); },
       armbianSame: async () => !changed.iso } as never,
-    serial: { get: async () => ({ state: serialNow.state, log: { lines: [], tail: '', first: 1, heard: null, asks: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), ports: async () => [{ id: 'p1', name: 'FT232R USB UART', path: '/dev/ttyUSB0' }, { id: 'p2', name: 'Debug Probe', path: '/dev/ttyACM0' }],
+    serial: { get: async () => ({ state: serialNow.state, log: { lines: [], tail: '', first: 1, heard: null, asks: null, asksAfter: null, stage: { stage: 'nothing', text_en: '', text_zh: '' } } }), ports: async () => [{ id: 'p1', name: 'FT232R USB UART', path: '/dev/ttyUSB0' }, { id: 'p2', name: 'Debug Probe', path: '/dev/ttyACM0' }],
       open: async (...a: unknown[]) => { calls.push(['serial.open', a]); }, close: async () => { calls.push(['serial.close', []]); }, clear: async () => { calls.push(['serial.clear', []]); }, save: async () => null,
       refuse: async (...a: unknown[]) => { calls.push(['serial.refuse', a]); }, allowRead: async (...a: unknown[]) => { calls.push(['serial.allowRead', a]); }, type: async (...a: unknown[]) => { calls.push(['serial.type', a]); return null; },
       allowSend: async (...a: unknown[]) => { calls.push(['serial.allowSend', a]); }, allowLine: async (...a: unknown[]) => { calls.push(['serial.allowLine', a]); }, stopSend: async () => { calls.push(['serial.stopSend', []]); },
@@ -165,7 +165,7 @@ export async function openPage(o: Options = {}): Promise<Opened> {
   };
   const serial: Opened['serial'] = {
     state: async (s) => { serialNow.state = { ...serialNow.state, ...s }; serialNow.onState(serialNow.state); await pause(100); },
-    lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, asks: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(100); },
+    lines: async (l) => { serialNow.onLines({ lines: [], tail: '', first: 1, heard: null, asks: null, asksAfter: null, stage: { stage: 'nothing', text_en: '', text_zh: '' }, ...l }); await pause(100); },
   };
   return { serial, hand, assistant, isoChanged: (x) => { changed.iso = x; }, plug: (pid) => { usb = pid === null ? [] : [{ vendorId: 0x2207, productId: pid }]; }, dom, win: dom.window, doc, calls, $, text: () => doc.body.textContent ?? '', click, key, until, close: () => dom.window.close(),
     next: () => click('.pf-v6-c-wizard__footer button.pf-m-primary') };

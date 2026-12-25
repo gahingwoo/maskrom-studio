@@ -222,7 +222,7 @@ try {
   await board.say('printenv arch\r\narch=arm\r\n=> ');
   const answered = await first;
   check(answered.state === 'sent' && /arch=arm/.test(text(answered)) && sent() === 'printenv arch\r', 'it went out once, and the answer came back');
-  check(/Claude \u25b8 printenv arch/.test(await p.textContent('#serial-log')) && await p.isVisible('#serial-stop'), 'the log says who sent what, and Stop is there');
+  check(/"Claude" \u25b8 printenv arch/.test(await p.textContent('#serial-log')) && await p.isVisible('#serial-stop'), 'the log says who sent what, and Stop is there');
   const danger = call('send_serial', { text: 'mmc erase 0 1000', timeout: 20 });
   await p.waitForSelector('#serial-line-why');
   await b.shot('dangerous-line');

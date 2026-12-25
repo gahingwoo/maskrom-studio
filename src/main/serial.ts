@@ -13,7 +13,7 @@ import { digestOf } from '../ai/board-tasks';
 import type { ErrorCode } from '../ai/codes';
 import { asData, dataLines, MAX_LINE_CHARS, MAX_LINES_CHARS, MAX_LOG_LINES, MAX_WAIT_SECONDS } from '../ai/protocol';
 import { BootLog } from '../job/bootlog';
-import { ConsoleScrub } from '../shared/console-scrub';
+import { ConsoleScrub, wasSecretAsk } from '../shared/console-scrub';
 import type { Lang } from '../shared/i18n';
 import type { Who } from '../shared/report';
 import { LineMaker, MAX_CHARS, MAX_LINES, SPEEDS, type Line, type LineAsk, type Lines, type Mark, type Port, type Problem, type ProblemCode, type SerialState } from '../shared/serial';
@@ -74,6 +74,8 @@ const LINE_REFUSALS = 3;
 /** Lines and keys of one program in a minute. */
 const SENDS_A_MINUTE = 20;
 const IDLE_MS = 30 * 60_000;
+/** Any program may call the command line, one after the other. */
+const CLI_IDLE_MS = 2 * 60_000;
 const SETTLE_MS = 600;
 const REQUEST_MS = 10 * 60_000;
 const RUN = Math.random().toString(36);
@@ -101,8 +103,9 @@ class Kept {
   next = 1;
   private chars = 0;
   get first(): number { return this.lines[0]?.n ?? this.next; }
-  add(texts: string[], mark?: Mark, by?: string | null): Line[] {
-    const added = texts.map((text): Line => ({ n: this.next++, at: Date.now(), text, ...(mark ? { mark } : {}), ...(by === undefined ? {} : { by }) }));
+  add(texts: string[], more: Mark | Partial<Line> = {}): Line[] {
+    const own = typeof more === 'string' ? { mark: more } : more;
+    const added = texts.map((text): Line => ({ n: this.next++, at: Date.now(), text, ...own }));
     for (const l of added) { this.lines.push(l); this.chars += l.text.length; }
     if (this.lines.length > MAX_LINES || this.chars > MAX_CHARS) {
       // A tenth at once, not one line for each new one.
@@ -157,6 +160,15 @@ export class SerialLog {
   private askTimer: ReturnType<typeof setTimeout> | undefined;
   /** What was sent to the board's line since the last Enter, by anybody; `blind`: also a key whose effect the app does not know. */
   private line = { text: '', blind: false };
+  /** Goes up with every send, every new prompt and every start of the board: a question holds for one of them. */
+  private epoch = 0;
+  private atPrompt = false;
+  /** The board asked for a password and has not gone on since: so many lines may still come between. */
+  private owed = 0;
+  /** The program whose line was the last thing sent. */
+  private lastBy: string | null = null;
+  /** Passwords the person sent, until the next prompt: a board may print them back. */
+  private secrets: string[] = [];
   private putting = false;
 
   /** As the board sent it, for the person's window only. */
@@ -180,10 +192,23 @@ export class SerialLog {
     const p = this.open_;
     return { open: p && { port: p.port, speed: p.speed, dtr: p.dtr, since: p.since, askedBy: p.askedBy, status: p.status }, problem: this.problem, request: this.request_, readAsk: this.readAsk(),
       readers: [...this.answers].map(([key, a]) => ({ key, ...a })), sendAsk: this.sendAsk && { key: this.sendAsk.key, name: this.sendAsk.name, cli: this.sendAsk.cli },
-      sender: this.sender && { key: this.sender.key, name: this.sender.name, free: this.sender.free }, lineAsk: this.lineAsk() };
+      sender: this.sender && { key: this.sender.key, name: this.sender.name, cli: !this.sender.mcp, free: this.sender.free }, lineAsk: this.lineAsk() };
   }
 
-  all(): Lines { return { lines: this.raw.lines, tail: this.maker.tail, first: this.raw.first, stage: this.boot.now(), heard: this.heard, asks: this.scrubber.asksFor() }; }
+  all(): Lines { const asks = this.asks(); return { lines: this.raw.lines, tail: this.masked(this.maker.tail, true), first: this.raw.first, stage: this.boot.now(), heard: this.heard, asks, asksAfter: asks ? this.lastBy : null }; }
+
+  /** What the board asks that only the person answers. A password that was asked for stays so while other lines come between. */
+  private asks(): Lines['asks'] { return this.scrubber.asksFor() ?? (this.owed && !placeOf(this.maker.tail) ? 'secret' : null); }
+
+  /** Without a password the person sent; at the end of an unfinished line also without the beginning of one. */
+  private masked(text: string, open = false): string {
+    let out = text;
+    for (const x of this.secrets) {
+      out = out.split(x).join('<not shown>');
+      if (open) for (let n = Math.min(x.length - 1, out.length); n > 0; n--) if (out.endsWith(x.slice(0, n))) { out = out.slice(0, -n); break; }
+    }
+    return out;
+  }
 
   async ports(): Promise<Port[]> {
     this.known = await this.o.ports();
@@ -205,6 +230,7 @@ export class SerialLog {
     this.earlier.clear();
     this.sendRefused.clear();
     this.line = { text: '', blind: false };
+    this.owed = 0; this.secrets = []; this.lastBy = null; this.atPrompt = false;
     this.open_ = { raw, port: this.portOf(raw), speed, dtr, since: Date.now(), askedBy, status: 'opening', reader: null, lease, over: false };
     this.changed();
     await this.start('opened');
@@ -245,7 +271,7 @@ export class SerialLog {
     this.answers.set(key, { name, allowed: yes });
     this.earlier.delete(key);
     this.wants.delete(key);
-    if (!yes) { this.leave((v) => v.key === key); if (this.sender?.key === key) this.endSending(); }
+    if (!yes) { this.leave((v) => v.key === key); if (this.sender?.key === key || this.sendAsk?.key === key) this.endSending(); }
     this.o.log?.(`serial log: reading ${yes ? 'allowed' : 'refused'} for ${name}`);
     this.changed();
   }
@@ -333,10 +359,15 @@ export class SerialLog {
     const text = this.utf8.write(b);
     this.boot.add(text);
     this.heard = Date.now();
-    const lines = this.maker.add(text);
+    const lines = this.maker.add(text).map((l) => this.masked(l));
     this.fresh.push(...this.raw.add(lines));
     if (this.sender?.free && (lines.some((l) => STARTS_ANEW.test(l)) || STARTS_ANEW.test(this.maker.tail))) this.everyLine();
-    this.forAssistants(this.scrubber.push(b));
+    this.forAssistants(this.scrubber.push(b).map((l) => this.masked(l)));
+    const anew = lines.some((l) => STARTS_ANEW.test(l)), prompt = !!placeOf(this.maker.tail);
+    if (anew || (prompt && (!this.atPrompt || lines.length))) this.epoch++;
+    this.atPrompt = prompt;
+    if (!prompt && (this.scrubber.asksFor() === 'secret' || lines.some(wasSecretAsk))) this.owed = 20; else if (prompt || anew) this.owed = 0; else this.owed = Math.max(0, this.owed - lines.length);
+    if (prompt) this.secrets = [];
     this.soon();
   }
 
@@ -503,7 +534,7 @@ export class SerialLog {
       ...(since !== undefined && since + 1 < k.first ? { missed_lines: k.first - since - 1 } : {}),
       ...(this.heard === null ? {} : { seconds_since_last_text: Math.floor((Date.now() - this.heard) / 1000) }),
       board_is_at: this.stage(),
-      events: got.filter((l) => l.mark).map((l) => ({ line: l.n, what: { opened: 'port_opened', lost: 'connection_lost_text_may_be_missing', back: 'connected_again', closed: 'port_closed', sent: l.by === client.name ? 'sent_by_you' : l.by === null ? 'sent_by_the_person' : 'sent_by_another_program' }[l.mark!], time: new Date(l.at).toISOString(), ...(l.mark === 'sent' ? { sent: asData('sent text', l.text, MAX_LINE_CHARS) } : {}) })),
+      events: got.filter((l) => l.mark).map((l) => ({ line: l.n, what: { opened: 'port_opened', lost: 'connection_lost_text_may_be_missing', back: 'connected_again', closed: 'port_closed', sent: l.by === client.name ? 'sent_by_you' : l.by === null ? 'sent_by_the_person' : 'sent_by_another_program' }[l.mark!], time: new Date(l.at).toISOString(), ...(l.mark !== 'sent' ? {} : l.note ? { text: { hidden: 'a password, not given out', typed: 'an answer to a question, not given out', failed: 'the line before did not go out, or only a part of it' }[l.note] } : { sent: asData('sent text', l.text, MAX_LINE_CHARS) }) })),
       ...dataLines('board console', got.filter((l) => !l.mark).map((l) => l.text), count),
       ...(waits ? { board_waits_at: asData('board console', waits, MAX_LINE_CHARS) } : {}),
     };
@@ -518,15 +549,18 @@ export class SerialLog {
     const text = typeof x.text === 'string' ? x.text : '';
     if (key ? text : text && badText(text)) return 'BAD_TEXT';
     if (!key && !text) return 'BAD_TEXT';
-    const secret = !key && (x.hide === true || this.scrubber.asksFor() === 'secret');
-    return this.put({ by: null, text, key, enter: !key && x.enter !== false, secret, name: !key && this.scrubber.asksFor() === 'name' });
+    // Only at a prompt the app knows is it a command; anywhere else it answers something, and that is the person's own.
+    const note = key ? null : x.hide === true || this.asks() === 'secret' ? 'hidden' as const : this.asks() || !placeOf(this.maker.tail) ? 'typed' as const : null;
+    return this.put({ by: null, text, key, enter: !key && x.enter !== false, note });
   }
 
   allowSend(key: unknown, yes: boolean, free: boolean): void {
     const a = this.sendAsk;
     if (!a || a.key !== key) return;
     this.sendAsk = null;
-    if (yes && this.open_?.status === 'open' && !this.sender) {
+    // The command line is any program of this computer that calls it: each of its lines is asked, and it is not trusted for long.
+    if (a.cli) free = false;
+    if (yes && this.open_?.status === 'open' && !this.sender && this.answers.get(a.key)?.allowed) {
       this.sender = { key: a.key, name: a.name, mcp: !a.cli, free, place: null, no: 0, times: [] };
       if (free) this.sender.place = placeOf(this.maker.tail)?.id ?? null;
       this.used();
@@ -548,7 +582,7 @@ export class SerialLog {
     if (s.before !== this.context()) { s.id = randomBytes(16).toString('hex'); s.before = this.context(); s.reasons = this.reasons(s); this.ids(s); this.changed(); return; }
     p.no = 0;
     const place = placeOf(this.maker.tail)?.id ?? null;
-    if (free) { p.free = true; p.place = place; } else if (p.free && p.place === null) p.place = place;
+    if (free && p.mcp) { p.free = true; p.place = place; } else if (p.free && p.place === null) p.place = place;
     await this.go(s);
   }
 
@@ -568,17 +602,20 @@ export class SerialLog {
   private used(): void {
     const p = this.sender!;
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => { if (this.sender === p) this.endSending(); }, this.o.idleMs ?? IDLE_MS);
+    p.timer = setTimeout(() => { if (this.sender === p) this.endSending(); }, this.o.idleMs ?? (p.mcp ? IDLE_MS : CLI_IDLE_MS));
     p.timer.unref?.();
   }
   /** Another system, or the board anew: a word may mean something else there. The permission stays. */
   private everyLine(): void { if (this.sender?.free) { this.sender.free = false; this.sender.place = null; this.changed(); } }
 
-  private context(): string { return JSON.stringify([this.line, placeOf(this.maker.tail)?.id ?? null, this.scrubber.asksFor()]); }
+  private context(): string { return JSON.stringify([this.epoch, this.line, placeOf(this.maker.tail), this.asks()]); }
   private lineAsk(): LineAsk | null {
     const s = this.now;
-    return s?.state === 'asking' ? { id: s.id, name: s.name, text: s.text, key: s.keyName, enter: s.enter, before: this.line.text, reasons: s.reasons } : null;
+    return s?.state === 'asking' ? { id: s.id, name: s.name, text: s.text, key: s.keyName, enter: s.enter, before: this.before(), reasons: s.reasons } : null;
   }
+
+  /** What stands on the board's line: what was sent there, or what the board shows when that is more. */
+  private before(): string { const rest = placeOf(this.maker.tail)?.rest ?? ''; return rest.trim().length > this.line.text.trim().length ? rest : this.line.text; }
 
   /** Why the person has to see it first; empty when it may go. The board's own line can only add a reason. */
   private reasons(s: Send): Reason[] {
@@ -588,7 +625,7 @@ export class SerialLog {
     if (s.keyName && s.keyName !== 'enter') return [...out];
     if (!at) out.add('place');
     if (this.line.blind || (at && at.rest.trim() !== this.line.text.trim())) out.add('history');
-    for (const whole of [`${this.line.text}${s.text}`, `${at?.rest ?? ''}${s.text}`, s.text]) for (const r of reasonsFor(whole)) out.add(r);
+    for (const whole of new Set([`${this.line.text}${s.text}`, `${at?.rest ?? ''}${s.text}`])) for (const r of reasonsFor(whole, at?.id ?? null)) out.add(r);
     return [...out];
   }
 
@@ -649,7 +686,8 @@ export class SerialLog {
   private stopped(interrupt: boolean): ErrorCode | null {
     if (this.open_?.status !== 'open' || !this.open_.reader) return 'SERIAL_NOT_OPEN';
     if (this.o.writing()) return 'SERIAL_SEND_DURING_WRITE';
-    return this.scrubber.asksFor() && !interrupt ? 'SERIAL_AT_LOGIN' : null;
+    if (!this.sender || !this.answers.get(this.sender.key)?.allowed) return 'SERIAL_SEND_REFUSED';
+    return this.asks() && !interrupt ? 'SERIAL_AT_LOGIN' : null;
   }
 
   private async go(s: Send): Promise<void> {
@@ -659,7 +697,7 @@ export class SerialLog {
     s.sentAt = Date.now();
     s.state = 'sent';
     this.changed();
-    const bad = await this.put({ by: s.name, text: s.text, key: s.keyName, enter: s.enter, secret: false, name: false });
+    const bad = await this.put({ by: s.name, text: s.text, key: s.keyName, enter: s.enter, note: null });
     if (bad) this.finish(s, 'ended', 'SERIAL_SEND_FAILED');
     else setTimeout(() => { if (this.now === s) this.now = null; }, MAX_WAIT_SECONDS * 1000).unref?.();
   }
@@ -671,8 +709,16 @@ export class SerialLog {
     this.changed();
   }
 
+  /** A line of the log for something that was sent. What the person typed goes through the filter before a program gets it. */
+  private noteSent(text: string, by: string | null, note?: 'hidden' | 'typed' | 'failed'): void {
+    const mark = { mark: 'sent' as const, by, ...(note ? { note } : {}) };
+    this.fresh.push(...this.raw.add([text], mark));
+    this.safe.add([by === null && text ? new ConsoleScrub(this.o.who).push(`$ ${text}\n`).join(' ').replace(/^\$ /, '') : text], mark);
+    this.soon();
+  }
+
   /** The one place where bytes leave for the board. */
-  private async put(x: { by: string | null; text: string; key: KeyName | null; enter: boolean; secret: boolean; name: boolean }): Promise<string | null> {
+  private async put(x: { by: string | null; text: string; key: KeyName | null; enter: boolean; note: 'hidden' | 'typed' | null }): Promise<string | null> {
     const p = this.open_;
     if (p?.status !== 'open' || !p.reader) return 'NOT_OPEN';
     if (this.o.writing()) return 'WRITING';
@@ -681,18 +727,23 @@ export class SerialLog {
     this.putting = true;
     try {
       const said = x.key ? `<${keyWords[x.key]}>` : `${x.text}${x.enter ? '' : ' <no Enter>'}`;
+      if (x.note === 'hidden' && x.text.length > 2) this.secrets = [...this.secrets.slice(-3), x.text];
       // In the log before it goes, so nothing goes that is not in it.
-      this.fresh.push(...this.raw.add([x.secret ? '<not shown and not kept>' : said], 'sent', x.by));
-      const safe = x.secret || x.name ? ['<typed>'] : x.by === null ? new ConsoleScrub(this.o.who).push(`$ ${said}\n`).map((l) => l.replace(/^\$ /, '')) : [said];
-      this.safe.add([safe.join(' ')], 'sent', x.by);
-      this.soon();
+      this.noteSent(x.note ? '' : said, x.by, x.note ?? undefined);
+      this.epoch++;
+      this.lastBy = x.by;
+      if (x.note === 'hidden') this.owed = 0;
       const bytes = Buffer.from(x.key ? KEYS[x.key] : `${x.text}${x.enter ? KEYS.enter : ''}`, 'utf8');
       const why = await p.reader.send(bytes);
-      if (x.key === 'enter' || x.key === 'ctrl_c' || x.enter) this.line = { text: '', blind: false };
+      if (why) {
+        // How much of it stands there now is not known.
+        this.line = { text: x.note ? '' : `${this.line.text}${x.text}`.slice(-2 * MAX_SEND), blind: true };
+        if (this.open_ === p) this.noteSent('', x.by, 'failed');
+        this.o.log?.(`serial log: not sent (${why})`);
+      } else if (x.key === 'enter' || x.key === 'ctrl_c' || x.enter) this.line = { text: '', blind: false };
       else if (x.key) this.line.blind ||= BLINDS.includes(x.key);
-      else this.line.text = `${this.line.text}${x.secret ? '' : x.text}`.slice(-2 * MAX_SEND);
+      else this.line.text = `${this.line.text}${x.note ? '' : x.text}`.slice(-2 * MAX_SEND);
       if (!this.sender) p.reader?.quiet();
-      if (why) this.o.log?.(`serial log: not sent (${why})`);
       return why && `FAILED ${why.slice(0, 200)}`;
     } finally { this.putting = false; }
   }

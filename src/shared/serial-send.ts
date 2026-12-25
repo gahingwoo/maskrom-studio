@@ -1,9 +1,11 @@
 // What may go to a board's serial console without a second question: which place the board waits at, and what a line
 // could do there. Pure; the decision is main/serial.ts, the design docs/dev/ai-control-security.md, rule 18.
 //
-// The list of dangerous commands cannot be complete, so it is not what the app relies on: every line is asked for,
-// unless the person said otherwise, and then still each line in which the app cannot see what will run. A false
-// alarm costs a click; so words count wherever they stand, also in quotes and behind other commands.
+// No list of dangerous commands can be complete, so nothing depends on one: every line is asked for, unless the
+// person said otherwise, and then all but the short list of commands that only look, whole and with arguments the app
+// knows (LOOKS). The words of danger only say why, in the question.
+
+import { cleanText } from '../ai/protocol';
 
 /** Keys that can be sent, by name; everything else that is no visible character is refused. */
 export const KEYS = { enter: '\r', ctrl_c: '\x03', esc: '\x1b', tab: '\t', up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D' } as const;
@@ -14,13 +16,13 @@ export const BLINDS: KeyName[] = ['esc', 'tab', 'up', 'down', 'left', 'right'];
 export const MAX_SEND = 500;
 
 /** Why a line is asked for. `every`: only because the person wants to see each one. */
-export type Reason = 'every' | 'storage' | 'delete' | 'files' | 'account' | 'power' | 'settings' | 'hardware' | 'software' | 'unseen' | 'letters' | 'history' | 'place';
-/** These ask also when the person does not want to see every line. */
-export const isDangerous = (r: readonly Reason[]): boolean => r.some((x) => x !== 'every');
+export type Reason = 'every' | 'storage' | 'delete' | 'files' | 'account' | 'power' | 'settings' | 'hardware' | 'software' | 'unseen' | 'letters' | 'history' | 'place' | 'secret' | 'unknown';
+/** More than "the app does not know this command": shown in red, and not clicked away as fast. */
+export const isDangerous = (r: readonly Reason[]): boolean => r.some((x) => x !== 'every' && x !== 'unknown');
 
 /** What cannot be sent as text: ends of lines, control characters, and characters that are not seen or turn the line round. */
 export function badText(text: string): boolean {
-  return !text || text.length > MAX_SEND || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|[^\S ]|[\u115f\u1160\u3164\uffa0\u2800\u034f\ufe00-\ufe0f]/u.test(text);
+  return !text || text.length > MAX_SEND || cleanText(text, MAX_SEND) !== text || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|[^\S ]|[\u115f\u1160\u3164\uffa0\u2800\u{1d159}]|\p{Default_Ignorable_Code_Point}/u.test(text);
 }
 
 /** `id` tells one place from another; `rest`: what stands behind the prompt. */
@@ -53,33 +55,55 @@ const WORDS: Array<[Reason, Set<string>]> = [
     flash_erase flash_eraseall flashcp flash_unlock nandwrite nandtest mtd_debug mtd ubiformat ubimkvol ubirmvol ubiattach ubiupdatevol flashrom fw_setenv rkdeveloptool upgrade_tool
     armbian-install nand-sata-install armbian-resize-filesystem grub-install update-grub
     rockusb ums dfu fastboot ubi nand onenand erase protect fatwrite ext4write fswrite sfwrite fatrm fatmkdir ext4rm sysboot rksfc rkparm mtdparts gpt mbr swrite hwpartition bootbus partconf
-    diskpart format diskraid bootsect bootrec bcdboot manage-bde fsutil chkdsk dism wbadmin cipher convert`)],
+    diskpart format diskraid bootsect bootrec gzwrite save bcb bmaptool ddrescue nwipe blkzone sg_unmap sg_sanitize sg_format vssadmin bcdboot manage-bde fsutil chkdsk dism wbadmin cipher convert`)],
   ['delete', set('rm rmdir unlink srm del erase rd remove-item truncate find-delete')],
   ['files', set('mv cp tee install rsync cpio tar unzip gunzip scp sftp ftp tftpput nc ncat netcat socat ln mount umount remount swapoff mkfifo mknod copy move ren xcopy robocopy edit hexedit attrib vi vim nano ed sed patch split chmod chown chgrp chattr setfacl touch-file')],
   ['account', set('passwd chpasswd gpasswd useradd adduser userdel deluser usermod groupadd groupdel visudo vipw chsh login su newgrp ssh-keygen ssh-copy-id net net1 lusrmgr')],
-  ['power', set('reboot poweroff halt shutdown telinit init kexec reset boot bootm booti bootz bootd bootp bootefi bootflow bootelf bootvx bootaux run go rbrom restart crashdump sysrq-trigger suspend hibernate rtcwake exit-boot')],
+  ['power', set('reboot poweroff halt shutdown telinit init kexec reset boot bootm booti bootz bootd bootp bootefi bootflow bootelf bootvx bootaux run go rbrom boota bootrkp boot_android distro_bootcmd pxe download restart crashdump sysrq-trigger suspend hibernate rtcwake exit-boot')],
   ['settings', set('bcfg setvar dmpstore saveenv setenv editenv env eficonfig efidebug efibootmgr efivar mokutil bootctl sysctl systemctl service rc-update update-rc.d crontab at timedatectl hostnamectl localectl nmcli iptables nft ufw bcdedit reg regedit regsvr32 sc schtasks wmic netsh setx drvcfg disconnect reconnect unload load loadpcirom sermode set')],
-  ['hardware', set('mw nw nm cp.b cp.w cp.l mw.b mw.w mw.l mw.q fuse otp rkotp efuse pmic regulator i2cset i2ctransfer devmem devmem2 gpioset pinmux insmod rmmod modprobe setpci spi-config flashloader io')],
+  ['hardware', set('mw nw nm mm nm.b nm.l mm.b mm.l gpio wdt cp.b cp.w cp.l mw.b mw.w mw.l mw.q fuse otp rkotp efuse pmic regulator i2cset i2ctransfer devmem devmem2 gpioset pinmux insmod rmmod modprobe setpci spi-config flashloader io')],
   ['software', set('apt apt-get aptitude dpkg snap flatpak dnf yum rpm pacman apk pip pip3 npm armbian-config armbian-upgrade do-release-upgrade msiexec winget')],
   // It runs something the app does not see.
-  ['unseen', set('sh bash dash ash zsh ksh csh fish python python2 python3 perl ruby lua node php tclsh expect awk gawk mawk nawk busybox eval exec source alias unalias xargs parallel env-run nohup setsid screen tmux script ssh telnet chroot nsenter unshare strace gdb base64 xxd uudecode openssl curl-pipe trap command builtin function trycatch watch timeout nice ionice stdbuf doas start-stop-daemon cmd powershell pwsh cscript wscript mshta rundll32 call start chpt sudo-i')],
+  ['unseen', set('sh bash dash ash zsh ksh csh fish python python2 python3 perl ruby lua node php tclsh expect awk gawk mawk nawk busybox eval exec source alias unalias xargs parallel env-run nohup setsid screen tmux script ssh telnet chroot nsenter unshare strace gdb base64 read declare typeset export hash fc pkexec systemd-run make askenv xxd uudecode openssl curl-pipe trap command builtin function trycatch watch timeout nice ionice stdbuf doas start-stop-daemon cmd powershell pwsh cscript wscript mshta rundll32 call start chpt sudo-i')],
 ];
 /** Ordinary words too: they count as the command itself, not behind it. What runs another command is asked for anyway. */
 const ONLY_FIRST = set('start call run go load unload set at move copy edit patch split mount reset boot restart install call command function trap source screen script watch io env service protect format convert update-file erase reconnect at');
-/** Commands with harmless and other uses: the harmless ones, everything else of them is asked for. */
-const HARMLESS: Record<string, RegExp> = {
-  mmc: /^mmc (?:list|info|dev(?: [\d ]+)?|part|rescan|extcsd read \S+|help)$/,
-  sf: /^sf (?:probe(?: [\d: ]+)?|help)$/, nvme: /^nvme (?:list(?:-subsys|-ns|-ctrl)?|scan|info|part|smart-log|id-ctrl|id-ns|version|device|dev \d+)(?: \/dev\/nvme\w+)?$/, usb: /^usb (?:start|tree|info|storage|part|dev(?: \d+)?|reset)$/, scsi: /^scsi (?:scan|info|part|device)$/,
-  sata: /^sata (?:info|part|device)$/, i2c: /^i2c (?:bus|dev(?: \d+)?|probe|md [\w. ]+|speed)$/, map: /^map(?: -[rbcfv]+)*$/, ip: /^ip(?: -[a-z\d]+)* (?:a|addr|address|link|route|r|neigh|n)(?: (?:show|list|ls)(?: [\w.-]+)?)?$/,
-  ifconfig: /^ifconfig(?: -a| [\w.]+)?$/, date: /^date(?: \+\S+| -u)?$/, hwclock: /^hwclock(?: -r| --show)?$/, dmesg: /^dmesg(?: (?:-[THtkxPw]+|--level[= ][\w,]+|-l [\w,]+))*$/, journalctl: /^(?!.*--(?:vacuum|rotate|flush|setup))journalctl\b/, mkfs: /^$/,
-  time: /^time(?: -[a-z]+)?$/, hostname: /^hostname$/, mount: /^mount$/, rfkill: /^rfkill(?: list)?$/, kill: /^kill -l$/, killall: /^$/, pkill: /^$/, history: /^history$/, tpm: /^$/, tpm2: /^$/, part: /^part (?:list|uuid|start|size|type)\b/, efi: /^$/,
+/** Names, numbers, paths and options without a character that means more to a shell; a quoted text of the same. */
+const ARG = String.raw`(?: (?:[\w./:@%+,=-]+|"[\w ./:@%+,=-]*"|'[\w ./:@%+,=-]*'))`;
+const any = (cmd: string) => new RegExp(`^(?:${cmd})${ARG}*$`);
+/** What is only looked at, for each kind of place: one whole command, from its first to its last letter. Everything else is asked for. */
+const LOOKS: Record<string, RegExp[]> = {
+  shell: [
+    any('ls|cat|head|tail|grep|wc|stat|du|df|free|uname|uptime|lsblk|lsusb|lspci|lscpu|lsmod|modinfo|id|whoami|pwd|ps|findmnt|cut|which|echo'), /^(?:mount|hostname|env|printenv|date|nproc|arch|blkid|help|ip|ifconfig)$/,
+    /^printenv \w+$/, /^sort(?: -[bdfghnruV]+)*$/, /^uniq(?: -[cdu]+)*$/, /^dmesg(?: -[THtkxPLe]+| --level=[a-z,]+| -l [a-z,]+)*$/, /^ip(?: -[\da-z]+)* (?:a|addr|address|l|link|r|route|n|neigh)(?: show| list)?(?: (?:dev )?[\w.-]+)?$/, /^ifconfig (?:-a|[\w.-]+)$/,
+    /^journalctl(?: -[bkxer]+(?: -?\d+)?| -p [\w.]+| -u [\w@.-]+| -n ?\d+| --no-pager)*$/, /^systemctl(?: --no-pager)?(?: --failed| (?:status|is-active|is-enabled|is-failed|list-units|list-unit-files|list-timers|show|cat|is-system-running)(?: [\w@.-]+| --no-pager| --all)*)?$/,
+    /^nmcli(?: (?:g|general|d|dev|device|c|con|connection|r|radio)(?: (?:status|show))?)?$/, /^mmc extcsd read \/dev\/mmcblk\d$/,
+  ],
+  uboot: [any('ls|fatls|ext4ls|ext2ls|fstype|echo'), /^(?:version|bdinfo|coninfo|clocks|help|\?|printenv|env print|date|usb tree)$/, /^(?:printenv|env print|help) [\w ]+$/, /^mmc (?:list|info|part|rescan|dev(?: \d+){0,2})$/, /^sf probe(?: [\d:]+)?$/,
+    /^nvme (?:scan|info|part|list|device|dev \d+)$/, /^usb (?:start|info|storage|part|dev \d+)$/, /^scsi (?:scan|info|part)$/, /^part list \w+ [\w:]+$/, /^i2c (?:bus|dev \d+)$/, /^(?:dm|bootflow) (?:tree|list|uclass)$/, /^cpu (?:list|detail)$/],
+  'uefi-shell': [/^(?:map|map -[rbcv]|ver|help|devices|drivers|memmap|pci|smbiosview|set|date|time|cls|pwd|cd)$/, /^help [\w-]+$/, /^(?:ls|dir|type)(?: -[abr]| [\w.:/-]+)*$/, /^(?:fs|blk)\d+:$/, /^dmpstore(?: -b)?(?: -all| \w+)?(?: -b)?$/, /^bcfg (?:boot|driver) dump(?: -[vb]+)*$/],
+  ems: [/^(?:\?|help|t|id|i|ch|ch -\?|s|d|f|p)$/],
+  windows: [/^(?:ver|whoami|hostname|ipconfig(?: \/all)?|systeminfo|tasklist|dir)$/, /^dir(?: [\w.:/-]+)+$/],
+  grub: [/^(?:ls|help|set|lsmod)$/, /^ls [\w().,/-]+$/],
 };
-/** The harmless uses of words that are in WORDS. */
-const STILL_FINE: Array<[RegExp, string]> = [
-  [/^systemctl(?: --[\w-]+(?:=\S+)?)* (?:status|list-units|list-unit-files|list-timers|is-active|is-enabled|is-failed|is-system-running|show|cat|--failed)\b[^;]*$|^systemctl --failed$/, 'systemctl'],
-  [/^nmcli(?: -[\w-]+)*(?: (?:d|dev|device|g|general|r|radio|c|con|connection)(?: (?:status|show|list))?)?$/, 'nmcli'], [/^mount$/, 'mount'], [/^env$/, 'env'], [/^env print\b/, 'env'], [/^dpkg (?:-l|--list)\b/, 'dpkg'],
-  [/^dmpstore(?: -b| -all| \w+)*$/, 'dmpstore'], [/^bcfg (?:boot|driver) dump(?: -[vb]+)*$/, 'bcfg'], [/^set$/, 'set'], [/^timedatectl(?: status)?$/, 'timedatectl'], [/^hostnamectl(?: status)?$/, 'hostnamectl'], [/^sysctl -[an]\b/, 'sysctl'], [/^io -[r4128 ]+ \S+$/, 'io'],
-];
+/** Files that hold passwords and keys: what is read goes to the assistant's company. */
+const SECRETS = /shadow|\.ssh|id_(?:rsa|ed25519|ecdsa|dsa)|\.(?:key|pem|p12|pfx|kdbx|psk|gpg)\b|wpa_supplicant|system-connections|\/iwd\b|_history|\bsecrets?\b|credential|passwd|\.netrc|\.env\b|proc\/\d*\/?(?:self\/)?environ|keyring/;
+/** Whether the line only looks, at this place. Commands may follow each other; a pipe leads into a filter. */
+export function onlyLooks(line: string, place: string): boolean {
+  const kind = place.split(' ')[0], list = LOOKS[kind];
+  // Nothing that joins, hides or repeats commands but these, which are cut at below; and one kind of redirection, into nothing.
+  let s = line.trim();
+  if (!s) return true;
+  if (kind === 'shell') s = s.replace(/ 2>(?:&1|\/dev\/null)(?= |$|\|)/g, '');
+  if (!list || !/^[\w ./:@%+,=\\?"'|;&()-]+$/.test(s) || /\\/.test(s) || (/[()]/.test(s) && kind !== 'grub')) return false;
+  const parts = kind === 'shell' ? s.split(/ *(?:;|&&|\|\||\|) */) : kind === 'uboot' ? s.split(/ *(?:;|&&) */) : [s];
+  return parts.every((x) => {
+    const c = kind === 'shell' ? x.replace(/^sudo (?=\w)/, '') : ['uefi-shell', 'ems', 'windows'].includes(kind) ? x.toLowerCase() : x;
+    // A device or the kernel's own switches are not a file to look into.
+    if (kind === 'shell' && /\/dev\/|\/sys\/kernel\/debug|\/proc\/(?:kcore|kmsg|sysrq)|\.\.\//.test(c) && !/^(?:ls|mmc extcsd|lsblk|stat|findmnt|df) /.test(c)) return false;
+    return list.some((re) => re.test(c));
+  });
+}
 
 /** Quotes, backslashes and carets inside words taken out: d""d, 'd'd and d\d are dd. */
 const flat = (s: string) => s.replace(/["'\\^]/g, '');
@@ -98,8 +122,8 @@ function words(s: string): string[] {
   return [...out];
 }
 
-/** Everything about the line that has to be asked for; empty when the app sees nothing of the kind. */
-export function reasonsFor(line: string): Reason[] {
+/** Why the line has to be asked for; empty only when it is one of those that look (onlyLooks). */
+export function reasonsFor(line: string, place: string | null): Reason[] {
   const out = new Set<Reason>(), firsts = new Set<string>();
   const s = line.trim(), low = flat(s).toLowerCase().replace(/\s+/g, ' ').trim();
   if (!s) return [];
@@ -116,15 +140,10 @@ export function reasonsFor(line: string): Reason[] {
     if (/[*?[\]~]/.test(first) || /=/.test(first)) out.add('unseen');
     if (/\//.test(first) && !/^\/(?:usr\/)?(?:local\/)?s?bin\/[\w.+-]+$/.test(first)) out.add('unseen');
     if (/^(?:[a-z]+\d*[a-z\d]*:)|\.(?:efi|nsh|exe|bat|cmd|com|ps1|sh)$/.test(first) && !/^(?:fs|blk|hd|cd)\d+[a-z\d]*:$/.test(first)) out.add('unseen');
-    const own = first.split('/').pop()!, whole = `${own}${cmd.slice(first.length)}`.trim();
-    const fine = Object.hasOwn(HARMLESS, own) ? HARMLESS[own] : null;
-    if (fine && !fine.test(whole)) out.add(/^(?:mmc|sf|nvme|usb|scsi|sata|mkfs|map|part)$/.test(own) ? 'storage' : /^(?:i2c|tpm2?|efi|rfkill)$/.test(own) ? 'hardware' : 'settings');
   }
   const seen = words(s);
   for (const [why, list] of WORDS) for (const w of seen) {
     if (!list.has(w) || (ONLY_FIRST.has(w) && !firsts.has(w))) continue;
-    // One of the harmless uses, when that is all the line does.
-    if (STILL_FINE.some(([re, x]) => x === w && re.test(low))) continue;
     out.add(why);
   }
   if (seen.some((w) => /^(?:mkfs|fsck|mkntfs|newfs|resize)[.\w-]*$/.test(w))) out.add('storage');
@@ -135,7 +154,9 @@ export function reasonsFor(line: string): Reason[] {
   if (/\/dev\/(?:mmc|sd|nvme|mtd|ram|loop|disk|block|mem|kmem|vd|hd|zram|dm-|mapper)|physicaldrive/.test(low) && (/>/.test(low) || /\b(?:cp|install|cat|pv|tar)\b/.test(low))) out.add('storage');
   // Fetched and run at once, or into the memory a boot command runs.
   if (/\b(?:curl|wget|fetch|aria2c|tftp|tftpboot|dhcp|nfs|certutil|bitsadmin|invoke-webrequest|iwr|iex)\b/.test(low) && /[|]|\s-o|--output|\biex\b/.test(low)) out.add('unseen');
-  return [...out];
+  if (SECRETS.test(low)) out.add('secret');
+  if (place !== null && onlyLooks(s, place)) return out.has('secret') ? ['secret'] : [];
+  return out.size ? [...out] : ['unknown'];
 }
 
 /** What a send does to the board's line, in the person's words for the log. */

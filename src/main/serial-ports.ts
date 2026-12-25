@@ -32,6 +32,8 @@ export function startReader(exe: { command: string; args?: string[]; env?: NodeJ
   /** The answers to what was sent, in order. */
   const waiting: Array<(why: string | null) => void> = [];
   let half = '';
+  /** Goes up when nothing more is to be sent: a long line stops at its next part. */
+  let stops = 0;
   let isOpen: () => void = () => {};
   const opened = new Promise<void>((r) => { isOpen = r; });
   p.stderr.on('data', (b: Buffer) => {
@@ -50,16 +52,23 @@ export function startReader(exe: { command: string; args?: string[]; env?: NodeJ
     opened, ended,
     onText: (cb) => { p.stdout.on('data', cb); },
     send: async (b) => {
+      const mine = stops;
       // The length is one byte; a line can be longer in UTF-8.
       for (let at = 0; at < b.length; at += 255) {
         const part = b.subarray(at, at + 255);
         if (p.exitCode !== null || !p.stdin.writable) return 'the port was closed';
-        const why = await new Promise<string | null>((done) => { waiting.push(done); p.stdin.write(Buffer.concat([Buffer.from([0x73, part.length]), part])); });
+        if (stops !== mine) return 'it was stopped';
+        const why = await new Promise<string | null>((done) => {
+          // The program answers within three seconds; one that hangs does not hold the window.
+          const late = setTimeout(() => done('no answer from the port'), 8000);
+          waiting.push((x) => { clearTimeout(late); done(x); });
+          p.stdin.write(Buffer.concat([Buffer.from([0x73, part.length]), part]));
+        });
         if (why) return why;
       }
       return null;
     },
-    quiet: () => { if (p.exitCode === null && p.stdin.writable) p.stdin.write('q'); },
+    quiet: () => { stops++; if (p.exitCode === null && p.stdin.writable) p.stdin.write('q'); },
     // The end of its stdin ends it; a system call that hangs in a driver does not hold it for ever.
     stop: () => { p.stdin.end(); setTimeout(() => { if (p.exitCode === null) p.kill('SIGKILL'); }, 1000).unref(); },
   };

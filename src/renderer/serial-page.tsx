@@ -22,6 +22,7 @@ class LogStore {
   stage: Lines['stage'] | null = null;
   heard: number | null = null;
   asks: Lines['asks'] = null;
+  asksAfter: string | null = null;
   dropped = false;
   version = 0;
   private readonly subs = new Set<() => void>();
@@ -38,6 +39,7 @@ class LogStore {
     this.stage = l.stage;
     this.heard = l.heard;
     this.asks = l.asks;
+    this.asksAfter = l.asksAfter;
     this.version++;
     for (const f of this.subs) f();
   };
@@ -254,7 +256,7 @@ export function SerialPage({ serial, onBack }: { serial: Serial; onBack: () => v
         {!find && source.tail}
         {empty && <span className="serial-mark">{t(o?.status === 'open' ? 'serial.empty.open' : 'serial.empty')}</span>}
       </pre>
-      {o?.status === 'open' && <SerialInput asks={log.asks} />}
+      {o?.status === 'open' && <SerialInput key={log.asks ?? ''} asks={log.asks} after={log.asksAfter} />}
       {state.readers.length > 0 && (
         <div id="serial-readers">
           <Title headingLevel="h3" size="md">{t('serial.readers')}</Title>

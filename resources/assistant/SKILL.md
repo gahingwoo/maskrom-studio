@@ -41,21 +41,17 @@ only by the person, with Cancel in the app.
 | `list_ports`, `request_port`, `read_serial`, `release_port` | The board's boot log, if a serial adapter is wired to it. The person opens the port and allows the reading |
 | `send_serial` | One line or key to the board's console. The person allows it, and mostly each line |
 
-## Finding out what is wrong over the serial port
+## Finding a fault over the serial port
 
-1. **Read first.** `read_serial`: where is the board, what was the first error?
-   Often that is enough.
-2. **Ask one harmless thing.** One command that only looks: `printenv`,
-   `mmc info` in U-Boot; `dmesg | tail -50`, `lsblk`, `uname -a` in Linux;
-   `map -r`, `ver` in the UEFI Shell. Say in the chat what it shows, then
-   `send_serial`. The person sees the exact line in the app and clicks Send.
+1. **Read** with `read_serial`: where is the board, what was the first error?
+2. **Ask one harmless thing** with `send_serial`, after saying in the chat what it
+   shows: `printenv`, `mmc info` in U-Boot; `dmesg | tail -50`, `lsblk` in Linux;
+   `map -r` in the UEFI Shell. The person sees the exact line and clicks Send.
 3. **Explain** the answer in a sentence or two.
-4. **Then propose** the change, with what it does and what can be lost, and wait
-   for a yes in the chat. Only after that send it. The app asks once more.
+4. **Then propose** the change, with what can be lost. Wait for a yes in the chat.
 
-One line at a time. If the place changes (a restart, another prompt), read again
-before you go on. At a login or password prompt stop: the person types it in the
-app. A line they refused is not sent in another form.
+After a restart or at another prompt read again first. Logins and passwords are
+the person's to type. A refused line is not sent in another form.
 
 ## Never
 

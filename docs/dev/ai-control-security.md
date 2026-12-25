@@ -170,23 +170,27 @@ These cannot be closed inside the app, and the user documentation says so:
       without use, and three lines in a row that were refused.
     - **Every line is asked**, shown as it goes out, with what already stands on
       the board's line. The person can take that back ("Do not ask me for each
-      line"). Then only these are asked: lines with a word that can write,
-      delete, restart or change something; lines in which the app cannot see
-      what will run (variables, substitution, scripts, interpreters, patterns
-      and paths as commands, redirection, open quotes, letters beyond ASCII);
-      Enter after a key that calls up or completes a line; and every line at a
-      place whose prompt the app does not know. The list cannot be complete, and
-      the window says so. When the board restarts or another prompt comes, every
-      line is asked again.
+      line"). Then a short list of commands goes at once that only look, each
+      for its place (Linux, U-Boot, UEFI Shell, EMS, GRUB), whole and with
+      arguments the app knows (`onlyLooks`). All else is asked. A list of
+      dangerous words could never be complete; it only says why, in the
+      question. Asked too: files that hold passwords or keys, Enter after a key
+      that calls up or completes a line, and every line at a place whose prompt
+      the app does not know. When the board restarts or another prompt comes,
+      every line is asked again.
+    - The command line can be called by any program of the user, so the question
+      says so, each line is asked, and the permission ends after two minutes.
     - Text is one line of visible characters. Ends of lines, control and hidden
       characters are refused, not asked. Keys have names.
     - What was sent without Enter is remembered, by whoever: a command in pieces
       is judged and shown whole.
-    - A question is about one state of the board. If the place or the board's line
-      changed meanwhile, the click sends nothing and the question comes anew.
-    - While the board asks for a name or a password, only Ctrl+C goes from a
-      program. The person types it in the window; a password is not shown,
-      logged or given to the assistant.
+    - A question is about one state of the board. After a new prompt, a start of the
+      board, another send, or a change of its line, the click sends nothing and the question comes anew.
+    - While the board asks for a name, a password, or anything the app does not
+      know (an unfinished line that ends like a question), only Ctrl+C goes from
+      a program. The person answers in the window. Such an answer is not logged;
+      a password the board prints back is taken out of both logs until the next
+      prompt. If the question came after a program's line, the window says so.
     - Every byte passes one function in the main process (`put()`), which puts
       it into the log first, marked with who sent it, and refuses while the app
       writes to a board or a disk. One line at a time, 500 characters, 20 a

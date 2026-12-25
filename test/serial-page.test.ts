@@ -134,11 +134,11 @@ describe('a program and the boot log', () => {
 });
 
 describe('sending to the board', () => {
-  const asks: Partial<SerialState> = { sender: { key: 'k', name: 'Claude', free: false }, lineAsk: { id: 'q1', name: 'Claude', text: 'mmc erase  0 1', key: null, enter: true, before: 'x', reasons: ['every', 'storage'] } };
+  const asks: Partial<SerialState> = { sender: { key: 'k', name: 'Claude', cli: false, free: false }, lineAsk: { id: 'q1', name: 'Claude', text: 'mmc erase  0 1', key: null, enter: true, before: 'x', reasons: ['every', 'storage'] } };
   it('the question for the permission: off without a click, each line asked unless the box is ticked', async () => {
     const p = await page();
     await p.serial.state({ ...isOpen, sendAsk: { key: 'k', name: 'Claude', cli: false } });
-    expect(p.$('#serial-send')!.textContent).toMatch(/wants to send to the board[^]*cannot know every dangerous command/);
+    expect(p.$('#serial-send')!.textContent).toMatch(/wants to send to the board[^]*All others are still asked/);
     expect(p.$<HTMLInputElement>('#serial-send-free')!.checked).toBe(false);
     expect(p.$<HTMLButtonElement>('#serial-send-yes')!.disabled).toBe(true);
     await p.until(() => !p.$<HTMLButtonElement>('#serial-send-yes')!.disabled, 'armed');
@@ -167,9 +167,9 @@ describe('sending to the board', () => {
     await visit(p);
     await p.serial.state(isOpen);
     expect(p.$('#serial-input')!.getAttribute('type')).toBe('text');
-    await p.serial.lines({ asks: 'secret', lines: [{ n: 1, at: 0, text: 'ls <b>', mark: 'sent', by: 'Claude' }, { n: 2, at: 0, text: '<not shown and not kept>', mark: 'sent', by: null }] });
+    await p.serial.lines({ asks: 'secret', lines: [{ n: 1, at: 0, text: 'ls <b>', mark: 'sent', by: 'Claude' }, { n: 2, at: 0, text: '', mark: 'sent', by: null, note: 'hidden' }] });
     expect(p.$('#serial-input')!.getAttribute('type')).toBe('password');
-    expect([...p.doc.querySelectorAll('.serial-sent')].map((x) => x.textContent)).toEqual(['Claude \u25b8 ls <b>\n', '你 \u25b8 （密码，未保存）\n']);
+    expect([...p.doc.querySelectorAll('.serial-sent')].map((x) => x.textContent)).toEqual(['"Claude" \u25b8 ls <b>\n', '你 \u25b8 （密码，未保存）\n']);
     await p.click('#serial-key-ctrl_c');
     expect(called(p, 'serial.type')).toEqual([]);
     await p.hand('#serial-key-ctrl_c');

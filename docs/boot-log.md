@@ -66,10 +66,9 @@ does not start. That is a question of its own. Then:
 
 - The app shows you every line before it goes out. Click **Send** only when you
   know what it does; ask the assistant if you do not.
-- With **Do not ask me for each line** harmless lines go at once. Lines that
-  look dangerous are still asked, and all of them again after a restart or in
-  another system. The app cannot know every dangerous command. Use this only
-  when nothing on the board can be lost.
+- With **Do not ask me for each line** commands the app knows as harmless go at
+  once, such as `ls` or `printenv`. All others are still asked, and every line
+  again after a restart or in another system. The command line always asks.
 - You type names and passwords yourself, in the field under the log.
 - **Stop sending** at the top ends it at once. It also ends when the port is
   closed or the adapter unplugged, when the assistant leaves, and after 30
