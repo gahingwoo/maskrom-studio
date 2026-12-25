@@ -190,6 +190,8 @@ export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null;
       </Card>
     );
   };
+  // A file of this computer is chosen: cards for downloads beside it would look as if one of them had to be picked.
+  if (isLocalImage(chosen)) return <Button id="s-armbian-list" variant="link" isInline onClick={() => onChoose(simpleOffers(offers).recommended ?? null)}>{t('s.armbian.list')}</Button>;
   return (
     <>
       <Looking what={armbian.offers} words={t('s.armbian.looking')} />

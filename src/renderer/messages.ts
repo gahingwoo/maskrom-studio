@@ -812,6 +812,7 @@ export const MESSAGES: Dict = {
     '写入前，下载的文件会用 Armbian 公布的 SHA-256 和 Armbian 的 OpenPGP 签名（密钥 DF00FAF1C577104B50BF1D0093D6889F9F0E78D5）校验。'),
   'local.image': d('Armbian image from this computer', '本电脑上的 Armbian 映像'),
   'local.reading': d('Reading the file.', '正在读取文件。'),
+  's.armbian.list': d('Download an image instead', '改用下载的映像'),
   'local.info': d('{file}, from this computer. It needs {need} of storage.', '{file}，来自本电脑。需要 {need} 的存储空间。'),
   'local.confirm': d('{file} (from this computer), on {where}', '{file}（本电脑上的文件），装到{where}'),
   'local.simple': d('With an image file on this computer, you can also choose it in Advanced mode.', '本电脑上已有映像文件时，可以切换到高级模式选择它。'),
