@@ -27,6 +27,9 @@ G 4M 写固件（约 10 分钟）
   同 E，开发板选 TaishanPi 4M。
 H 4M 装 Windows（要先做完 G）
   同 F，开发板选 TaishanPi 4M。
+I 4M 装 Armbian（不用先做 G；会替换全部内容，包括 UEFI 固件）
+  写入内容选 Armbian，选标有“预发布版”的映像，写到开发板的 eMMC。
+  看：提示“Armbian 已写入”；开发板自己启动 Armbian，HDMI 出现画面。
 
 四、出错时
 - 出现“请先断开开发板”：先保存日志，断电拔线，重新进入 MaskROM，再试一次。
@@ -34,4 +37,4 @@ H 4M 装 Windows（要先做完 G）
   MaskROM 再写一次就能恢复。
 
 五、请发回来
-日志 E、F、G、H；每一项开发板能不能启动；出错时屏幕的照片；Windows 版本和电脑型号。
+日志 E、F、G、H、I；每一项开发板能不能启动；出错时屏幕的照片；Windows 版本和电脑型号。

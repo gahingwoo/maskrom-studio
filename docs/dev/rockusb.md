@@ -90,6 +90,12 @@ the updater does not take. With it come the steps for the person with the
 board and a list with one entry per function (`packaging/rockusb-app-test`). An entry in
 `WINDOWS_OPEN` is for one board.
 
+The TaishanPi 4M has `armbian` (the whole image over the eMMC) in the test build
+only. It uses the parts `windows-emmc` uses there: the pinned RK3588 loader, the
+USB ID 2207:350b, the size the board reports and the read-back of the first 32
+MiB with samples after it. To open it for everybody after a good run, put
+`"armbian": ["tspi4m"]` under `open` in `catalog/windows-maskrom.json`.
+
 Every push of the branch builds the installer as a workflow artifact. Only a
 push whose last commit message has `[publish test build]` puts it on the `ci`
 pre-release and takes the one before away.

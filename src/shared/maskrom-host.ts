@@ -58,7 +58,7 @@ const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'],
-  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: RK3576_BOARDS, 'armbian-keep': RK3576_BOARDS, factory: [], partitions: [], 'loader-mode': [], 'usb-drive': RK3576_BOARDS,
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: [...RK3576_BOARDS, 'tspi4m'], 'armbian-keep': RK3576_BOARDS, factory: [], partitions: [], 'loader-mode': [], 'usb-drive': RK3576_BOARDS,
 };
 
 /** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */

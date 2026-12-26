@@ -24,10 +24,10 @@ describe('MaskROM by system', () => {
     }
     expect(maskromOff('win32', 'firmware', 'tspi3m', null, open)).toBe(true);
   });
-  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, the factory image, the partitions and Loader mode nowhere', () => {
+  it('a test build opens every board, the TaishanPi 1M and 4M for firmware and Windows, the 4M for Armbian too, the factory image, the partitions and Loader mode nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep'] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory' && f !== 'partitions' && f !== 'loader-mode'));
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep', ...(b === 'tspi4m' ? ['armbian'] : [])] : MASKROM_FUNCTIONS.filter((f) => f !== 'factory' && f !== 'partitions' && f !== 'loader-mode'));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });

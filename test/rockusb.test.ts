@@ -12,6 +12,7 @@ import { FrameReader, frame, isRequest, MAX_FRAME } from '../src/rockusb/frames'
 import { parseFlashSize, parseList } from '../src/maskrom/sequence';
 import { writeRegions, type RegionHooks, type RegionJob } from '../src/woa/maskrom-regions';
 import { bytesSource, type ByteSource } from '../src/woa/pieces';
+import { planWhole } from '../src/woa/restore-plan';
 import { keepEmmc, outcome } from '../src/woa/before-write';
 import { isSparse, sparseSources } from '../src/rockusb/factory';
 import { buildGpt } from '../src/woa/gpt';
@@ -201,6 +202,17 @@ describe('the app\'s write flow over it', () => {
       expect(await writeRegions(runner, job(), hooks(log)), pid.toString(16)).toMatchObject({ ok: true });
       expect(board.received.length).toBe(3);
     }
+  });
+  it('writes Armbian\'s whole image on a TaishanPi 4M (2207:350b): start, end of the eMMC, samples past 32 MiB', async () => {
+    const { board, runner, log } = setup({ pid: 0x350b });
+    // An old backup partition table, as Windows or the factory system leaves it.
+    board.store.write(62008590336 - 33 * 512, fill(33 * 512, 0x45));
+    const image = new Uint8Array(40 * MiB);
+    for (let i = 0; i < image.length; i += 512) new DataView(image.buffer).setUint32(i, i + 1);
+    const r = await writeRegions(runner, { loader, readHead: false, spotCheck: true, resetAfter: true, checkHeadBytes: 32 * MiB, plan: async (p) => planWhole(bytesSource(image), 'The Armbian image', p.capacity), confirm: async () => true }, hooks(log));
+    expect(r).toMatchObject({ ok: true });
+    expect(Buffer.from(board.store.read(0, 40 * MiB)).equals(Buffer.from(image))).toBe(true);
+    expect(board.store.read(62008590336 - 33 * 512, 33 * 512).every((x) => x === 0)).toBe(true);
   });
   it('goes on with a loader that answers, without sending it again', async () => {
     const { board, runner, log } = setup({ loader: true });
