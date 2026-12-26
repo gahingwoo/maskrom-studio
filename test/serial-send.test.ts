@@ -482,7 +482,8 @@ describe.skipIf(process.platform === 'win32')('the program that sends, on a pseu
     const r = startReader({ command: exe }, pty.path, 115200, false);
     await r.opened;
     await r.send(Buffer.from('a'));
-    expect(spawnSync(exe, [pty.path, '115200'], { input: '' }).status).toBe(process.getuid?.() === 0 ? 0 : 10);
+    // As in serial.test.ts: root is let in, and so is everybody at a pseudo terminal of macOS.
+    if (process.platform !== 'darwin') expect(spawnSync(exe, [pty.path, '115200'], { input: '' }).status).toBe(process.getuid?.() === 0 ? 0 : 10);
     r.stop(); await r.ended;
     expect(spawnSync(exe, [pty.path, '115200'], { input: 'zz' }).status).toBe(2);
     expect(spawnSync(exe, [pty.path, '115200'], { input: Buffer.from([0x73, 0]) }).status).toBe(2);
