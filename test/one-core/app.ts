@@ -197,6 +197,7 @@ export class Page {
       }
       if (c.armbianBoot === 'replace') await this.set('armbian-boot-replace');
     }
+    if (task === 'add-armbian' && c.armbian) await this.pickRow(`offer-${c.armbian}`);
     if (task === 'usb-drive') await this.set(c.driveChanges ? 'ud-changes' : 'ud-read');
     if (c.factory) await this.press('@restore.factory.choose');
     if (c.firmwareFile) await this.press('@fwFile.choose');

@@ -62,6 +62,8 @@ export function readRows(b: WoaBoard, r: BoardRead, f: Facts): Row[] {
   if (r.kind === 'usb-drive') return [[m('confirm.storage'), capacity(r.capacity)], ...(r.firmware ? [
     [m('ud.fw.old'), m('confirm.upgrade.versions.value', { installed: r.firmware.installed ?? m('upgrade.noVersion'), next: r.firmware.next ?? m('upgrade.noVersion') })],
     [m('review.upgrade.kept'), r.firmware.backup ? m('confirm.upgrade.kept', { path: r.firmware.backup }) : m('confirm.upgrade.none')]] as Row[] : [])];
+  if (r.kind === 'add-armbian') return [[m('confirm.storage'), capacity(r.capacity)], [m('add.windows'), m('add.windows.value', { name: r.windows.name || '?', size: GB(r.windows.bytes) })],
+    [m('confirm.armbian'), m('add.goes', { size: GB(r.armbian.bytes), lba: r.armbian.firstLba, n: r.armbian.index, file: r.armbian.label })], [m('confirm.sent'), formatBytes(r.totalBytes)]];
   const lost: Row[] = r.lost ? [[m('confirm.lost'), lostText(r.lost)]] : [];
   const usb: Row[] = 'usb' in r && r.usb ? [[m('way.label'), m('confirm.usb')]] : [];
   const removed = (ps: Array<{ name: string; bytes: number }>): Row => [m('confirm.removed'), ps.length ? parts(ps, GB) : r.lost && r.lost.table !== 'gpt' ? lostText(r.lost) : m('confirm.removed.none')];
@@ -130,12 +132,12 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const own: Text[] = onBoard ? [size ? [storage, `, ${size}`] : storage] : nvmeInBoard ? [m('cf.board.nvme')] : [];
 
   const keeps = task === 'upgrade' || task === 'uefi-keep', firmware = keeps || task === 'uefi' || task === 'uefi-sd';
-  const there = !read || read.kind === 'upgrade' || read.kind === 'usb-drive' ? null : read.kind === 'stage' || read.kind === 'armbian-keep' ? read.removed : read.lost ? read.lost.partitions : read.kind === 'firmware' ? read.fresh?.found.partitions ?? read.dropped : null;
+  const there = !read || read.kind === 'upgrade' || read.kind === 'usb-drive' || read.kind === 'add-armbian' ? null : read.kind === 'stage' || read.kind === 'armbian-keep' ? read.removed : read.lost ? read.lost.partitions : read.kind === 'firmware' ? read.fresh?.found.partitions ?? read.dropped : null;
   // A firmware write that finds its firmware leaves everything else alone; a fresh install (Simple mode) does not.
   const replaces = read ? read.kind === 'upgrade' || (read.kind === 'firmware' && keeps && !read.fresh && !read.dropped.length) : keeps;
   const names = there ? whatIsThere(there) : [];
   // Short: the exact words, with what stays, are under "Details".
-  const lost: Text = !read ? (f.installsOrUpdates ? erasedShort(c, w, f) : replaces ? m('cf.now.fw') : nvmeInBoard ? m('cf.lost.board') : m(cards.length || task === 'windows' || f.keep ? 'cf.lost' : 'cf.lost.all'))
+  const lost: Text = f.adds ? m('add.keeps') : !read ? (f.installsOrUpdates ? erasedShort(c, w, f) : replaces ? m('cf.now.fw') : nvmeInBoard ? m('cf.lost.board') : m(cards.length || task === 'windows' || f.keep ? 'cf.lost' : 'cf.lost.all'))
     : replaces ? m('cf.now.fw') : read.kind === 'firmware' && read.spi ? m('s.fresh.erased.spi')
       : [names.length ? m('cf.now', { names: names.join(', ') }) : m(there?.length ? 'cf.now.any' : 'cf.now.empty'), ...(f.hybridSd ? [' ', m('s.erase.card', { card: driveName(w, c.sdDrive) ?? '' })] : [])];
 
@@ -144,14 +146,14 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const bar = m('cf.time.bar');
   const time: Text = firmware ? m(task === 'uefi-sd' ? 'cf.time.bar' : 'cf.time.short')
     : task === 'windows' ? [f.fn && !f.windowsToDrive && c.windows ? minutes(bytes ?? c.windows.imageSize + 560e6) : bar, ...(f.method === 'host' && f.windowsToDrive ? [] : [' ', m('cf.time.windows')])]
-      : task === 'armbian' && f.armbian ? [...(read || f.localImage ? [] : [m('cf.time.download', { size: sizeWords(f.armbian.size) }), ' ']), !f.driveTask && (bytes ?? f.armbian.imageBytes) ? minutes((bytes ?? f.armbian.imageBytes)!) : bar]
+      : (task === 'armbian' || f.adds) && f.armbian ? [...(read || f.localImage ? [] : [m('cf.time.download', { size: sizeWords(f.armbian.size) }), ' ']), !f.driveTask && (bytes ?? f.armbian.imageBytes) ? minutes((bytes ?? f.armbian.imageBytes)!) : bar]
         : bytes && !f.driveTask ? minutes(bytes) : bar;
 
   const from = (what: Text, file: string | undefined): Text => (file ? m('cf.from', { what, file }) : what);
   const linux = (x: ArmbianChoice): Text => x.local && !x.version ? m('local.image') : [`Armbian ${x.version}, `, kindOfImage(x)];
   const notChosen = m('review.notChosen'), next = read?.kind === 'firmware' ? read.fresh?.next ?? read.spi?.next : read?.kind === 'upgrade' ? read.next : null;
   const installs: Text = task === 'windows' ? join([f.edition ? from([f.edition.name, ', ', { brief: versionText(f.edition) }], c.windows?.fileName) : notChosen, ...(f.hybridImage ? [from(linux(f.hybridImage), f.hybridImage.local ? f.hybridImage.file : undefined)] : [])], '; ')
-    : task === 'armbian' ? (f.armbian ? from(linux(f.armbian), f.armbian.file) : notChosen)
+    : task === 'armbian' || f.adds ? (f.armbian ? from(linux(f.armbian), f.armbian.file) : notChosen)
       : f.factoryTask ? (c.factory ? from(`${c.factory.model} ${c.factory.version}`, c.factory.fileName) : notChosen)
         : task === 'stick' ? `WinPE ${f.releases?.winpe?.tier.label ?? ''}`
           : board.otherUefi ? (f.other ? from(`${f.other.project} ${f.other.tag}`, f.other.file) : f.firmwareFile ? f.firmwareFile.file : f.fileAsked ? notChosen : m('review.unavailable'))
@@ -180,8 +182,8 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
   const said = simple ? ['s.confirm.board', 's.confirm.what', 's.confirm.file', 's.confirm.version', 's.confirm.time', ...(f.hybridSd ? [] : ['s.confirm.where'])] : ['review.board'];
   const page = (simple ? shortSummary(c, w, f) : fullSummary(c, w, f)).filter(([k]) => !said.includes((k as Msg).key));
   return {
-    board: { board: board.name }, where: join(nvmeInBoard ? [...cards, ...own] : [...own, ...cards], ', '), title: !read && f.installsOrUpdates ? m('s.erase.depends.title') : null, lost, erases: !replaces, installs, ...(named.length ? { files: named } : {}), time, warnings,
-    tick: m(replaces ? 'cf.tick.fw' : 'cf.tick', { what: join(places, { name: { en: ' and ', zh: '\u548c' } }) }),
+    board: { board: board.name }, where: join(nvmeInBoard ? [...cards, ...own] : [...own, ...cards], ', '), title: !read && f.installsOrUpdates ? m('s.erase.depends.title') : null, lost, erases: !replaces && !f.adds, installs, ...(named.length ? { files: named } : {}), time, warnings,
+    tick: f.adds ? m('add.tick') : m(replaces ? 'cf.tick.fw' : 'cf.tick', { what: join(places, { name: { en: ' and ', zh: '\u548c' } }) }),
     more: read ? [...readRows(board, read, f), [m('cf.checked'), checkedHow(c, f), 'readBack']] : page.map((x): Row => (['review.checked', 's.confirm.checked'].includes((x[0] as Msg).key) ? [x[0], x[1], 'readBack'] : x)),
     byHand,
   };

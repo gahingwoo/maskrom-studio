@@ -46,6 +46,34 @@ the user name and other settings you enter are for Windows only.
 The app stops with nothing written if the firmware cannot start Armbian. Then
 [update the firmware](firmware.md#install-or-update) first.
 
+## Add Armbian to an installed Windows
+
+TaishanPi 3M, in Advanced mode, from Linux or macOS. Windows and its files stay.
+The board needs the UEFI firmware 0.7.0 or later with its USB disk mode.
+
+First make room in Windows:
+
+1. Right-click the Start button, choose **Disk Management**.
+2. Right-click drive C:, choose **Shrink Volume**, enter the size in MB (24576 is
+   24 GB) and click **Shrink**.
+3. Leave the new space "Unallocated". It must be behind all other partitions.
+4. Hold Shift and choose **Shut down**.
+
+Then in the app:
+
+1. Choose the board, **Add Armbian beside Windows** and an Armbian.
+2. Connect the board. Turn it on and press Esc when the logo appears. Choose
+   **USB disk mode**, the eMMC, and let the computer write to it.
+3. Click **Connect and write**. Compare the number with the one on the board's
+   screen.
+4. Read the question, tick the box and click **Start**.
+
+The app checks the eMMC first and stops with nothing written if something is not
+as it should be: too little room, BitLocker, a Windows that is asleep or wants a
+disk check, or an Armbian that is there already. It never makes a Windows
+partition smaller itself. The old partition table is saved on your computer, and
+put back if the write fails.
+
 ## Choose the system at boot
 
 The board shows a list of systems for 5 seconds. Choose with Up and Down, then

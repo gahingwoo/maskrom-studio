@@ -20,13 +20,14 @@ import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
-import { HybridError, readArmbianImage } from './armbian-hybrid';
+import { HybridError, readArmbianImage, type ArmbianParts } from './armbian-hybrid';
 import { planArmbianAlone } from './armbian-alone';
 import { planHostImage } from './host-image';
 import { readVhd } from './vhd';
 import { extentSource, type Extent } from './udf';
 import type { ByteSource } from './pieces';
 import type { SetupOptions } from './setup-files';
+import { addArmbian } from './add-armbian-job';
 import { planFactoryRegions, planWhole } from './restore-plan';
 import { readUpdateImage } from './rkfw';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
@@ -106,6 +107,8 @@ export type WoaJob =
        * so a board that cannot take it stops the job before anything is written.
        */
       bootRequired?: boolean }
+  /** Armbian into free space behind an installed Windows (add-armbian-job.ts). The board shows its eMMC already; nothing goes over MaskROM. */
+  | { kind: 'add-armbian'; boardId: string; image: FileRef; label: string; desktop: boolean }
   /** The eMMC as a USB drive for the person (usb-drive-job.ts). `image`: the release's firmware, written first only when the board's does not take the request. */
   | { kind: 'usb-drive'; boardId: string; token: Uint8Array; changes: boolean; image: FileRef | null; resetAfter: boolean };
 
@@ -150,7 +153,7 @@ export type WoaWorkerEvent =
   | { type: 'pre-backup'; boardId: string; files: Array<{ name: string; data: Uint8Array }>; notes: string[] }
   /** The settings job read the board: its settings area, where it is and which firmware runs. */
   | { type: 'settings-read'; read: BoardArea & { sameFirmware: boolean } }
-  | { type: 'result'; result: JobOutcome & Pick<UsbJobResult, 'usb'> };
+  | { type: 'result'; result: JobOutcome & Pick<UsbJobResult, 'usb'> & { zh?: string; room?: true } };
 
 const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
@@ -330,15 +333,10 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     }
 
     // The jobs that may go through USB disk mode; `firmware`: the image written with it, null when the board's is kept.
-    const write = (given: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
-      const region = wholeDisk ? given : withoutOldSystems(given, { board, setsDefault: 'boot' in job && !!job.boot && DEFAULT_BOOT_OS in job.boot.edits, settings: !usb?.shown }, log);
-      if (!usb) {
-        const job = board.spi ? region : withoutRequest(region, log);
-        return writeRegions(runner, m.confirmed ? sameBoardOnly(job, m.confirmed, log) : job, hooks);
-      }
-      const disk = openOver(usb.port, log, (key) => post({ type: 'usb-tell', key }));
+    const usbHooks = (port: MessagePort): UsbHooks => {
+      const disk = openOver(port, log, (key) => post({ type: 'usb-tell', key }));
       const last = { write: -1, check: -1 };
-      const u: UsbHooks = {
+      return {
         ...disk,
         tell: (key) => post({ type: 'usb-tell', key }),
         tryAgain: (why) => new Promise((resolve) => { retryAnswer = resolve; post({ type: 'usb-retry', why }); }),
@@ -349,11 +347,37 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
           if (pct !== last[of]) { last[of] = pct; post({ type: 'progress', done, total, ...(of === 'check' ? { of } : {}) }); }
         },
       };
+    };
+    const write = (given: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
+      const region = wholeDisk ? given : withoutOldSystems(given, { board, setsDefault: 'boot' in job && !!job.boot && DEFAULT_BOOT_OS in job.boot.edits, settings: !usb?.shown }, log);
+      if (!usb) {
+        const job = board.spi ? region : withoutRequest(region, log);
+        return writeRegions(runner, m.confirmed ? sameBoardOnly(job, m.confirmed, log) : job, hooks);
+      }
+      const u = usbHooks(usb.port);
       const o = { board, firmware, wholeDisk, token: random(16), usb: u };
       return usb.shown ? writeToShownDisk(region, hooks, o) : writeThroughUsb(runner, region, hooks, o);
     };
     const freshImage = (f: FreshChoice | undefined) => (f ? xhrSource(f.image.url, f.image.size) : null);
 
+    if (job.kind === 'add-armbian') {
+      if (!usb?.shown) throw new Error('the board has to show its storage for this job');
+      let armbian: ArmbianParts;
+      try { armbian = readArmbianImage(xhrSource(job.image.url, job.image.size)); } catch (e) {
+        if (!(e instanceof HybridError)) throw e;
+        post({ type: 'result', result: { ok: false, written: 0, reason: `${e.message} Nothing was written.` } });
+        return;
+      }
+      const r = await addArmbian({
+        board, armbian, label: job.label, desktop: job.desktop, usb: usbHooks(usb.port), random,
+        hooks: { stage: hooks.stage, log, confirm, keep: async (files, notes) => {
+          const s = await new Promise<{ path: string | null; error?: string }>((resolve) => { saved = resolve; post({ type: 'pre-backup', boardId: job.boardId, files, notes }); });
+          return s.path ? null : s.error ?? '?';
+        } },
+      });
+      post({ type: 'result', result: !r.ok ? { ...r, ...(refused ? { reason: refused, zh: undefined } : {}) } : { ...r, checks: { headBytes: r.written, matched: 0, filler: 0, unsure: 0, samples: 0 } } });
+      return;
+    }
     let result: UsbJobResult;
     if (job.kind === 'stage') {
       const winpe = xhrSource(job.winpe.url, job.winpe.size);

@@ -234,7 +234,8 @@ try {
   check((await danger).error?.code === 'SERIAL_LINE_REFUSED' && !/erase/.test(sent()), 'a no sends nothing');
   check((await call('send_serial', { text: 'help\nmmc erase 0 1' })).error?.code === 'SERIAL_TEXT_REFUSED', 'one line only');
   await board.say('\r\ntspi login: ');
-  await p.waitForSelector('#serial-input');
+  // The field is made anew when the board asks for something else.
+  await p.waitForFunction(() => /who logs in/.test(document.querySelector('label[for="serial-input"]')?.textContent ?? ''));
   check((await until(async () => { const r = await call('send_serial', { text: 'root' }); return r.error?.code === 'SERIAL_AT_LOGIN' && r; }, 5000)), 'a login is the person\'s');
   await p.fill('#serial-input', 'ann'); await p.click('#serial-input-send');
   await until(() => sent().endsWith('ann\r'), 5000);

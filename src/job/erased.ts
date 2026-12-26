@@ -35,6 +35,7 @@ export function erasedShort(c: Choices, w: World, f: Facts): Text {
       ...(f.hybridSd ? [' ', m('s.erase.card', { card: driveName(w, c.sdDrive) ?? later })] : [])];
   }
   // The tasks only Advanced mode shows, for an assistant or a page that shows them in short one day.
+  if (f.adds) return m('add.keeps');
   if (task === 'usb-drive') return m(c.driveChanges ? 'ud.keep.changes' : 'ud.keep');
   if (task === 'settings' || task === 'partitions') return m('s.erase.none.title');
   if (task === 'stick' || task === 'uefi-sd') return c.drive ? m('review.stick.erased', { drive: driveName(w, c.drive)! }) : m(task === 'stick' ? 'review.stick.choose' : 'review.drive.choose');
@@ -56,6 +57,7 @@ export function erasedExactly(c: Choices, w: World, f: Facts): Text | null {
   }
   if (f.driveTask) return c.drive ? m('review.stick.erased', { drive: driveName(w, c.drive)! }) : m('review.drive.choose');
   if (f.keep) return m('review.keep.erased');
+  if (f.adds) return m('add.keeps');
   if (f.restoreTask) return m(hasUefi(board) ? 'review.restore.erased' : 'review.restore.erased.linux');
   if (task === 'stick') return c.drive ? m('review.stick.erased', { drive: driveName(w, c.drive)! }) : m('review.stick.choose');
   const target = targetOf(f);
@@ -74,6 +76,7 @@ export function beforeStart(c: Choices, w: World, f: Facts): { title: Msg; text:
   const ask = (name: string, vars?: Record<string, Text>, text = `ask.${name}.text`) => ({ title: m(`ask.${name}.title`), text: m(text, vars) });
   if (f.driveTask) return ask('drive', { drive }, f.keepSd ? 'ask.keepSd.text' : 'ask.drive.text');
   if (f.keep) return ask('keep');
+  if (f.adds) return ask('add');
   if (f.restoreTask) return ask('restore');
   if (task === 'stick') return ask('stick');
   if (f.hybridSdEmmc) return ask('hybridSd.emmc', { board: board.name, card });

@@ -4,7 +4,7 @@
 
 import { maskromOff } from '../shared/maskrom-host';
 import { driveBoard } from '../usbdisk/drive';
-import { armbianTargets } from '../woa/armbian-alone';
+import { armbianKeepsFirmware, armbianTargets } from '../woa/armbian-alone';
 import { firmwareTargets, hasUefi, hasWindows, type WoaBoard } from '../woa/boards';
 import { simpleBoards, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { facts } from './facts';
@@ -20,7 +20,7 @@ export function offered(c: Choices, w: World): Offer[] {
   const b = f.board;
   if (!b) return [];
   // A test build does not show what nobody may try yet.
-  const shown = (fn: 'factory' | 'partitions') => !(w.rockusb?.test === 'build' && maskromOff(w.platform, fn, b.id, 'build', f.gate.open));
+  const shown = (fn: 'factory' | 'partitions' | 'add-armbian') => !(w.rockusb?.test === 'build' && maskromOff(w.platform, fn, b.id, 'build', f.gate.open));
   const factory = !!b.emmc && !!b.factoryPage && shown('factory');
   if (!f.advanced && !simpleBoards(w.releases).includes(b.id)) return [];
   if (!f.advanced) return ORDER.filter((x) => simpleTasks(b).includes(x) && (x !== 'factory' || factory)).map((task) => ({ task, on: task === 'windows' ? !f.otherMissing : task !== 'usb-drive' || f.driveOpen }));
@@ -35,6 +35,8 @@ export function offered(c: Choices, w: World): Offer[] {
     ['usb-drive', driveBoard(b.id), cable && f.driveOpen],
     ['partitions', shown('partitions'), cable],
     ['armbian', armbianTargets(b).length > 0, cable],
+    // Both on one eMMC, and the firmware starts Armbian from its slot: the TaishanPi 3M.
+    ['add-armbian', b.hybrid === 'one-emmc' && armbianKeepsFirmware(b) && shown('add-armbian'), cable],
     ['factory', factory, cable],
     ['factory-card', armbianTargets(b).length > 0 && !!b.factoryCard, cable],
   ];

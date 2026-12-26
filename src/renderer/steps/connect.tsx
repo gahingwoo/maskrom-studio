@@ -26,6 +26,19 @@ export function ConnectStep({ amount }: StepProps) {
   const { c, j: { facts: f }, change } = useJobView(), b = f.board;
   if (!b || f.fn === null) return null;
   if (f.off) return <OffHere />;
+  // Not over MaskROM: the board shows its storage from the firmware's own menu.
+  if (f.adds) return (
+    <Card id="add-connect">
+      <CardTitle>{t('repair.how')}</CardTitle>
+      <CardBody>
+        <Stack hasGutter>
+          <Content component="p">{t('add.shutdown')}</Content>
+          <List component="ol" type={OrderType.number}>{['repair.how.1', 'repair.how.2', 'repair.how.3'].map((k) => <ListItem key={k}>{t(k)}</ListItem>)}</List>
+          <Content component="p">{t('repair.how.format')}</Content>
+        </Stack>
+      </CardBody>
+    </Card>
+  );
   const way = f.usbDisk && <WriteWayPicker way={c.writeWay} onWay={(writeWay) => change({ writeWay })} shown={f.usbShownOffered ? c.usbShown : null} onShown={(usbShown) => change({ usbShown })} />;
   if (amount === 'basic') return (
     <>

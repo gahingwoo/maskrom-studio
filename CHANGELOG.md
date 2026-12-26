@@ -14,6 +14,11 @@ New:
   the monitor, SSH setup, Wi-Fi repair and the NPU tools in one window. The
   desktop folder with shortcuts is made only without it. When its release
   cannot be read, the older bundle is installed as before.
+- **Add Armbian beside Windows** (TaishanPi 3M, Advanced mode, from Linux and
+  macOS): Armbian goes into free space at the end of the eMMC, and the installed
+  Windows stays. The app checks first, never makes a Windows partition smaller,
+  and reads everything back:
+  [Windows and Armbian](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/windows-and-armbian.md#add-armbian-to-an-installed-windows).
 - **Orange Pi 5 Pro** (RK3588S), in Advanced mode: the UEFI firmware on its eMMC
   module, Windows 11 23H2 and later behind it, and Armbian. No release has its
   firmware yet, so you choose the file:

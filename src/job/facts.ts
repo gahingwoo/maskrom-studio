@@ -63,7 +63,9 @@ export function facts(c: Choices, w: World) {
   // Where it goes.
   const armbianTo: ArmbianTarget = board ? (armbianTargets(board).includes(c.armbianTo) ? c.armbianTo : armbianTargets(board)[0] ?? c.armbianTo) : c.armbianTo;
   const factoryTask = task === 'factory' || task === 'factory-card';
-  const restoreTask = task === 'armbian' || factoryTask;
+  /** Armbian into free space behind an installed Windows (woa/add-armbian-job.ts), over the board's own USB disk mode. */
+  const adds = task === 'add-armbian';
+  const restoreTask = task === 'armbian' || adds || factoryTask;
   /** A card or drive of this computer is written with one image; the board is not, or its settings only. */
   const driveTask = (task === 'armbian' && armbianTo === 'drive') || task === 'uefi-sd' || task === 'factory-card';
   /** Windows goes onto a drive of this computer. */
@@ -108,9 +110,9 @@ export function facts(c: Choices, w: World) {
 
   // What is written into the board's UEFI settings on the way.
   /** The image that is used is a file of this computer; and why the way it is to go does not work with it. */
-  const usedImage = hybrid ? hybridImage : task === 'armbian' ? armbian : null;
+  const usedImage = hybrid ? hybridImage : task === 'armbian' || adds ? armbian : null;
   const localImage = usedImage?.local ? usedImage : null;
-  const armbianPartsProblem = keepEmmc || hybridEmmc ? localImage?.local?.faults.parts ?? null : keepSd || hybridSd ? localImage?.local?.faults.card ?? null : null;
+  const armbianPartsProblem = keepEmmc || hybridEmmc || adds ? localImage?.local?.faults.parts ?? null : keepSd || hybridSd ? localImage?.local?.faults.card ?? null : null;
   const bootValues = hybrid && c.hybridDefault ? bootEdits(c.hybridDefault, pickerTimeout, boot) : keep ? bootEdits('armbian', null, boot) : null;
   const wifiValues = task === 'windows' ? sdioWifiEdits(board?.id, options) : null;
   const settingsWritten = options && (bootValues || wifiValues) ? { ...(wifiValues ?? {}), ...(bootValues ?? {}) } : null;
@@ -170,7 +172,7 @@ export function facts(c: Choices, w: World) {
   return {
     advanced, board, task, dest, releases, onBoard, method, staged,
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
-    armbianTo, factoryTask, restoreTask, driveTask, windowsToDrive,
+    armbianTo, factoryTask, adds, restoreTask, driveTask, windowsToDrive,
     lists, edition, win10, imageTooBig,
     kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && has('armbianOnce') === false, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
     boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig, localImage, armbianPartsProblem,
@@ -193,7 +195,7 @@ export function facts(c: Choices, w: World) {
     /** From which size on drives are listed; one that is too small for the image is shown, but cannot be chosen. */
     listFrom: oneDrive ? (task === 'stick' || task === 'uefi-sd' ? MIN_STICK_BYTES : MIN_CARD_BYTES) : hybridSd ? MIN_CARD_BYTES : windowsToDrive ? minDiskBytes(dest) : null,
     /** Something is erased that a person has to say yes to on the last page. */
-    erases: !!task && task !== 'upgrade' && task !== 'settings' && task !== 'partitions' && task !== 'usb-drive',
+    erases: !!task && task !== 'upgrade' && task !== 'settings' && task !== 'partitions' && task !== 'usb-drive' && !adds,
     skipUpdates: !advanced || c.skipUpdates,
   };
 }

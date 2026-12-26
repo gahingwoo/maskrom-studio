@@ -16,7 +16,7 @@ export const REGIONS: Partial<Record<BoardId, Span[]>> = {
   tspi3m: [{ start: 34 * S, end: 16383 * S }, { start: 16384 * S, end: 65536 * S }],
 };
 
-export function infoBlock(o: { board: BoardId; bytes?: number; flags?: number; link?: number; token?: Uint8Array; protect?: Span[]; blockSize?: number; takes?: number; storage?: number }): Uint8Array {
+export function infoBlock(o: { board: BoardId; bytes?: number; flags?: number; link?: number; token?: Uint8Array; protect?: Span[]; blockSize?: number; takes?: number; storage?: number; code?: string }): Uint8Array {
   const b = new Uint8Array(PLACE_BYTES);
   const v = new DataView(b.buffer);
   const t = (s: string, at: number) => b.set(new TextEncoder().encode(s), at);
@@ -28,6 +28,7 @@ export function infoBlock(o: { board: BoardId; bytes?: number; flags?: number; l
   v.setUint32(44, protect.length, true);
   protect.forEach((p, i) => { v.setBigUint64(48 + 16 * i, BigInt(p.start), true); v.setBigUint64(56 + 16 * i, BigInt(p.end), true); });
   if (o.token) b.set(o.token, 112);
+  if (o.code) t(o.code, 144);
   t('Board', 160);
   t('test', 192);
   v.setUint32(508, crc32(b.subarray(0, 508)), true);

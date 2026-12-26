@@ -27,7 +27,7 @@ describe('MaskROM by system', () => {
   it('a test build opens every board, the Orange Pi 5 Pro for firmware, Windows and Armbian, the TaishanPi 1M and 4M for firmware and Windows, the 4M for Armbian too, an update.img and the partitions on the TaishanPi boards only, Loader mode nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'opi5pro' ? ['windows-emmc', 'firmware', 'firmware-keep', 'armbian'] : b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep', ...(b === 'tspi4m' ? ['armbian'] : []), 'factory', 'partitions'] : MASKROM_FUNCTIONS.filter((f) => f !== 'loader-mode' && (b === 'tspi3m' || (f !== 'factory' && f !== 'partitions'))));
+        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep', ...(b === 'tspi4m' ? ['armbian'] : []), 'factory', 'partitions'] : MASKROM_FUNCTIONS.filter((f) => f !== 'loader-mode' && (b === 'tspi3m' || !['factory', 'partitions', 'add-armbian'].includes(f))));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });
@@ -39,7 +39,7 @@ describe('MaskROM by system', () => {
     expect(readFileSync(join(__dirname, '../src/renderer/use-run.ts'), 'utf8').match(/loaderMode: loader\.loaderMode/g)).toHaveLength(2);
   });
   it('covers every job that uses the board over MaskROM', () => {
-    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions', 'usb-drive': 'usb-drive' };
+    const by = { windows: 'windows-emmc', uefi: 'firmware', 'uefi-keep': 'firmware-keep', upgrade: 'upgrade', settings: 'settings', armbian: 'armbian', factory: 'factory', partitions: 'partitions', 'usb-drive': 'usb-drive', 'add-armbian': 'add-armbian' };
     for (const [task, fn] of Object.entries(by)) expect(maskromFunction(job(task)), task).toBe(fn);
     expect(maskromFunction(job('windows', { hybrid: true }))).toBe('windows-armbian');
     // Built on the PC with DISM is a function of its own, and none at all for a drive of the PC.

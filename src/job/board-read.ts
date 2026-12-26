@@ -1,6 +1,7 @@
 // What the board said before a write (woa-worker.ts "planned"), by job.
 import type { Lost } from '../woa/before-write';
 import type { FreshInstallSummary } from '../woa/install-or-update';
+import type { AddSummary } from '../woa/add-armbian-job';
 import type { DriveSummary } from '../woa/usb-drive-job';
 import type { AcpiState, ClockState } from '../woa/system-table';
 
@@ -33,4 +34,5 @@ export interface FirmwareRead extends Common { kind: 'firmware'; board: string; 
   settings?: { kept: true; first: number; last: number } | { kept: false };
   /** Simple mode found no firmware to update: what is there, and the version a fresh install writes (install-or-update.ts). */
   fresh?: FreshInstallSummary['fresh'] }
-export type BoardRead = StageRead | KeepRead | WholeRead | FactoryRead | UpgradeRead | FirmwareRead | DriveSummary;
+export type AddRead = Common & AddSummary;
+export type BoardRead = AddRead | StageRead | KeepRead | WholeRead | FactoryRead | UpgradeRead | FirmwareRead | DriveSummary;

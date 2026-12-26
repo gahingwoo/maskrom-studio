@@ -40,6 +40,8 @@ export const MASKROM_FUNCTIONS = [
   'partitions',
   /** The request that opens the eMMC as a USB drive, and the firmware before it where the board's does not take it. */
   'usb-drive',
+  /** Armbian beside an installed Windows, over the board's own USB disk mode: not MaskROM, but opened on Windows in the same way. */
+  'add-armbian',
 ] as const;
 export type MaskromFunction = typeof MASKROM_FUNCTIONS[number];
 
@@ -51,7 +53,7 @@ export const WINDOWS_OPEN: Open = {
   'windows-built': [], 'windows-armbian': [], firmware: [], 'firmware-keep': [], upgrade: [], settings: [], armbian: [], factory: [], partitions: [], 'usb-drive': [],
   // TaishanPi 3M, 2026-12-23: Armbian vendor 6.1.172 behind edk2-rk3576 0.6.2.
   'armbian-keep': ['tspi3m'],
-  'loader-mode': [],
+  'loader-mode': [], 'add-armbian': [],
 };
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
@@ -60,7 +62,7 @@ const LCKFB_BOARDS: readonly BoardId[] = ['tspi3m', 'tspi4m', 'tspi1m'];
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'],
-  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: [...RK3576_BOARDS, 'tspi4m', 'opi5pro'], 'armbian-keep': RK3576_BOARDS, factory: LCKFB_BOARDS, partitions: LCKFB_BOARDS, 'loader-mode': [], 'usb-drive': RK3576_BOARDS,
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: [...RK3576_BOARDS, 'tspi4m', 'opi5pro'], 'armbian-keep': RK3576_BOARDS, factory: LCKFB_BOARDS, partitions: LCKFB_BOARDS, 'loader-mode': [], 'usb-drive': RK3576_BOARDS, 'add-armbian': ['tspi3m'],
 };
 
 /** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */
@@ -162,7 +164,7 @@ export function maskromFunction(j: HostJob): MaskromFunction | null {
     case 'windows': return j.hybrid ? 'windows-armbian' : j.built ? 'windows-built' : 'windows-emmc';
     case 'armbian': return j.boardFirst || j.keep ? 'armbian-keep' : 'armbian';
     case 'uefi-keep': return 'firmware-keep';
-    case 'upgrade': case 'settings': case 'factory': case 'partitions': case 'usb-drive': return j.task;
+    case 'upgrade': case 'settings': case 'factory': case 'partitions': case 'usb-drive': case 'add-armbian': return j.task;
     default: return 'firmware';
   }
 }

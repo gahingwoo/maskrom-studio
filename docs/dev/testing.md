@@ -121,6 +121,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 - **Every Armbian image**: GNOME and KDE Plasma on Ubuntu resolute onto the
   eMMC and a 16 GB SD card on both boards; an 8 GB card refused for a
   desktop; the index read on Windows and macOS (only Linux so far).
+- **Add Armbian beside Windows** (3M): C: made smaller in Windows, the firmware's
+  USB disk mode from its menu, the job; then both systems start from the list,
+  Armbian grows into its partition, `chkdsk /scan` in Windows finds nothing, and
+  the kept copy of the table goes back with "Import a table".
 - **An update.img onto the eMMC** (3M, CM5-IO, and in Advanced mode 1M and
   4M): never run with a real one.
 - **Armbian or SD firmware onto SD or USB**: write and read-back on all

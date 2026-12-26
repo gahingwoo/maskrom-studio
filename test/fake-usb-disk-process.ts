@@ -1,18 +1,20 @@
 // A pretend privileged disk helper with a pretend board behind it, for
 // scripts/electron-usb-disk-e2e.mjs. The board comes up as a disk only when
 // the request is on its storage, as the pretend MaskROM side saved it.
-// FAKE_USB_DISK: { storage, bytes, board, report, badWrites }.
+// With `shown` the board shows its disk by itself, as from its own menu: a list of { lba, file } is on it, and `dump`
+// ([lba, sectors] each) is saved at the end.
+// FAKE_USB_DISK: { storage, bytes, board, report, badWrites } or { shown, dump, bytes, board, report }.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { FakeStore } from './fake-rockusb';
-import { infoBlock } from './fake-usb-disk';
+import { infoBlock, TOKEN } from './fake-usb-disk';
 import { crc32 } from '../src/woa/gpt';
 import { fail, FrameReader, frame, ok } from '../src/rockusb/frames';
 import { DISK_OP } from '../src/usbdisk/frames';
 import { PLACE } from '../src/usbdisk/contract';
 import type { BoardId } from '../src/woa/boards';
 
-const o = JSON.parse(process.env.FAKE_USB_DISK!) as { storage: string; bytes: number; board: BoardId; report: string; badWrites?: boolean };
+const o = JSON.parse(process.env.FAKE_USB_DISK!) as { storage: string; bytes: number; board: BoardId; report: string; badWrites?: boolean; shown?: Array<{ lba: number; file: string }>; dump?: Array<[number, number]> };
 appendFileSync(`${o.report}.starts`, 'x');
 const store = new FakeStore(o.bytes);
 let info: Uint8Array | null = null;
@@ -21,6 +23,11 @@ let writes = 0;
 let far = 0;
 const come = () => {
   if (info) return true;
+  if (o.shown) {
+    for (const w of o.shown) store.write(w.lba * 512, new Uint8Array(readFileSync(w.file)));
+    info = infoBlock({ board: o.board, bytes: o.bytes, token: TOKEN, link: 5000, flags: 3, protect: [], code: '123456' });
+    return true;
+  }
   let s: Buffer;
   try { s = readFileSync(o.storage); } catch { return false; }
   const r = s.subarray(PLACE, PLACE + 512);
@@ -46,6 +53,7 @@ const answer = (r: Uint8Array): Uint8Array => {
     case DISK_OP.flush: return ok();
     case DISK_OP.end:
       end = r[1];
+      for (const [i, [lba, n]] of (o.dump ?? []).entries()) writeFileSync(`${o.report}.${i}`, store.read(lba * 512, n * 512));
       writeFileSync(o.report, JSON.stringify({ end, writes, far, sha256: createHash('sha256').update(store.read(0, far)).digest('hex') }));
       return ok();
     default: return fail('unknown', 1);

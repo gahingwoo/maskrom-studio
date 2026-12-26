@@ -116,6 +116,7 @@ export function boardRead(job: Record<string, unknown>): Record<string, unknown>
     case 'stage': return { kind: 'stage', capacity, windowsBytes: 3e10, totalBytes: 5.6e9, removed: old.slice(1), lost, firmware, ...(boot ? { boot } : {}), ...(armbian ? { armbian: { bytes: armbian.partitionBytes, label: armbian.label } } : {}),
       ...((job.setup as { layout?: unknown }).layout ? { chosen: true, layout: { windowsBytes: 4e10, data: { fs: 'exfat', label: 'Files', bytes: 9e9 }, unallocatedBytes: 5e9 } } : {}), ...(board.id === 'tspi1m' ? { acpi: { state: 'by-hand', why: 'no store' }, clock: 'limit' } : {}) };
     case 'armbian-keep': return { kind: 'armbian-keep', capacity, totalBytes: 7e9, removed: old.slice(1), lost, armbian: { bytes: 6e10, firstLba: 131072, label: job.label, uuid: 'u' }, boot, firmware };
+    case 'add-armbian': return { kind: 'add-armbian', capacity, windows: { name: 'Basic data partition', bytes: 4e10 }, armbian: { index: 5, firstLba: 78643200, bytes: 2e10, label: job.label }, totalBytes: 7e9 };
     case 'usb-drive': return { kind: 'usb-drive', capacity, changes: job.changes === true, firmware: job.changes ? { installed: '0.6.0', next: '0.6.3', backup: '/data/nv.bin' } : null };
     case 'whole': return { kind: 'whole', label: job.label, capacity, bytes: 7e9, clearsBackupGpt: true, lost: { table: 'damaged', partitions: [] } };
     case 'factory': return { kind: 'factory', capacity, chip: 'RK3576', model: 'M1', version: '1.0', partitions: [{ name: 'boot', lba: 100, bytes: 1e8 }], skipped: [], bytes: 3e9, lost };

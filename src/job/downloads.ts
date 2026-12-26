@@ -24,7 +24,7 @@ export function downloads(c: Choices, f: Facts): Download[] {
       ...(f.ehci ? [{ id: 'ehci' as const, bytes: null }] : []),
       ...(f.hybrid && !f.localImage ? [{ id: 'armbian' as const, bytes: f.hybridImage?.size ?? null }] : []),
     ];
-    case 'armbian': return [...(f.fresh ? [firmware] : []), ...(f.localImage ? [] : [{ id: 'armbian' as const, bytes: f.armbian?.size ?? null }])];
+    case 'add-armbian': case 'armbian': return [...(f.fresh ? [firmware] : []), ...(f.localImage ? [] : [{ id: 'armbian' as const, bytes: f.armbian?.size ?? null }])];
     case 'uefi': case 'uefi-keep': case 'usb-drive': return f.fileAsked ? [] : [firmware];
     case 'upgrade': return c.upgradeFrom === 'release' ? [firmware] : [];
     case 'uefi-sd': return [{ id: 'card-firmware', bytes: f.cardFirmware?.size ?? null }];

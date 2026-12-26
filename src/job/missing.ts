@@ -126,7 +126,7 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
     freshFirmware();
     armbian();
     bootSettings();
-  } else if (task === 'armbian') {
+  } else if (task === 'armbian' || f.adds) {
     armbian();
   } else if (task === 'factory') {
     factory();

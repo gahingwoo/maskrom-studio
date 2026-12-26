@@ -74,7 +74,7 @@ describe('a card that starts the factory system', () => {
     expect(WOA_BOARDS.filter((b) => b.factoryCard).map((b) => b.id)).toEqual(['cm5io', 'tspi1m', 'tspi4m']);
     for (const b of WOA_BOARDS) expect(simpleTasks(b).includes('factory-card'), b.id).toBe(!!b.factoryCard);
     expect(plan('tspi3m', image())).toEqual({ stop: 'The JLCLab (LCKFB) TaishanPi 3M does not start a factory system from an SD card. Nothing was written.' });
-    expect(WOA_BOARDS.map((b) => armbianTargets(b))).toEqual([['emmc', 'drive'], ['emmc', 'drive'], ['drive'], ['emmc', 'drive'], ['emmc', 'drive']]);
+    expect(WOA_BOARDS.map((b) => armbianTargets(b))).toEqual([['emmc', 'drive'], ['emmc', 'drive'], ['drive'], ['emmc', 'drive'], ['emmc', 'drive'], ['emmc']]);
   });
 
   it('takes a package only for the board\'s chip; the RK3566\'s may say RK3568', () => {

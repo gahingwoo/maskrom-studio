@@ -20,7 +20,7 @@ const NVME = '/dev/sdx', CARD = '/dev/sdy';
 function begun(mode: Mode, b: WoaBoard, task: Task, w: WorldId): Choices {
   let c = pickTask(pickBoard(start(mode, windowsZoneFor(ZONE) ?? ''), world(w, b.id), b.id), task);
   if (w.startsWith('here')) c = { ...c, via: 'here' };
-  if (task === 'armbian') c = { ...c, armbian: recommended(b.id) };
+  if (task === 'armbian' || task === 'add-armbian') c = { ...c, armbian: recommended(b.id) };
   if (task === 'upgrade' && world(w, b.id).releases?.firmware?.boards[b.id]) c = { ...c, upgrade: upgradeImage('release') };
   return c;
 }
@@ -36,7 +36,7 @@ function whole(mode: Mode, b: WoaBoard, task: Task, w: WorldId = 'usual'): Choic
   const c = begun(mode, b, task, w);
   const drive = task === 'stick' || task === 'uefi-sd' || task === 'factory-card' || (task === 'armbian' && armbianTargets(b)[0] === 'drive') ? CARD : null;
   return { ...(task === 'windows' ? person(withFile(c, b)) : c), drive, disk: task === 'windows' && c.dest !== 'emmc' ? (c.dest === 'nvme' ? NVME : CARD) : null,
-    factory: task === 'factory' || task === 'factory-card' ? factoryFile() : null, firmwareFile: b.otherUefi?.fromFile && (task === 'uefi' || task === 'uefi-keep') ? FIRMWARE_FILE : null, understood: !['upgrade', 'settings', 'partitions', 'usb-drive'].includes(task) };
+    factory: task === 'factory' || task === 'factory-card' ? factoryFile() : null, firmwareFile: b.otherUefi?.fromFile && (task === 'uefi' || task === 'uefi-keep') ? FIRMWARE_FILE : null, understood: !['upgrade', 'settings', 'partitions', 'usb-drive', 'add-armbian'].includes(task) };
 }
 /** Armbian beside Windows, complete. */
 function both(mode: Mode, b: WoaBoard, dest: Choices['dest'], w: WorldId = 'usual'): Choices {

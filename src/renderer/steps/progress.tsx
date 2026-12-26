@@ -152,15 +152,15 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
         <Alert isInline isLiveRegion variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
           {run.result.few && <p><strong>{t('result.few')}</strong></p>}
           {run.result.text && <p>{run.result.text}</p>}
-          {run.result.partly && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
+          {run.result.partly && !f.adds && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
           {run.result.detail && <p className="detail">{run.result.detail}</p>}
           {run.backup && <p>{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</p>}
         </Alert>
       )}
       {run.result?.ok && run.audit && <InstallSummary audit={run.audit} missing={run.missing} done />}
-      {run.result?.ok && run.result.next && (
+      {run.result?.next && (
         <Card>
-          <CardTitle>{t('next.title')}</CardTitle>
+          <CardTitle>{t(run.result.ok ? 'next.title' : 'add.shrink.title')}</CardTitle>
           <CardBody><List component="ol" type={OrderType.number}>{run.result.next.map((n) => <ListItem key={n}>{n}</ListItem>)}</List></CardBody>
         </Card>
       )}

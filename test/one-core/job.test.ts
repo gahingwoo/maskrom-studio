@@ -39,7 +39,7 @@ function answer(c: Choices, w: World): Omit<Answer, 'does'> {
     start: { label: words(j.start.label), on: j.start.on, why: why === null ? null : words(why), ...(j.question && f.erases ? { tick: words(j.question.tick) } : {}) },
     last: j.question ? asked(j.question) : { rows: rows(j.summary.full) },
     note: simple ? erased : `${words(j.erased.note!.title)} ${words(j.erased.note!.text)}`,
-    board: `${f.off ? `off: ${(j.missing[0].say as { key: string }).key}${f.closed?.reason ? ` (${f.closed.reason['zh-CN']})` : ''}` : f.fn ? 'MaskROM' : 'not needed'}${f.usbDisk ? `; USB disk${f.usbShownOffered ? ', also from its menu' : ''}` : ''}`,
+    board: `${f.off ? `off: ${(j.missing[0].say as { key: string }).key}${f.closed?.reason ? ` (${f.closed.reason['zh-CN']})` : ''}` : f.fn && !f.adds ? 'MaskROM' : 'not needed'}${f.usbDisk ? `; USB disk${f.usbShownOffered ? ', also from its menu' : ''}` : ''}`,
     ...(Object.keys(drives).length ? { drives } : {}),
   };
 }

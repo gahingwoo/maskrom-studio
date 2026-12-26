@@ -122,7 +122,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
   const [images, setImages] = useState<Record<string, Asked<ArmbianChoice>>>({});
   const [tries, setTries] = useState(0);
   const listOf = useRef<string | null>(null);
-  const wanted = c.task === 'armbian' || (c.task === 'windows' && c.withArmbian);
+  const wanted = c.task === 'armbian' || c.task === 'add-armbian' || (c.task === 'windows' && c.withArmbian);
   useEffect(() => {
     if (!wanted || !c.board || !ARMBIAN_RESTORE[c.board]) return undefined;
     let live = true;
@@ -142,7 +142,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, c.task, c.board, tries]);
   const list = got(offers) ?? [];
-  const id = c.task === 'armbian' ? c.armbian : c.withArmbian ? c.hybridImage : null;
+  const id = c.task === 'armbian' || c.task === 'add-armbian' ? c.armbian : c.withArmbian ? c.hybridImage : null;
   const offered = !!id && list.some((o) => o.id === id);
   useEffect(() => {
     if (!wanted || !c.board || !id || !offered) return undefined;
@@ -224,7 +224,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     if (!('error' in r)) setImages((x) => ({ ...x, [r.id]: r }));
     if ('error' in r && now.current.mode === 'simple') return;
     const id_ = 'error' in r ? LOCAL_ROW : r.id;
-    change((x) => (x.task === 'armbian' ? { ...x, armbian: id_ } : { ...x, hybridImage: id_ }));
+    change((x) => (x.task === 'armbian' || x.task === 'add-armbian' ? { ...x, armbian: id_ } : { ...x, hybridImage: id_ }));
   };
   const chooseLocal = async (file?: File) => {
     const { board, task } = now.current;

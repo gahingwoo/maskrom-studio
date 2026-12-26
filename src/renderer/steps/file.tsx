@@ -28,6 +28,7 @@ import { between, sentences } from '../../shared/i18n';
 export function FileStep({ amount }: StepProps) {
   const { c, j: { facts: f } } = useJobView();
   if (c.task === 'windows') return amount === 'basic' ? <WindowsShort /> : <WindowsFull />;
+  if (f.adds) return <ArmbianFull />;
   if (c.task === 'armbian') return amount === 'basic' ? <ArmbianShort /> : <ArmbianFull />;
   if (f.factoryTask) return <FactoryFile amount={amount} />;
   if (c.task === 'upgrade') return amount === 'basic' ? <UpdateShort /> : <UpdateFull />;
@@ -241,7 +242,7 @@ export function ArmbianFrom({ chosen, onChoose, download }: { chosen: string | n
 /** The Armbian image of this computer: whatever the image of the chosen task is. */
 function LocalFile() {
   const { t } = useI18n();
-  const { c, j: { facts: f }, armbian: { local } } = useJobView(), x = c.task === 'armbian' ? f.armbian : f.hybridImage, a = x?.local ? x : null;
+  const { c, j: { facts: f }, armbian: { local } } = useJobView(), x = c.task === 'armbian' || f.adds ? f.armbian : f.hybridImage, a = x?.local ? x : null;
   return <PickFile id="armbian-local-choose" kind="linux" help={t('armbian.file.help')} chosen={a && { name: a.file, size: a.size, found: a.version ? t('pick.armbian', { version: a.version, distro: distroWords(a.distro), kernel: a.kernel }) : t('pick.armbian.plain'), bad: f.armbianPartsProblem ? t(`local.fault.${f.armbianPartsProblem}`) : null }}
     reading={local.note !== null} note={local.note} error={local.error} onChoose={local.choose} onRemove={local.remove} />;
 }

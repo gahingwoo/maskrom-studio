@@ -35,7 +35,7 @@ const cases = WOA_BOARDS.flatMap((b) => b.windowsTargets.map((t) => [b.id, t] as
 
 describe('the restarts of Windows setup', () => {
   it('are looked at for every board and target', () => {
-    expect(cases.map((c) => c.join(' '))).toEqual(['tspi3m emmc', 'tspi3m sd', 'cm5io emmc', 'cm5io sd', 'cm5io nvme', 'rock4d board-nvme', 'rock4d nvme', 'rock4d sd', 'tspi1m emmc', 'tspi4m emmc']);
+    expect(cases.map((c) => c.join(' '))).toEqual(['tspi3m emmc', 'tspi3m sd', 'cm5io emmc', 'cm5io sd', 'cm5io nvme', 'rock4d board-nvme', 'rock4d nvme', 'rock4d sd', 'tspi1m emmc', 'tspi4m emmc', 'opi5pro emmc']);
   });
   for (const [id, target] of cases) {
     for (const rule of ['old', 'new'] as const) {

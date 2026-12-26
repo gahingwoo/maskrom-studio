@@ -317,3 +317,34 @@ CM5-IO (the job; the boot path itself passed by hand on 2026-11-27):
   a changed UUID; ntfs3 in Armbian's vendor 6.1 kernel; apt source names in
   each variant.
 - How far 23H2's shrink goes on these boards.
+
+## Adding Armbian to an installed Windows
+
+`src/woa/add-armbian.ts` has the checks and the plan, `src/woa/add-armbian-job.ts`
+the job. It is offered on boards that have both systems on one eMMC and the
+firmware's slot there (the TaishanPi 3M).
+
+It goes through a session of the firmware's USB disk mode that the person
+starts from the board's menu, not over MaskROM: there the loader answers with
+filler past 32 MiB, so neither Windows nor the backup table could be read, and
+nothing could be compared. On Windows PCs it is the function `add-armbian` in
+`src/shared/maskrom-host.ts`, open in the test build only.
+
+Checked before the question, each with its own sentence: this board's firmware
+with `ArmbianOnce/1` in its SPL; both copies of the table whole, equal and made
+for this disk; only partitions a Windows installation has, FAT and NTFS where
+the table says; no BitLocker; no dirty and no sleeping Windows
+(`src/repair/ntfs.ts`); no Linux partition; enough free space at the end of the
+disk. Free space in front of another partition is not used. Both tables and what
+lies in the slot are kept on the computer.
+
+The order: root file system, read back; slot, read back; backup table (entries,
+header), read back; primary table (entries, header), read back; a flush after
+each. When a step fails, the old primary goes back first, then the old backup,
+then the old slot, so one whole table is there at every moment. The new entry
+goes behind the last used one: every old entry keeps its bytes and its number.
+Sector 0, the UEFI settings and Windows are not written.
+
+`test/add-armbian.test.ts` cuts at every write and at every sector of the
+tables, breaks every write and every read back, and pulls the cable for good.
+`scripts/electron-add-armbian-e2e.mjs` runs the page.

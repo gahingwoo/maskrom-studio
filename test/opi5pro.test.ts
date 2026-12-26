@@ -140,14 +140,19 @@ describe('Orange Pi 5 Pro firmware writes', () => {
 describe('the firmware given as a file', () => {
   it('takes the .img, and the .zip GitHub makes of a CI artifact', async () => {
     const img = image();
-    expect(await readFirmwareFile(board, 'a.img', img, inflate)).toEqual({ name: 'a.img', data: img });
+    // Compared as bytes: toEqual walks the 7 MB element by element.
+    const is = (r: unknown, name: string) => {
+      const f = r as { name: string; data: Uint8Array };
+      expect(f.name).toBe(name);
+      expect(Buffer.compare(f.data, img)).toBe(0);
+    };
+    is(await readFirmwareFile(board, 'a.img', img, inflate), 'a.img');
     // As the app reads it from disk: a Buffer, whose slice() is not a copy.
     const buf = Buffer.from(img);
-    expect(await readFirmwareFile(board, 'a.img', buf, inflate)).toEqual({ name: 'a.img', data: img });
-    expect(Buffer.compare(buf, Buffer.from(img))).toBe(0);
-    const got = await readFirmwareFile(board, 'orangepi-5pro UEFI Release image.zip', zip([{ name: 'orangepi-5pro_UEFI_Release_13d99f1.img', data: img }]), inflate);
-    expect(got).toMatchObject({ name: 'orangepi-5pro_UEFI_Release_13d99f1.img' });
-    expect(Buffer.compare(Buffer.from((got as { data: Uint8Array }).data), Buffer.from(img))).toBe(0);
+    is(await readFirmwareFile(board, 'a.img', buf, inflate), 'a.img');
+    expect(Buffer.compare(buf, img)).toBe(0);
+    const name = 'orangepi-5pro_UEFI_Release_13d99f1.img';
+    is(await readFirmwareFile(board, 'orangepi-5pro UEFI Release image.zip', zip([{ name, data: img }]), inflate), name);
   });
 
   it('refuses everything else, saying why', async () => {

@@ -62,7 +62,7 @@ export interface Run {
 export type RunState = ReturnType<typeof useRun>;
 
 export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Promise<void>) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { c, w, j: { facts: f }, errorText, say } = J;
   const [run, setRun] = useState<Run | null>(null);
   /** Where the log was saved, or why it was not; said beside the buttons. */
@@ -86,7 +86,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const { here, settings: settingsList } = w;
   const { armbian: armbianFound, hybridImage: hybridChoice, keepSd: armbianKeepSd, keepEmmc: armbianKeepEmmc, trim, tools: rkTools, charsiu: charsiuDesktop, ehci: ehciOn, optionalDrivers: optChosen } = f;
   /** No signature is checked for an image of a pre-release that has none. */
-  const noSignature = (task === 'armbian' ? armbianFound : hybridChoice)?.prerelease?.signed === false ? '.prerelease' : '';
+  const noSignature = (task === 'armbian' || f.adds ? armbianFound : hybridChoice)?.prerelease?.signed === false ? '.prerelease' : '';
   const getArmbian = t(f.localImage ? 'run.local.armbian' : `run.restore.armbian${noSignature}`);
   const setup: SetupOptions = { skipSetup: f.skipSetup ? withImageLanguage(c.account, c.windows?.editions.find((e) => e.index === c.edition)?.languages) : null, ssh, sshKey: ssh ? c.sshKey : '', ...(f.layout ? { layout: f.layout } : {}), ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}),
     ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}), ...(f.hybrid && c.hybridDefault === 'armbian' ? { osSetupPending: true } : {}), ...(f.skipUpdates ? {} : { skipOobeUpdates: false }), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
@@ -151,7 +151,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       }
       return { ok: true, title: okTitle, ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
-    return { ok: false, title: errorText(r.reason), reason: r.reason, ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
+    return { ok: false, title: 'zh' in r && r.zh && lang !== 'en' ? r.zh : errorText(r.reason), reason: r.reason, ...('room' in r && r.room ? { next: ['1', '2', '3', '4'].map((n) => t(`add.shrink.${n}`)) } : {}), ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
       ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found|^The board is connected, but another program|^The board did not switch from Loader mode|^The board is in Loader mode, which/.test(r.reason) ? { help: 'noBoard' as const }
         : /^The board was disconnected/.test(r.reason) || /LIBUSB_ERROR_NO_DEVICE/.test('detail' in r && r.detail ? r.detail : '') ? { help: 'gone' as const } : {}) };
   };
@@ -287,9 +287,10 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
           : wroteFresh ? t('result.firmware') : job.kind === 'upgrade' ? t('result.upgrade')
           : job.kind === 'settings' ? t(wroteSettings ? 'result.settings' : 'result.settings.none')
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
-          : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
+          : job.kind === 'add-armbian' ? t('add.done') : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
           wroteFresh ? [say(firmwareText(board!, { id: 'uefi' }, 'done')), t('s.fresh.next')]
           : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc')]
+          : job.kind === 'add-armbian' ? [t('add.next.1'), t('add.next.2')]
           : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
         finish(done);
         // The virtual disk is many GB: not kept until the result page is closed.
@@ -303,7 +304,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     startWorker(w, { type: 'woa-start', job: usbWay?.shown ? kept as WoaJob : job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode,
       ...(confirmed !== undefined ? { confirmed } : {}) }, usbWay);
     };
-    run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : null);
+    run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : job.kind === 'add-armbian' ? { shown: true } : null);
   };
 
   const answer = async (ok: boolean) => {
@@ -478,6 +479,17 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       await startMaskrom((sv) => ({ kind: 'armbian-keep', boardId: board.id, image: { url: sv.img.url, size: sv.img.size }, label: armbianFound?.file ?? sv.img.name,
         resetAfter: true, boot: bootChoice!, ...freshJob(sv) }),
       [...freshPrep(board), { id: 'img', get: () => api.prepareArmbian(board.id, armbianId!) }], null);
+      return;
+    }
+    if (f.adds) {
+      setRun({ title: t('task.addArmbian'), log: [], confirm: null, result: null, stages: [
+        { id: 'img', label: getArmbian, percent: null },
+        { id: 'board', label: t('add.run.board'), percent: null },
+        { id: 'write', label: t('run.writeTo', { storage: t('storage.emmc') }), percent: 0 },
+        { id: 'check', label: t('run.check'), percent: null },
+      ] });
+      await startMaskrom((sv) => ({ kind: 'add-armbian', boardId: board.id, image: { url: sv.img.url, size: sv.img.size }, label: armbianFound?.file ?? sv.img.name, desktop: !!armbianFound?.desktop }),
+        [{ id: 'img', get: () => api.prepareArmbian(board.id, armbianId!) }], null);
       return;
     }
     if (restoreTask) {

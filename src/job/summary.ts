@@ -67,6 +67,7 @@ export function layoutRows(f: Facts): Row[] {
 /** How what was written is checked, in the same words on the page, in the window and for an assistant. */
 export function checkedHow(c: Choices, f: Facts): Text {
   if (f.task === 'usb-drive') return m('ud.checked');
+  if (f.adds) return m('add.checked');
   if (f.task === 'upgrade') return m('review.upgrade.checked');
   if (f.fn && (f.task === 'uefi' || f.task === 'uefi-keep')) return m(f.board?.spi ? 'review.checked.fw.spi' : 'review.checked.fw.maskrom');
   if (!f.fn || f.windowsToDrive || f.driveTask) return m('cf.checked.full');
@@ -111,7 +112,7 @@ export function firmwareFeatures(f: Facts): Text | null {
 export const happens = (changes: boolean): Msg => m(changes ? 'ud.what.changes' : 'ud.what.read');
 
 /** The tasks Simple mode has no words of its own for. */
-const ADVANCED_NAMES: Partial<Record<Task, string>> = { stick: 'task.stick', 'uefi-sd': 'task.uefiSd', settings: 'task.settings', partitions: 'task.partitions' };
+const ADVANCED_NAMES: Partial<Record<Task, string>> = { stick: 'task.stick', 'uefi-sd': 'task.uefiSd', settings: 'task.settings', partitions: 'task.partitions', 'add-armbian': 'task.addArmbian' };
 
 /** Simple mode's Confirm page, and what an assistant is told. */
 export function shortSummary(c: Choices, w: World, f: Facts): Row[] {
@@ -120,7 +121,7 @@ export function shortSummary(c: Choices, w: World, f: Facts): Row[] {
   // The firmware update has one name, on the eMMC or the SPI NOR flash; another project's firmware has its two.
   const target = board.otherUefi || task === 'uefi' || (task === 'uefi-keep' && !board.spi) ? targetOf(f) : null;
   const word = task === 'uefi-keep' ? 'upgrade' : task;
-  const from = task === 'windows' ? c.windows?.fileName : f.factoryTask ? c.factory?.fileName : task === 'armbian' ? f.armbian?.file
+  const from = task === 'windows' ? c.windows?.fileName : f.factoryTask ? c.factory?.fileName : task === 'armbian' || f.adds ? f.armbian?.file
     : task === 'upgrade' ? c.upgrade && `edk2-rk3576 ${c.upgrade.version ?? c.upgrade.origin}`
       : board.otherUefi && target ? f.other ? `${f.other.project} ${f.other.tag} (${f.other.file})` : f.firmwareFile?.file
         : (target || task === 'uefi-keep') && f.firmware ? `edk2-rk3576 ${f.firmwareTag} (${f.firmware.file})`
@@ -234,6 +235,8 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       [m('review.hybrid.default'), m('review.keep.default')],
       [m('review.hybrid.check'), f.fresh ? m('review.keep.check.fresh') : m('review.keep.check', { board: board.name })],
       erasedRow, [checked, checkedHow(c, f)], [then, m('review.keep.then')]];
+    if (f.adds) return [
+      [written, armbian('add.written')], [m('add.room'), m('add.room.value')], erasedRow, [checked, checkedHow(c, f)], [then, m('add.then')]];
     if (f.restoreTask) return [
       [written, task === 'armbian' ? armbian('review.restore.written.armbian') : factory('review.restore.written.factory', { n: p?.partitions.filter((x) => x.lba !== null).length ?? 0 })],
       erasedRow, [checked, checkedHow(c, f)], [then, m(task === 'armbian' ? 'review.restore.then.armbian' : 'review.restore.then.factory')]];
@@ -251,5 +254,5 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       [checked, m(f.onBoard ? 'review.checked.fw.here' : board.spi ? 'review.checked.fw.spi' : 'review.checked.fw.maskrom')],
       [then, firmwareText(board, target!, 'done')]];
   })();
-  return [[m('review.board'), m(f.onBoard ? 'review.board.here' : 'review.board.maskrom', { board: board.name })], ...rows, ...(task === 'armbian' ? localRow(f) : [])];
+  return [[m('review.board'), m(f.onBoard ? 'review.board.here' : f.adds ? 'add.board' : 'review.board.maskrom', { board: board.name })], ...rows, ...(task === 'armbian' || f.adds ? localRow(f) : [])];
 }
