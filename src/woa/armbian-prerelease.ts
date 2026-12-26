@@ -73,7 +73,8 @@ export function shortList(list: GithubRelease[]): GithubRelease[] {
   }
   return newestFirst(list).filter((r) => keep.has(r.tag_name)).map((r) => ({
     tag_name: r.tag_name, draft: false, prerelease: true, published_at: r.published_at,
-    assets: r.assets.filter((a) => keep.get(r.tag_name)!.has(a.name)).map((a) => ({ name: a.name, size: a.size, browser_download_url: a.browser_download_url, digest: a.digest ?? null })),
+    // By name: GitHub lists them in no fixed order.
+    assets: r.assets.filter((a) => keep.get(r.tag_name)!.has(a.name)).sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ({ name: a.name, size: a.size, browser_download_url: a.browser_download_url, digest: a.digest ?? null })),
   }));
 }
 
