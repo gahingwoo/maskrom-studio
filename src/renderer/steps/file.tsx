@@ -166,6 +166,9 @@ function WindowsFull() {
 }
 
 // --- Armbian ------------------------------------------------------------------
+/** The chosen image is one of a pre-release without Armbian's signature. */
+export const unsigned = (offers: ArmbianOffer[], chosen: string | null): boolean => { const p = offers.find((o) => o.id === chosen)?.prerelease; return !!p && p.asc === null; };
+
 /** The maker's kernel or the newest one, then a picture for each desktop; for Armbian alone and beside Windows. */
 export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null; onChoose: (id: string | null) => void }) {
   const { t } = useI18n();
@@ -184,7 +187,7 @@ export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null;
             {picture ? <img src={`resources/desktops/${picture}`} alt={t('s.armbian.picture', { name })} className="desktop-picture" />
               : <div className={`desktop-picture desktop-plain${o.desktop ? '' : ' desktop-cli'}`} aria-hidden="true">{o.desktop ? name : '$ _'}</div>}
             <Content component="small">{o.desktop ? (own === `s.desk.${o.variant}` ? t('s.desk.other') : own) : t('s.armbian.cli.desc')}</Content>
-            <Content component="small" className="muted">{t('s.armbian.size', { size: sizeWords(o.size) })}</Content>
+            <Content component="small" className="muted">{t(o.prerelease ? 's.armbian.prerelease' : 's.armbian.size', { size: sizeWords(o.size) })}</Content>
           </Stack>
         </CardBody>
       </Card>
@@ -208,6 +211,7 @@ export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null;
         </FormGroup>
       )}
       {offers.length > 0 && <Gallery hasGutter minWidths={{ default: '12rem' }}>{[...on.desktops, ...(on.cli ? [on.cli] : [])].map(card)}</Gallery>}
+      {unsigned(offers, chosen) && <Hint id="s-armbian-prerelease">{t('armbian.prerelease.checks')}</Hint>}
     </>
   );
 }
@@ -306,7 +310,7 @@ function ArmbianFull() {
           {offers.map((o, i) => (
             <Tr key={o.id} id={`offer-${o.id}`} isClickable isRowSelected={c.armbian === o.id} onRowClick={() => pick(o.id)}>
               <Td select={{ rowIndex: i, onSelect: () => pick(o.id), isSelected: c.armbian === o.id, variant: 'radio' }} />
-              <Td dataLabel={t('restore.col.desktop')}>{o.promoted ? t('restore.withNote', { what: say(kindOfImage(o)), note: t('restore.promoted') }) : say(kindOfImage(o))}</Td>
+              <Td dataLabel={t('restore.col.desktop')}>{o.promoted || o.prerelease ? t('restore.withNote', { what: say(kindOfImage(o)), note: t(o.prerelease ? 'tier.prerelease' : 'restore.promoted') }) : say(kindOfImage(o))}</Td>
               <Td dataLabel={t('restore.col.system')}>{distroWords(o.distro)}</Td>
               <Td dataLabel={t('restore.col.kernel')}>{t('restore.withNote', { what: o.kernel, note: say({ key: `restore.branch.${o.branch}`, or: o.branch }) })}</Td>
               <Td dataLabel={t('restore.col.download')} modifier="nowrap">{formatBytes(o.size)}</Td>
@@ -322,12 +326,12 @@ function ArmbianFull() {
       {!local && <Looking what={armbian.image} words={t('restore.looking')} />}
       {a && !a.local && <FactList label={t('restore.found')} rows={[
         [t('restore.file'), a.file], [t('restore.version'), a.version], [t('restore.kernel'), t('restore.withNote', { what: a.kernel, note: a.branch })],
-        [t('restore.distro'), `${distroWords(a.distro)}, ${variantWords(a.variant)}`], [t('restore.signed'), a.signed ?? '?'], [t('restore.download'), formatBytes(a.size)],
+        [t('restore.distro'), `${distroWords(a.distro)}, ${variantWords(a.variant)}`], ...(a.prerelease && !a.prerelease.signed ? [] : [[t('restore.signed'), a.signed ?? '?'] as [string, string]]), [t('restore.download'), formatBytes(a.size)],
         [t('restore.image'), a.imageBytes === null ? t('restore.image.later') : formatBytes(a.imageBytes)],
         [t('restore.needs'), a.minBytes === null ? t('restore.image.later') : t('restore.needs.value', { size: formatBytes(a.minBytes) })],
       ]} />}
       {f.armbianTooBig && <Alert isInline variant="danger" title={t('restore.tooBig', { need: formatBytes(a!.minBytes!), have: formatBytes(b.emmc!.bytes) })} />}
-      {!local && <Content component="p">{t('restore.checks')}</Content>}
+      {!local && <Content component="p" id="armbian-checks">{t(unsigned(offers, c.armbian) ? 'armbian.prerelease.checks' : 'restore.checks')}</Content>}
       <Content component="p"><ExternalLink href={ARMBIAN_RESTORE[b.id]!.page}>{t('restore.armbianPage')}</ExternalLink></Content>
     </>
   );

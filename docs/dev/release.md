@@ -51,6 +51,11 @@ compares it with GitHub. After a release in one of those repositories, start
 the workflow by hand or wait for the hour. Without the workflow:
 `GH_TOKEN=$(gh auth token) sh scripts/catalog-publish.sh`.
 
+`armbianPrereleases` in it are the pre-releases of armbian/community with images
+for our boards, those files only (`src/woa/armbian-prerelease.ts`). When GitHub
+does not give them, the catalog is made without that part and the app asks
+GitHub itself. 0.5.0 does not read it.
+
 ### Open or close a MaskROM job on Windows
 
 `catalog/windows-maskrom.json` goes into the catalog as it is, and the app

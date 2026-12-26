@@ -5,7 +5,8 @@
 
 import { isLocalImage, type WindowsChoice } from '../shared/ipc';
 import { armbianTargets } from '../woa/armbian-alone';
-import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
+import { simpleOffers, simplePool, type ArmbianOffer } from '../woa/armbian-restore';
+import { isPrereleaseId } from '../woa/armbian-prerelease';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import { PICKER_TIMEOUT_DEFAULT } from '../woa/boot-choice';
 import { DEFAULT_SETUP } from '../woa/setup-files';
@@ -63,7 +64,7 @@ export function pickTask(c: Choices, task: Task): Choices {
 
 /** Armbian's images are there: one that is neither among them nor a file of this computer is no choice, and Armbian's own recommendation stands in for it (beside Windows in Simple mode only). */
 export function choicesFor(c: Choices, offers: ArmbianOffer[]): Choices {
-  const there = (id: string | null) => (id && (isLocalImage(id) || offers.some((o) => o.id === id)) ? id : null);
+  const there = (id: string | null) => (id && (isLocalImage(id) || (c.mode === 'simple' ? simplePool(offers) : offers).some((o) => o.id === id)) ? id : null);
   const best = simpleOffers(offers).recommended;
   return { ...c, armbian: there(c.armbian) ?? best, hybridImage: there(c.hybridImage) ?? (c.mode === 'simple' ? best : null) };
 }
@@ -86,9 +87,9 @@ export function pickWindows(c: Choices, windows: WindowsChoice): Choices {
   return { ...c, windows, edition: (proEdition(list) ?? list[0])?.index ?? null, understood: false };
 }
 
-/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). Only an Armbian image from this computer goes, for Simple mode has no way to choose one. */
-export const setMode = (c: Choices, mode: Mode): Choices => {
-  const gone = (id: string | null) => (mode === 'simple' && c.mode !== 'simple' && isLocalImage(id) ? null : id);
+/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). Only an Armbian image Simple mode has no way to choose goes: one from this computer, and a pre-release beside the images of Armbian's list. */
+export const setMode = (c: Choices, mode: Mode, offers: ArmbianOffer[] = []): Choices => {
+  const gone = (id: string | null) => (mode === 'simple' && c.mode !== 'simple' && (isLocalImage(id) || (isPrereleaseId(id) && offers.some((o) => !o.prerelease))) ? null : id);
   return { ...c, mode, armbian: gone(c.armbian), hybridImage: gone(c.hybridImage), understood: false };
 };
 

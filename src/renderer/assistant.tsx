@@ -703,7 +703,7 @@ export function useAssistant(host: Host) {
           windows_tools: r.winpe ? { project: 'woa-rockchip', version: asData('release name', r.winpe.tier.label, 80), kind: r.winpe.tier.used, size: formatBytes(r.winpe.size) } : null,
           windows_itself: tt('win.get.text'),
           windows_file: windowsFile(b, words.current.lang),
-          armbian: both.map((o) => ({ id: o.id, desktop: o.desktop ? asData('Armbian index', o.variant, 40) : null, kernel: asData('Armbian index', `${o.kernel} (${o.branch})`, 60), download: formatBytes(o.size), recommended: o.id === best })),
+          armbian: both.map((o) => ({ id: o.id, desktop: o.desktop ? asData('Armbian index', o.variant, 40) : null, kernel: asData('Armbian index', `${o.kernel} (${o.branch})`, 60), download: formatBytes(o.size), recommended: o.id === best, ...(o.prerelease ? { prerelease: true } : {}) })),
           ...(armbian && 'error' in armbian ? { armbian_problem: explain(codeOf(armbian.error), words.current.lang) } : {}),
           ...(r.problems.length ? { problems: r.problems.slice(0, 10).map((p) => asData('release lists', p, 300)) } : {}),
         });

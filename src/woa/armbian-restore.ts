@@ -42,8 +42,8 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   // RK3566; on 2026-12-10 Armbian 26.11.0-trunk.137 for vendor (6.1) and current (6.18): Debian trixie minimal,
   // Ubuntu resolute minimal, GNOME and KDE Plasma.
   tspi1m: { slug: 'lckfb-taishanpi', page: 'https://www.armbian.com/boards/lckfb-taishanpi' },
-  // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-19
-  // the index lists no image for it yet: the task says so until Armbian publishes one.
+  // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-26
+  // the index lists no image for it yet, only a pre-release has some (armbian-prerelease.ts).
   tspi4m: { slug: 'lckfb-taishanpi-4m', page: 'https://www.armbian.com/boards/lckfb-taishanpi-4m' },
 };
 
@@ -69,6 +69,14 @@ export interface ArmbianOffer {
   promoted: boolean;
   /** A nightly build (dl.armbian.com/nightly/), not a release. */
   nightly: boolean;
+  /** Not in the index, only in a pre-release on GitHub (armbian-prerelease.ts): the file itself. `asc`: its signature, where there is one. */
+  prerelease?: { file: string; url: string; sha256: string; asc: string | null };
+}
+
+/** What Simple mode offers from: a pre-release's images only where the index has none for the board. */
+export function simplePool(offers: ArmbianOffer[]): ArmbianOffer[] {
+  const index = offers.filter((o) => !o.prerelease);
+  return index.length ? index : offers;
 }
 
 const NAME_PART = /^[a-z0-9][a-z0-9-]*$/;
@@ -141,7 +149,8 @@ export const variantWords = (variant: string): string => DESKTOPS[variant]?.name
  * comes on the same distro when Armbian builds it there. With no vendor image
  * at all, every image is the pool.
  */
-export function simpleOffers(offers: ArmbianOffer[], branch: 'vendor' | 'edge' = 'vendor'): { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null } {
+export function simpleOffers(all: ArmbianOffer[], branch: 'vendor' | 'edge' = 'vendor'): { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null } {
+  const offers = simplePool(all);
   const onBranch = offers.filter((o) => o.branch === branch);
   const pool = onBranch.length || branch !== 'vendor' ? onBranch : offers;
   const vendorPromoted = offers.find((o) => o.desktop && o.promoted && o.branch === 'vendor');

@@ -307,7 +307,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     },
     pickTask: (to) => { if (to !== c.task) { fault('factory', null); fault('armbian', null); change((x) => pickTask(x, to)); } },
     // The image that goes with Simple mode has the recommended one in its place.
-    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
+    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m, list); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
     lists: { loading, load },
     armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, remove: () => { fault('armbian', null); change((x) => (x.task === 'armbian' ? { ...x, armbian: LOCAL_ROW } : { ...x, hybridImage: LOCAL_ROW })); }, clear: () => { if (errors.armbian) fault('armbian', null); } } },
     windows: { error: errors.windows, reading: !!reads.windows, choose: chooseWindows, take: takeWindows, remove: () => { fault('windows', null); change({ windows: null, edition: null }); } },

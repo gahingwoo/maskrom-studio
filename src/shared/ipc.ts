@@ -166,6 +166,8 @@ export interface ArmbianChoice {
   minBytes: number | null;
   /** A file of this computer, not one of the list. What its name does not tell (version, kernel, distro, variant) is empty then. */
   local?: LocalImage;
+  /** From a pre-release of Armbian (woa/armbian-prerelease.ts); `signed`: it has Armbian's signature. Without one it is checked with GitHub's SHA-256 only. */
+  prerelease?: { signed: boolean };
 }
 
 /** What is known of an Armbian image the person has (main/local-armbian.ts). */

@@ -14,7 +14,7 @@ import { withDiskFacts } from './linux-disks';
 import { packDriveId, type DriveId } from '../shared/drive-id';
 import { driveLeft, otherDrive, readDriveIds, setAskSame } from './drive-ids';
 import { isWindowsSourceUrl } from '../shared/windows-sources';
-import { checkArmbianSignature, checkFactoryMd5, findOfferedArmbian, inspectFactory, listArmbian, type ArmbianImage, type FactoryImage } from './restore';
+import { checkFactoryMd5, checkSigned, findOfferedArmbian, inspectFactory, listWithPrereleases, type ArmbianImage, type FactoryImage } from './restore';
 import { planFactory } from '../woa/rkfw';
 import { factoryCardMinBytes, factoryCardProblem } from '../woa/factory-card';
 import { checkNewImage } from '../woa/upgrade-plan';
@@ -854,9 +854,23 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
   })) }, ARMBIAN_RESTORE[board]!.slug);
 }
 
+/** The pre-releases of Armbian (woa/armbian-prerelease.ts), from the catalog like the app's own lists; kept for ten minutes, a failure not at all. */
+let armbianPre: { at: number; list: Promise<GithubRelease[]> } | null = null;
+function armbianPrereleases(): Promise<GithubRelease[]> {
+  // The tests with a server in place of Armbian's have none.
+  if (TEST_ARMBIAN) return Promise.resolve([]);
+  if (armbianPre && Date.now() - armbianPre.at < 600_000) return armbianPre.list;
+  const list = releaseSource(fetchHttps, releaseStoreFile, { catalog: useCatalog && armbianCatalog }).armbianPrereleases();
+  const mine = armbianPre = { at: Date.now(), list };
+  list.catch(() => { if (armbianPre === mine) armbianPre = null; });
+  return list;
+}
+/** False once the catalog's list named a file that GitHub does not have like that: it is up to an hour old. */
+let armbianCatalog = true;
+
 ipcMain.handle('restore:list-armbian', async (_e, board: BoardId): Promise<{ offers: ArmbianOffer[] } | { error: string }> => {
   try {
-    const offers = FAKE_ARMBIAN ? fakeArmbianOffers(board) : await listArmbian(board, armbianFetch);
+    const offers = FAKE_ARMBIAN ? fakeArmbianOffers(board) : await listWithPrereleases(board, armbianFetch, armbianPrereleases);
     for (const o of offers) { armbianNightly[o.nightly ? 'add' : 'delete'](armbianKey(board, o.id)); armbianOffered.set(armbianKey(board, o.id), o); }
     return { offers };
   } catch (err) {
@@ -882,9 +896,11 @@ ipcMain.handle('restore:find-armbian', async (_e, board: BoardId, id: string): P
       a = r.image;
     }
     armbianFound.set(armbianKey(board, id), a);
+    if (a.prerelease) console.log(`armbian: ${a.file} is from a pre-release: ${a.asc === null ? 'no signature, checked with the SHA-256 of GitHub' : 'signed'}`);
     return { id, branch: a.branch, file: a.file, size: a.size, version: a.version, kernel: a.kernel, distro: a.distro, variant: a.variant,
-      signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes };
+      signed: a.signed, desktop: a.desktop, imageBytes: a.imageBytes, minBytes: a.minBytes, ...(a.prerelease ? { prerelease: { signed: a.asc !== null } } : {}) };
   } catch (err) {
+    if (armbianOffered.get(armbianKey(board, id))?.prerelease && /^GitHub /.test(String((err as Error).message))) { armbianPre = null; armbianCatalog = false; }
     return { error: String((err as Error).message ?? err) };
   }
 });
@@ -970,7 +986,7 @@ async function armbianFile(wc: WebContents, board: BoardId, id: string, signal: 
   if (!kept) removeDir(dir);
   await needSpace(cacheDir(), Math.max(0, a.size - Math.max(there(a.file), there(`${a.file}.part`))) + (kept ? 0 : a.imageBytes ?? 0), 'the Armbian image');
   const xz = await fetchImage({ file: a.file, url: a.url, size: a.size, sha256: a.sha256, sample: false }, cacheDir(), progress, signal, armbianFetch);
-  const bad = await checkArmbianSignature(xz, a.asc, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal, TEST_ARMBIAN?.key);
+  const bad = await checkSigned(xz, a, (bytes) => progress({ stage: 'check', bytes, total: a.size }), signal, TEST_ARMBIAN?.key);
   if (bad) { rmSync(xz, { force: true }); throw new Error(`${bad} The download was deleted.`); }
   if (kept) return done(kept.size, kept.sha256);
   const out = await decompress(xz, dir, progress, signal, a.imageBytes ?? undefined);

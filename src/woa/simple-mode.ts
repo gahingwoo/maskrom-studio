@@ -21,7 +21,7 @@
 // - The factory restore: on the boards with a factory image page, as in Advanced mode.
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
-import { ARMBIAN_RESTORE, type ArmbianOffer } from './armbian-restore';
+import { ARMBIAN_RESTORE, simplePool, type ArmbianOffer } from './armbian-restore';
 import { driveBoard } from '../usbdisk/drive';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
@@ -101,12 +101,12 @@ export const RECOMMENDED_BRANCH: SimpleBranch = 'vendor';
 
 /** The branches Armbian publishes images of for the board, of the two Simple mode offers. */
 export function simpleBranches(offers: ArmbianOffer[]): SimpleBranch[] {
-  return SIMPLE_BRANCHES.filter((br) => offers.some((o) => o.branch === br));
+  return SIMPLE_BRANCHES.filter((br) => simplePool(offers).some((o) => o.branch === br));
 }
 
 /** The branch of an offer when it is one Simple mode offers. */
 export function branchOf(offers: ArmbianOffer[], id: string | null): SimpleBranch | null {
-  const br = offers.find((o) => o.id === id)?.branch;
+  const br = simplePool(offers).find((o) => o.id === id)?.branch;
   return br === 'vendor' || br === 'edge' ? br : null;
 }
 

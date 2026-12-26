@@ -2,7 +2,9 @@
 
 [English](../armbian.md)
 
-Armbian 是为你的开发板制作的 Linux，由应用下载并校验。泰山派 4M (TaishanPi 4M) 要等 Armbian 列出它的映像后才能用，页面会说明。
+Armbian 是为你的开发板制作的 Linux，由应用下载并校验。
+
+标有**预发布版**的映像更新，但经过的测试更少。泰山派 4M (TaishanPi 4M) 目前只有这种映像。Armbian 没有给它们签名，应用用 GitHub 的校验和核对。其他开发板的预发布版在高级模式里，排在普通映像后面。
 
 ## 装到 eMMC
 

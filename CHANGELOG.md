@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- Armbian images that are so far only in a pre-release can be installed like
+  any other, without downloading a file by hand. This is the first way to get
+  Armbian onto a TaishanPi 4M with a few clicks. They are marked "Prerelease"
+  and checked with GitHub's checksum, for Armbian does not sign them. Simple
+  mode offers them only for a board that has nothing else, Advanced mode always.
+
 ## 0.5.0
 
 New:

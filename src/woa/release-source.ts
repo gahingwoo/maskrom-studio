@@ -21,6 +21,7 @@
 // (release-trust.ts). One object serves one load: a way that failed for one
 // repository is not waited for again for the next.
 
+import { ARMBIAN_COMMUNITY, askPrereleases } from './armbian-prerelease';
 import { listProblem, ownReleases } from './release-trust';
 import type { Fetch, GithubAsset, GithubRelease } from './releases';
 
@@ -48,6 +49,12 @@ export interface Catalog {
   files: Record<string, string>;
   /** catalog/windows-maskrom.json, for shared/maskrom-host.ts windowsGate. 0.4.0 does not read it. */
   windowsMaskrom?: unknown;
+  /**
+   * The pre-releases of armbian/community that have images for our boards, with those files only (armbian-prerelease.ts).
+   * Not in `lists`: 0.5.0 does not read it, and a mistake in it leaves the rest of the catalog in use. Left out when
+   * GitHub did not answer; an empty list says there are none.
+   */
+  armbianPrereleases?: GithubRelease[];
 }
 
 /** Null for one of another format, and for one that names a file outside the release it lists it in (release-trust.ts): GitHub is asked then. */
@@ -66,6 +73,8 @@ export interface SourceOptions {
   catalog?: boolean;
   /** For one request, its body included. */
   timeoutMs?: number;
+  /** Between two tries for armbian/community, for tests. */
+  wait?(ms: number): Promise<void>;
   now?(): Date;
 }
 
@@ -78,6 +87,8 @@ export interface ReleaseSource {
   cancel(): void;
   /** The catalog's windowsMaskrom, however old the catalog is; undefined when it was not read or has none. */
   windowsMaskrom(): Promise<unknown>;
+  /** The pre-releases of armbian/community with images for our boards: the catalog, GitHub's API, else the saved copy. */
+  armbianPrereleases(): Promise<GithubRelease[]>;
 }
 
 const API = /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/releases\b/;
@@ -87,6 +98,9 @@ const OWNER = /^https:\/\/(?:github\.com|raw\.githubusercontent\.com)\/([\w.-]+\
 const SIZED = /\.(img|xz|gz|zip|exe|json)$/;
 /** How many of the newest releases are read without the API: one request for each, and one for each file. */
 const WEB_RELEASES = 4;
+const ARMBIAN_KEY = `${CATALOG_URL}#armbianPrereleases`;
+/** For one page of armbian/community's releases: long, and slow when GitHub has to make it. */
+const ARMBIAN_TIMEOUT_MS = 20_000;
 
 const entities: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&', '#39': '\'' };
 const plain = (s: string) => s.replace(/&(lt|gt|quot|amp|#39);/g, (_m, e: string) => entities[e]);
@@ -129,11 +143,11 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
   })());
 
   /** One request with its body, within the time. Throws ListError; any HTTP status is an answer. */
-  async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; text: string; etag: string | null; url: string; length: number | null }> {
+  async function ask(url: string, init: RequestInit = {}, ms = timeoutMs): Promise<{ status: number; text: string; etag: string | null; url: string; length: number | null }> {
     if (given.signal.aborted) throw givenUp();
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_r, no) => { timer = setTimeout(() => { no(new ListError('slow', `no answer from ${new URL(url).host} in ${Math.round(timeoutMs / 1000)} s`)); stop.abort(); }, timeoutMs);
+    const late = new Promise<never>((_r, no) => { timer = setTimeout(() => { no(new ListError('slow', `no answer from ${new URL(url).host} in ${Math.round(ms / 1000)} s`)); stop.abort(); }, ms);
       given.signal.addEventListener('abort', () => { no(givenUp()); stop.abort(); }, { once: true, signal: stop.signal }); });
     const work = (async () => {
       const r = await net(url, { ...init, signal: stop.signal });
@@ -258,7 +272,27 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
     return { status: 200, text: saved.text };
   }
 
+  async function armbianPrereleases(): Promise<GithubRelease[]> {
+    const c = await theCatalog();
+    const own = (x: unknown): GithubRelease[] | null => (Array.isArray(x) ? ownReleases(ARMBIAN_COMMUNITY, x as GithubRelease[]) : null);
+    const listed = own(c?.armbianPrereleases);
+    const save = (list: GithubRelease[], time: string) => { store.set(ARMBIAN_KEY, { text: JSON.stringify(list), time }); return list; };
+    if (listed && !c!.old) return save(listed, c!.made);
+    try {
+      if (apiDown) throw apiDown;
+      return save(await askPrereleases((url) => ask(url, { headers: { Accept: 'application/vnd.github+json' } }, o.timeoutMs ?? ARMBIAN_TIMEOUT_MS), o.wait), now().toISOString());
+    } catch (e) {
+      const kept = store.get(ARMBIAN_KEY);
+      if (listed && (!kept || kept.time < c!.made)) return listed;
+      let saved: GithubRelease[] | null = null;
+      try { saved = own(JSON.parse(kept?.text ?? 'null')); } catch { /* as if there were none */ }
+      if (!saved) throw e;
+      return saved;
+    }
+  }
+
   return {
+    armbianPrereleases,
     state: (repo) => states.get(repo) ?? null,
     cancel: () => given.abort(),
     windowsMaskrom: async () => (await theCatalog())?.windowsMaskrom,

@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-'));
 const lib = join(tmp, 'lib.mjs');
-await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host';", resolveDir: process.cwd(), loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { askPrereleases } from './src/woa/armbian-prerelease'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: lib, logLevel: 'warning' });
 const app = await import(pathToFileURL(lib).href);
 rmSync(tmp, { recursive: true, force: true });
@@ -83,7 +83,27 @@ async function make() {
   }
   if (gone.length) throw new Error(`files that are not there:\n  ${gone.join('\n  ')}`);
   console.log(`${Object.keys(lists).length} repositories, ${Object.values(lists).flat().length} releases, ${urls.length} files, all there; ${Object.keys(files).length} small files`);
-  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files, windowsMaskrom };
+  const armbianPrereleases = await armbian();
+  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files, windowsMaskrom, ...(armbianPrereleases ? { armbianPrereleases } : {}) };
+}
+
+/** The pre-releases of Armbian with images for our boards; null, and the app asks GitHub itself, when they cannot be read: that must not hold up the rest. */
+async function armbian() {
+  try {
+    const list = await app.askPrereleases(async (url) => {
+      const r = await fetch(url, { headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+      return { status: r.status, text: await r.text() };
+    });
+    for (const a of list.flatMap((r) => r.assets)) {
+      const r = await fetch(a.browser_download_url, { method: 'HEAD' });
+      if (!r.ok || Number(r.headers.get('content-length')) !== a.size) throw new Error(`${a.name}: HTTP ${r.status}, ${r.headers.get('content-length')} bytes instead of ${a.size}`);
+    }
+    for (const r of list) console.log(`armbian/community ${r.tag_name} (pre-release): ${r.assets.length} files for our boards`);
+    return list;
+  } catch (e) {
+    console.log(`::warning::Without Armbian's pre-releases: ${e.message}`);
+    return null;
+  }
 }
 
 /** Where two catalogs differ, without their dates. */
@@ -103,7 +123,10 @@ if (first === '--check' && second) {
   const text = /^https:/.test(second) ? await (await fetch(second)).text() : readFileSync(second, 'utf8');
   const have = app.readCatalog(text);
   if (!have) { console.log(`FAIL: ${second} is not a catalog of format ${app.CATALOG_FORMAT}`); process.exit(1); }
-  const d = difference(have, await make());
+  const now = await make();
+  // One of the two without an answer from GitHub is no difference.
+  if (!have.armbianPrereleases || !now.armbianPrereleases) { delete have.armbianPrereleases; delete now.armbianPrereleases; }
+  const d = difference(have, now);
   console.log(d ? `FAIL: the catalog of ${have.made} differs from GitHub at ${d}` : `OK: the catalog of ${have.made} is what GitHub says now`);
   process.exit(d ? 1 : 0);
 }

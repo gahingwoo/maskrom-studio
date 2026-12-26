@@ -2,9 +2,12 @@
 
 [简体中文](zh-CN/armbian.md)
 
-Armbian is Linux made for your board. The app downloads and checks it. The
-TaishanPi 4M can be used once Armbian lists an image for it; the page tells
-you.
+Armbian is Linux made for your board. The app downloads and checks it.
+
+Images marked **Prerelease** are newer and less tried. For the TaishanPi 4M there
+are only these so far. The app checks them with GitHub's checksum: Armbian does
+not sign them. For the other boards you find them in Advanced mode, below the
+normal images.
 
 ## Onto the eMMC
 

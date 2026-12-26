@@ -85,7 +85,9 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const { windows, edition: index, disk, sdDrive, drive: stick, factory, armbian: armbianId, hybridImage: hybridId, ssh, drivers, keepSettings, driveChanges } = c;
   const { here, settings: settingsList } = w;
   const { armbian: armbianFound, hybridImage: hybridChoice, keepSd: armbianKeepSd, keepEmmc: armbianKeepEmmc, trim, tools: rkTools, charsiu: charsiuDesktop, ehci: ehciOn, optionalDrivers: optChosen } = f;
-  const getArmbian = t(f.localImage ? 'run.local.armbian' : 'run.restore.armbian');
+  /** No signature is checked for an image of a pre-release that has none. */
+  const noSignature = (task === 'armbian' ? armbianFound : hybridChoice)?.prerelease?.signed === false ? '.prerelease' : '';
+  const getArmbian = t(f.localImage ? 'run.local.armbian' : `run.restore.armbian${noSignature}`);
   const setup: SetupOptions = { skipSetup: f.skipSetup ? withImageLanguage(c.account, c.windows?.editions.find((e) => e.index === c.edition)?.languages) : null, ssh, sshKey: ssh ? c.sshKey : '', ...(f.layout ? { layout: f.layout } : {}), ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}),
     ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}), ...(f.hybrid && c.hybridDefault === 'armbian' ? { osSetupPending: true } : {}), ...(f.skipUpdates ? {} : { skipOobeUpdates: false }), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
   const bootChoice: BootChoice | null = f.settingsWritten ? { options: f.options!, edits: f.settingsWritten, firmwareVersion: settingsList!.firmwareVersion } : null;
@@ -376,7 +378,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         stages: [
           // ROCK 4D, firmware kept: as the hybrid's first step, the SPL read and "Default Boot Entry" set to Armbian.
           ...(armbianKeepSd ? [{ id: 'board', label: t('run.hybridSd.check', { board: board.name }), percent: null }] : []),
-          { id: 'write', label: isArmbian ? t(f.localImage ? 'run.local.armbian.drive' : 'run.drive.armbian.stage') : t(factoryTask ? 'run.drive.factory.stage' : 'run.drive.uefi.stage'), percent: 0 },
+          { id: 'write', label: isArmbian ? t(f.localImage ? 'run.local.armbian.drive' : `run.drive.armbian.stage${noSignature}`) : t(factoryTask ? 'run.drive.factory.stage' : 'run.drive.uefi.stage'), percent: 0 },
         ] });
       if (armbianKeepSd) {
         const c = await checkArmbianOnce(board, 'board', true, bootChoice, true);
@@ -583,7 +585,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       ...(fresh ? [] : [{ id: 'fwcheck', label: t('run.hybridSd.check', { board: b.name }), percent: null }]),
       { id: 'sdget', label: getArmbian, percent: null },
       ...windowsStages(),
-      { id: 'sd', label: t(f.localImage ? 'run.local.sd' : 'run.hybridSd.sd'), percent: 0 },
+      { id: 'sd', label: t(f.localImage ? 'run.local.sd' : `run.hybridSd.sd${noSignature}`), percent: 0 },
     ] });
     // A fresh install writes the firmware itself and checks its SPL in the same job (woa-worker.ts firmwareStep).
     if (!fresh) {
@@ -611,7 +613,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       { id: 'board', label: t('run.hybridSd.check', { board: b.name }), percent: null },
       { id: 'sdget', label: getArmbian, percent: null },
       { id: 'write', label: method === 'host' ? t('run.host.disk') : t('run.stagingDisk.stage'), percent: method === 'host' ? null : 0 },
-      { id: 'sd', label: t(f.localImage ? 'run.local.sd' : 'run.hybridSd.sd'), percent: 0 },
+      { id: 'sd', label: t(f.localImage ? 'run.local.sd' : `run.hybridSd.sd${noSignature}`), percent: 0 },
     ] });
     const c = await checkArmbianOnce(b, 'board', true, bootChoice);
     if (!c.ok) { finish(resultOf(c, '')); return; }

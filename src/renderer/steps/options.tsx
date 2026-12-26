@@ -26,7 +26,7 @@ import { FlashSettingsPicker } from '../uefi-settings-view';
 import { DriveChoice } from '../usb-drive';
 import { languagesOf, useJobView } from '../use-job';
 import { PickFile } from '../pick-file';
-import { ArmbianCards, ArmbianFrom, Controls, ImageLine, LocalFacts, LocalNotes } from './file';
+import { ArmbianCards, ArmbianFrom, Controls, ImageLine, LocalFacts, LocalNotes, unsigned } from './file';
 import { FactList, Hint, Looking, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
@@ -148,8 +148,8 @@ function BothFull() {
               <FormGroup role="radiogroup" fieldId="hybrid-image" label={t('hybrid.image')} isRequired isStack>
                 <Looking what={armbian.offers} words={t('restore.list.looking')} />
                 {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={`${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
-                  description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : '')} />)}
-                <Hint variant={c.hybridImage ? 'default' : 'warning'}>{t(c.hybridImage ? 'hybrid.image.help' : 'why.hybrid.pick')}</Hint>
+                  description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : o.prerelease ? ` (${t('tier.prerelease')})` : '')} />)}
+                <Hint variant={c.hybridImage ? 'default' : 'warning'}>{t(!c.hybridImage ? 'why.hybrid.pick' : unsigned(offers, c.hybridImage) ? 'armbian.prerelease.checks' : 'hybrid.image.help')}</Hint>
               </FormGroup>
               <Looking what={armbian.image} words={t('restore.looking')} />
             </>

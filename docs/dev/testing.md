@@ -32,10 +32,10 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   MSK plus RST on the OTG USB-C port gives 2207:350b and the live line
   turns green; `db` with the pinned rk3588 loader (v1.16.113, built from
   rkbin, byte for byte the one that ran); `rfi` reports 121110528 sectors
-  on the 64 GB unit; once Armbian publishes a `lckfb-taishanpi-4m` image,
-  the whole image at sector 0, the last 33 sectors zeroed, Armbian boots.
-  Images are in armbian/community from 26.11.0-trunk.171 on, but not in the
-  image list the app reads (checked 2026-12-23).
+  on the 64 GB unit; the whole image at sector 0, the last 33 sectors zeroed,
+  Armbian boots. The images come from a pre-release of armbian/community
+  (26.11.0-trunk.179 on 2026-12-26). On Windows only in a test build
+  ([rockusb.md](rockusb.md#test-mode)).
 - **TaishanPi 4M UEFI firmware** (edk2-rk3588 v1.1-tspi4m.1): the release is found and the two choices
   open; "whole image" over the factory eMMC and over Armbian, then UEFI
   starts from the eMMC; "keep the partition table" over an installed
