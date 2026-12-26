@@ -127,11 +127,11 @@ not turn test signing off: Windows would no longer load the drivers.
 |---|---|
 | A .txt file does not open: "Package failed updates, dependency or conflict validation" | Install Windows Notepad from the Microsoft Store |
 | SSH does not answer | Desktop, **Rockchip Tools**, **Fix SSH**. No such folder: as administrator, in PowerShell, `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
-| After a factory restore the board stays in MaskROM mode | [Update the app](https://github.com/gahingwoo/maskrom-studio/releases/latest) and restore again |
+| After writing an update.img the board stays in MaskROM mode | [Update the app](https://github.com/gahingwoo/maskrom-studio/releases/latest) and write it again |
 
 ## Back to the factory system
 
-See [factory system](factory.md).
+See [Write an update.img](factory.md).
 
 ## Save a log
 

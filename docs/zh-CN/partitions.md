@@ -28,4 +28,4 @@
 - **保存为 GPT** 或**保存为 parameter.txt**：留一份分区表。
 - **导入分区表**：替换分区表，数据不会跟着移动。`parameter.txt` 里要有 `TYPE: GPT` 一行。ROCK 4D 不能导入。
 
-要写入完整的 `update.img`，见[出厂系统](factory.md)。
+要写入完整的 `update.img`，见[刷入 update.img](factory.md)。

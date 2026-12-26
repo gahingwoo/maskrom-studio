@@ -75,7 +75,7 @@ export const PARTITION_MESSAGES: Dict = {
   'parts.file.checked': d('It matches its checksum file.', '与校验和文件一致。'),
   'parts.file.bad.empty': d('The file is empty.', '文件是空的。'),
   'parts.file.bad.packed': d('The file is compressed. Unpack it first.', '文件是压缩的，请先解压。'),
-  'parts.file.bad.update': d('This is a whole update.img, not the image of a partition. Use "Factory image you downloaded" for it.', '这是完整的 update.img，不是单个分区的映像。请改用“你下载的出厂映像”。'),
+  'parts.file.bad.update': d('This is a whole update.img, not the image of a partition. Use "Write an update.img" for it.', '这是完整的 update.img，不是单个分区的映像。请改用“刷入 update.img”。'),
   'parts.file.bad.ubi': d('This is a UBI image for raw flash, which these boards do not have.', '这是用于裸闪存的 UBI 映像，这些开发板没有裸闪存。'),
   'parts.file.bad.large': d('The file has {need}, but there is room for {room}.', '文件大小为 {need}，这里只能放 {room}。'),
   'parts.why.choose': d('Choose a partition or a range of sectors.', '请选择一个分区或一段扇区。'),

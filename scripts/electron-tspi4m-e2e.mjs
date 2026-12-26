@@ -5,7 +5,7 @@
 // reason, the firmware's two writes (whose review says no release was
 // found), Armbian onto the eMMC or a card, and the factory system on an SD
 // card from a made-up update.img, up to the last click (two pretend drives, the
-// small one off); no USB stick, upgrade, settings or factory restore, and not the TaishanPi 1M's screen limit. Simple mode has the
+// small one off); no USB stick, upgrade or settings, and not the TaishanPi 1M's screen limit. Simple mode has the
 // same tasks, Windows off with the same reason; its Get ready step shows the
 // 4M's own MaskROM steps (OTG, MSK, RST) and the live line for 2207:350b.
 //   node scripts/electron-tspi4m-e2e.mjs
@@ -58,7 +58,7 @@ try {
   console.log(JSON.stringify(tasks, null, 2));
   expect(tasks.windows && !tasks.windowsOn && /no edk2-rk3588 release has the JLCLab \(LCKFB\) TaishanPi 4M firmware/.test(tasks.windowsText ?? ''),
     'Windows is offered but off until edk2-rk3588 has a release, and says so');
-  expect(!tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'no USB stick, upgrade, settings or factory task');
+  expect(!tasks.stick && !tasks.upgrade && !tasks.settings && tasks.factory, 'no USB stick, upgrade or settings task; an update.img onto the eMMC');
   expect(tasks.uefi && tasks.keep && /keep the partition table/.test(tasks.keepText ?? ''),
     'the two UEFI firmware writes are offered');
   expect(!tasks.limit, 'the TaishanPi 1M\'s screen limit is not said here');

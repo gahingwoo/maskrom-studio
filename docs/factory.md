@@ -1,22 +1,27 @@
-# Factory system
+# Write an update.img
 
 [简体中文](zh-CN/factory.md)
 
-You need the complete `update.img` for your board. The app links to the maker's
-download page.
+An `update.img` is a whole system for a Rockchip board in one file. With the
+board maker's file you get the factory system back; you can also write one you
+built. The app links to the maker's download page.
 
-## Put it back on the eMMC
+## Write it to the eMMC
 
-TaishanPi 3M and CM5-IO, from Linux or macOS. This erases the whole eMMC,
-Windows, Armbian and the UEFI firmware too.
+TaishanPi 3M, 1M, 4M and CM5-IO, from Linux or macOS. For the 1M and 4M switch
+to Advanced mode. This erases the whole eMMC, Windows, Armbian and the UEFI
+firmware too.
 
-1. Choose the board, then **Restore the factory system**.
-2. Click **Choose update.img**. The page shows the chip and the partitions.
+1. Choose the board, then **Write an update.img**.
+2. Click **Choose update.img**. The page shows the chip and the partitions. A
+   file for another chip is refused.
 3. Put the board in [MaskROM mode](use.md#maskrom-mode).
 4. Tick the box, click **Start**, then **Erase and write**.
-5. The board restarts into the factory system.
+5. The board restarts into the new system.
 
-For the TaishanPi 1M and 4M, or from a Windows PC, use Rockchip's RKDevTool.
+To write only some partitions, see [Partitions](partitions.md).
+
+From a Windows PC, use Rockchip's RKDevTool.
 LCKFB explains it for the
 [3M](https://wiki.lckfb.com/en/tspi-3-rk3576/img-download/finished-image.html),
 [1M](https://wiki.lckfb.com/en/tspi-rk3566/system-usage/img-download.html) and

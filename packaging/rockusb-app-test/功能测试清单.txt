@@ -58,11 +58,10 @@ T09 Windows 和 Armbian 一起装        3M（都在 eMMC）、CM5-IO、ROCK 4D�
     清除：3M 是整个 eMMC；CM5-IO 是 eMMC 或所选硬盘，加上 SD 卡；ROCK 4D 是所选
     的硬盘和 SD 卡，板上的 SPI NOR 不动。
 
-T10 出厂映像 update.img        3M、CM5-IO
-    先不要做：TEST2 的这个功能有错误，写完开发板启动不了；TEST3 里没有这一项。
-    先：从开发板厂商下载 update.img。
-    点：写入内容选出厂映像，选文件，连接并写入。
-    看：写入通过；开发板启动出厂系统。
+T10 刷入 update.img        3M、4M、1M
+    先：准备这块板的完整 update.img（厂商发布的，或自己编译的）。
+    点：写入内容选“刷入 update.img”，选文件，核对页面上的芯片和分区，连接并写入。
+    看：写入和读回通过；开发板自己启动 update.img 里的系统。
     清除：整个 eMMC 的分区表和映像里的所有分区，包括 UEFI 固件和设置。
 
 T11 取消和拔线        任意一块，做 T05 时顺便做

@@ -21,7 +21,7 @@ Take SD cards and USB sticks out of the board. It would start from them first.
 | <a id="windows-and-armbian-on-one-emmc"></a>Windows and Linux on one board | [Windows and Armbian](windows-and-armbian.md) |
 | <a id="armbian-alone-the-uefi-firmware-kept"></a>Linux | [Install Armbian](armbian.md) |
 | <a id="uefi-firmware"></a>New boot firmware, or other UEFI settings | [UEFI firmware](firmware.md) |
-| <a id="back-to-linux-or-the-factory-system"></a>The maker's system back, or on an SD card | [Factory system](factory.md) |
+| <a id="back-to-linux-or-the-factory-system"></a>A whole `update.img`, for example the maker's system, or that system on an SD card | [Write an update.img](factory.md) |
 | To back up or write one partition | [Partitions](partitions.md) |
 | To repair a Windows that hangs or does not start | [Repair Windows](repair-windows.md) |
 | An AI assistant to guide you | [AI assistant](ai-assistant.md) |

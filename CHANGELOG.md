@@ -21,6 +21,13 @@ New:
   those that are not plainly harmless, and "Stop sending" ends it at once:
   [Boot log](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/boot-log.md#let-it-send).
 
+Changed:
+
+- "Restore the factory system" is now called **Write an update.img**: it takes
+  the maker's file and one you built yourself. Advanced mode has it for the
+  TaishanPi 1M and 4M too, from Linux and macOS:
+  [Write an update.img](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/factory.md).
+
 ## 0.5.0
 
 New:

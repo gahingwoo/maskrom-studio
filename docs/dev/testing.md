@@ -114,7 +114,8 @@ was seen. Procedure: [hardware-test](hardware-test.md).
 - **Every Armbian image**: GNOME and KDE Plasma on Ubuntu resolute onto the
   eMMC and a 16 GB SD card on both boards; an 8 GB card refused for a
   desktop; the index read on Windows and macOS (only Linux so far).
-- **Factory update.img**: never run with a real one.
+- **An update.img onto the eMMC** (3M, CM5-IO, and in Advanced mode 1M and
+  4M): never run with a real one.
 - **Armbian or SD firmware onto SD or USB**: write and read-back on all
   three hosts; CM5-IO starts the card only with no eMMC bootloader,
   TaishanPi 3M never by itself.

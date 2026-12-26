@@ -18,7 +18,7 @@
 //   edk2-rk3576 firmware is not there, both updates offer a fresh install
 //   instead (install-or-update.ts). Armbian alone goes onto
 //   an SD card that the firmware starts.
-// - The factory restore: on the boards with a factory image page, as in Advanced mode.
+// - Writing an update.img: on the TaishanPi 3M and the CM5-IO; Advanced mode has it on the TaishanPi 1M and 4M too.
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
 import { ARMBIAN_RESTORE, simplePool, type ArmbianOffer } from './armbian-restore';
@@ -26,7 +26,7 @@ import { driveBoard } from '../usbdisk/drive';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
 /**
- * The tasks Simple mode has: Windows, Armbian alone, the factory restore and the firmware writes (eMMC
+ * The tasks Simple mode has: Windows, Armbian alone, an update.img and the firmware writes (eMMC
  * "upgrade", SPI "uefi-keep", the eMMC as a USB drive ("usb-drive"), or another project's firmware whole "uefi" or as its partitions "uefi-keep").
  */
 export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep' | 'usb-drive';
@@ -58,9 +58,9 @@ export function simpleFirmwareTasks(b: WoaBoard): SimpleFirmwareTask[] {
   return firmwareTargets(b).some((t) => t.id === 'uefi-keep') ? ['uefi-keep'] : [];
 }
 
-/** The factory restore, where Advanced mode offers it: an eMMC board with Armbian and a factory image page. */
+/** An update.img onto the eMMC, where Simple mode has it too (boards.ts factoryPage). */
 export function simpleFactory(b: WoaBoard): boolean {
-  return !!ARMBIAN_RESTORE[b.id] && !!b.emmc && !!b.factoryPage;
+  return !!b.emmc && !!b.factoryPage && !b.factoryPage.advancedOnly;
 }
 
 /**

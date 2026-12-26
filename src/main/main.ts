@@ -1124,7 +1124,7 @@ async function factoryMd5Problem(wc: WebContents, f: FactoryImage & { md5Checked
 
 ipcMain.handle('restore:pick-factory', async (_e, boardId: BoardId, to: 'emmc' | 'card', from: unknown): Promise<FactoryChoice | { error: string } | null> => {
   const path = await chosenPath(from, {
-    title: 'Choose the factory update.img',
+    title: 'Choose the update.img',
     properties: ['openFile'],
     filters: [{ name: 'Rockchip firmware', extensions: ['img'] }, { name: 'All files', extensions: ['*'] }],
   }, !app.isPackaged ? process.env.WOA_IMAGER_TEST_FACTORY : undefined);

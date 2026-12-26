@@ -208,6 +208,14 @@ describe('a factory update.img', () => {
     const block = plan.regions[3].source;
     expect(blockProblem(block.read(0, block.size))).toBeNull();
   });
+  it('is planned for the chip of the board, an RK3568 package for the RK3566 too', () => {
+    const img = (code: number) => { const file = synthUpdateImg({ chip: code }); const i = readUpdateImage(bytesSource(file)); return { file: bytesSource(file), i: { ...i, loader: { ...i.loader!, chip: i.chip } } }; };
+    const for3588 = img(0x33353838), for3568 = img(0x33353638);
+    expect(planFactoryRegions(for3588.file, for3588.i, 62e9, 'RK3588')).toHaveProperty('regions');
+    expect(planFactoryRegions(for3568.file, for3568.i, 15e9, 'RK3566')).toHaveProperty('regions');
+    expect(planFactoryRegions(for3568.file, for3568.i, 62e9, 'RK3588')).toEqual({ stop: 'This update.img is for RK3568, not RK3588.' });
+    expect(planFactoryRegions(for3588.file, for3588.i, 15e9, 'RK3566')).toEqual({ stop: 'This update.img is for RK3588, not RK3566.' });
+  });
   it('refuses another chip, another chip\'s loader, a partition image too large for its place, an RKAF alone', () => {
     const other = readUpdateImage(bytesSource(synthUpdateImg({ chip: 0x33353838 })));
     expect(planFactoryRegions(bytesSource(new Uint8Array(1)), other, null)).toEqual({ stop: 'This update.img is for RK3588, not RK3576.' });

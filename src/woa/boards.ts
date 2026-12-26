@@ -170,8 +170,11 @@ export interface WoaBoard {
   armbianSlot: boolean;
   /** How to get into MaskROM: a button, or two pads to short (with F4 in the firmware once it runs, where it runs). */
   maskromEntry: 'button' | 'pads';
-  /** Where the board maker publishes the factory images (update.img); none for boards without a factory restore. */
-  factoryPage?: { en: string; zh: string };
+  /**
+   * Where the board maker publishes its update.img; with it the board has the task "Write an update.img" (over
+   * MaskROM, onto the eMMC). `advancedOnly`: Simple mode does not offer the task on this board.
+   */
+  factoryPage?: { en: string; zh: string; advancedOnly?: true };
   /**
    * The factory system on an SD card (factory-card.ts): the boards whose BootROM starts a card when the eMMC
    * holds no bootloader. Not the TaishanPi 3M: with an erased eMMC its BootROM did not start a card that was
@@ -330,6 +333,10 @@ export const WOA_BOARDS: WoaBoard[] = [
     // install has not been run on the board yet.
     windowsTargets: ['emmc'],
     sdBoot: 'emmc-empty',
+    factoryPage: {
+      en: 'https://wiki.lckfb.com/en/tspi-rk3566/system-usage/img-download.html',
+      zh: 'https://wiki.lckfb.com/zh-hans/tspi-rk3566/img-download/img-download.html', advancedOnly: true,
+    },
     // The maker sells a variant without an eMMC that runs from a card, with its Linux images; not with Android.
     factoryCard: { page: { en: 'https://wiki.lckfb.com/zh-hans/tspi-rk3566/img-download/img-download.html', zh: 'https://wiki.lckfb.com/zh-hans/tspi-rk3566/img-download/img-download.html' }, android: false },
     // About 14.5 GB: the staged image and WinPE leave about 11 GB for the applied Windows (/Compact).
@@ -379,6 +386,10 @@ export const WOA_BOARDS: WoaBoard[] = [
     // (stage-scripts.ts); add the target when Windows has started from an NVMe drive on the board.
     windowsTargets: ['emmc'],
     sdBoot: 'emmc-empty',
+    factoryPage: {
+      en: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/finished-image.html',
+      zh: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/finished-image.html', advancedOnly: true,
+    },
     factoryCard: { page: { en: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/tf-card-launch.html', zh: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/tf-card-launch.html' }, android: true },
     // No /Compact (user decision 2026-12-19): 20 GiB while staged. A 28 GB eMMC, less the 16 MiB before
     // Windows and a 6 GB image with WinPE, leaves about 21.9 GB; after the install Windows takes the rest.

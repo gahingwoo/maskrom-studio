@@ -34,7 +34,8 @@ Linux.
 - [Windows and Armbian](docs/windows-and-armbian.md) on one board.
 - [Armbian](docs/armbian.md) on the eMMC, an SD card or a USB drive.
 - [UEFI firmware](docs/firmware.md): install, update and change its settings.
-- [The factory system](docs/factory.md) back on the eMMC, or on an SD card.
+- [A whole update.img](docs/factory.md), for example the maker's system, on the
+  eMMC, or the maker's system on an SD card.
 - [Partitions](docs/partitions.md): back up, write and erase.
 - [Repair Windows](docs/repair-windows.md) on the board: logs, drivers, SSH key.
 - [The boot log](docs/boot-log.md) from the board's serial port, and where the start stopped.

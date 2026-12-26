@@ -123,11 +123,11 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 |---|---|
 | 打不开 .txt 文件：“Package failed updates, dependency or conflict validation” | 从 Microsoft Store 安装“Windows 记事本” |
 | SSH 连不上 | 桌面 **Rockchip 工具**里的**修复 SSH**。没有这个文件夹时，以管理员身份在 PowerShell 里运行 `Set-NetFirewallRule -DisplayName 'OpenSSH Server (sshd)' -Profile Any` |
-| 恢复出厂系统后，开发板停在 MaskROM 模式 | [更新应用](https://github.com/gahingwoo/maskrom-studio/releases/latest)，再恢复一次 |
+| 刷入 update.img 后，开发板停在 MaskROM 模式 | [更新应用](https://github.com/gahingwoo/maskrom-studio/releases/latest)，再刷一次 |
 
 ## 恢复出厂系统
 
-见[出厂系统](factory.md)。
+见[刷入 update.img](factory.md)。
 
 ## 保存日志
 

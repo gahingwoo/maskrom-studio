@@ -10,8 +10,8 @@ maintainer: Ga Hing Woo <gahing@gahingwoo.com>
 description: |
   Install and restore systems and UEFI firmware on Rockchip boards over
   USB in Maskrom mode: Windows 11 23H2 on RK3576 boards without a USB
-  stick, edk2-rk3576 firmware writes and upgrades, Armbian or a factory
-  image. Downloads are checked against their published SHA-256.
+  stick, edk2-rk3576 firmware writes and upgrades, Armbian or an
+  update.img. Downloads are checked against their published SHA-256.
 # Earlier versions were packaged as woa-rk3576-imager: this one takes its place.
 replaces:
   - woa-rk3576-imager

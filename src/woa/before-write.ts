@@ -22,7 +22,7 @@ export function loaderModeJob(board: WoaBoard, kind: string, closed: boolean): L
     board: board.name, soc: board.soc, storage: board.spi ? STORAGES.spinor : STORAGES.emmc, closed,
     storageProblem: (bytes) => spiStorageProblem(board, bytes) ?? emmcStorageProblem(board, bytes),
     // rkdeveloptool writes a partition table (gpt) in MaskROM mode only; the same on every system.
-    needsMaskrom: kind === 'factory' ? 'a factory image brings its own partition table and boot loader' : null,
+    needsMaskrom: kind === 'factory' ? 'an update.img brings its own partition table and boot loader' : null,
   };
 }
 

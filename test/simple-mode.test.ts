@@ -61,8 +61,9 @@ describe('Simple mode boards', () => {
     expect(simpleTasks(b('rock4d'))).toEqual(['windows', 'armbian', 'uefi-keep']);
   });
 
-  it('offers the factory restore where Advanced mode does (eMMC boards with a factory image page)', () => {
-    for (const x of WOA_BOARDS) expect(simpleFactory(x), x.id).toBe(!!x.emmc && !!x.factoryPage);
+  it('offers an update.img on the TaishanPi 3M and the CM5-IO, not on the boards only Advanced mode has it for', () => {
+    for (const x of WOA_BOARDS) expect(simpleFactory(x), x.id).toBe(['tspi3m', 'cm5io'].includes(x.id));
+    expect(WOA_BOARDS.filter((x) => x.factoryPage).map((x) => x.id)).toEqual(['tspi3m', 'cm5io', 'tspi1m', 'tspi4m']);
   });
 
   it('has Windows, Armbian and both firmware writes on the TaishanPi 1M, as Advanced mode', () => {

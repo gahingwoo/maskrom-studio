@@ -30,7 +30,7 @@
 - 一块板上装 [Windows 和 Armbian](docs/zh-CN/windows-and-armbian.md)。
 - 把 [Armbian](docs/zh-CN/armbian.md) 装到 eMMC、SD 卡或 U 盘。
 - [UEFI 固件](docs/zh-CN/firmware.md)：安装、更新、修改设置。
-- 把[出厂系统](docs/zh-CN/factory.md)写回 eMMC，或做成 SD 卡。
+- 把完整的 [update.img](docs/zh-CN/factory.md)（例如出厂系统）刷入 eMMC，或把出厂系统做成 SD 卡。
 - [分区](docs/zh-CN/partitions.md)：备份、写入、清除。
 - [修复板子上的 Windows](docs/zh-CN/repair-windows.md)：日志、驱动、SSH 密钥。
 - 从串口读取[启动日志](docs/zh-CN/boot-log.md)，看启动停在哪一步。

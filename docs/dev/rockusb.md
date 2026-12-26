@@ -93,7 +93,8 @@ board and a list with one entry per function (`packaging/rockusb-app-test`). An 
 The TaishanPi 4M has `armbian` (the whole image over the eMMC) in the test build
 only. It uses the parts `windows-emmc` uses there: the pinned RK3588 loader, the
 USB ID 2207:350b, the size the board reports and the read-back of the first 32
-MiB with samples after it. To open it for everybody after a good run, put
+MiB with samples after it. The TaishanPi 3M, 4M and 1M have `factory` (an
+update.img) and `partitions` in the test build only. To open it for everybody after a good run, put
 `"armbian": ["tspi4m"]` under `open` in `catalog/windows-maskrom.json`.
 
 Every push of the branch builds the installer as a workflow artifact. Only a

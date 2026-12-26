@@ -47,9 +47,9 @@ export interface FactorySummary {
   bytes: number;
 }
 
-export function planFactoryRegions(file: ByteSource, img: UpdateImage, capacity: number | null):
+export function planFactoryRegions(file: ByteSource, img: UpdateImage, capacity: number | null, chip = 'RK3576'):
   { regions: Region[]; parameter: Uint8Array; summary: FactorySummary } | { stop: string } {
-  const p = planFactory(img, capacity);
+  const p = planFactory(img, capacity, chip);
   if ('stop' in p) return p;
   // The whole block with its checksums, before anything is written; never rkdeveloptool's "ul" (loader-block.ts).
   let block: Uint8Array;

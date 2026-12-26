@@ -29,6 +29,7 @@ export const MASKROM_FUNCTIONS = [
   'armbian',
   /** Armbian with the UEFI firmware kept. */
   'armbian-keep',
+  /** An update.img over the whole eMMC. */
   'factory',
   /**
    * Not a job but a state: a board in Rockchip's Loader mode is used for a job that is open, or sent to MaskROM mode
@@ -54,11 +55,12 @@ export const WINDOWS_OPEN: Open = {
 };
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
-/** What a test build opens. The factory image, the Partitions page and Loader mode are not in it before their own run on a board. */
+const LCKFB_BOARDS: readonly BoardId[] = ['tspi3m', 'tspi4m', 'tspi1m'];
+/** What a test build opens. Writing an update.img and the Partitions page are for the TaishanPi boards, whose maker tries them; Loader mode is open nowhere. */
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': RK3576_BOARDS,
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'],
-  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: [...RK3576_BOARDS, 'tspi4m'], 'armbian-keep': RK3576_BOARDS, factory: [], partitions: [], 'loader-mode': [], 'usb-drive': RK3576_BOARDS,
+  upgrade: RK3576_BOARDS, settings: RK3576_BOARDS, armbian: [...RK3576_BOARDS, 'tspi4m'], 'armbian-keep': RK3576_BOARDS, factory: LCKFB_BOARDS, partitions: LCKFB_BOARDS, 'loader-mode': [], 'usb-drive': RK3576_BOARDS,
 };
 
 /** `build`: a test build for the people with the boards; `dev`: everything on every board; null: neither. */

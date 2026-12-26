@@ -604,7 +604,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         loader, readHead: false, spotCheck: true, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES, before,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
-          const r = planFactoryRegions(file, pkg, p.capacity);
+          const r = planFactoryRegions(file, pkg, p.capacity, board.soc);
           if ('stop' in r) return r;
           // The partition table from parameter.txt, then the partitions, then the boot loader (restore-plan.ts), compared like them.
           before.push({ what: 'Writing the partition table', files: [{ name: 'parameter.txt', data: r.parameter }], args: ([f]) => ['gpt', f] });

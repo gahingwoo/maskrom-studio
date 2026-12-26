@@ -1,6 +1,6 @@
 // The TaishanPi 1M (RK3566) in the real app: Armbian over its whole eMMC, or
 // the UEFI firmware of quartz64_uefi. Advanced mode offers the board with
-// those tasks and Windows behind the firmware (no USB stick, UEFI settings, upgrade or factory image), Armbian
+// those tasks and Windows behind the firmware (no USB stick, UEFI settings or upgrade), Armbian
 // onto the eMMC only, the firmware's known limit, and the review shows its
 // own MaskROM steps (the GND and MSK pads). Simple mode has its card with
 // the same tasks: Windows, Armbian and the firmware's two writes. Then the jobs run through the WASM rkdeveloptool against a
@@ -61,7 +61,7 @@ try {
     note: await text(page, '#task-other-uefi'), armbian: await text(page, '#task-armbian'),
   };
   console.log(JSON.stringify(tasks, null, 2));
-  expect(tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && !tasks.factory, 'Windows, but no USB stick, upgrade, settings or factory task');
+  expect(tasks.windows && !tasks.stick && !tasks.upgrade && !tasks.settings && tasks.factory, 'Windows and an update.img, but no USB stick, upgrade or settings task');
   expect(tasks.uefi && tasks.keep && /UEFI firmware, whole image/.test(tasks.uefiText ?? '') && /keep the partitions/.test(tasks.keepText ?? ''), 'the two UEFI firmware writes are offered');
   expect(/3\.1in DSI screen/.test(tasks.limit ?? ''), 'the firmware\'s known limit is said');
   expect(/Windows goes behind the UEFI firmware/.test(tasks.note ?? '') && /quartz64_uefi/.test(tasks.note ?? '') && /sector 64/.test(tasks.note ?? '') && /Onto the eMMC \(replacing everything\), an SD card/.test(tasks.armbian ?? ''),

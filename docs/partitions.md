@@ -34,4 +34,4 @@ can be written, but not backed up or checked.
 - **Import a table** replaces it. Your data does not move with it. The
   `parameter.txt` needs the line `TYPE: GPT`. Not on the ROCK 4D.
 
-To write a whole `update.img`, see [factory system](factory.md).
+To write a whole `update.img`, see [Write an update.img](factory.md).

@@ -578,7 +578,7 @@ CI writes the test stores to a folder and reads them with
 real stores in `test/fixtures` were cleaned with
 `scripts/varstore/sanitize.py`.
 
-## Putting the board back: Armbian or a factory image
+## Armbian or an update.img over the whole eMMC
 
 Both replace everything on the eMMC, over MaskROM only.
 
@@ -610,8 +610,9 @@ hold that plus 1 GiB (no desktop) or 4 GiB (desktop) for the first-start
 resize (`minimumDiskBytes`); smaller drives are listed but disabled, and
 checked again after the download.
 
-**Factory image** (`src/woa/rkfw.ts`). The app does not
-download vendor images. It reads the RKFW header (chip "6753" = RK3576),
+**update.img** (`src/woa/rkfw.ts`, task id `factory`). The app does not
+download vendor images. It reads the RKFW header (chip "6753" = RK3576; one for
+the RK3568 is taken for the RK3566),
 the RKBOOT loader inside (its chip too), the RKAF archive and parameter.txt,
 refuses another chip, a part larger than its partition or past the file
 end, and checks the appended MD5. This rkdeveloptool has no `uf`, so the
@@ -627,7 +628,7 @@ differing sample is reported, not a failure.
 
 ## A copy before the eMMC's start is replaced
 
-Every MaskROM eMMC write except the upgrade (Armbian, factory image, both
+Every MaskROM eMMC write except the upgrade (Armbian, update.img, both
 firmware writes, staged and PC-built Windows) first runs
 `src/woa/pre-write-backup.ts`: it reads sectors 0..33 and, when the eMMC
 holds edk2-rk3576, its nvdata slot found from that firmware's FIT (43648,
@@ -683,7 +684,7 @@ is written MaskROM; "Maskrom" only in the product name and code identifiers.
 | flashing mode / MaskROM mode | 刷机模式（MaskROM） | Simple mode says "flashing mode" with a help popover; Advanced says "MaskROM mode"; both where it first appears |
 | built-in storage | 板载存储 | Simple mode; Advanced says eMMC |
 | boot firmware / UEFI firmware | 启动固件 / UEFI 固件 | Simple / Advanced |
-| factory system package (update.img) | 原厂系统包（update.img） | |
+| write an update.img | 刷入 update.img | the task; the system in it may be the maker's or the user's own |
 | image | 映像 | never 镜像 |
 | loader | 引导组件 | |
 | Windows build | 内部版本号 | as Microsoft's Chinese |
