@@ -61,6 +61,9 @@ async function make() {
   }
   await app.loadDriverReleases(app.WINPE_REPO, fetchFn);
   await app.tierRelease(app.CHARSIU_REPO, 'stable', fetchFn);
+  const rt = await app.tierRelease(app.TOOLS_REPO, 'stable', fetchFn);
+  const tools = app.toolsRelease(rt.rel, rt.sums);
+  if (typeof tools === 'string') throw new Error(`rockchip-tools: ${tools}`);
   for (const b of app.WOA_BOARDS) {
     if (!b.otherUefi) continue;
     const list = await (await fetchFn(`https://api.github.com/repos/${b.otherUefi.repo}/releases?per_page=50`)).json();

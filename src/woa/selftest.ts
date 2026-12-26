@@ -209,7 +209,7 @@ if (-not $Now -and -not $Console) {
   for ($i = 0; $i -lt 60 -and $gone.Count -and -not (@('wifi-firmware', 'driver-firmware') | Where-Object { (StepState $_) -in 'waiting', 'failed', 'gave-up' }); $i++) { Start-Sleep -Seconds 5; $gone = @(MissingFirmware) }
 }
 $fixWifi = ''
-if (Test-Path (Join-Path $env:WINDIR 'Setup\\Scripts\\${WIFI_FIX_SCRIPT}')) { $fixWifi = T ' For Wi-Fi, "Fix Wi-Fi" in the "${DESKTOP_FOLDER.en}" folder on the desktop does it at once.' ' Wi-Fi 也可以马上用桌面“${DESKTOP_FOLDER['zh-CN']}”文件夹里的“修复 Wi-Fi”解决。' }
+if (Test-Path (Join-Path $env:WINDIR 'Setup\\Scripts\\${WIFI_FIX_SCRIPT}')) { $fixWifi = T ' For Wi-Fi, "Fix Wi-Fi" in "${DESKTOP_FOLDER.en}" on the desktop does it at once.' ' Wi-Fi 也可以马上用桌面“${DESKTOP_FOLDER['zh-CN']}”里的“修复 Wi-Fi”解决。' }
 if ($gone.Count) {
   $names = ($gone | ForEach-Object { Split-Path $_.File -Leaf }) -join ', '
   $problems.Add((T "Firmware files are missing, so Wi-Fi, Bluetooth or the GPU do not work: $names. Connect a network cable with internet access; Windows downloads them and restarts once.$fixWifi" "缺少固件文件，Wi-Fi、蓝牙或 GPU 无法工作：$names。请插上能上网的网线，Windows 会自动下载并重启一次。$fixWifi"))

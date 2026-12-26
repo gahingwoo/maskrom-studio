@@ -78,7 +78,7 @@ import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '.
 import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
-import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, WINPE_REPO, winpeRelease, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
+import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, TOOLS_REPO, toolsForEveryBoard, toolsRelease, WINPE_REPO, winpeRelease, type ReleaseAsset, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
@@ -248,6 +248,7 @@ let winpe: WinpeRelease | null = null;
 interface Tier { asked: Channel; used: Channel; label: string; commit: string | null }
 let firmwareTier: Tier | null = null;
 let winpeTier: Tier | null = null;
+let toolsProgram: ReleaseAsset | null = null;
 /** Charsiu Desktop's installer: its stable release's, else the pin (charsiu-desktop.ts). */
 let charsiuInstaller: CharsiuInstaller | null = null;
 /** The woa-rk3576 releases with a driver package (driver-releases.ts), and their drivers.tsv by ref. */
@@ -388,6 +389,17 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       lists.winpe = loaded(WINPE_REPO, faultOf(e));
     }
   }
+  // The program has its own releases, newest whatever the channel. Without it the older bundle of the woa-rockchip
+  // release is installed, which is only for the RK3576; with the made-up releases nothing is asked.
+  if (!FAKE_RELEASES && (!toolsProgram || force)) {
+    let found: ReleaseAsset | string;
+    try {
+      const { rel, sums } = await tierRelease(TOOLS_REPO, 'stable', fetchFn);
+      found = toolsRelease(rel, sums);
+    } catch (e) { found = (e as Error).message; }
+    if (typeof found === 'string') console.log(`Rockchip Tools: the bundle of the woa-rockchip release (${found})`);
+    toolsProgram = typeof found === 'string' ? null : found;
+  }
   // The newest release with each such board's image, whatever the channel: these projects have no tiers.
   if (!FAKE_RELEASES && (!otherUefi || force || Object.values(lists.uefi).some((x) => x.failed))) {
     const got: Partial<Record<BoardId, OtherUefiRelease>> = {};
@@ -432,7 +444,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       tier: firmwareTier!,
     } : null,
     winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!,
-      tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size } : null,
+      tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size, everyBoard: toolsForEveryBoard(toolsAsset()!.file) } : null,
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
@@ -1200,7 +1212,7 @@ async function driverFiles(token: string): Promise<Array<{ path: string; data: U
 }
 
 /**
- * The Rockchip Tools bundle: the woa-rockchip release's rockchip-tools-arm64*.zip,
+ * Rockchip Tools: the program of its own newest release, else the woa-rockchip release's rockchip-tools-arm64*.zip,
  * or in an unpackaged run, for testing a build not yet released, WOA_IMAGER_RK3576_TOOLS_URL with
  * _SHA256 and _SIZE (e.g. the CI artifact's zip put somewhere reachable).
  */
@@ -1209,14 +1221,14 @@ function toolsAsset(): { file: string; url: string; size: number; sha256: string
   const sha = process.env.WOA_IMAGER_RK3576_TOOLS_SHA256;
   const size = Number(process.env.WOA_IMAGER_RK3576_TOOLS_SIZE);
   if (url && sha && /^[0-9a-f]{64}$/i.test(sha) && size > 0) return { file: 'rk3576-tools-arm64.zip', url, size, sha256: sha.toLowerCase() };
-  return winpe?.tools ?? null;
+  return toolsProgram ?? winpe?.tools ?? null;
 }
 
 /** The bundle, checked against its SHA-256, as files under rk3576-tools/ (the folder holding offline-install.cmd). */
 async function toolsFiles(wc: WebContents, signal: AbortSignal): Promise<Array<{ path: string; data: Uint8Array }>> {
   const a = toolsAsset();
-  if (!a) throw new Error('The woa-rockchip release has no Rockchip Tools bundle. Turn the Rockchip Tools off, or try again later.');
-  const zip = await fetchListed(toolsAsset, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
+  if (!a) throw new Error('No release of Rockchip Tools was found. Turn the Rockchip Tools off, or try again later.');
+  const zip = await fetchListed(toolsAsset, 'The release of Rockchip Tools could not be read again.', (p) => sendProgress(wc, p), signal);
   const entries = await heavy('unzip', { zip });
   const marker = entries.find((e) => /(^|\/)offline-install\.cmd$/i.test(e.path));
   if (!marker) throw new Error('The Rockchip Tools bundle has no offline-install.cmd.');

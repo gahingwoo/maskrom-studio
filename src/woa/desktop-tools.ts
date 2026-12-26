@@ -167,6 +167,8 @@ $Ps = Join-Path $env:WINDIR 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'
 $Desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
 if ($Lang -eq 'zh-CN') { $Name = ${q(DESKTOP_FOLDER['zh-CN'])} } else { $Name = ${q(DESKTOP_FOLDER.en)} }
 $Folder = Join-Path $Desktop $Name
+# The program Rockchip Tools has all of this in its window, and its own shortcut: no folder beside it.
+if (Test-Path (Join-Path $Rk 'app.json')) { Write-Output 'desktop folder: not made, Rockchip Tools is installed'; exit 0 }
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 $Shell = New-Object -ComObject WScript.Shell
 function Lnk([string]$name, [string]$target, [string]$arguments, [string]$desc) {

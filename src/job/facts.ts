@@ -148,7 +148,7 @@ export function facts(c: Choices, w: World) {
   const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers;
   const noPackage = !!releases?.driversNeeded && !packageThere;
   const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
-  const toolsThere = !!releases?.winpe?.tools && board?.soc === 'RK3576';
+  const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576');
   const charsiuThere = !!releases?.charsiu && !!board?.npu;
   const skipSetup = c.skipSetup && advanced;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);

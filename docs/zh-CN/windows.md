@@ -95,10 +95,12 @@ Windows 装在 eMMC 上，NVMe 硬盘可以放文件。
 
 - 桌面显示“测试模式”是正常的，不要关闭测试签名。
 - Windows 会自检一次，有问题时才会提示。
-- 桌面上的 **Rockchip 工具**文件夹里有**自检**、**收集诊断信息**、**修复 SSH** 和驱动说明。驱动包版本高于 0.8.3 时，还有**修复 Wi-Fi**。
+- 桌面上的 **Rockchip 工具**可以更新驱动和固件、查看温度、运行自检，还有**修复 Wi-Fi** 和**修复 SSH**。如果安装时没选它，桌面上会有一个同名文件夹，里面是自检和修复。
 - 泰山派 3M：Windows 启动之后不要按 RECOVERY 键。它在 Windows 里是电源键，旧固件下短按就会关机。[详见](no-start.md#4-板子自己关机了)。
 
 ## 更新驱动
+
+用桌面上的 **Rockchip 工具**：打开**更新**页，点**全部更新**，然后重启。手动更新：
 
 1. 插上网线。在开发板上从[最新版本](https://github.com/gahingwoo/woa-rockchip/releases/latest)下载驱动包 `rockchip-drivers-arm64-版本号.zip`，并解压。
 2. 在解压出的文件夹里，以管理员身份打开命令提示符，运行下面的命令。把 `tspi3m` 换成你的开发板（`cm5io`、`rock4d`、`tspi1m`、`tspi3m`、`tspi4m`）：

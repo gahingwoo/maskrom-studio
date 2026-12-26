@@ -123,15 +123,18 @@ Advanced mode has more:
 - "Test Mode" on the desktop is normal. Leave test signing on.
 - Windows tests its devices once. You see a message only if something needs a
   look.
-- The folder **Rockchip Tools** has
-  **Self-test**, **Collect diagnostics**, **Fix SSH** and help with drivers.
-  With a driver package later than 0.8.3 it also has **Fix Wi-Fi**.
+- **Rockchip Tools** on the desktop updates drivers and firmware, shows the
+  temperatures, runs the self-test, and has **Fix Wi-Fi** and **Fix SSH**. If
+  you left it out, a folder with that name has the repairs and the self-test.
 - TaishanPi 3M: do not press the RECOVERY key after Windows has started. It is
   the power button of Windows, and with older firmware a short press shuts
   Windows down.
   [More](no-start.md#4-the-board-switched-off).
 
 ## Update the drivers
+
+With **Rockchip Tools** on the desktop: the page **Updates**, **Update all**,
+then restart. By hand:
 
 1. Connect a network cable. Download the driver package
    `rockchip-drivers-arm64-VERSION.zip` from the

@@ -102,7 +102,7 @@ describe('first-desktop self-test', () => {
   it('sends a board without working Wi-Fi to the Fix Wi-Fi shortcut, when it is there', () => {
     expect(ps).toContain("if (Test-Path (Join-Path $env:WINDIR 'Setup\\Scripts\\woa-wifi-fix.ps1')) { $fixWifi = T");
     expect(ps).toContain('"Fix Wi-Fi" in the "Rockchip Tools" folder');
-    expect(ps).toContain('“Rockchip 工具”文件夹里的“修复 Wi-Fi”');
+    expect(ps).toContain('“Rockchip 工具”里的“修复 Wi-Fi”');
     expect(ps).toContain('restarts once.$fixWifi"');
     expect(ps).toContain("if ($id -match '^(SD\\\\VID_02D0|PCI\\\\VEN_10EC&DEV_B852)') { $wifiBad = $true }");
   });

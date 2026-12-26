@@ -13,6 +13,7 @@ import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures 
 
 export const FIRMWARE_REPO = 'gahingwoo/edk2-rk3576';
 export const WINPE_REPO = 'gahingwoo/woa-rockchip';
+export const TOOLS_REPO = 'gahingwoo/rockchip-tools';
 
 export interface ReleaseAsset {
   file: string;
@@ -143,6 +144,17 @@ export interface WinpeRelease {
 
 /** The RK3576 tools bundle's asset name. */
 export const TOOLS_ASSET = /^(rockchip|rk3576)-tools-arm64.*\.zip$/;
+/** The Rockchip Tools program's asset name (its docs/offline-install.md): for every board, unlike the bundle above. */
+export const TOOLS_PROGRAM_ASSET = /^rockchip-tools-\d+\.\d+\.\d+-windows-arm64\.zip$/;
+/** Whether this file is the program, which has something for every board; the older bundle is only for the RK3576. */
+export const toolsForEveryBoard = (file: string): boolean => TOOLS_PROGRAM_ASSET.test(file);
+
+/** The program of a rockchip-tools release, or what is missing. */
+export function toolsRelease(rel: GithubRelease, sums: Map<string, string>): ReleaseAsset | string {
+  const name = rel.assets.map((a) => a.name).find(toolsForEveryBoard);
+  return name ? releaseAsset(rel, sums, name) : `${rel.tag_name} has no rockchip-tools-*-windows-arm64.zip`;
+}
+
 /** The WinPE image's asset name, old and new, as DRIVERS_ASSET. */
 export const WINPE_ASSET = /^woa-(rockchip|rk3576)-winpe-.*\.img\.xz$/;
 

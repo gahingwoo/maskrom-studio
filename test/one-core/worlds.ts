@@ -41,7 +41,7 @@ function releases(id: WorldId): Releases {
       features: { from: 'release', boards: Object.fromEntries(WOA_BOARDS.filter((b) => b.firmwareStorage).map((b) => [b.id, { firmwareVersion: null,
         features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, k === off ? { built: false } : k === 'secureBoot' ? { built: true, default: 'off' } : { built: true }]).concat([['usbDiskWrite', off === 'usbDiskWrite' ? { built: false } : { built: true, request: 2 }]] as never)) }])) },
     },
-    winpe: missing ? null : { tag: '0.8.1', url: null, file: 'woa-winpe-0.8.1.img.xz', size: 352252908, tier: tier('0.8.1'), tools: { file: 'tools.zip', size: 2000000 },
+    winpe: missing ? null : { tag: '0.8.1', url: null, file: 'woa-winpe-0.8.1.img.xz', size: 352252908, tier: tier('0.8.1'), tools: { file: 'tools.zip', size: 2000000, everyBoard: false },
       drivers: id === 'no-package' ? null : { file: 'drivers-0.8.1.zip', size: 80000000 } },
     charsiu: { tag: '0.3.1', file: 'charsiu.exe', size: 90000000 },
     driverReleases: missing || id === 'no-package' ? [] : [
