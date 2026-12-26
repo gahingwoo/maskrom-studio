@@ -28,8 +28,15 @@ async function main() {
   const selection = selectPackage(unzip(zip, inflate), board.id as BoardId, build);
   const got = [];
   for (const f of wantedFirmware(board.id, selection)) {
-    const data = new Uint8Array(await (await fetch(f.url)).arrayBuffer());
-    if (sha(data) !== f.sha256 || data.length !== f.size) throw new Error(`${f.url}: not the pinned file`);
+    // GitHub's file host refuses a runner now and then; what comes then is not the file.
+    let data = new Uint8Array(), said = '';
+    for (let n = 0; n < 5 && (sha(data) !== f.sha256 || data.length !== f.size); n++) {
+      if (n) await new Promise((r) => setTimeout(r, 10_000 * n));
+      const r = await fetch(f.url);
+      said = `HTTP ${r.status}`;
+      data = new Uint8Array(await r.arrayBuffer());
+    }
+    if (sha(data) !== f.sha256 || data.length !== f.size) throw new Error(`${f.url}: not the pinned file (${said}, ${data.length} bytes)`);
     got.push({ file: f, data });
   }
   const files = [...selection.files,
