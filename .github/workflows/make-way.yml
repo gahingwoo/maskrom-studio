@@ -11,11 +11,14 @@ on:
     types: [requested, completed]
 
 permissions:
-  actions: write
   contents: read
 
 jobs:
   make-way:
+    # Stops and starts runs of other workflows.
+    permissions:
+      actions: write
+      contents: read
     if: >-
       github.event_name == 'push' ||
       (github.event.action == 'requested' && !startsWith(github.event.workflow_run.head_branch, 'v')) ||
