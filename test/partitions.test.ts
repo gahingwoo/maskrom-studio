@@ -24,6 +24,7 @@ import { woaBoard } from '../src/woa/boards';
 import { hitZones, rangeProblem, sectorNumber } from '../src/partitions/areas';
 import { fileProblem, fileWarnings, recognise } from '../src/partitions/content';
 import { runPartsJob, type Answer, type PartsJob, type PartsPlan, type PartsResult, type Shown } from '../src/partitions/job';
+import { matchFiles, partitionFor } from '../src/partitions/match';
 import { isBackupHeader, parameterProblem, planTable, readTable, toParameter } from '../src/partitions/table';
 
 const MiB = 1 << 20;
@@ -122,6 +123,15 @@ describe('contents, files and named areas', () => {
     expect(fileWarnings({ kind: 'android', name: 'boot.img' }, 'zero', 'boot_a', ['boot_b'])).toEqual([]);
     expect(fileWarnings({ kind: 'disk', name: 'Armbian.img' }, 'ext', 'rootfs', [])).toEqual(['disk']);
   });
+  it('finds the partition of a file by its name, and leaves what is not certain to the person', () => {
+    const list = ['uboot', 'misc', 'boot', 'vendor_boot', 'boot_a', 'boot_b', 'rootfs', '', 'Basic data partition'].map((name, i) => ({ name, index: i + 1 }));
+    const to = (f: string) => { const i = partitionFor(f, list); return i === null ? null : list[i - 1].name; };
+    expect([to('boot.img'), to('BOOT.IMG'), to('uboot.img'), to('vendor_boot.img'), to('boot_a.img'), to('rk3588-rootfs-v2.ext4'), to('tspi3m-boot-20261225-101500.img')])
+      .toEqual(['boot', 'boot', 'uboot', 'vendor_boot', 'boot_a', 'rootfs', 'boot']);
+    expect([to('parameter.txt'), to('MiniLoaderAll.bin'), to('reboot.img'), to('update.img'), to('boot-misc.img')]).toEqual([null, null, null, null, null]);
+    expect(matchFiles(['boot.img', 'rootfs.img', 'x.img'], list)).toEqual([3, 7, null]);
+    expect(matchFiles(['boot.img', 'my-boot.img', 'misc.img'], list)).toEqual([null, null, 2]);
+  });
   it('reads sector numbers and checks ranges', () => {
     expect([sectorNumber('0x2000'), sectorNumber(' 8192 '), sectorNumber('8k'), sectorNumber('-1'), sectorNumber('')]).toEqual([8192, 8192, null, null, null]);
     expect([rangeProblem(0, 10, 10), rangeProblem(1, 10, 10), rangeProblem(1, 0, 10), rangeProblem(null, 1, 10)]).toEqual([null, 'end', 'none', 'number']);
@@ -157,14 +167,14 @@ const viaRockusb = (o: Partial<Options> = {}): Rig => {
 
 const YES: Answer = { ok: true, zones: true, backup: false };
 interface Ran { r: PartsResult; plan: PartsPlan | null; saved: Uint8Array; kept: string[]; stages: string[] }
-async function run(rig: Rig, job: PartsJob, o: { file?: Uint8Array; answer?: Answer | ((p: PartsPlan) => Answer); keep?: string; diskFull?: boolean; pid?: number } = {}): Promise<Ran> {
+async function run(rig: Rig, job: PartsJob, o: { file?: Uint8Array; files?: Uint8Array[]; answer?: Answer | ((p: PartsPlan) => Answer); keep?: string; diskFull?: boolean; pid?: number } = {}): Promise<Ran> {
   let plan: PartsPlan | null = null;
   const saved: Uint8Array[] = [];
   const kept: string[] = [];
   const stages: string[] = [];
   const r = await runPartsJob(await rig.runner(o.pid), job, {
     loader: syntheticLoader(), random: rand, reconnectTimeout: 8000, afterLoaderMs: 400,
-    ...(o.file ? { source: bytesSource(o.file) } : {}),
+    ...(o.file ? { sources: [bytesSource(o.file)] } : o.files ? { sources: o.files.map((f) => bytesSource(f)) } : {}),
     keep: async (files) => { kept.push(...files.map((f) => f.name)); return o.keep ? { path: null, error: o.keep } : { path: '/kept' }; },
     confirm: async (p) => { plan = p; return typeof o.answer === 'function' ? o.answer(p) : o.answer ?? YES; },
     save: async (d) => { if (o.diskFull) return 'no space left.'; saved.push(d.slice()); return null; },
@@ -296,6 +306,41 @@ describe.each(WAYS)('jobs through %s', (_way, make) => {
     await add(() => run(rig, { kind: 'erase', boardId: 'tspi3m', shown: { ...shown, head: other }, area: part('oem'), quick: false }), /is not the one shown/);
     await add(() => run(rig, { kind: 'write', boardId: 'tspi4m', shown, area: part('oem'), fileName: 'a' }, { file, pid: 0x350b }), /USB ID 2207:350e, the chosen one 2207:350b/);
     for (const [p, why] of cases) { const x = await p; expect(x.r, String(why)).toMatchObject({ ok: false, reason: expect.stringMatching(why) }); expect(x.r).not.toHaveProperty('partly'); }
+    expect(rig.writes()).toBe(0);
+  });
+
+  it('writes several files to their partitions in one run, the boot loader last, and touches nothing else', async () => {
+    const rig = factory(make());
+    const { shown } = await shownOf(rig);
+    const want = image(rig).slice();
+    const uboot = new Uint8Array(4096).fill(0x11), boot = new Uint8Array(MiB).fill(0x22), oem = new Uint8Array(1000).fill(0x33);
+    // In the order the person chose them; the plan has the order of the storage.
+    const items = [{ area: part('oem'), fileName: 'oem.img' }, { area: part('uboot'), fileName: 'uboot.img' }, { area: part('boot'), fileName: 'kernel.img' }];
+    const w = await run(rig, { kind: 'files', boardId: 'tspi3m', shown, items }, { files: [oem, uboot, boot] });
+    expect(w.r).toMatchObject({ ok: true, written: 4096 + MiB + 1024, compared: 4096 + MiB + 1024 });
+    expect(w.plan!.items.map((x) => [x.area.name, x.file.name, x.bytes, x.compared])).toEqual([['uboot', 'uboot.img', 4096, 4096], ['boot', 'kernel.img', MiB, MiB], ['oem', 'oem.img', 1024, 1024]]);
+    expect(w.plan).toMatchObject({ kind: 'files', area: null, backup: null, bytes: 4096 + MiB + 1024 });
+    expect(w.plan!.zones.map((z) => z.name)).toEqual(['uboot']);
+    expect(w.kept).toEqual(['gpt-sectors-0-33.bin']);
+    want.set(uboot, 0x4000 * 512); want.set(boot, 0x6800 * 512); want.fill(0, 0x8800 * 512, 0x8800 * 512 + 1024); want.set(oem, 0x8800 * 512);
+    expect(sha(image(rig))).toBe(sha(want));
+  });
+  it('several files: one that is wrong stops all of them before anything is written', async () => {
+    const rig = factory(make());
+    const { shown } = await shownOf(rig);
+    const ok = new Uint8Array(4096).fill(1), both = [{ area: part('boot'), fileName: 'boot.img' }, { area: part('oem'), fileName: 'oem.img' }];
+    const go = (items: typeof both, files: Uint8Array[], answer: Answer = YES) => run(rig, { kind: 'files', boardId: 'tspi3m', shown, items }, { files, answer });
+    const why = async (r: Promise<Ran>) => { const x = (await r).r; return x.ok ? '' : x.reason; };
+    expect(await why(go(both, [ok, new Uint8Array(2 * MiB + 1).fill(1)]))).toMatch(/partition oem has 2097152/);
+    expect(await why(go(both, [ok, enc('RKFW a whole package')]))).toMatch(/oem\.img cannot be written/);
+    expect(await why(go(both, [ok]))).toMatch(/Choose the file again/);
+    expect(await why(go([], []))).toMatch(/Choose the file again/);
+    expect(await why(go([both[0], { ...both[0], fileName: 'other.img' }], [ok, ok]))).toMatch(/Two of the files go to the same place/);
+    expect(await why(go([both[0], { area: { ...part('oem'), firstLba: 0x8000 }, fileName: 'oem.img' }], [ok, ok]))).toMatch(/no such partition/);
+    expect(await why(go([both[0], { area: { firstLba: 0, sectors: 100, name: null } as never, fileName: 'x' }], [ok, ok]))).toMatch(/hold the partition table/);
+    expect(await why(go([both[0], { area: part('uboot'), fileName: 'uboot.img' }], [ok, ok], { ...YES, zones: false }))).toMatch(/areas named were not confirmed/);
+    expect(await why(go(both, [ok, ok], { ...YES, ok: false }))).toMatch(/^Stopped before writing/);
+    expect(await why(go(both, [ok, ok], { ...YES, backup: true }))).toMatch(/cannot be backed up/);
     expect(rig.writes()).toBe(0);
   });
 

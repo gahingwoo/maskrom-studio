@@ -19,7 +19,7 @@ export interface PartsOn {
 }
 
 /** `backup`: the token of the opened backup file (a backup job; a write opens its own with the confirmation). */
-export function runParts(board: WoaBoard, job: PartsJob, on: PartsOn, o: { file?: { url: string; size: number }; backup?: string } = {}): PartsRun {
+export function runParts(board: WoaBoard, job: PartsJob, on: PartsOn, o: { files?: Array<{ url: string; size: number }>; backup?: string } = {}): PartsRun {
   let worker: Worker | null = null;
   let token = o.backup ?? null;
   let ended = false;
@@ -63,7 +63,7 @@ export function runParts(board: WoaBoard, job: PartsJob, on: PartsOn, o: { file?
     worker.onerror = (e) => failed(new Error(e.message || 'The MaskROM writer stopped.'));
     const at = (p: string) => new URL(p, document.baseURI).href;
     startWorker(worker, { type: 'parts-start', job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode,
-      ...(o.file ? { file: o.file } : {}) } satisfies PartsRequest);
+      ...(o.files ? { files: o.files } : {}) } satisfies PartsRequest);
   })().catch(failed);
   return {
     done,

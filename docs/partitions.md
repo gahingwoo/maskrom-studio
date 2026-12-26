@@ -25,6 +25,17 @@ For people who know which partition they want to change. Linux and macOS.
    sure.
 5. When you are done, click **Restart the board**.
 
+## Write several files at once
+
+1. Choose **Several files at once**, then **Choose files**, or drop them on the
+   page. Each file goes to the partition its name has: `boot.img` to `boot`.
+   Change the partition where it is wrong.
+2. Click **Write the files**. One question lists every file and where it goes.
+   What is there now is not saved: back it up first if you need it.
+
+The next time the page offers the same files again, from where they are. **Use
+these files again** reads them anew, so a new build with the same name is taken.
+
 Most boards can be read only up to 32 MiB from the start. What lies behind that
 can be written, but not backed up or checked.
 

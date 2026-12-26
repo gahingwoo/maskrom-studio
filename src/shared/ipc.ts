@@ -233,6 +233,11 @@ export interface PartitionFile {
   checked: boolean;
 }
 
+/** One of several files for the Partitions page that could not be taken, and why. */
+export interface PartitionFileFault { name: string; error: string }
+/** A file written with others the last time, offered again: its name, the partition it went to, and whether it is still there. */
+export interface LastPartitionFile { name: string; part: string; there: boolean }
+
 export interface DriverFolder { token: string; name: string; files: number; bytes: number; infs: number }
 
 export interface BoardHereInfo {
@@ -423,6 +428,14 @@ export interface ImagerApi {
   /** A kept copy (change.undo) or a public SSH key the person picks; null when the dialog was closed. */
   repairPick(what: 'copy' | 'key'): Promise<{ data: Uint8Array } | { error: string } | null>;
   pickPartitionFile(file?: File): Promise<PartitionFile | { error: string } | null>;
+  /** Several files at once, each checked as a single one is; null when the dialog was closed. */
+  pickPartitionFiles(files?: File[]): Promise<Array<PartitionFile | PartitionFileFault> | { error: string } | null>;
+  /** The files written together the last time on this board. Only named; nothing is read before the next one. */
+  lastPartitionFiles(board: BoardId): Promise<LastPartitionFile[]>;
+  /** Takes them again, each looked at and checked anew. */
+  takeLastPartitionFiles(board: BoardId): Promise<Array<(PartitionFile | PartitionFileFault) & { part: string }> | { error: string }>;
+  /** Keeps where these chosen files are, for the next start; an empty list forgets them. */
+  keepPartitionFiles(board: BoardId, files: Array<{ token: string; part: string }>): Promise<void>;
   servePartitionFile(token: string): Promise<Served | { error: string }>;
   /** Choose a partition table: a saved GPT or a parameter.txt, of at most 1 MiB. */
   pickTable(file?: File): Promise<{ name: string; data: Uint8Array } | { error: string } | null>;

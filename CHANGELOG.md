@@ -16,6 +16,10 @@ New:
   cannot be read, the older bundle is installed as before.
 - Type to the board under the boot log: a line for commands, with Enter, Ctrl+C
   and other keys. Passwords are hidden and not kept.
+- Partitions page: **Several files at once**. Choose or drop them together; each
+  goes to the partition with its name, and you can change that. One question
+  lists them all. The next time the same files are offered again:
+  [Partitions](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/partitions.md#write-several-files-at-once).
 - An assistant, or the command line with `maskrom-studio serial send`, may send
   to the board after you allow it. The app asks you for each line, or only for
   those that are not plainly harmless, and "Stop sending" ends it at once:

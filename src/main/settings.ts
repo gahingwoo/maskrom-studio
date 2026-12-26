@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AppRelease } from '../shared/update';
 import { isChannel, type Channel } from '../shared/channel';
+import { cleanKeptFiles, type KeptFiles } from './partition-files';
 
 export interface Settings {
   /** Look for a newer version of the app, at most once a day. */
@@ -22,9 +23,11 @@ export interface Settings {
   assistant: boolean;
   /** The newer release the last check found, repeated at the next start. */
   knownRelease: AppRelease | null;
+  /** The Partitions page: where the files written together the last time are, for each board. Never sent to the page. */
+  partitionFiles: KeptFiles;
 }
 
-const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', assistant: false, knownRelease: null };
+const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', assistant: false, knownRelease: null, partitionFiles: {} };
 
 function file(): string {
   return join(app.getPath('userData'), 'settings.json');
@@ -48,6 +51,7 @@ export function loadSettings(): Settings {
       assistant: raw.assistant === true,
       knownRelease: raw.knownRelease && typeof raw.knownRelease.tag_name === 'string' && typeof raw.knownRelease.html_url === 'string'
         && Array.isArray(raw.knownRelease.assets) ? raw.knownRelease : null,
+      partitionFiles: cleanKeptFiles(raw.partitionFiles),
     };
   } catch {
     return { ...DEFAULTS };

@@ -18,7 +18,7 @@ import { hitZones, rangeProblem, sectorNumber, type Area, type Zone } from '../p
 import { fileProblem, recognise, type Content as Found } from '../partitions/content';
 import { QUICK_BYTES, type BoardRead, type PartsJob, type PartsPlan, type PartsResult } from '../partitions/job';
 import { parameterProblem, toParameter } from '../partitions/table';
-import type { WoaBoard } from '../woa/boards';
+import type { BoardId, WoaBoard } from '../woa/boards';
 import { SECTOR } from '../woa/gpt';
 import { api } from './common';
 import { ReportLink } from './external';
@@ -29,6 +29,7 @@ import { PickFile } from './pick-file';
 import { MaskromLive } from './maskrom-live';
 import { ReadySteps } from './ready-steps';
 import { runParts, type PartsRun } from './partitions-client';
+import { areaOf, partName, PlannedFiles, rowProblem, SeveralFiles, type FileRow } from './partition-files';
 
 type Action = 'backup' | 'write' | 'erase';
 interface Busy { title: string; stage: string; percent: number | null; note?: string; plan: PartsPlan | null; writing: boolean }
@@ -61,7 +62,7 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
   const [backup, setBackup] = useState(plan.backup !== null);
   const keyOf = (z: Zone) => `${z.id}-${z.firstLba}`;
   const all = plan.zones.every((z) => ticked.includes(keyOf(z)));
-  const target = plan.kind === 'import' ? t('parts.target.table') : plan.area!.name ? t('parts.target.part', { name: plan.area!.name }) : t('parts.target.range');
+  const target = plan.kind === 'import' ? t('parts.target.table') : plan.kind === 'files' ? t('parts.target.files', { n: plan.items.length }) : plan.area!.name ? t('parts.target.part', { name: plan.area!.name }) : t('parts.target.range');
   const changes = plan.changes.map((c) => t(`parts.change.${c.what}`, { name: c.name, first: c.firstLba, size: formatBytes(c.sectors * SECTOR) }));
   return (
     <Card id="parts-confirm">
@@ -74,10 +75,11 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
             ...(plan.now ? [[t('parts.row.now'), found(plan.now)] as [string, string]] : []),
             ...(plan.touched.length ? [[t('parts.row.touched'), plan.touched.join(', ')] as [string, string]] : []),
             ...(plan.file ? [[t('parts.row.file'), plan.kind === 'import' ? plan.file.name : t('parts.file.what', { name: plan.file.name, size: formatBytes(plan.file.size), what: found(plan.file.content) })] as [string, string]] : []),
-            [t('confirm.write'), t(plan.kind === 'erase' ? 'parts.zeros' : plan.kind === 'import' ? 'parts.bytes.table'
+            [t('confirm.write'), t(plan.kind === 'erase' ? 'parts.zeros' : plan.kind === 'import' ? 'parts.bytes.table' : plan.kind === 'files' ? 'parts.bytes.files'
               : plan.area!.name && plan.bytes < plan.area!.sectors * SECTOR ? 'parts.bytes.rest' : 'parts.bytes', { size: formatBytes(plan.bytes) })],
             [t('review.checked'), t(plan.compared === plan.bytes ? 'parts.check.all' : plan.kind === 'import' ? 'parts.check.table' : plan.compared === 0 ? 'parts.check.none' : 'parts.check.some', { size: formatBytes(plan.compared) })],
           ]} />
+          {plan.kind === 'files' && <PlannedFiles items={plan.items} found={found} />}
           {plan.kind === 'import' && (
             <>
               <Content component="p">{t(changes.length ? 'parts.change.title' : 'parts.change.none')}</Content>
@@ -100,7 +102,8 @@ function Confirm({ board, plan, kept, onAnswer }: { board: WoaBoard; plan: Parts
               </Stack>
             </Alert>
           )}
-          {plan.kind !== 'import' && (plan.backup !== null
+          {plan.kind === 'files' && <Content component="p" id="parts-no-backup">{t('parts.files.noBackup')}</Content>}
+          {(plan.kind === 'write' || plan.kind === 'erase') && (plan.backup !== null
             ? <Checkbox id="parts-backup-first" label={t('parts.backup.first', { size: formatBytes(plan.backup) })} description={t('parts.backup.first.desc')} isChecked={backup} onChange={(_e, v) => setBackup(v)} />
             : <Content component="p" id="parts-no-backup">{t('parts.backup.far', { storage })}</Content>)}
           {kept && <Content component="p" className="muted">{t(board.spi ? 'backup.where.spinor' : 'backup.where', { path: kept })}</Content>}
@@ -126,7 +129,8 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
   const [done, setDone] = useState<Done | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
-  const [chosen, setChosen] = useState<number | 'range' | null>(null);
+  const [chosen, setChosen] = useState<number | 'range' | 'files' | null>(null);
+  const [rows, setRows] = useState<FileRow[]>([]);
   const [first, setFirst] = useState('');
   const [count, setCount] = useState('');
   const [action, setAction] = useState<Action>('backup');
@@ -141,7 +145,7 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
   useEffect(() => { onNow({ busy: !!busy, needs: !!busy?.plan, writing: busy?.writing, percent: busy?.percent, ended }); }, [busy, ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (p: Partial<Busy>) => setBusy((b) => (b ? { ...b, ...p } : b));
-  const start = async (title: string, job: PartsJob, o: { file?: { url: string; size: number }; backup?: string } = {}): Promise<{ r: PartsResult; backup: { path: string; sha256: string } | null }> => {
+  const start = async (title: string, job: PartsJob, o: { files?: Array<{ url: string; size: number }>; backup?: string } = {}): Promise<{ r: PartsResult; backup: { path: string; sha256: string } | null }> => {
     let backup: { path: string; sha256: string } | null = null;
     setKept(null);
     setBusy({ title, stage: t('stage.detect'), percent: null, plan: null, writing: false });
@@ -175,7 +179,7 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     if (!alive.current) return;
     if (r.ok && r.read) {
       const next = r.read;
-      setRead((old) => { if (!old || old.shown.head.some((x, i) => x !== next.shown.head[i])) setChosen(null); return next; });
+      setRead((old) => { if (!old || old.shown.head.some((x, i) => x !== next.shown.head[i])) { setChosen(null); setRows([]); } return next; });
     } else if (!r.ok) {
       setRead(null);
       if (!keepDone) setDone(failure(r, null));
@@ -188,7 +192,7 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     return () => { alive.current = false; run.current?.cancel(null); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const act = async (title: string, job: PartsJob, words: (r: Extract<PartsResult, { ok: true }>) => { title: string; lines: string[] }, o: { file?: { url: string; size: number }; backup?: string } = {}) => {
+  const act = async (title: string, job: PartsJob, words: (r: Extract<PartsResult, { ok: true }>) => { title: string; lines: string[] }, o: { files?: Array<{ url: string; size: number }>; backup?: string } = {}) => {
     setDone(null);
     const { r, backup } = await start(title, job, o);
     if (!alive.current) return;
@@ -205,6 +209,8 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     if (job.kind !== 'backup' && (r.ok || r.partly)) await readBoard(true); else setBusy(null);
   };
 
+  const parts = read?.table.parts ?? [];
+  const rowsBad = rows.some((x) => rowProblem(x, rows, parts) !== null);
   const part = typeof chosen === 'number' ? read?.table.parts.find((p) => p.index === chosen) ?? null : null;
   const sectors = read ? Math.floor(read.shown.capacity / SECTOR) : 0;
   const a = sectorNumber(first), n = sectorNumber(count);
@@ -221,11 +227,12 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
   // A sparse image's own size is checked by the job, which reads all of it.
   const fileBad = file && fileKind && area ? fileProblem({ kind: fileKind.kind, size: file.size, bytes: file.size }, area.sectors * SECTOR) : null;
   const large = !!area && area.sectors * SECTOR > 4 * QUICK_BYTES;
-  const why = !area ? (chosen === 'range' ? t(`parts.range.${rangeBad ?? 'number'}`, { n: sectors }) : t('parts.why.choose'))
+  const why = chosen === 'files' ? (read?.table.kind === 'parameter' ? t('parts.why.old') : !rows.length ? t('parts.files.why.none') : rowsBad ? t('parts.files.why.bad') : null) : !area ? (chosen === 'range' ? t(`parts.range.${rangeBad ?? 'number'}`, { n: sectors }) : t('parts.why.choose'))
     : action === 'backup' ? (far ? t('parts.backup.far', { storage }) : null)
       : oldTable ? t('parts.why.old') : tableHit ? t('parts.why.table')
         : action === 'write' ? (!file ? t('parts.why.file') : fileBad ? t(`parts.file.bad.${fileBad}`, { need: formatBytes(file.size), room: formatBytes(area.sectors * SECTOR) }) : null) : null;
 
+  const checked = (r: { written: number; compared: number }) => [r.compared === r.written ? t('parts.done.compared') : t('parts.done.part', { size: formatBytes(r.compared), rest: formatBytes(r.written - r.compared) })];
   const go = async () => {
     if (!read || !area || !jobArea || why) return;
     const { shown } = read;
@@ -236,7 +243,6 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
       await act(t('parts.run.backup', { target }), { kind: 'backup', boardId: board.id, shown, area: jobArea }, () => ({ title: t('parts.done.backup', { target, size: formatBytes(area.sectors * SECTOR) }), lines: [] }), { backup: b.token });
       return;
     }
-    const checked = (r: { written: number; compared: number }) => [r.compared === r.written ? t('parts.done.compared') : t('parts.done.part', { size: formatBytes(r.compared), rest: formatBytes(r.written - r.compared) })];
     if (action === 'erase') {
       await act(t('parts.run.erase', { target }), { kind: 'erase', boardId: board.id, shown, area: jobArea, quick: large && quick }, (r) => ({ title: t('parts.done.erase', { target, size: formatBytes(r.written) }), lines: checked(r) }));
       return;
@@ -245,8 +251,27 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
     if ('error' in s) { setDone({ ok: false, title: msg(s.error), lines: [] }); return; }
     try {
       await act(t('parts.run.write', { target }), { kind: 'write', boardId: board.id, shown, area: jobArea, fileName: file!.name },
-        (r) => ({ title: t('parts.done.write', { name: file!.name, target }), lines: checked(r) }), { file: { url: s.url, size: s.size } });
+        (r) => ({ title: t('parts.done.write', { name: file!.name, target }), lines: checked(r) }), { files: [{ url: s.url, size: s.size }] });
     } finally { api.releaseServed(s.token); }
+  };
+  const goFiles = async () => {
+    if (!read || why) return;
+    const { shown } = read, list = rows.map((x) => ({ file: x.file as PartitionFile, part: parts.find((p) => p.index === x.part)! }));
+    // For the next start: where they are, not what is in them.
+    void api.keepPartitionFiles(board.id as BoardId, list.map((x) => ({ token: x.file.token, part: partName(x.part) })));
+    const served: Array<{ token: string; url: string; size: number }> = [];
+    try {
+      for (const x of list) {
+        const s = await api.servePartitionFile(x.file.token);
+        if ('error' in s) { setDone({ ok: false, title: `${x.file.name}: ${msg(s.error)}`, lines: [] }); return; }
+        served.push(s);
+      }
+      await act(t('parts.run.files', { n: list.length }), { kind: 'files', boardId: board.id, shown, items: list.map((x) => ({ area: areaOf(x.part), fileName: x.file.name })) }, (r) => {
+        // They are offered again from where they are: the next build of a kernel has the same name.
+        setRows([]);
+        return { title: t('parts.done.files', { list: list.map((x) => t('parts.files.to', { name: x.file.name, part: partName(x.part) })).join(', ') }), lines: checked(r) };
+      }, { files: served.map((s) => ({ url: s.url, size: s.size })) });
+    } finally { for (const s of served) api.releaseServed(s.token); }
   };
   const answer = async (ok: boolean, zones: boolean, backup: boolean) => {
     const plan = busy?.plan;
@@ -366,6 +391,7 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
                 </Table>
               )}
               <Radio id="parts-range" name="parts-range" label={t('parts.range')} description={t('parts.range.desc')} isChecked={chosen === 'range'} onChange={() => setChosen('range')} />
+              {parts.length > 1 && <Radio id="parts-several" name="parts-range" label={t('parts.files')} description={t('parts.files.desc')} isChecked={chosen === 'files'} onChange={() => setChosen('files')} />}
             </FormGroup>
             {chosen === 'range' && (
               <>
@@ -378,20 +404,21 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
                 </FormGroup>
               </>
             )}
-            {chosen !== null && (
+            {chosen === 'files' && <FormGroup fieldId="parts-files-add" label={t('parts.files.list')}><SeveralFiles board={board} parts={parts} rows={rows} onRows={setRows} found={found} /></FormGroup>}
+            {chosen !== null && chosen !== 'files' && (
               <FormGroup role="radiogroup" fieldId="parts-action" label={t('parts.action')} isStack>
                 <Radio id="parts-action-backup" name="parts-action" label={t('parts.action.backup')} description={t('parts.action.backup.desc')} isChecked={action === 'backup'} onChange={() => setAction('backup')} />
                 <Radio id="parts-action-write" name="parts-action" label={t('parts.action.write')} description={t('parts.action.write.desc')} isChecked={action === 'write'} onChange={() => setAction('write')} />
                 <Radio id="parts-action-erase" name="parts-action" label={t('parts.action.erase')} description={t('parts.action.erase.desc')} isChecked={action === 'erase'} onChange={() => setAction('erase')} />
               </FormGroup>
             )}
-            {chosen !== null && action === 'write' && (
+            {chosen !== null && chosen !== 'files' && action === 'write' && (
               <FormGroup fieldId="parts-file" label={t('parts.row.file')}>
                 <PickFile id="parts-file" kind="image" help={t('parts.file.help')} reading={picking} note={t('parts.file.checking')} error={fileError} onChoose={pickFile} onRemove={() => { setFile(null); setFileError(null); }}
                   chosen={file && { name: file.name, size: file.size, found: `${found(fileKind!)}${file.checked ? `. ${t('parts.file.checked')}` : ''}`, bad: fileBad ? t(`parts.file.bad.${fileBad}`, { need: formatBytes(file.size), room: area ? formatBytes(area.sectors * SECTOR) : '?' }) : null }} />
               </FormGroup>
             )}
-            {chosen !== null && action === 'erase' && large && (
+            {chosen !== null && chosen !== 'files' && action === 'erase' && large && (
               <Checkbox id="parts-quick" label={t('parts.quick', { size: formatBytes(QUICK_BYTES) })} description={t('parts.quick.desc')} isChecked={quick} onChange={(_e, v) => setQuick(v)} />
             )}
           </Form>
@@ -399,7 +426,7 @@ export function PartitionsView({ board, mode, onNow, onClose }: {
             <Alert isInline variant="warning" id="parts-zones-here" title={t('parts.zone.here')}><List>{zonesHere.map((z) => <ListItem key={`${z.id}-${z.firstLba}`}>{zone(z)}</ListItem>)}</List></Alert>
           )}
           <StackItem>
-            <Button id="parts-start" variant="primary" isDisabled={!!why} onClick={go}>{area ? t(`parts.start.${action}`, { target }) : t(`parts.action.${action}`)}</Button>
+            <Button id="parts-start" variant="primary" isDisabled={!!why} onClick={chosen === 'files' ? goFiles : go}>{chosen === 'files' ? t('parts.start.files') : area ? t(`parts.start.${action}`, { target }) : t(`parts.action.${action}`)}</Button>
             {why && <Content component="p" id="parts-why" className="footer-note">{why}</Content>}
           </StackItem>
           <StackItem>

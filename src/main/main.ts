@@ -86,8 +86,8 @@ import type { SettingsSchema } from '../shared/ipc';
 import { driveJobMinBytes, fileSource, planDriveJob, type BoardJob, type DriveJob } from '../helper/board-write';
 import { hostBuildFiles } from '../woa/host-build';
 import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout';
-import { BackupFile, backupName, describeFile } from './partition-files';
-import type { PartitionFile } from '../shared/ipc';
+import { BackupFile, backupName, describeFile, cleanKeptFiles, isThere, MAX_FILES } from './partition-files';
+import type { LastPartitionFile, PartitionFile, PartitionFileFault } from '../shared/ipc';
 import { backupFileProblem } from '../woa/pre-write-backup';
 import { WOA_BOARDS, woaBoard } from '../woa/boards';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
@@ -770,21 +770,66 @@ ipcMain.handle('repair:pick', async (_e, what: unknown) => {
 const partitionFiles = new Map<string, { path: string; mark: FileMark }>();
 const backups = new Map<string, BackupFile>();
 /** Unpackaged builds only: files instead of the dialogs, for tests and screenshots. */
-const TEST_PARTS: { file?: string; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
+const TEST_PARTS: { file?: string; files?: string[]; table?: string; saveDir?: string } = !app.isPackaged && process.env.WOA_IMAGER_TEST_PARTS ? JSON.parse(process.env.WOA_IMAGER_TEST_PARTS) : {};
 
 ipcMain.handle('parts:pick-file', (e, from: unknown) => exclusive(async (signal): Promise<PartitionFile | { error: string } | null> => {
   const path = await chosenPath(from, { title: 'Choose the file to write', properties: ['openFile'],
     filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] }, TEST_PARTS.file);
   if (typeof path !== 'string') return path;
+  const f = await takePartitionFile(e.sender, path, signal);
+  if ('error' in f) return { error: f.error };
+  return f;
+}, { error: 'Another job is running.' }));
+
+/** Looks at a file for the Partitions page and gives it a token; a write reads this very file, unchanged. */
+async function takePartitionFile(wc: WebContents, path: string, signal: AbortSignal): Promise<PartitionFile | PartitionFileFault> {
+  const name = basename(path);
+  if (!isThere(path)) return { name, error: `${name} is no longer where it was.` };
   let mark: FileMark;
-  try { const s = fileSource(path); try { mark = markOf(s.fd); } finally { s.close(); } } catch (err) { return { error: String((err as Error).message ?? err) }; }
-  const f = await describeFile(path, (bytes, total) => sendProgress(e.sender, { stage: 'check', bytes, total }), signal);
-  if ('error' in f) return f;
+  try { const s = fileSource(path); try { mark = markOf(s.fd); } finally { s.close(); } } catch (err) { return { name, error: String((err as Error).message ?? err) }; }
+  const f = await describeFile(path, (bytes, total) => sendProgress(wc, { stage: 'check', bytes, total }), signal);
+  if ('error' in f) return { name, error: f.error };
   const token = randomBytes(16).toString('hex');
-  partitionFiles.clear();
+  // The page asks for files again and again; the newest ones are the ones it shows.
+  for (const old of [...partitionFiles.keys()].slice(0, Math.max(0, partitionFiles.size - 4 * MAX_FILES))) partitionFiles.delete(old);
   partitionFiles.set(token, { path, mark });
   return { token, ...f };
+}
+async function takePartitionFiles(wc: WebContents, paths: string[], signal: AbortSignal): Promise<Array<PartitionFile | PartitionFileFault>> {
+  const out: Array<PartitionFile | PartitionFileFault> = [];
+  for (const p of paths) { signal.throwIfAborted(); out.push(await takePartitionFile(wc, p, signal)); }
+  return out;
+}
+ipcMain.handle('parts:pick-files', (e, from: unknown) => exclusive(async (signal) => {
+  let paths: string[];
+  if (Array.isArray(from)) {
+    const at = from.map((x) => { const d = droppedOf(x); return d ? droppedPath(d) : { error: 'That is not a file on this computer.' }; });
+    const bad = at.find((x) => typeof x !== 'string');
+    if (bad) return bad as { error: string };
+    paths = at as string[];
+  } else if (TEST_PARTS.files) paths = TEST_PARTS.files;
+  else {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose the files to write', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images', extensions: ['img', 'bin', 'ext4', 'itb'] }, { name: 'All files', extensions: ['*'] }] });
+    if (r.canceled || !r.filePaths.length) return null;
+    paths = r.filePaths;
+  }
+  if (paths.length > MAX_FILES) return { error: `Choose at most ${MAX_FILES} files.` };
+  try { return await takePartitionFiles(e.sender, paths, signal); } catch (err) { return { error: signal.aborted ? 'Cancelled.' : String((err as Error).message ?? err) }; }
 }, { error: 'Another job is running.' }));
+const lastFiles = (board: unknown) => (woaBoard(String(board)) ? loadSettings().partitionFiles[String(board)] ?? [] : []);
+ipcMain.handle('parts:last-files', (_e, board: unknown): LastPartitionFile[] => lastFiles(board).map((f) => ({ name: basename(f.path), part: f.part, there: isThere(f.path) })));
+ipcMain.handle('parts:take-last', (e, board: unknown) => exclusive(async (signal) => {
+  const last = lastFiles(board);
+  try { return (await takePartitionFiles(e.sender, last.map((f) => f.path), signal)).map((f, i) => ({ ...f, part: last[i].part })); } catch (err) { return { error: signal.aborted ? 'Cancelled.' : String((err as Error).message ?? err) }; }
+}, { error: 'Another job is running.' }));
+ipcMain.handle('parts:keep-files', (_e, board: unknown, files: unknown) => {
+  if (!woaBoard(String(board)) || !Array.isArray(files)) return;
+  const s = loadSettings();
+  // Only files the person chose in this run of the app, by their tokens: the page has no path to give.
+  const list = files.flatMap((f: { token?: unknown; part?: unknown }) => { const at = partitionFiles.get(String(f?.token)); return at ? [{ path: at.path, part: String(f.part) }] : []; });
+  saveSettings({ ...s, partitionFiles: cleanKeptFiles({ ...s.partitionFiles, [String(board)]: list }) });
+});
 
 ipcMain.handle('parts:serve-file', async (_e, token: string) => {
   const f = partitionFiles.get(token);

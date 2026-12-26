@@ -20,6 +20,17 @@ it('the way to write is not one of them: "MaskROM only" of an older version is n
   expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('writeWay');
 });
 
+it('the files of the Partitions page are kept by board, and a settings file somebody broke gives none', async () => {
+  const { loadSettings, saveSettings } = await import('../src/main/settings');
+  place.dir = join(tempDir('settings-'), 'data');
+  expect(loadSettings().partitionFiles).toEqual({});
+  const files = [{ path: join(place.dir, 'boot.img'), part: 'boot' }];
+  saveSettings({ ...loadSettings(), partitionFiles: { tspi4m: files } });
+  expect(loadSettings().partitionFiles).toEqual({ tspi4m: files });
+  writeFileSync(join(place.dir, 'settings.json'), JSON.stringify({ partitionFiles: { tspi4m: [{ path: 'boot.img', part: 'boot' }] } }));
+  expect(loadSettings().partitionFiles).toEqual({});
+});
+
 it('the switch for an assistant is off for a new user and kept as it is left; only a clear yes counts', async () => {
   const { loadSettings, saveSettings } = await import('../src/main/settings');
   place.dir = join(tempDir('settings-'), 'data');

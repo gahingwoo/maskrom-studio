@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BackupFile, backupName, describeFile, storedSum } from '../src/main/partition-files';
+import { BackupFile, backupName, cleanKeptFiles, describeFile, isThere, MAX_FILES, storedSum } from '../src/main/partition-files';
 import { MESSAGE_PATTERNS, MESSAGES } from '../src/renderer/messages';
 import { PARTITION_MESSAGES } from '../src/renderer/messages-partitions';
 import { translateMessage } from '../src/shared/i18n';
@@ -23,9 +23,9 @@ describe('the words', () => {
       ...['empty', 'packed', 'update', 'ubi', 'large'].map((k) => `parts.file.bad.${k}`), ...['disk', 'content', 'name'].map((k) => `parts.warn.${k}`),
       ...['number', 'none', 'end'].map((k) => `parts.range.${k}`), ...['added', 'removed', 'moved'].map((k) => `parts.change.${k}`),
       ...['backup', 'write', 'erase'].flatMap((k) => [`parts.action.${k}`, `parts.start.${k}`, `parts.run.${k}`, `parts.done.${k}`]),
-      ...['write', 'erase', 'import'].flatMap((k) => [`parts.confirm.${k}`, `parts.go.${k}`])];
+      ...['write', 'files', 'erase', 'import'].flatMap((k) => [`parts.confirm.${k}`, `parts.go.${k}`])];
     expect(keys.filter((k) => !MESSAGES[k])).toEqual([]);
-    const view = read('renderer/partitions-view.tsx') + ['renderer/App.tsx', 'renderer/steps/task.tsx', 'job/summary.ts', 'job/steps.ts'].map(read).join('');
+    const view = read('renderer/partitions-view.tsx') + read('renderer/partition-files.tsx') + ['renderer/App.tsx', 'renderer/steps/task.tsx', 'job/summary.ts', 'job/steps.ts'].map(read).join('');
     const literal = new Set([...view.matchAll(/'((?:parts|task|review|go)\.[a-zA-Z0-9.-]+)'/g)].map((m) => m[1]));
     expect(Object.keys(PARTITION_MESSAGES).filter((k) => !keys.includes(k) && !literal.has(k)), 'not used').toEqual([]);
   });
@@ -66,6 +66,13 @@ describe('the files', () => {
     expect(readFileSync(join(dir, 'old.img'), 'utf8')).toBe('old');
     expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([]);
     expect(await BackupFile.create(join(dir, 'x'), 100, async () => 99)).toEqual({ error: expect.stringMatching(/not enough free space/) });
+  });
+  it('keeps only paths that can be files of this computer, for boards by name', () => {
+    const ok = { path: join(dir, 'boot.img'), part: 'boot' };
+    expect(cleanKeptFiles({ tspi3m: [ok, { path: 'boot.img', part: 'boot' }, { path: 5 }, null, { ...ok, more: 1 }], cm5io: [], '../x': [ok], rock4d: 'x' })).toEqual({ tspi3m: [ok, ok] });
+    for (const x of [null, undefined, 'x', [ok], 3]) expect(cleanKeptFiles(x)).toEqual({});
+    expect(cleanKeptFiles({ tspi3m: Array(100).fill(ok) }).tspi3m).toHaveLength(MAX_FILES);
+    expect([isThere(dir), isThere(join(dir, 'gone'))]).toEqual([false, false]);
   });
   it('names files safely and reads only real checksums', async () => {
     expect([backupName('tspi3m-../../etc/x-1.img'), backupName('..'), backupName('Basic data partition.img')]).toEqual(['tspi3m-..-..-etc-x-1.img', 'backup.img', 'Basic-data-partition.img']);

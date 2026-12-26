@@ -9,7 +9,7 @@
 
 import { createHash, randomBytes, type Hash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { formatBytes } from '../shared/format';
 import type { PartitionFile } from '../shared/ipc';
 import { sha256OfFile } from './local-image';
@@ -82,6 +82,22 @@ export function storedSum(path: string): string | null {
   if (!existsSync(f) || statSync(f).size > 4096) return null;
   return /^([0-9a-f]{64})(?:\s|$)/i.exec(readFileSync(f, 'utf8').trim())?.[1].toLowerCase() ?? null;
 }
+
+/** Where the files are that were written together, and the partition each went to; by board. */
+export type KeptFiles = Record<string, Array<{ path: string; part: string }>>;
+/** So many files at once; the longest tables of these boards have fewer partitions. */
+export const MAX_FILES = 32;
+
+/** What the settings file holds, as far as it can be used. A path is only looked at when the person asks for the file again. */
+export function cleanKeptFiles(x: unknown): KeptFiles {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  return Object.fromEntries(Object.entries(x).flatMap(([board, list]) => {
+    const files = (Array.isArray(list) ? list : []).filter((f): f is { path: string; part: string } => typeof f?.path === 'string' && isAbsolute(f.path)
+      && typeof f.part === 'string' && f.part.length <= 72).slice(0, MAX_FILES).map(({ path, part }) => ({ path, part }));
+    return /^[a-z0-9-]{1,40}$/.test(board) && files.length ? [[board, files]] : [];
+  }));
+}
+export const isThere = (path: string): boolean => { try { return statSync(path).isFile(); } catch { return false; } };
 
 /** Enough of the start for what the page says about the file (partitions/content.ts LOOK_SECTORS). */
 const HEAD = 136 * 512;

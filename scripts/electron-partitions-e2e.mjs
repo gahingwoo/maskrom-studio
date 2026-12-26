@@ -9,7 +9,8 @@
 //   5. an erase, and a confirmation that is refused;
 //   6. the partition table as a target: refused;
 //   7. the table saved as GPT and parameter.txt, a changed one imported;
-//   8. as on Windows: closed, with the reason.
+//   8. several files at once, each to the partition with its name, and the same files offered again at the next start;
+//   9. as on Windows: closed, with the reason.
 // VIA_ROCKUSB=1: the same through the Windows way (src/rockusb), simulated.
 //   npm run build && node scripts/electron-partitions-e2e.mjs
 import { electron } from './lib/electron.mjs';
@@ -27,6 +28,8 @@ const saved = join(tmp, 'saved');
 mkdirSync(saved);
 const file = join(tmp, 'oem.img');
 const table = join(tmp, 'table');
+const many = ['boot.img', 'rk3576-oem.img', 'notes.bin'].map((f) => join(tmp, 'many', f));
+mkdirSync(join(tmp, 'many'));
 const MiB = 1 << 20;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -34,7 +37,7 @@ let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
 const env = (more = {}) => {
   const e = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current', WOA_IMAGER_TEST_WORKER: WORKER,
-    WOA_IMAGER_TEST_PARTS: JSON.stringify({ file, table, saveDir: saved }), XDG_CONFIG_HOME: join(tmp, 'config'), ...more };
+    WOA_IMAGER_TEST_PARTS: JSON.stringify({ file, files: many, table, saveDir: saved }), XDG_CONFIG_HOME: join(tmp, 'config'), ...more };
   delete e.ELECTRON_RUN_AS_NODE;
   return e;
 };
@@ -148,6 +151,41 @@ try {
   check(only(before, now, [{ at: 0x6000 * 512, data: Buffer.alloc(MiB) }]) && /Empty/.test(await text(page, '#part-2')), 'misc is erased, and the page shows it');
   before = now;
 
+  const kernel = Buffer.from(randomBytes(2 * MiB)), oem2 = Buffer.from(randomBytes(4096));
+  writeFileSync(many[0], kernel); writeFileSync(many[1], oem2); writeFileSync(many[2], 'not for the board');
+  await page.click('label[for="parts-several"]');
+  check(await page.isDisabled('#parts-start') && (await page.$('#parts-files-last')) === null, 'several files: nothing to write yet, and none offered from before');
+  await page.click('#parts-files-add');
+  await page.waitForSelector('#parts-files-table');
+  const goes = () => page.evaluate(() => [...document.querySelectorAll('#parts-files-table select')].map((x) => x.value));
+  check((await goes()).join() === '3,4,', `each file is put beside the partition its name has, and the other one is left open (${await goes()})`);
+  check(await page.isDisabled('#parts-start') && /Choose the partition/.test(await text(page, '#parts-files-bad-2')), 'a file without a partition keeps the button off');
+  await page.selectOption('#parts-files-to-2', '3');
+  check(/Another file goes to boot too/.test(await text(page, '#parts-files-table')) && await page.isDisabled('#parts-start'), 'and so do two files for one partition');
+  await page.click('#parts-files-remove-2');
+  await page.click('#parts-start');
+  await page.waitForSelector('#parts-planned', { timeout: 60000 });
+  check(/boot\.img[^]*boot[^]*rk3576-oem\.img[^]*oem/.test(await text(page, '#parts-planned')) && (await page.$('#parts-backup-first')) === null && /not saved to a file/.test(await text(page, '#parts-no-backup')), 'one question names every file and its partition, and says that nothing is saved first');
+  await page.click('#parts-go');
+  await idle(page);
+  now = await blocks(page);
+  check(/all equal/.test(await text(page, '#parts-result')) && only(before, now, [{ at: 0x6800 * 512, data: kernel }, { at: 0x8800 * 512, data: oem2 }]), 'both are written and read back, nothing else changed');
+  before = now;
+  await page.waitForSelector('#parts-files-last');
+  const kernel2 = Buffer.from(randomBytes(MiB));
+  writeFileSync(many[0], kernel2);
+  await page.click('#parts-files-again');
+  await page.waitForSelector('#parts-files-table');
+  check((await goes()).join() === '3,4', 'the same files again, with their partitions');
+  await page.click('#parts-start');
+  await page.waitForSelector('#parts-planned', { timeout: 60000 });
+  await page.click('#parts-go');
+  await idle(page);
+  now = await blocks(page);
+  check(only(before, now, [{ at: 0x6800 * 512, data: kernel2 }]), 'a file built again since is read anew');
+  before = now;
+  rmSync(many[1]);
+
   await page.click('label[for="parts-range"]');
   await page.fill('#parts-first', '0');
   await page.fill('#parts-count', '0x800');
@@ -185,6 +223,25 @@ try {
   failures++;
 } finally { await app.close(); }
 
+{
+  const { app: next, page: p } = await open();
+  try {
+    await p.click(NEXT);
+    await p.waitForSelector('#parts-table', { timeout: 60000 });
+    await p.click('label[for="parts-several"]');
+    await p.waitForSelector('#parts-files-last');
+    check(/boot\.img to boot[^]*rk3576-oem\.img to oem: no longer where it was/.test(await text(p, '#parts-files-last')), 'at the next start the files are offered again, and a missing one is named');
+    check((await p.$('#parts-files-table')) === null && await p.isDisabled('#parts-start'), 'offered only: none of them is chosen');
+    await p.click('#parts-files-again');
+    await p.waitForSelector('#parts-files-table');
+    check(/no longer where it was/.test(await text(p, '#parts-files-bad-1')) && await p.isDisabled('#parts-start'), 'the missing one has to be removed first');
+    await p.click('#parts-files-remove-1');
+    check(await p.isEnabled('#parts-start'), 'and the rest can be written');
+    await p.click('#parts-files-remove-0');
+    await p.click('#parts-files-forget');
+    check((await p.$('#parts-files-last')) === null, 'they can be forgotten');
+  } finally { await next.close(); }
+}
 {
   const { app: win, page: p } = await open({ WOA_IMAGER_SHOW_PLATFORM: 'win32' });
   try { check(await p.isDisabled(NEXT) && /not available for the/.test(await text(p, '.maskrom-off')), 'as on Windows: closed for this board, with the reason'); } finally { await win.close(); }

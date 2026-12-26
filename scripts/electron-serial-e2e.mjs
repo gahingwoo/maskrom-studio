@@ -256,7 +256,7 @@ try {
 
   console.log('--- the command line');
   const cli = async (...args) => { const x = spawn(config.command, [config.args[0], ...args], { env: { ...process.env, ...config.env } }); let out = ''; x.stdout.on('data', (d) => { out += d; }); const code = await new Promise((r) => x.once('close', r)); return { code, out }; };
-  const waiting = cli('serial', 'read', '--lines', '3', '--json');
+  const waiting = cli('serial', 'read', '--lines', '60', '--json');
   await p.waitForSelector('#ai-allow-yes');
   await p.waitForFunction(() => document.getElementById('ai-allow-yes')?.disabled === false);
   await p.click('#ai-allow-yes');
@@ -264,13 +264,13 @@ try {
   await p.waitForFunction(() => document.getElementById('serial-read-yes')?.disabled === false);
   await p.click('#serial-read-yes');
   const r = await waiting;
-  check(r.code === 0 && /after the password/.test(text(JSON.parse(r.out).data)) && !/ter2/.test(r.out), 'maskrom-studio serial read');
+  check(r.code === 0 && /after the password/.test(text(JSON.parse(r.out).data)) && !/ter2|swordfish/.test(r.out), `maskrom-studio serial read${r.code === 0 ? '' : ` (${r.code}: ${r.out})`}`);
   check((await cli('ports')).code === 0, 'maskrom-studio ports');
   // The app is closed with the port open.
   await b.app.close();
   check(await until(() => spawnSync('build-res/serial/maskrom-studio-serial', [board.path, '1500000'], { input: '' }).status === 0, 5000), 'the end of the app frees the port');
 
-  check(sent() === 'printenv arch\rann\rswordfish\r', 'nothing else ever went to the board');
+  check(sent() === 'printenv arch\rann\rswordfish\r', `nothing else ever went to the board (${JSON.stringify(sent())})`);
 
   console.log('--- the real list of ports, which opens none');
   const l = await start('light', 'en', [1100, 780], '');

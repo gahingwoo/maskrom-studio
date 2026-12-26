@@ -1,7 +1,7 @@
 // One job of the Partitions page, over the same write flow as every other
 // MaskROM job (woa/maskrom-regions.ts, watched by maskrom/checked-runner.ts):
-// read the table, back an area up, write a file to it, erase it, write a new
-// table, restart the board.
+// read the table, back an area up, write a file to it or several files to
+// several partitions, erase it, write a new table, restart the board.
 //
 // The page shows a table; the user chooses; the job runs later. So each job
 // first compares the board with what was shown (size, sectors 0 to 33), asks
@@ -38,6 +38,8 @@ export type PartsJob = { boardId: string } & (
   | { kind: 'restart' }
   | { kind: 'backup'; shown: Shown; area: Area }
   | { kind: 'write'; shown: Shown; area: Area; fileName: string }
+  /** Several files, one for each area, in one run with one question. */
+  | { kind: 'files'; shown: Shown; items: Array<{ area: Area; fileName: string }> }
   | { kind: 'erase'; shown: Shown; area: Area; quick: boolean }
   | { kind: 'import'; shown: Shown; fileName: string; file: Uint8Array });
 
@@ -53,15 +55,21 @@ export interface BoardRead {
   readable: number;
 }
 
+type PlannedFile = { name: string; size: number; content: Content; sparse: boolean };
+/** One of several files, and where it goes. */
+export interface PlannedItem { area: Area; now: Content | null; file: PlannedFile; bytes: number; compared: number; warnings: FileWarning[] }
+
 /** What is asked before a write. */
 export interface PartsPlan {
-  kind: 'write' | 'erase' | 'import';
+  kind: 'write' | 'files' | 'erase' | 'import';
   storage: 'emmc' | 'spinor';
   capacity: number;
   area: Area | null;
   /** What is there now; null for a range of sectors and for a table. */
   now: Content | null;
-  file: { name: string; size: number; content: Content; sparse: boolean } | null;
+  file: PlannedFile | null;
+  /** Several files at once, in the order of the storage; empty otherwise. */
+  items: PlannedItem[];
   /** Bytes sent to the board, and how many of them can be read back and compared. */
   bytes: number;
   compared: number;
@@ -80,8 +88,8 @@ export interface Answer { ok: boolean; /** Every named area was ticked. */ zones
 
 export interface PartsIo {
   loader: Uint8Array;
-  /** The file to write. */
-  source?: ByteSource;
+  /** The file to write; for several, one for each item. */
+  sources?: ByteSource[];
   random(n: number): Uint8Array;
   /** Keep the partition table and the UEFI settings on the computer; a path, or why not. */
   keep(files: PreWriteBackup['files'], notes: string[]): Promise<{ path: string | null; error?: string }>;
@@ -217,8 +225,7 @@ export async function runPartsJob(r: WatchedRunner, job: PartsJob, io: PartsIo, 
       return { regions: [], summary: null };
     }
 
-    if (job.kind !== 'import') {
-      const a = job.area;
+    for (const a of job.kind === 'files' ? job.items.map((x) => x.area) : job.kind === 'import' ? [] : [job.area]) {
       if (!Number.isSafeInteger(a.firstLba) || !Number.isSafeInteger(a.sectors) || a.firstLba < 0 || a.sectors < 1 || a.firstLba + a.sectors > sectors) {
         return { stop: `Sectors ${a.firstLba} to ${a.firstLba + a.sectors - 1} are not all on this storage, which has ${sectors}. ${NOTHING}` };
       }
@@ -226,17 +233,41 @@ export async function runPartsJob(r: WatchedRunner, job: PartsJob, io: PartsIo, 
       if (a.name !== null && !table.parts.some((x) => x.index === a.index && x.name === a.name && x.firstLba === a.firstLba && x.sectors === a.sectors)) {
         return { stop: `The board's table has no such partition. Read it again. ${NOTHING}` };
       }
-      if (job.kind === 'backup') { await backUp(a, readable); return { regions: [], summary: null }; }
-      if (table.kind === 'parameter' && a.name !== null) {
+      if (job.kind !== 'backup' && table.kind === 'parameter' && a.name !== null) {
         return { stop: `This board has the old Rockchip parameter table, whose partitions are only read here. ${NOTHING}` };
       }
     }
+    if (job.kind === 'backup') { await backUp(job.area, readable); return { regions: [], summary: null }; }
 
     const ask = (x: Partial<PartsPlan> & Pick<PartsPlan, 'kind' | 'bytes' | 'zones'>): PartsPlan => ({
-      storage: board.spi ? 'spinor' : 'emmc', capacity, area: null, now: null, file: null, compared: 0, touched: [], warnings: [], backup: null, changes: [], parts: [], ...x });
+      storage: board.spi ? 'spinor' : 'emmc', capacity, area: null, now: null, file: null, items: [], compared: 0, touched: [], warnings: [], backup: null, changes: [], parts: [], ...x });
     let summary: PartsPlan;
     /** Sectors that change. */
     let changed: { firstLba: number; sectors: number } | null = null;
+    const readBack = (list: Region[]) => list.reduce((n, g) => n + Math.max(0, Math.min(g.source.size, readable - g.lba * SECTOR)), 0);
+    const holdsTable = { stop: `These sectors hold the partition table. It is only changed with "Import a table". ${NOTHING}` };
+    const isTable = (z: Zone) => z.id === 'table' || z.id === 'table-copy';
+    /** One file into one area: what is written, and what it changes. */
+    const planFile = async (a: Area, fileName: string, src: ByteSource | undefined): Promise<{ stop: string } | { regions: Region[]; changed: { firstLba: number; sectors: number }; item: PlannedItem }> => {
+      if (!src) return { stop: `Choose the file again. ${NOTHING}` };
+      const room = a.sectors * SECTOR, label = a.name ? `The partition ${a.name}` : `Sectors ${a.firstLba} and on`;
+      const now = a.name !== null ? await b.look(a) : null;
+      const content = src.size > 0 ? recognise(src.read(0, Math.min(LOOK_SECTORS * SECTOR, src.size))) : { kind: 'unknown' as const };
+      const sparse = isSparse(src);
+      let list: Region[] = [];
+      if (sparse) {
+        try { list = sparseSources(src).map((s) => ({ lba: a.firstLba + s.sector, source: s.source, label })); } catch (e) {
+          return { stop: `The sparse image cannot be used: ${(e as Error).message}. ${NOTHING}` };
+        }
+      } else if (src.size > 0) list = [{ lba: a.firstLba, source: wholeSectors(src), label }];
+      const reach = sparse ? Math.max(sparseBytes(src), ...list.map((g) => (g.lba - a.firstLba) * SECTOR + g.source.size)) : Math.ceil(src.size / SECTOR) * SECTOR;
+      const bad = fileProblem({ kind: content.kind, size: src.size, bytes: reach }, room);
+      if (bad === 'large') return { stop: `The file needs ${reach} bytes, and ${a.name ? `the partition ${a.name} has` : 'the chosen sectors have'} ${room}. ${NOTHING}` };
+      if (bad || !list.length) return { stop: `The file ${fileName} cannot be written as it is. ${NOTHING}` };
+      const others = table.parts.filter((x) => x.name !== a.name).map((x) => x.name);
+      return { regions: list, changed: { firstLba: a.firstLba, sectors: Math.ceil(reach / SECTOR) }, item: { area: a, now, file: { name: fileName, size: src.size, content, sparse },
+        bytes: list.reduce((n, g) => n + g.source.size, 0), compared: readBack(list), warnings: fileWarnings({ kind: content.kind, name: fileName }, now?.kind ?? null, a.name, others) } };
+    };
 
     if (job.kind === 'import') {
       if (board.spi) return { stop: `The SPI NOR flash of the ${board.name} has a fixed table that belongs to its firmware. ${NOTHING}` };
@@ -252,43 +283,47 @@ export async function runPartsJob(r: WatchedRunner, job: PartsJob, io: PartsIo, 
         && table.parts.some((x) => touches(x, z) && !t.parts.some((y) => y.name === x.name && y.firstLba === x.firstLba && y.sectors === x.sectors)));
       summary = ask({ kind: 'import', file: { name: job.fileName, size: job.file.length, content: { kind: 'disk' }, sparse: false },
         bytes: t.gpt.backup.length + t.gpt.primary.length, zones: [...zones.filter((z) => z.id === 'table'), ...firmware], changes: t.changes, parts: t.parts });
+    } else if (job.kind === 'files') {
+      const all: Array<Exclude<Awaited<ReturnType<typeof planFile>>, { stop: string }>> = [];
+      for (const [i, x] of job.items.entries()) {
+        const p = await planFile(x.area, x.fileName, io.sources?.[i]);
+        if ('stop' in p) return p;
+        all.push(p);
+      }
+      if (!all.length) return { stop: `Choose the file again. ${NOTHING}` };
+      all.sort((x, y) => x.changed.firstLba - y.changed.firstLba);
+      // Whole areas, not only what the files fill: the page offers each partition once.
+      const twice = all.find((x, i) => i > 0 && all[i - 1].item.area.firstLba + all[i - 1].item.area.sectors > x.item.area.firstLba);
+      if (twice) return { stop: `Two of the files go to the same place, from sector ${twice.item.area.firstLba}. ${NOTHING}` };
+      const hit = zones.filter((z) => all.some((x) => touches(x.changed, z)));
+      if (hit.some(isTable)) return holdsTable;
+      // What the board starts with comes last, when the systems it starts are there.
+      const early = (x: typeof all[number]) => hitZones(x.changed, zones).length > 0;
+      regions = [...all.filter((x) => !early(x)), ...all.filter(early)].flatMap((x) => x.regions);
+      summary = ask({ kind: 'files', items: all.map((x) => x.item), bytes: all.reduce((n, x) => n + x.item.bytes, 0), zones: hit });
     } else {
       const a = job.area;
       const room = a.sectors * SECTOR;
-      const own = (n: number) => ({ firstLba: a.firstLba, sectors: Math.ceil(n / SECTOR) });
-      const label = a.name ? `The partition ${a.name}` : `Sectors ${a.firstLba} and on`;
-      const now = a.name !== null ? await b.look(a) : null;
       if (job.kind === 'erase') {
-        changed = own(job.quick ? Math.min(QUICK_BYTES, room) : room);
+        const label = a.name ? `The partition ${a.name}` : `Sectors ${a.firstLba} and on`;
+        const now = a.name !== null ? await b.look(a) : null;
+        changed = { firstLba: a.firstLba, sectors: Math.ceil((job.quick ? Math.min(QUICK_BYTES, room) : room) / SECTOR) };
         regions = [{ lba: a.firstLba, source: concatSource([{ kind: 'zero', length: changed.sectors * SECTOR }]), label }];
         summary = ask({ kind: 'erase', area: a, now, bytes: changed.sectors * SECTOR, zones: hitZones(changed, zones) });
       } else {
-        const src = io.source;
-        if (!src) return { stop: `Choose the file again. ${NOTHING}` };
-        const content = src.size > 0 ? recognise(src.read(0, Math.min(LOOK_SECTORS * SECTOR, src.size))) : { kind: 'unknown' as const };
-        const sparse = isSparse(src);
-        if (sparse) {
-          try { regions = sparseSources(src).map((s) => ({ lba: a.firstLba + s.sector, source: s.source, label })); } catch (e) {
-            return { stop: `The sparse image cannot be used: ${(e as Error).message}. ${NOTHING}` };
-          }
-        } else if (src.size > 0) regions = [{ lba: a.firstLba, source: wholeSectors(src), label }];
-        const reach = sparse ? Math.max(sparseBytes(src), ...regions.map((g) => (g.lba - a.firstLba) * SECTOR + g.source.size)) : Math.ceil(src.size / SECTOR) * SECTOR;
-        const bad = fileProblem({ kind: content.kind, size: src.size, bytes: reach }, room);
-        if (bad === 'large') return { stop: `The file needs ${reach} bytes, and ${a.name ? `the partition ${a.name} has` : 'the chosen sectors have'} ${room}. ${NOTHING}` };
-        if (bad || !regions.length) return { stop: `The file ${job.fileName} cannot be written as it is. ${NOTHING}` };
-        changed = own(reach);
-        const others = table.parts.filter((x) => x.name !== a.name).map((x) => x.name);
-        summary = ask({ kind: 'write', area: a, now, file: { name: job.fileName, size: src.size, content, sparse }, bytes: regions.reduce((n, g) => n + g.source.size, 0),
-          zones: hitZones(changed, zones), warnings: fileWarnings({ kind: content.kind, name: job.fileName }, now?.kind ?? null, a.name, others) });
+        const p = await planFile(a, job.fileName, io.sources?.[0]);
+        if ('stop' in p) return p;
+        regions = p.regions;
+        changed = p.changed;
+        const { now, file, bytes, warnings } = p.item;
+        summary = ask({ kind: 'write', area: a, now, file, bytes, zones: hitZones(changed, zones), warnings });
       }
-      if (summary.zones.some((z) => z.id === 'table' || z.id === 'table-copy')) {
-        return { stop: `These sectors hold the partition table. It is only changed with "Import a table". ${NOTHING}` };
-      }
+      if (summary.zones.some(isTable)) return holdsTable;
       if (a.name === null) summary.touched = table.parts.filter((x) => touches(changed!, { firstLba: x.firstLba, lastLba: x.firstLba + x.sectors - 1 })).map((x) => x.name || `#${x.index}`);
       if ((changed.firstLba + changed.sectors) * SECTOR <= readable) summary.backup = changed.sectors * SECTOR;
     }
     compare = readable;
-    summary.compared = regions.reduce((n, g) => n + Math.max(0, Math.min(g.source.size, readable - g.lba * SECTOR)), 0);
+    summary.compared = readBack(regions);
 
     // The table and the UEFI settings always, as before every other write.
     const kept = board.spi ? await readSpiPreWriteBackup(board, p, hooks.log) : await keepEmmc(board.id, { ...p, head }, hooks.log);

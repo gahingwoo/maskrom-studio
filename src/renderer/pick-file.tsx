@@ -68,7 +68,7 @@ export const FileIcon = ({ kind }: { kind: FileKind }) => <svg className="file-i
 /** What was chosen, or what is being read. `bad`: it cannot be used, and why. */
 export interface Chosen { name: string; size?: number | null; found?: ReactNode; bad?: string | null }
 
-export function PickFile({ id, kind, label, chosen, reading = false, note, error, folder = false, isDisabled = false, onChoose, onRemove, help }: {
+export function PickFile({ id, kind, label, chosen, reading = false, note, error, folder = false, isDisabled = false, onChoose, onChooseMany, onRemove, help }: {
   id: string; kind: FileKind;
   /** The button's words; "Choose a file" without. */
   label?: string;
@@ -79,7 +79,9 @@ export function PickFile({ id, kind, label, chosen, reading = false, note, error
   error?: string | null;
   folder?: boolean; isDisabled?: boolean;
   /** With a dropped file or folder, or without: the system's dialog. */
-  onChoose: (file?: File) => Promise<unknown> | void;
+  onChoose?: (file?: File) => Promise<unknown> | void;
+  /** In its place where several files may be chosen or dropped at once. */
+  onChooseMany?: (files?: File[]) => Promise<unknown> | void;
   onRemove?: (() => void) | null;
   /** Which file it has to be. */
   help?: ReactNode;
@@ -92,19 +94,19 @@ export function PickFile({ id, kind, label, chosen, reading = false, note, error
   const [dropped, setDropped] = useState<string | null>(null);
   const open = !isDisabled && !reading;
   useEffect(() => { const x = box.current; if (!x || !open) return undefined; areas.add(x); return () => { areas.delete(x); }; }, [open]);
-  const take = async (file?: File) => {
+  const take = async (files?: File[]) => {
     setWrong(null);
-    setDropped(file?.name ?? null);
-    try { await onChoose(file); } finally { setDropped(null); }
+    setDropped(files?.map((f) => f.name).join(', ') ?? null);
+    try { await (onChooseMany ? onChooseMany(files) : onChoose?.(files?.[0])); } finally { setDropped(null); }
   };
   const drop = (e: React.DragEvent) => {
     e.preventDefault();
     if (!open) return;
-    const files = [...e.dataTransfer.files], entry = e.dataTransfer.items[0]?.webkitGetAsEntry?.() ?? null;
+    const files = [...e.dataTransfer.files], entries = [...e.dataTransfer.items].map((x) => x.webkitGetAsEntry?.() ?? null);
     if (!files.length) { setWrong(t('drop.none')); return; }
-    if (files.length > 1) { setWrong(t(folder ? 'drop.one.folder' : 'drop.one')); return; }
-    if (entry && entry.isDirectory !== folder) { setWrong(t(folder ? 'drop.folder' : 'drop.file')); return; }
-    void take(files[0]);
+    if (files.length > 1 && !onChooseMany) { setWrong(t(folder ? 'drop.one.folder' : 'drop.one')); return; }
+    if (entries.some((x) => x && x.isDirectory !== folder)) { setWrong(t(folder ? 'drop.folder' : 'drop.file')); return; }
+    void take(files);
   };
   const why = wrong ?? error ?? null, bad = chosen?.bad ?? null, name = reading ? dropped ?? chosen?.name ?? null : chosen?.name;
   const again = <Button id={id} variant="secondary" isDisabled={!open} onClick={() => { void take(); }}>{chosen ? t('pick.other') : label ?? t(folder ? 'pick.folder' : 'win.choose')}</Button>;

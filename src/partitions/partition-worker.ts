@@ -15,8 +15,8 @@ import { runPartsJob, type Answer, type PartsHooks, type PartsJob, type PartsPla
 
 export type PartsRequest =
   | { type: 'parts-start'; moduleUrl: string; wasmUrl: string; loaderUrl: string; job: PartsJob;
-      /** The file to write. */
-      file?: { url: string; size: number };
+      /** The files to write, one for each item of the job. */
+      files?: Array<{ url: string; size: number }>;
       reconnectTimeout?: number; rockusb?: { port: MessagePort; blockSectors: number };
       /** As woa-worker.ts: whether a board in Loader mode may be used on Windows. */
       loaderMode?: boolean }
@@ -73,7 +73,7 @@ self.addEventListener('message', async (ev: MessageEvent<PartsRequest>) => {
     let last = '';
     const result = await runPartsJob(runner, m.job, {
       loader, random: (n) => crypto.getRandomValues(new Uint8Array(n)),
-      ...(m.file ? { source: xhrSource(m.file.url, m.file.size) } : {}),
+      ...(m.files ? { sources: m.files.map((f) => xhrSource(f.url, f.size)) } : {}),
       ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
       keep: async (files, notes) => { const a = await ask({ type: 'keep', files, notes }, 'parts-kept'); return { path: a.path, ...(a.error ? { error: a.error } : {}) }; },
       confirm: async (plan) => (await ask({ type: 'planned', plan }, 'parts-confirm')).answer,
