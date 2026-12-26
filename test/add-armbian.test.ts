@@ -311,10 +311,9 @@ describe('the job on a pretend board', () => {
     expect(parsePrimaryGpt(d.read(0, 34)).partitions).toHaveLength(5);
     // Every sector outside the new partition, the slot and the two tables is as it was.
     const from = WIN_FIRST + 40 * GIB, slotEnd = SLOT_LBA + armbian.fit.size / SECTOR;
-    for (const [lba, x] of d.s) {
-      if (lba >= from || (lba >= SLOT_LBA && lba < slotEnd) || (lba >= 1 && lba < 34)) continue;
-      expect(before.s.get(lba) ?? new Uint8Array(SECTOR), `sector ${lba}`).toEqual(x);
-    }
+    // Compared as bytes: 130 000 calls of expect() take longer than the test may.
+    const none = new Uint8Array(SECTOR), touched = [...d.s].filter(([lba, x]) => !(lba >= from || (lba >= SLOT_LBA && lba < slotEnd) || (lba >= 1 && lba < 34)) && Buffer.compare(before.s.get(lba) ?? none, x) !== 0);
+    expect(touched.map(([lba]) => lba)).toEqual([]);
     // Once more: an Armbian is there now.
     expect((await add(d)).r).toMatchObject({ ok: false, reason: expect.stringMatching(/already has a Linux partition/) });
   });
