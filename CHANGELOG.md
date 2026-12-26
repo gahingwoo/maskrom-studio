@@ -10,7 +10,7 @@ New:
   and checked with GitHub's checksum, for Armbian does not sign them. Simple
   mode offers them only for a board that has nothing else, Advanced mode always.
 - Windows gets the program [Rockchip Tools](https://github.com/gahingwoo/rockchip-tools)
-  instead of the older bundle, now on every board: driver and firmware updates,
+  instead of the older bundle, now on every board but the Orange Pi 5 Pro: driver and firmware updates,
   the monitor, SSH setup, Wi-Fi repair and the NPU tools in one window. The
   desktop folder with shortcuts is made only without it. When its release
   cannot be read, the older bundle is installed as before.
