@@ -3,6 +3,7 @@
 // answer with one MaskROM ID), the image given as a file (firmware-file.ts),
 // (the staged install is in tspi4m.test.ts), and the TaishanPi 4M rows of woa-rockchip's
 // package limited to the devices this board's firmware publishes.
+import { noReleaseYet, otherUefiRelease } from '../src/woa/releases';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -196,5 +197,13 @@ describe('Windows on the Orange Pi 5 Pro', () => {
     const list = [r('0.8.0', ['all', 'tspi1m', 'tspi4m']), r('0.7.0', ['all', 'tspi1m']), r('0.6.9', null)];
     expect(releasesForBoard(list, 'opi5pro', board.driversFrom!.board).map((x) => x.tag)).toEqual(['0.8.0', '0.6.9']);
     expect(releasesForBoard(list, 'opi5pro').map((x) => x.tag)).toEqual(['0.6.9']);
+  });
+});
+
+describe('while no release has the image', () => {
+  it('is told apart from a release that cannot be used', async () => {
+    const o = board.otherUefi!;
+    expect(await otherUefiRelease([], o, async () => new Map() as never)).toBe(noReleaseYet(o));
+    expect(noReleaseYet(o)).toBe('edk2-rk3588 has no release with orangepi-5pro_UEFI_Release_*.img');
   });
 });

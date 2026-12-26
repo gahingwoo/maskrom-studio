@@ -81,6 +81,9 @@ export function firmwareRelease(rel: GithubRelease, sums: Map<string, string>): 
   return { tag: rel.tag_name, url: rel.html_url ?? null, images, sdcard, features: builtinFeatures(rel.tag_name), problems };
 }
 
+/** What otherUefiRelease says when no release has the asset. For a board that takes the image from a file (WoaBoard.otherUefi.fromFile) that is no fault. */
+export const noReleaseYet = (o: { project: string; asset: string }): string => `${o.project} has no release with ${o.asset}`;
+
 /** A board's UEFI firmware from another project (WoaBoard.otherUefi): the newest release that has the asset. */
 export interface OtherUefiRelease { project: string; tag: string; url: string | null; asset: ReleaseAsset }
 
@@ -103,7 +106,7 @@ export function assetMatches(pattern: string, name: string, exclude: readonly st
 export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string; assetExclude?: string[] },
   sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>): Promise<OtherUefiRelease | string> {
   const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name, o.assetExclude)));
-  if (!rel) return `${o.project} has no release with ${o.asset}`;
+  if (!rel) return noReleaseYet(o);
   const name = rel.assets.find((a) => assetMatches(o.asset, a.name, o.assetExclude))!.name;
   const a = releaseAsset(rel, await sumsOf(rel), name);
   if (typeof a === 'string') return `${o.project}: ${a}`;

@@ -68,6 +68,7 @@ async function make() {
     if (!b.otherUefi) continue;
     const list = await (await fetchFn(`https://api.github.com/repos/${b.otherUefi.repo}/releases?per_page=50`)).json();
     const r = await app.otherUefiRelease(list, b.otherUefi, (rel) => app.releaseSums(rel, b.otherUefi.repo, fetchFn));
+    if (b.otherUefi.fromFile && r === app.noReleaseYet(b.otherUefi)) { console.log(`${b.id}: no release yet, its firmware is chosen as a file`); continue; }
     if (typeof r === 'string') throw new Error(r);
     console.log(`${b.id}: ${r.project} ${r.tag}`);
   }

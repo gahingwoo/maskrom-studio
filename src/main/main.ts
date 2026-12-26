@@ -78,7 +78,7 @@ import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '.
 import type { InstallAudit } from '../woa/install-audit';
 import { type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
-import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, otherUefiRelease, releaseAsset, releaseSums, tierRelease, TOOLS_REPO, toolsForEveryBoard, toolsRelease, WINPE_REPO, winpeRelease, type ReleaseAsset, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
+import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, noReleaseYet, otherUefiRelease, releaseAsset, releaseSums, tierRelease, TOOLS_REPO, toolsForEveryBoard, toolsRelease, WINPE_REPO, winpeRelease, type ReleaseAsset, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
 import { ciCommit, isChannel, releaseLabel, type Channel } from '../shared/channel';
 import type { BoardId } from '../woa/boards';
@@ -412,7 +412,8 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       try {
         const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`);
         const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn));
-        if (typeof found === 'string') otherUefiProblems.push(found); else got[b.id] = found;
+        // Such a board has its own words on the page, and no other board has to hear of it.
+        if (typeof found === 'string') { if (!(o.fromFile && found === noReleaseYet(o))) otherUefiProblems.push(found); } else got[b.id] = found;
         lists.uefi[b.id] = loaded(o.repo);
       } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); lists.uefi[b.id] = loaded(o.repo, faultOf(e)); }
     }
