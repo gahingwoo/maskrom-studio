@@ -126,7 +126,7 @@ function WindowsShort() {
   const place = simpleWindowsTarget(b, c.withArmbian) ?? 'emmc';
   return (
     <FormGroup fieldId="s-win" label={t('s.windows.label')} labelHelp={<Help id="windowsVersion" />}>
-      <WindowsFile id="s-win" label={t('s.windows.choose')} help={t(b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')} />
+      <WindowsFile id="s-win" label={t('s.windows.choose')} help={t(b.id === 'opi5pro' ? 's.windows.which.rk3588.opi5pro' : b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')} />
       <FormHelperText><HelperText>
         {tooBig && <HelperTextItem variant="error" id="s-win-too-big">{sentences(tooBig, t('win.tooBig.text'))}</HelperTextItem>}
         {/* Only what the version lacks on the place that is written. */}
@@ -418,6 +418,20 @@ function ReleaseFirmware() {
       <Content component="p">{f.firmware ? t('s.upgrade.info.spi', { version: f.firmwareTag }) : !f.releases ? t('s.upgrade.loading') : t(f.firmwareUnknown ? 'list.wait' : 'why.firmware')}</Content>
     </FormGroup>
   ) : null;
+}
+
+/** The UEFI image from a file, while no release has it for the board (Advanced mode). */
+export function FirmwareFile() {
+  const { t } = useI18n();
+  const { j: { facts: f }, firmwareFile: x } = useJobView(), b = f.board!, u = b.otherUefi!, got = f.firmwareFile;
+  return (
+    <FormGroup fieldId="fw-file" label={t('fwFile.label')}>
+      <Content component="p" id="fw-file-text">{t('fwFile.text', { project: u.project, board: b.name, artifact: u.device ?? '' })}{between(t('fwFile.text'))}
+        <ExternalLink href={`https://github.com/${u.repo}/actions/workflows/nightly.yml?query=is%3Asuccess`}>{t('fwFile.where')}</ExternalLink></Content>
+      <PickFile id="fw-file" kind="firmware" label={t('fwFile.choose')} reading={x.reading} error={x.error} onChoose={x.choose} onRemove={x.remove}
+        chosen={got && { name: got.file, size: got.size, found: t('fwFile.chosen', { sha: got.sha256 }) }} />
+    </FormGroup>
+  );
 }
 
 /** The form around the controls of a page. */

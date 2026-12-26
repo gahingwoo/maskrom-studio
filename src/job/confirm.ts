@@ -154,7 +154,7 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
     : task === 'armbian' ? (f.armbian ? from(linux(f.armbian), f.armbian.file) : notChosen)
       : f.factoryTask ? (c.factory ? from(`${c.factory.model} ${c.factory.version}`, c.factory.fileName) : notChosen)
         : task === 'stick' ? `WinPE ${f.releases?.winpe?.tier.label ?? ''}`
-          : board.otherUefi ? (f.other ? from(`${f.other.project} ${f.other.tag}`, f.other.file) : m('review.unavailable'))
+          : board.otherUefi ? (f.other ? from(`${f.other.project} ${f.other.tag}`, f.other.file) : f.firmwareFile ? f.firmwareFile.file : f.fileAsked ? notChosen : m('review.unavailable'))
             : task === 'upgrade' ? `edk2-rk3576 ${next ?? c.upgrade?.version ?? c.upgrade?.origin ?? ''}` : from(`edk2-rk3576 ${next ?? f.firmwareTag}`, task === 'uefi-sd' ? f.cardFirmware?.file : f.firmware?.file);
 
   const chosen = [f.windowsToDrive ? c.disk : null, f.hybridSd ? c.sdDrive : null, oneDrive ? c.drive : null];

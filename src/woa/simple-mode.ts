@@ -44,8 +44,14 @@ export function simpleWindowsTarget(b: WoaBoard, withArmbian = false): WindowsTa
   return b.windowsTargets[0] ?? null;
 }
 
-/** The boards Simple mode offers: every board with a task it has (a recommended Windows target, or Armbian alone). */
-export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleTasks(b).length > 0).map((b) => b.id);
+/**
+ * The boards Simple mode always offers: every board with a task it has (a recommended Windows target, or Armbian
+ * alone), without those whose firmware may have to come from a file.
+ */
+export const SIMPLE_BOARDS: BoardId[] = WOA_BOARDS.filter((b) => simpleTasks(b).length > 0 && !b.otherUefi?.fromFile).map((b) => b.id);
+/** With the boards whose firmware a release has by now. */
+export const simpleBoards = (releases: { boardUefi?: Partial<Record<BoardId, unknown>> } | null | undefined): BoardId[] =>
+  WOA_BOARDS.filter((b) => SIMPLE_BOARDS.includes(b.id) || (!!b.otherUefi?.fromFile && !!releases?.boardUefi?.[b.id])).map((b) => b.id);
 
 /**
  * Simple mode's firmware writes: the eMMC upgrade, or on an SPI NOR board the image that keeps the saved

@@ -155,6 +155,9 @@ jobs:
       - name: The release lists missing, refused, late, back and saved (a pretend GitHub), inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-release-lists-e2e.mjs
+      - name: Orange Pi 5 Pro (RK3588S) firmware from a file, both modes, and its writes, inside Electron against a pretend RK3588
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a node scripts/electron-opi5pro-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs

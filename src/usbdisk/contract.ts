@@ -26,8 +26,9 @@ const VERSION = 1;
 export const STORAGE = { emmc: 1, sd: 2, nvme: 3 } as const;
 export type StorageKind = keyof typeof STORAGE;
 
+/** 0: no firmware of the board knows this contract. */
 export const BOARD_IDS: Record<BoardId, number> = {
-  tspi3m: 0x35760001, cm5io: 0x35760002, rock4d: 0x35760003, tspi4m: 0x35880001, tspi1m: 0x35660001,
+  tspi3m: 0x35760001, cm5io: 0x35760002, rock4d: 0x35760003, tspi4m: 0x35880001, tspi1m: 0x35660001, opi5pro: 0,
 };
 
 /** Bytes, the end not included. */
@@ -41,6 +42,7 @@ const RK3576 = [span(34, 16383), span(16384, 65536)];
  */
 export const FIRMWARE_PLACES: Record<BoardId, Span[]> = {
   tspi3m: RK3576, cm5io: RK3576, rock4d: [], tspi4m: [span(34, 2047), span(2048, 18432)], tspi1m: [span(34, 8192), span(20480, 30719)],
+  opi5pro: [span(34, 2047), span(2048, 18432)],
 };
 
 export interface DiskRequest {

@@ -11,7 +11,8 @@ normal images.
 
 ## Onto the eMMC
 
-TaishanPi 3M, CM5-IO, TaishanPi 1M and 4M. This erases the eMMC.
+TaishanPi 3M, CM5-IO, TaishanPi 1M and 4M, and in Advanced mode the Orange Pi 5
+Pro. This erases the eMMC.
 
 1. Choose the board, then **Install Linux (Armbian)**.
 2. Choose a desktop, or **Without a desktop**. Keep the recommended kernel: it
@@ -26,7 +27,7 @@ With the UEFI firmware kept, never run `armbian-install` or a boot loader update
 in Armbian: they overwrite the firmware.
 
 **Armbian's own U-Boot replaces the firmware** is the other choice. On the
-TaishanPi 1M and 4M it is always so. To install Windows later, write the
+TaishanPi 1M and 4M and the Orange Pi 5 Pro it is always so. To install Windows later, write the
 [UEFI firmware](firmware.md) again first.
 
 ## ROCK 4D: onto an SD card

@@ -6,7 +6,7 @@ import { maskromOff } from '../shared/maskrom-host';
 import { driveBoard } from '../usbdisk/drive';
 import { armbianTargets } from '../woa/armbian-alone';
 import { firmwareTargets, hasUefi, hasWindows, type WoaBoard } from '../woa/boards';
-import { simpleTasks, type SimpleTask } from '../woa/simple-mode';
+import { simpleBoards, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { facts } from './facts';
 import type { Choices, Task, World } from './types';
 
@@ -22,6 +22,7 @@ export function offered(c: Choices, w: World): Offer[] {
   // A test build does not show what nobody may try yet.
   const shown = (fn: 'factory' | 'partitions') => !(w.rockusb?.test === 'build' && maskromOff(w.platform, fn, b.id, 'build', f.gate.open));
   const factory = !!b.emmc && !!b.factoryPage && shown('factory');
+  if (!f.advanced && !simpleBoards(w.releases).includes(b.id)) return [];
   if (!f.advanced) return ORDER.filter((x) => simpleTasks(b).includes(x) && (x !== 'factory' || factory)).map((task) => ({ task, on: task === 'windows' ? !f.otherMissing : task !== 'usb-drive' || f.driveOpen }));
   const cable = !f.onBoard;
   const list: Array<[Task, boolean, boolean]> = [

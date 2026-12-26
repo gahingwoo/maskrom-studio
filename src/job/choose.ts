@@ -20,7 +20,7 @@ import type { Choices, Mode, StepId, Task, World } from './types';
 export function start(mode: Mode, timeZone = ''): Choices {
   return {
     mode, board: null, via: 'maskrom', task: null,
-    windows: null, edition: null, factory: null, upgrade: null, upgradeFrom: 'release', armbian: null, otherBoardOk: null, armbianBoot: 'keep',
+    windows: null, edition: null, factory: null, upgrade: null, upgradeFrom: 'release', firmwareFile: null, armbian: null, otherBoardOk: null, armbianBoot: 'keep',
     dest: 'emmc', armbianTo: 'emmc', disk: null, sdDrive: null, drive: null,
     withArmbian: false, hybridImage: null, hybridDefault: null, armbianGb: String(SIMPLE_ARMBIAN_GB), pickerSecs: String(PICKER_TIMEOUT_DEFAULT),
     method: 'stage', skipSetup: true, account: { user: '', password: '', computerName: '', locale: '', keyboard: '', timeZone, autoLogonAlways: false }, password2: '',
@@ -44,7 +44,7 @@ export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
   return {
     ...c, board: id, via: c.mode === 'advanced' && w.here?.boardId === id ? c.via : 'maskrom', withArmbian,
     task: c.task && hasTask({ ...c, via: 'maskrom' }, w, b, c.task, c.task === 'usb-drive') ? c.task : null,
-    windows, edition: windows ? c.edition : null, factory: null, upgrade: null, upgradeFrom: 'release', armbian: null, hybridImage: null, hybridDefault: null,
+    windows, edition: windows ? c.edition : null, factory: null, upgrade: null, upgradeFrom: 'release', firmwareFile: null, armbian: null, hybridImage: null, hybridDefault: null,
     dest: fits ? c.dest : place(b, withArmbian), armbianTo: armbianTargets(b)[0] ?? 'emmc', method: hasUefi(b) ? c.method : 'stage',
     // What is erased is chosen anew for another board.
     disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, understood: false,
@@ -87,10 +87,11 @@ export function pickWindows(c: Choices, windows: WindowsChoice): Choices {
   return { ...c, windows, edition: (proEdition(list) ?? list[0])?.index ?? null, understood: false };
 }
 
-/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). Only an Armbian image Simple mode has no way to choose goes: one from this computer, and a pre-release beside the images of Armbian's list. */
-export const setMode = (c: Choices, mode: Mode, offers: ArmbianOffer[] = []): Choices => {
+/** Simple or Advanced: every choice stays. What Simple mode then does not show is in hiddenChoices(). Only an Armbian image Simple mode has no way to choose goes: one from this computer, and a pre-release beside the images of Armbian's list. A board Simple mode does not have (`boards`) goes with its task. */
+export const setMode = (c: Choices, mode: Mode, offers: ArmbianOffer[] = [], boards: BoardId[] | null = null): Choices => {
   const gone = (id: string | null) => (mode === 'simple' && c.mode !== 'simple' && (isLocalImage(id) || (isPrereleaseId(id) && offers.some((o) => !o.prerelease))) ? null : id);
-  return { ...c, mode, armbian: gone(c.armbian), hybridImage: gone(c.hybridImage), understood: false };
+  const known = mode !== 'simple' || !c.board || !boards || boards.includes(c.board);
+  return { ...c, ...(known ? {} : { board: null, task: null, firmwareFile: null }), mode, armbian: gone(c.armbian), hybridImage: gone(c.hybridImage), understood: false };
 };
 
 export type HiddenId = 'task' | 'here' | 'place' | 'method' | 'account' | 'ssh' | 'ssh-key' | 'layout' | 'trim' | 'updates' | 'drivers' | 'driver-release' | 'optional-drivers'

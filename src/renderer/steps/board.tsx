@@ -4,7 +4,7 @@ import { Alert, Card, CardBody, CardHeader, CardTitle, Form, FormGroup, Gallery,
 import { boardNames } from '../../shared/board-name';
 import { either, m, type Msg } from '../../job/say';
 import { hasUefi, WOA_BOARDS, woaBoard, type WoaBoard } from '../../woa/boards';
-import { SIMPLE_BOARDS } from '../../woa/simple-mode';
+import { simpleBoards } from '../../woa/simple-mode';
 import { useI18n } from '../i18n';
 import { useJobView } from '../use-job';
 import type { StepProps } from './parts';
@@ -17,11 +17,11 @@ function about(b: WoaBoard): Msg {
 
 export function BoardStep({ amount }: StepProps) {
   const { t, lang } = useI18n();
-  const { c, w: { here }, pickBoard, change, say } = useJobView();
+  const { c, w: { here, releases }, pickBoard, change, say } = useJobView();
   if (amount === 'basic') {
     return (
       <Gallery hasGutter minWidths={{ default: '13rem' }} id="s-boards">
-        {SIMPLE_BOARDS.map((id) => (
+        {simpleBoards(releases).map((id) => (
           <Card key={id} id={`s-board-${id}`} isSelectable isSelected={c.board === id} isCompact>
             <CardHeader selectableActions={{ selectableActionId: `s-board-input-${id}`, selectableActionAriaLabelledby: `s-board-${id}`, name: 's-board', variant: 'single', isChecked: c.board === id, onChange: () => pickBoard(id) }}>
               <CardTitle>{boardNames(woaBoard(id)!.name, lang)}</CardTitle>

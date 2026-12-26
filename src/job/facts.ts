@@ -53,8 +53,11 @@ export function facts(c: Choices, w: World) {
   const driveOpen = !!board && driveOffered(board.id, releases?.firmware?.features, w.usbDiskTest);
   const noWindows = has('windows') === false;
   const other = board ? releases?.boardUefi?.[board.id] : undefined;
-  const otherUnknown = !!board?.otherUefi && !other && (!releases || !!releases.lists.uefi[board.id]?.failed);
-  const otherMissing = !!board?.otherUefi && !!releases && !other && !otherUnknown;
+  /** No release has the board's image, and the person can give it as a file. */
+  const fileAsked = !!board?.otherUefi?.fromFile && !!releases && !other;
+  const firmwareFile = fileAsked ? c.firmwareFile : null;
+  const otherUnknown = !!board?.otherUefi && !other && !fileAsked && (!releases || !!releases.lists.uefi[board.id]?.failed);
+  const otherMissing = !!board?.otherUefi && !!releases && !other && !otherUnknown && !fileAsked;
   const options = w.settings?.options ?? null;
 
   // Where it goes.
@@ -141,14 +144,14 @@ export function facts(c: Choices, w: World) {
   const armbianSizeWrong = hybridEmmc && !(armbianBytes >= armbianMin && (armbianMax === null || armbianBytes <= armbianMax));
 
   // Drivers, tools and the first start.
-  const driverList = releasesForBoard(releases?.driverReleases ?? [], c.board);
+  const driverList = releasesForBoard(releases?.driverReleases ?? [], c.board, board?.driversFrom?.board);
   const driverAuto = defaultDriverRelease(driverList, releases?.winpe?.tag ?? null, edition?.build, c.board);
   const driverTag = advanced && c.driverRelease && driverList.some((r) => r.tag === c.driverRelease) ? c.driverRelease : driverAuto.tag;
   const driverRelease = driverList.find((r) => r.tag === driverTag) ?? null;
   const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers;
   const noPackage = !!releases?.driversNeeded && !packageThere;
   const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
-  const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576');
+  const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576') && board?.tools !== false;
   const charsiuThere = !!releases?.charsiu && !!board?.npu;
   const skipSetup = c.skipSetup && advanced;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
@@ -166,7 +169,7 @@ export function facts(c: Choices, w: World) {
 
   return {
     advanced, board, task, dest, releases, onBoard, method, staged,
-    has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, otherUnknown, otherMissing, options,
+    has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, restoreTask, driveTask, windowsToDrive,
     lists, edition, win10, imageTooBig,
     kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && has('armbianOnce') === false, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,

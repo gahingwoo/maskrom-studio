@@ -1,6 +1,6 @@
 // UEFI firmware from another project (boards.ts otherUefi), by its layout:
 // quartz64_uefi on the TaishanPi 1M (rk356x-uefi.ts) and edk2-rk3588 on the
-// TaishanPi 4M (rk3588-uefi.ts). What the firmware writes, the Windows
+// TaishanPi 4M and Orange Pi 5 Pro (rk3588-uefi.ts). What the firmware writes, the Windows
 // staging, the install's firmware check and the pre-write backup need of it,
 // in one shape.
 
@@ -8,7 +8,7 @@ import type { WoaBoard } from './boards';
 import type { GptPartition, GptTable } from './gpt';
 import type { ByteSource } from './pieces';
 import { planRk356xFirmware, readRk356xLayout, RK356X_FIRST_LBA, RK356X_VARS_LBA, RK356X_VARS_SECTORS } from './rk356x-uefi';
-import { planRk3588Firmware, readRk3588Layout, RK3588_FIT_LBA, RK3588_VARS_END } from './rk3588-uefi';
+import { planRk3588Firmware, readRk3588Layout, rk3588DeviceProblem, RK3588_FIT_LBA, RK3588_VARS_END } from './rk3588-uefi';
 import type { Region } from './stage-layout';
 
 type Read = (lba: number, sectors: number) => Promise<Uint8Array | null> | Uint8Array | null;
@@ -21,6 +21,8 @@ export interface OtherUefiLayout {
   vars: { lba: number; sectors: number };
   /** A settings store is there. */
   store: boolean;
+  /** Why it is another board's firmware (rk3588DeviceProblem), or null. */
+  wrongBoard?: string | null;
 }
 
 export interface OtherUefiPlan {
@@ -42,7 +44,10 @@ export const OTHER_UEFI_WINDOWS_FIRST_LBA = 32768;
 
 /** The firmware's layout on the eMMC or in an image of this board, or a sentence saying why it is not there. */
 export async function readOtherUefiLayout(board: WoaBoard, read: Read): Promise<OtherUefiLayout | string> {
-  if (board.otherUefi?.layout === 'rk3588') return readRk3588Layout(read);
+  if (board.otherUefi?.layout === 'rk3588') {
+    const l = await readRk3588Layout(read);
+    return typeof l === 'string' ? l : { ...l, wrongBoard: rk3588DeviceProblem(board, l) };
+  }
   return readRk356xLayout(read);
 }
 

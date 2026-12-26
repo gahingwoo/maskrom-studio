@@ -280,6 +280,18 @@ describe('the firmware partition Windows keeps on the TaishanPi 4M', () => {
     expect(plan.ini).toContain('\r\ncompact=0\r\n');
   });
 
+  it.skipIf(!tools)('stages the Orange Pi 5 Pro the same way, on a 32 GB module fresh from the whole image', () => {
+    const dir = tempDir('stageopi-');
+    const sectors = 61071360;
+    const head = rk3588Image({ device: 'orangepi-5pro' }).slice(0, 34 * SECTOR);
+    const plan = planStage({ board: woaBoard('opi5pro')!, diskBytes: sectors * SECTOR, head, winpe: fileSource(fakeWinpe(dir)), image: wim(26200), rand, appVersion: 'test' });
+    const t = parsePrimaryGpt(plan.regions[plan.regions.length - 1].source.read(0, 34 * SECTOR));
+    expect(t.partitions.map((p) => p.name)).toEqual(['uboot', 'WOA-STAGE-BOOT', 'WOA-STAGE-DATA']);
+    for (const r of plan.regions.slice(0, -1)) expect(r.lba, r.label).toBeGreaterThanOrEqual(32768);
+    expect(plan.removed).toEqual([]);
+    expect(plan.ini).toContain('\r\nboard=opi5pro\r\n');
+  });
+
   it.skipIf(!tools)('fits Windows without /Compact on the smallest eMMC taken, and refuses too little room', () => {
     const dir = tempDir('stage4m-');
     const winpe = fileSource(fakeWinpe(dir));

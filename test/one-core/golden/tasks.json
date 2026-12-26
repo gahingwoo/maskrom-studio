@@ -68,5 +68,12 @@
 "tspi4m advanced [no-usb-disk]": ["windows","uefi","uefi-keep","usb-drive off","partitions","armbian","factory","factory-card"],
 "tspi4m advanced [win32]": ["windows","uefi","uefi-keep","usb-drive off","partitions","armbian","factory","factory-card"],
 "tspi4m advanced [win32-build]": ["windows","uefi","uefi-keep","usb-drive off","partitions","armbian","factory","factory-card"],
-"tspi4m advanced [here]": ["windows","uefi","uefi-keep","usb-drive off","partitions","armbian","factory","factory-card"]
+"tspi4m advanced [here]": ["windows","uefi","uefi-keep","usb-drive off","partitions","armbian","factory","factory-card"],
+"opi5pro advanced [usual]": ["windows","uefi","uefi-keep","partitions","armbian"],
+"opi5pro advanced [no-lists]": ["windows","uefi","uefi-keep","partitions","armbian"],
+"opi5pro advanced [no-other]": ["windows","uefi","uefi-keep","partitions","armbian"],
+"opi5pro advanced [no-usb-disk]": ["windows","uefi","uefi-keep","partitions","armbian"],
+"opi5pro advanced [win32]": ["windows","uefi","uefi-keep","partitions","armbian"],
+"opi5pro advanced [win32-build]": ["windows","uefi","uefi-keep","armbian"],
+"opi5pro advanced [here]": ["windows","uefi","uefi-keep","partitions","armbian"]
 }

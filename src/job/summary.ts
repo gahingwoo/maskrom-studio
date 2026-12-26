@@ -122,7 +122,7 @@ export function shortSummary(c: Choices, w: World, f: Facts): Row[] {
   const word = task === 'uefi-keep' ? 'upgrade' : task;
   const from = task === 'windows' ? c.windows?.fileName : f.factoryTask ? c.factory?.fileName : task === 'armbian' ? f.armbian?.file
     : task === 'upgrade' ? c.upgrade && `edk2-rk3576 ${c.upgrade.version ?? c.upgrade.origin}`
-      : board.otherUefi && target ? f.other && `${f.other.project} ${f.other.tag} (${f.other.file})`
+      : board.otherUefi && target ? f.other ? `${f.other.project} ${f.other.tag} (${f.other.file})` : f.firmwareFile?.file
         : (target || task === 'uefi-keep') && f.firmware ? `edk2-rk3576 ${f.firmwareTag} (${f.firmware.file})`
           : task === 'uefi-sd' ? f.cardFirmware?.file : task === 'stick' ? f.releases?.winpe?.file : '';
   const both = f.hybridImage;
@@ -240,7 +240,7 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
     if (task === 'stick') return [
       [written, r?.winpe ? m('review.stick.written', { tag: r.winpe.tier.label, file: r.winpe.file }) : unavailable], erasedRow, [checked, m('review.stick.checked')]];
     if (board.otherUefi) return [
-      [m('review.firmware'), f.other ? `${f.other.project} ${f.other.tag}, ${f.other.file}` : unavailable],
+      [m('review.firmware'), f.other ? `${f.other.project} ${f.other.tag}, ${f.other.file}` : f.firmwareFile ? `${f.firmwareFile.file}, SHA-256 ${f.firmwareFile.sha256}` : f.fileAsked ? notChosen : unavailable],
       [written, task === 'uefi-keep' ? m(byLayout(board, 'review.fw.parts')) : m('review.fw.whole', { lba: 0 })],
       erasedRow, [checked, m('review.checked.fw.maskrom')], [then, firmwareText(board, target!, 'done')]];
     return [

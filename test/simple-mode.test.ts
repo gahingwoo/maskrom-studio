@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import {
-  branchOf, hybridFits, RECOMMENDED_BRANCH, SIMPLE_BOARDS, simpleArmbianAlone, simpleArmbianShare, simpleBranches,
+  branchOf, hybridFits, RECOMMENDED_BRANCH, SIMPLE_BOARDS, simpleArmbianAlone, simpleBoards, simpleArmbianShare, simpleBranches,
   simpleFactory, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch,
 } from '../src/woa/simple-mode';
 import { parseArmbianIndex, simpleOffers } from '../src/woa/armbian-restore';
@@ -21,7 +21,10 @@ const GiB = 1024 ** 3;
 
 describe('Simple mode boards', () => {
   it('offers every board, the ROCK 4D too', () => {
-    expect(SIMPLE_BOARDS).toEqual(WOA_BOARDS.map((x) => x.id));
+    expect(SIMPLE_BOARDS).toEqual(WOA_BOARDS.map((x) => x.id).filter((x) => x !== 'opi5pro'));
+    // The Orange Pi 5 Pro once a release has its firmware: no file to look for in Simple mode.
+    for (const none of [null, undefined, {}, { boardUefi: { tspi4m: {} } }]) expect(simpleBoards(none)).toEqual(SIMPLE_BOARDS);
+    expect(simpleBoards({ boardUefi: { opi5pro: {} } })).toEqual([...SIMPLE_BOARDS, 'opi5pro']);
     expect(SIMPLE_BOARDS).toContain('rock4d');
     // No board is left for Advanced mode only, so the note and its reset line are gone.
     expect(MESSAGES['s.board.advanced']).toBeUndefined();

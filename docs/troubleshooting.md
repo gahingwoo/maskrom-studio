@@ -14,7 +14,7 @@ The board does not start, or the screen stays black or white: [start from the pi
 | The app runs in a virtual machine | The board is connected to the other system | In the USB menu of Parallels or VMware connect the board to the virtual machine, again after each restart of the board. Or run the app on the computer itself |
 | "Windows has no driver for it" | Rockchip's driver is missing | Install [DriverAssistant](install.md#windows) (`DriverInstall.exe`), then unplug the board and connect it again |
 | "on the WinUSB driver, not on Rockchip's Rockusb driver" | The driver was replaced with Zadig | [Remove WinUSB, install Rockchip's driver](install.md#remove-a-winusb-driver) |
-| "The connected device is not an ... board in flashing mode" | Another board is chosen, or connected | Choose the board you have. RK3576 is `2207:350e`, RK3566 (TaishanPi 1M) `2207:350a`, RK3588 (TaishanPi 4M) `2207:350b` |
+| "The connected device is not an ... board in flashing mode" | Another board is chosen, or connected | Choose the board you have. RK3576 is `2207:350e`, RK3566 (TaishanPi 1M) `2207:350a`, RK3588 (TaishanPi 4M, Orange Pi 5 Pro) `2207:350b` |
 | "... Rockchip devices are connected" | More than one board on USB | Leave only the board you want to write |
 | Loader mode: the board does not switch to MaskROM mode | Its boot loader does not follow the command | Do the [MaskROM steps](use.md#maskrom-mode) by hand |
 
@@ -52,7 +52,7 @@ macOS computer.
 |---|---|---|
 | TaishanPi 3M, CM5-IO, ROCK 4D | RK3576 | Windows 10 2004 to 22H2, Windows 11 21H2 to **23H2** |
 | TaishanPi 1M | RK3566 | the same, and Windows 11 24H2 and 25H2 |
-| TaishanPi 4M | RK3588 | Windows 11 23H2, 24H2, 25H2 and 26H2 |
+| TaishanPi 4M, Orange Pi 5 Pro | RK3588 | Windows 11 23H2, 24H2, 25H2 and 26H2 |
 
 Windows 11 23H2 (build 22631) fits every board. Where to get it:
 [get a Windows image](windows.md#get-a-windows-image).
@@ -61,7 +61,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 |---|---|---|
 | "need the ARMv8.1 atomic instructions" | The RK3576 cannot run 24H2 and later | Use 23H2 |
 | "This is an x64 Windows ISO" | The ISO is for PCs | Get an ARM64 ISO |
-| "is a preview (Insider) or server build" with Microsoft's current ISO | 26H2 (26300) installs only on the TaishanPi 4M | On the other boards use 23H2 |
+| "is a preview (Insider) or server build" with Microsoft's current ISO | 26H2 (26300) installs only on the TaishanPi 4M and the Orange Pi 5 Pro | On the other boards use 23H2 |
 
 ## Not enough space
 
@@ -105,6 +105,7 @@ Windows 11 23H2 (build 22631) fits every board. Where to get it:
 | The time is wrong at every start, a driver update says "a required certificate is not within its validity period", or web pages show certificate errors | The clock of the board is behind | Connect a network cable and restart, so Windows can set the time. Or set it by hand: Settings, Time & language, Date & time |
 | ROCK 4D: no Wi-Fi or Bluetooth | There is no Windows driver for its module | Use Ethernet |
 | ROCK 4D: Ethernet is connected but gets no address | Firmware before 0.5.0 | Update the firmware |
+| Orange Pi 5 Pro: no Ethernet, Wi-Fi, Bluetooth or headphone jack in Windows | The driver package has no driver for them | Use a USB network adapter |
 | TaishanPi 4M: no Bluetooth | The driver package 0.8.1 and older has no driver for it | Wait for a later [driver release](https://github.com/gahingwoo/woa-rockchip/releases) |
 
 ## NVMe

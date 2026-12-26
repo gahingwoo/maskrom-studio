@@ -82,6 +82,14 @@ Manager.
 2. Hold MSK and press RST once.
 3. Let go of MSK after two seconds.
 
+**Orange Pi 5 Pro**
+
+1. Take the TF card out and unplug the power.
+2. Connect the upper (blue) USB 3.0 port, next to the Ethernet port, to the
+   computer, with a USB-A to USB-A cable.
+3. Hold the MaskROM button next to the HDMI 2.0 port and plug the power into
+   the USB-C port. Let go.
+
 **ArmSoM CM5-IO**
 
 1. Unplug the power.

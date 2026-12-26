@@ -88,7 +88,7 @@ export class Page {
       settingsSchema: async () => (w.settings ? { tag: w.settings.tag, firmwareVersion: w.settings.firmwareVersion, section: w.settings.options ? { schema: 1, options: w.settings.options.map((o) => ({ ...o, prompt: { 'en-US': o.prompt.en, 'zh-Hans': o.prompt.zh ?? undefined }, values: o.values.map((v) => ({ ...v, label: { 'en-US': v.label.en, 'zh-Hans': v.label.zh ?? undefined } })) })) } : undefined } : new Promise(() => {})),
       listArmbian: async () => ({ offers: w.offers }), findArmbian: async (_b: string, id: string) => w.images[id] ?? { error: `No ${id}.` },
       listDrives: async (min: number) => ({ targets: w.drives.map((d): Target => (d.size < min ? { ...d, disabled: 'too small' } : d)), hidden: [] }),
-      pickWindows: async () => structuredClone(this.picks.windows), pickFactory: async () => this.picks.choices?.factory ?? null, pickDrivers: async () => this.picks.choices?.drivers ?? null,
+      pickWindows: async () => structuredClone(this.picks.windows), pickFactory: async () => this.picks.choices?.factory ?? null, pickFirmware: async () => this.picks.choices?.firmwareFile ?? null, pickDrivers: async () => this.picks.choices?.drivers ?? null,
       prepareUpgrade: async (_b: string, from: 'release' | 'file') => upgradeImage(from), onProgress: () => () => {}, hashWindows: async () => ({ sha256: 'ab' }),
       prepareFirmware: async () => served('firmware'), prepareWinpe: async () => served('winpe'), prepareArmbian: async () => served('armbian'), prepareFactory: async () => served('factory'), serveWindows: async () => served('windows'),
       prepareExtras: async () => ({ token: null, files: [] }), boardShowsDisk: async () => false, getLoader: async () => ({ url: 'app://local/loader', loaderMode: false }), writeDrive: async () => ({ ok: true, sha256: '' }), writeBoard: async () => ({ ok: true, sha256: '' }),
@@ -199,6 +199,7 @@ export class Page {
     }
     if (task === 'usb-drive') await this.set(c.driveChanges ? 'ud-changes' : 'ud-read');
     if (c.factory) await this.press('@restore.factory.choose');
+    if (c.firmwareFile) await this.press('@fwFile.choose');
     if (task === 'upgrade' && !simple) {
       if (c.upgradeFrom === 'file') await this.press('@upgrade.useFile');
       await this.set('keep-settings', c.keepSettings);

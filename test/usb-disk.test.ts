@@ -72,7 +72,7 @@ describe('the contract', () => {
     expect(() => commandBlock('restart', new Uint8Array(8))).toThrow();
   });
   it('is made for the TaishanPi 3M only, not for images that replace the firmware', () => {
-    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id]).toBeGreaterThan(0); expect(boardUsb(b.id)).toEqual({ on: b.id === 'tspi3m', wholeDisk: false }); }
+    for (const b of WOA_BOARDS) { expect(BOARD_IDS[b.id] > 0).toBe(b.id !== 'opi5pro'); expect(boardUsb(b.id)).toEqual({ on: b.id === 'tspi3m', wholeDisk: false }); }
     expect(Object.keys(USB_DISK_BOARDS)).toEqual(['tspi3m']);
   });
   it('is offered when the firmware release says so, and not before', () => {

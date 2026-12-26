@@ -2,7 +2,7 @@
 // while it is chosen. Everything src/job answers comes from these two and
 // nothing else: no React, no window, no network.
 
-import type { ArmbianChoice, BoardHereInfo, DriverFolder, FactoryChoice, Releases, UpgradeImage, WindowsChoice } from '../shared/ipc';
+import type { ArmbianChoice, BoardHereInfo, DriverFolder, FactoryChoice, FirmwareChoice, Releases, UpgradeImage, WindowsChoice } from '../shared/ipc';
 import type { TestMode } from '../shared/maskrom-host';
 import type { Target } from '../shared/targets';
 import type { ArmbianOffer } from '../woa/armbian-restore';
@@ -33,6 +33,8 @@ export interface Choices {
   factory: FactoryChoice | null;
   upgrade: UpgradeImage | null;
   upgradeFrom: 'release' | 'file';
+  /** The UEFI image from a file, for a board whose image no release has yet (boards.ts otherUefi.fromFile). */
+  firmwareFile: FirmwareChoice | null;
   /** Armbian alone: the image, and whether the UEFI firmware is kept to start it. */
   armbian: string | null;
   /** The image (its id) of which the person said that it is for this board, though its name says another. */

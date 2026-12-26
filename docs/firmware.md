@@ -29,6 +29,25 @@ TaishanPi 3M, CM5-IO and ROCK 4D:
 3. Tick the box, click **Start** and confirm.
 4. The board restarts with the firmware.
 
+## Orange Pi 5 Pro
+
+Advanced mode. The app writes the eMMC module; it needs 32 GB or more for
+Windows.
+
+No release has this board's firmware yet, so you choose the file yourself:
+
+1. Open the [Nightly runs](https://github.com/gahingwoo/edk2-rk3588/actions/workflows/nightly.yml)
+   on GitHub (you need to be signed in). Open the newest run with a green tick
+   and download **orangepi-5pro UEFI Release image**.
+2. In the app choose the board, then **UEFI firmware, whole image**.
+3. Under **Firmware file** choose the .zip you downloaded. The app checks that
+   it is for this board and shows its SHA-256.
+4. Take the TF card out, put the board in [MaskROM mode](use.md#maskrom-mode),
+   tick the box, click **Start** and confirm. This erases the eMMC module.
+
+For an update choose **UEFI firmware, keep the partition table**. Your system
+stays.
+
 ## Change the UEFI settings
 
 Advanced mode. TaishanPi 3M, CM5-IO and ROCK 4D.

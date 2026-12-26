@@ -45,6 +45,7 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-26
   // the index lists no image for it yet, only a pre-release has some (armbian-prerelease.ts).
   tspi4m: { slug: 'lckfb-taishanpi-4m', page: 'https://www.armbian.com/boards/lckfb-taishanpi-4m' },
+  opi5pro: { slug: 'orangepi5pro', page: 'https://www.armbian.com/boards/orangepi5pro' },
 };
 
 export const ARMBIAN_INDEX = 'https://github.armbian.com/armbian-images.json';
@@ -256,7 +257,7 @@ export function parseLocalArmbianName(file: string): ArmbianFileName | null {
 /** How files name the boards; the TaishanPi 1M is "taishanpi" alone at Armbian. */
 const NAMED: Record<BoardId, RegExp> = {
   tspi3m: /(taishanpi|tspi)[-_ ]?3m/i, tspi4m: /(taishanpi|tspi)[-_ ]?4m/i, tspi1m: /tspi[-_ ]?1m|taishanpi(?![-_ ]?[34]m)/i,
-  cm5io: /cm5[-_ ]?io/i, rock4d: /rock[-_ ]?4d/i,
+  cm5io: /cm5[-_ ]?io/i, rock4d: /rock[-_ ]?4d/i, opi5pro: /(orange[-_ ]?pi|opi)[-_ ]?5[-_ ]?pro/i,
 };
 /** The board a file name clearly names instead of this one: one of ours by its id, another by Armbian's name for it. Null when it names this one or none. */
 export function otherBoardNamed(file: string, board: BoardId): BoardId | string | null {

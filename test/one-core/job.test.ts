@@ -9,7 +9,7 @@ import { taskFacts } from '../../src/ai/board-tasks';
 import { MESSAGES } from '../../src/renderer/messages';
 import { translator } from '../../src/shared/i18n';
 import { WOA_BOARDS, woaBoard } from '../../src/woa/boards';
-import { simpleTasks } from '../../src/woa/simple-mode';
+import { simpleBoards, simpleTasks } from '../../src/woa/simple-mode';
 import { cases, type Case } from './cases';
 import { golden, goldenCases, type Answer } from './golden';
 import { SPEAKER } from './speaker';
@@ -87,7 +87,7 @@ function got(does: string[], c: Choices): string[] {
   const out: string[] = [];
   for (const line of does) {
     const [what] = line.split(' '), has = (x: RegExp, id: string) => { if (x.test(line)) out.push(id); };
-    if (what === 'prepareFirmware' || /^writeBoard kind=(firmware|spinor)/.test(line)) out.push('firmware');
+    if ((what === 'prepareFirmware' && !line.endsWith(' true')) || /^writeBoard kind=(firmware|spinor)/.test(line)) out.push('firmware');
     if (what === 'prepareWinpe' || what === 'writeWinpeStick') out.push('winpe');
     if (what === 'prepareArmbian') out.push('armbian');
     if (what === 'writeDrive') { has(/kind=armbian/, 'armbian'); has(/kind=uefi-sd/, 'card-firmware'); }
@@ -134,7 +134,7 @@ describe('for every case', () => {
 
 describe('what a choice changes', () => {
   const at = (id: string) => world('usual', id as Choices['board']);
-  const on = (id: 'tspi3m' | 'cm5io' | 'rock4d' | 'tspi1m' | 'tspi4m', mode: Choices['mode'] = 'simple') => pickBoard(start(mode), at(id), id);
+  const on = (id: 'tspi3m' | 'cm5io' | 'rock4d' | 'tspi1m' | 'tspi4m' | 'opi5pro', mode: Choices['mode'] = 'simple') => pickBoard(start(mode), at(id), id);
 
   it('drops a Windows file that was checked for another chip, in both modes', () => {
     for (const mode of ['simple', 'advanced'] as const) {
@@ -159,7 +159,7 @@ describe('what a choice changes', () => {
     expect({ ...simple, mode: 'advanced' }).toEqual(c);
     expect(hiddenChoices(simple, w)).toEqual([{ id: 'ssh-key', step: 'options' }, { id: 'layout', step: 'options' }, { id: 'trim', step: 'options' }, { id: 'fresh-firmware', step: 'options' }]);
     expect(hiddenChoices({ ...pickTask(on('tspi3m', 'advanced'), 'upgrade'), settings: { OsPickerTimeout: 9 }, keepSettings: false }, w).map((x) => x.id)).toEqual(['keep-settings', 'settings']);
-    for (const b of WOA_BOARDS) for (const task of simpleTasks(b)) expect(hiddenChoices(pickTask(on(b.id), task), at(b.id)), `${b.id} ${task}`).toEqual([]);
+    for (const b of WOA_BOARDS.filter((x) => simpleBoards(at(x.id).releases).includes(x.id))) for (const task of simpleTasks(b)) expect(hiddenChoices(pickTask(on(b.id), task), at(b.id)), `${b.id} ${task}`).toEqual([]);
   });
 });
 

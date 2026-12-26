@@ -22,7 +22,7 @@ import type { UpgradeImage } from '../shared/ipc';
 import { ARMBIAN_RESTORE, minimumDiskBytes, parseArmbianIndex, type ArmbianOffer } from '../woa/armbian-restore';
 import { isLocalImage, type ArmbianChoice, type DriveWriteRequest, type FactoryChoice } from '../shared/ipc';
 import { sha256OfFile } from './local-image';
-import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
+import type { BoardHereInfo, BoardJobRequest, ExtrasWanted, FirmwareChoice, JobProgress, JobResult, Releases, Served, WindowsChoice } from '../shared/ipc';
 import { helperLaunch, loadSudoPrompt, runHelper, sudoOptions, sudoPromptElevate } from './elevate';
 import { moveFile, needSpace } from './files';
 import { cleanJobTemps, clearHostBuild } from './work-dirs';
@@ -96,6 +96,7 @@ import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 import { OPENSSH, type SetupOptions } from '../woa/setup-files';
 import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-drivers';
 import { unzip } from '../woa/zip';
+import { MAX_FIRMWARE_FILE, readFirmwareFile } from '../woa/firmware-file';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
 import { readFile, realpath, statfs } from 'node:fs/promises';
@@ -506,8 +507,43 @@ async function firmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal
   return fetchListed(() => firmware?.images[board], 'The edk2-rk3576 release has no firmware image for this board (or it could not be read).', (p) => sendProgress(wc, p), signal);
 }
 
-ipcMain.handle('woa:prepare-firmware', (e, board: BoardId) => exclusive(async (signal) => {
+/** The UEFI images chosen from a file (WoaBoard.otherUefi.fromFile), copied into the cache once checked. */
+const firmwareFiles = new Map<BoardId, FirmwareChoice & { path: string }>();
+
+ipcMain.handle('woa:pick-firmware', async (_e, id: BoardId, from: unknown): Promise<FirmwareChoice | { error: string } | null> => {
+  const board = woaBoard(id);
+  if (!board?.otherUefi?.fromFile) return { error: 'This board takes no firmware file.' };
+  const path = await chosenPath(from, {
+    title: `Choose the ${board.name} UEFI image`, properties: ['openFile'],
+    filters: [{ name: 'Firmware image', extensions: ['img', 'zip'] }, { name: 'All files', extensions: ['*'] }],
+  }, !app.isPackaged ? process.env.WOA_IMAGER_TEST_FIRMWARE : undefined);
+  if (typeof path !== 'string') return path;
   try {
+    const name = basename(path);
+    if (statSync(path).size > MAX_FIRMWARE_FILE) return { error: `${name} is too large for a firmware image.` };
+    const img = await readFirmwareFile(board, name, readFileSync(path), (d) => inflateRawSync(d, { maxOutputLength: MAX_FIRMWARE_FILE }));
+    if (typeof img === 'string') return { error: img };
+    const dir = join(cacheDir(), `uefi-file-${board.id}`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const keep = join(dir, img.name.replace(/[^\w.-]/g, '_'));
+    writeFileSync(keep, img.data);
+    const c = { file: img.name, size: img.data.length, sha256: createHash('sha256').update(img.data).digest('hex') };
+    firmwareFiles.set(board.id, { ...c, path: keep });
+    return c;
+  } catch (err) {
+    return { error: String((err as Error).message ?? err) };
+  }
+});
+
+ipcMain.handle('woa:prepare-firmware', (e, board: BoardId, fromFile?: boolean) => exclusive(async (signal) => {
+  try {
+    if (fromFile) {
+      const f = firmwareFiles.get(board);
+      // Read again: what is written is what was checked, or nothing.
+      if (!f || createHash('sha256').update(readFileSync(f.path)).digest('hex') !== f.sha256) return { error: 'Choose the firmware file again.' };
+      return serve(f.path, f.file);
+    }
     if (woaBoard(board)?.otherUefi) {
       const f = await otherFirmwareFile(e.sender, board, signal);
       return serve(f.path, f.name);

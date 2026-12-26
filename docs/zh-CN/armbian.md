@@ -8,7 +8,7 @@ Armbian 是为你的开发板制作的 Linux，由应用下载并校验。
 
 ## 装到 eMMC
 
-适用于泰山派 3M (TaishanPi 3M)、CM5-IO、泰山派 1M (TaishanPi 1M) 和 4M。会清除 eMMC。
+适用于泰山派 3M (TaishanPi 3M)、CM5-IO、泰山派 1M (TaishanPi 1M) 和 4M，高级模式里还有 Orange Pi 5 Pro。会清除 eMMC。
 
 1. 选择开发板，再选**安装 Linux（Armbian）**。
 2. 选择桌面，或**不带桌面**。内核用推荐的那个，支持的硬件最多。
@@ -19,7 +19,7 @@ Armbian 是为你的开发板制作的 Linux，由应用下载并校验。
 
 保留 UEFI 固件时，不要在 Armbian 里运行 `armbian-install` 或更新引导程序，它们会覆盖固件。
 
-另一个选项是**用 Armbian 自带的 U-Boot 替换固件**。泰山派 1M 和 4M 总是这样。以后要装 Windows，请先重新写入 [UEFI 固件](firmware.md)。
+另一个选项是**用 Armbian 自带的 U-Boot 替换固件**。泰山派 1M、4M 和 Orange Pi 5 Pro 总是这样。以后要装 Windows，请先重新写入 [UEFI 固件](firmware.md)。
 
 ## ROCK 4D：装到 SD 卡
 

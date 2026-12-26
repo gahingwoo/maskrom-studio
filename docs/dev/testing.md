@@ -28,6 +28,13 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   right, Cancel leaves the old system starting, the fresh install starts
   UEFI; with the firmware there, the update keeps Windows and the settings.
   CI: scripts/electron-simple-firmware-e2e.mjs, a pretend board.
+- **Orange Pi 5 Pro (RK3588S)**, Advanced mode, firmware from a file: the MaskROM button with a USB-A to
+  USB-A cable in the upper USB 3.0 port gives 2207:350b; `db` with the
+  rk3588 loader (v1.16.113) brings up its LPDDR5; `rfi` reports the module's
+  size; "whole image" then UEFI starts from the eMMC; "keep the partition
+  table" over an installed Windows keeps it and a changed setting; Windows 11
+  staged behind the firmware reaches the desktop with the eight drivers of
+  `driversFrom` bound; Armbian's image over the eMMC boots.
 - **TaishanPi 4M (RK3588), MaskROM and Armbian onto the eMMC**, both modes:
   MSK plus RST on the OTG USB-C port gives 2207:350b and the live line
   turns green; `db` with the pinned rk3588 loader (v1.16.113, built from

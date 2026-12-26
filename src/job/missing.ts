@@ -11,7 +11,7 @@ import type { Choices, StepId, World } from './types';
 
 export type MissingId = 'board' | 'task' | 'off' | 'lists' | 'disk' | 'sd-drive' | 'fresh-firmware' | 'emmc-refused' | 'no-windows' | 'other-firmware' | 'winpe' | 'drivers'
   | 'windows-file' | 'image-too-big' | 'hybrid-image' | 'hybrid-default' | 'picker-time' | 'account' | 'password' | 'ssh-key' | 'layout' | 'hybrid-check' | 'hybrid-size'
-  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'armbian-other-board' | 'armbian-parts' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'no-usb-drive' | 'tick';
+  | 'upgrade' | 'armbian' | 'armbian-too-big' | 'armbian-other-board' | 'armbian-parts' | 'factory-file' | 'factory-refused' | 'boot-settings' | 'drive' | 'stick' | 'mtd' | 'firmware' | 'firmware-file' | 'no-usb-drive' | 'tick';
 
 export interface Missing {
   id: MissingId;
@@ -28,7 +28,7 @@ export interface Missing {
 const STOPS: Record<MissingId, { simple: 'next' | 'start'; advanced: 'next' | 'start' }> = {
   'no-usb-drive': { simple: 'next', advanced: 'start' },
   board: { simple: 'next', advanced: 'next' }, task: { simple: 'next', advanced: 'next' },
-  lists: { simple: 'next', advanced: 'start' }, 'other-firmware': { simple: 'next', advanced: 'start' }, firmware: { simple: 'next', advanced: 'start' },
+  lists: { simple: 'next', advanced: 'start' }, 'other-firmware': { simple: 'next', advanced: 'start' }, firmware: { simple: 'next', advanced: 'start' }, 'firmware-file': { simple: 'next', advanced: 'next' },
   'hybrid-default': { simple: 'next', advanced: 'start' }, 'ssh-key': { simple: 'start', advanced: 'next' },
   'windows-file': { simple: 'next', advanced: 'next' }, 'image-too-big': { simple: 'next', advanced: 'next' },
   'hybrid-image': { simple: 'next', advanced: 'next' }, 'hybrid-check': { simple: 'next', advanced: 'next' }, 'hybrid-size': { simple: 'next', advanced: 'next' },
@@ -135,7 +135,8 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
   } else if (task === 'usb-drive') {
     add(!f.driveOpen, 'no-usb-drive', 'task', null, m(f.firmwareUnknown ? 'list.wait' : 'ud.later'));
   } else if (task === 'uefi' || task === 'uefi-keep') {
-    if (board.otherUefi) add(!f.other, 'firmware', 'task', 'list-retry', m('why.firmware.other', { project }));
+    if (f.fileAsked) add(!f.firmwareFile, 'firmware-file', 'task', 'fw-file', m('why.firmware.file', { project }));
+    else if (board.otherUefi) add(!f.other, 'firmware', 'task', 'list-retry', m('why.firmware.other', { project }));
     else {
       add(f.onBoard && board.firmwareStorage === 'spinor' && !w.here?.mtd.length, 'mtd', 'storage', null, m('why.mtd'));
       if (board.firmwareStorage === 'emmc') refused();

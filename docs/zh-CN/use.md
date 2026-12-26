@@ -65,6 +65,12 @@
 2. 按住 MSK，再按一下 RST。
 3. 两秒后松开 MSK。
 
+**Orange Pi 5 Pro**
+
+1. 取出 TF 卡，拔掉电源。
+2. 用两头都是 USB-A 的线，把网口旁边上方的蓝色 USB 3.0 口接到电脑。
+3. 按住 HDMI 2.0 口旁边的 MaskROM 键，把电源插到 USB-C 口，然后松开。
+
 **ArmSoM CM5-IO**
 
 1. 拔掉电源。

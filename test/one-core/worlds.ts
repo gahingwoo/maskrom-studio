@@ -100,6 +100,7 @@ export function windowsFile(soc: Soc, builds: number[], imageSize = 5e9): Window
   }));
   return { token: 'w', fileName: `Windows-${builds.join('-')}.iso`, container: 'iso', imageName: 'install.wim', imageSize, fileSize: imageSize + 1e9, extents: null, boot: { arm64: true, x64: false, x86: false }, refuse: null, editions, soc };
 }
+export const FIRMWARE_FILE = { file: 'orangepi-5pro_UEFI_Release_v1.1.img', size: 7340032, sha256: 'ab'.repeat(32) };
 export const factoryFile = (refuse: string | null = null): FactoryChoice => ({ token: 'f', fileName: 'update.img', size: 3e9, chip: 'RK3576', loaderChip: null, model: 'M1', manufacturer: 'Maker', version: '1.0', released: '2026-01-01', hasMd5: true,
   partitions: [{ name: 'boot', lba: 100, bytes: 1e8, sparse: false }, { name: 'grow', lba: null, bytes: 1e9, sparse: false }], refuse, cardBytes: 7e9 });
 export const upgradeImage = (from: 'release' | 'file'): UpgradeImage => ({ served: { token: 'u', url: 'app://local/file/u', size: 33554432, name: 'fw.img' }, origin: from === 'file' ? 'my.img' : 'edk2-rk3576 0.6.3', version: '0.6.3', dt: 'board.dtb', nvdataLba: 32256, nvdataSectors: 512 });

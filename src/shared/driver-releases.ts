@@ -57,11 +57,12 @@ export function tableBoards(rows: DriverRow[] | null): string[] | null {
 
 /**
  * The releases whose package can be installed on this board: those whose table names it,
- * and those whose table could not be read (the install checks the package itself). No board: all of them.
+ * and those whose table could not be read (the install checks the package itself). No board: all of them. `from`: the board whose rows this one takes
+ * when the package does not name it (boards.ts driversFrom).
  */
-export function releasesForBoard(list: DriverRelease[], board: string | null | undefined): DriverRelease[] {
+export function releasesForBoard(list: DriverRelease[], board: string | null | undefined, from?: string): DriverRelease[] {
   if (!board) return list;
-  return list.filter((r) => !r.boards || namesBoard(r.boards, board));
+  return list.filter((r) => !r.boards || namesBoard(r.boards, board) || (!!from && namesBoard(r.boards, from)));
 }
 
 /** A row of drivers.tsv installed only when asked for: on these boards, for these builds. */

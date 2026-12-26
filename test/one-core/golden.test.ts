@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WOA_BOARDS } from '../../src/woa/boards';
 import type { Mode } from '../../src/job';
+import { simpleBoards } from '../../src/woa/simple-mode';
 import { Page } from './app';
 import { cases } from './cases';
 import { golden, goldenCases, record, recordCases, UPDATE, type Answer } from './golden';
@@ -47,6 +48,8 @@ describe('the tasks each board has', () => {
   for (const b of WOA_BOARDS) {
     for (const mode of ['simple', 'advanced'] as Mode[]) {
       for (const w of ['usual', 'no-lists', 'no-other', 'no-usb-disk', 'win32', 'win32-build', 'here'] as WorldId[]) {
+        // A board Simple mode does not show.
+        if (mode === 'simple' && !simpleBoards(world(w, b.id).releases).includes(b.id)) continue;
         const name = `${b.id} ${mode} [${w}]`;
         it(name, async () => {
           const page = await new Page(world(w, b.id), mode).open();

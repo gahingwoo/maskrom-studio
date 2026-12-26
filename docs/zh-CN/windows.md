@@ -4,7 +4,7 @@
 
 | 开发板 | Windows 装到 |
 |---|---|
-| 泰山派 3M (TaishanPi 3M)、泰山派 1M (TaishanPi 1M)、泰山派 4M (TaishanPi 4M) | eMMC |
+| 泰山派 3M (TaishanPi 3M)、泰山派 1M (TaishanPi 1M)、泰山派 4M (TaishanPi 4M)、Orange Pi 5 Pro（高级模式） | eMMC |
 | CM5-IO | eMMC，或 NVMe 硬盘 |
 | ROCK 4D | NVMe 硬盘 |
 
@@ -33,7 +33,7 @@
 
 会清除 eMMC。
 
-1. 只限泰山派 1M 和 4M：先写入 **UEFI 固件，完整映像**（[步骤](firmware.md#taishanpi-1m-和-4m)）。泰山派 4M：先拔掉板上的 NVMe 硬盘。
+1. 只限泰山派 1M、4M 和 Orange Pi 5 Pro：先写入 **UEFI 固件，完整映像**（[步骤](firmware.md)）。泰山派 4M：先拔掉板上的 NVMe 硬盘。
 2. 选择开发板，再选**安装 Windows**。
 3. 点**选择 Windows 文件**，选择 ISO。页面显示“可以安装”。泰山派 1M：如果有**从 worproject 下载并安装**，保持勾选，USB 2.0 接口需要这个驱动。
 4. 让开发板进入 [MaskROM 模式](use.md#maskrom-模式)，那一行提示会变绿。

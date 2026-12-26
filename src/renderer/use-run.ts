@@ -515,14 +515,14 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       return;
     }
     setRun({ title: t('run.firmware'), log: [], confirm: null, result: null, stages: [
-      { id: 'fw', label: board.otherUefi ? t('run.fw.other', { project: board.otherUefi.project, tag: otherFw?.tag ?? '' })
+      { id: 'fw', label: board.otherUefi ? t('run.fw.other', { project: board.otherUefi.project, tag: otherFw?.tag ?? f.firmwareFile?.file ?? '' })
         : t('run.fw', { tag: releases?.firmware?.tier.label ?? '' }), percent: null },
       { id: 'board', label: t('run.board'), percent: null },
       { id: 'write', label: t('run.writeTo', { storage: storageWord(board, task) }), percent: 0 },
       { id: 'check', label: t('run.check'), percent: null },
     ] });
     await startMaskrom((s) => ({ kind: 'firmware', boardId: board.id, targetId: task, image: { url: s.fw.url, size: s.fw.size }, spotCheck: true, resetAfter: true, ...flashSettings, ...orFresh }),
-      [{ id: 'fw', get: () => api.prepareFirmware(board.id) }], null);
+      [{ id: 'fw', get: () => (f.firmwareFile ? api.prepareFirmware(board.id, true) : api.prepareFirmware(board.id)) }], null);
   };
 
   /**

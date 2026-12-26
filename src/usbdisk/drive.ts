@@ -7,11 +7,11 @@
 import type { ReleaseFeatures } from '../woa/firmware-features';
 import { woaBoard, type BoardId } from '../woa/boards';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { PERSON_REQUEST } from './contract';
+import { BOARD_IDS, PERSON_REQUEST } from './contract';
 import { couldBeBoard, type UsbIdentity } from './identity';
 
-/** The boards whose request and storage are the eMMC; the ROCK 4D starts from its SPI NOR flash. */
-export const driveBoard = (id: BoardId): boolean => { const b = woaBoard(id); return !!b?.emmc && !b.spi; };
+/** The boards whose request and storage are the eMMC; the ROCK 4D starts from its SPI NOR flash. Not a board whose firmware does not know the contract. */
+export const driveBoard = (id: BoardId): boolean => { const b = woaBoard(id); return !!b?.emmc && !b.spi && BOARD_IDS[id] > 0; };
 
 /** Offered only when the firmware release says that its image takes such a request, which it does with a USB ID of its own only. */
 export function driveOffered(id: BoardId, rf: ReleaseFeatures | null | undefined, test = false): boolean {

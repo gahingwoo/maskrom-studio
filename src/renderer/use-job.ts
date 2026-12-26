@@ -11,6 +11,7 @@ import type { Target } from '../shared/targets';
 import { defaultLanguage, windowsZoneFor } from '../shared/windows-intl';
 import { ARMBIAN_RESTORE, type ArmbianOffer } from '../woa/armbian-restore';
 import { hybridOnSd, minDiskBytes, woaBoard, type BoardId } from '../woa/boards';
+import { simpleBoards } from '../woa/simple-mode';
 import { settingOptions } from '../woa/uefi-settings';
 import { api } from './common';
 import { useI18n } from './i18n';
@@ -43,6 +44,7 @@ export interface JobView {
   /** `take`: a file a program named (an assistant, the command line), as if it had been picked. */
   windows: { error: string | null; reading: boolean; remove(): void; choose(file?: File): Promise<void>; take(r: WindowsChoice | { error: string }): void };
   factory: { error: string | null; reading: boolean; remove(): void; choose(file?: File): Promise<void> };
+  firmwareFile: { error: string | null; reading: boolean; remove(): void; choose(file?: File): Promise<void> };
   drivers: { error: string | null; reading: boolean; remove(): void; choose(folder?: File): Promise<void> };
   upgrade: { loading: boolean; error: string | null; note: string | null; load(from: 'release' | 'file', file?: File): Promise<void>; /** Ends one that is on its way. */ stop(): Promise<void>; drop(): void };
   drives: { list: Target[] | null; refresh(): void; /** The drives an assistant was told of, so its choice names the same ones. */ set(list: Target[]): void };
@@ -61,7 +63,7 @@ export function useJobView(): JobView {
 
 const NETWORK = /^net::ERR_[A-Z_]+|fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE|socket hang up/i;
 /** What the box at the end spoke of: a change of any of it takes the tick away. */
-const TICKED_FOR: Array<keyof Choices> = ['task', 'board', 'dest', 'disk', 'drive', 'method', 'armbianTo', 'sdDrive', 'withArmbian', 'armbian', 'armbianBoot', 'hybridImage', 'windows', 'edition', 'factory', 'driveChanges'];
+const TICKED_FOR: Array<keyof Choices> = ['task', 'board', 'dest', 'disk', 'drive', 'method', 'armbianTo', 'sdDrive', 'withArmbian', 'armbian', 'armbianBoot', 'hybridImage', 'windows', 'edition', 'factory', 'firmwareFile', 'driveChanges'];
 
 /** `runs`: a run of this page goes on. The choices stay free, but nothing is asked of the main process that would take or end its one job. */
 export function useJob(running: boolean, runs: { current: boolean }): JobView {
@@ -192,7 +194,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
 
   // --- the files ----------------------------------------------------------------
   const errorText = (e: string) => (/^[a-z]+\.[a-z.]+$/.test(e) ? t(e) : NETWORK.test(e) ? t('error.network', { code: NETWORK.exec(e)![0] }) : msg(e));
-  const [errors, setErrors] = useState<{ windows: string | null; factory: string | null; drivers: string | null; armbian: string | null }>({ windows: null, factory: null, drivers: null, armbian: null });
+  const [errors, setErrors] = useState<{ windows: string | null; factory: string | null; firmware: string | null; drivers: string | null; armbian: string | null }>({ windows: null, factory: null, firmware: null, drivers: null, armbian: null });
   const fault = (what: keyof typeof errors, e: string | null) => setErrors((x) => ({ ...x, [what]: e }));
   const byHand = useRef(false);
   const takeWindows = (r: WindowsChoice | { error: string }) => {
@@ -204,8 +206,8 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     });
   };
   /** What is being read now. A dialog that is open is no reading yet: the page says so only once a file is named. */
-  const [reads, setReads] = useState<{ windows?: boolean; factory?: boolean; drivers?: boolean }>({});
-  const read = async <R,>(what: 'windows' | 'factory' | 'drivers', dropped: boolean, get: () => Promise<R>): Promise<R | { error: string }> => {
+  const [reads, setReads] = useState<{ windows?: boolean; factory?: boolean; firmware?: boolean; drivers?: boolean }>({});
+  const read = async <R,>(what: 'windows' | 'factory' | 'firmware' | 'drivers', dropped: boolean, get: () => Promise<R>): Promise<R | { error: string }> => {
     if (dropped) setReads((x) => ({ ...x, [what]: true }));
     try { return await get(); } catch (e) { return { error: String((e as Error)?.message ?? e) }; } finally { setReads((x) => ({ ...x, [what]: false })); }
   };
@@ -244,6 +246,14 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     if (!r || now.current.board !== board || now.current.task !== task) return;
     if ('error' in r) { change({ factory: null }); fault('factory', errorText(r.error)); return; }
     change({ factory: r });
+  };
+  const chooseFirmware = async (file?: File) => {
+    fault('firmware', null);
+    const { board } = now.current, r = await read('firmware', !!file, () => api.pickFirmware(board!, file));
+    // It was checked for the board that was chosen then.
+    if (!r || now.current.board !== board) return;
+    if ('error' in r) { change({ firmwareFile: null }); fault('firmware', errorText(r.error)); return; }
+    change({ firmwareFile: r });
   };
   const chooseDrivers = async (folder?: File) => {
     fault('drivers', null);
@@ -303,15 +313,16 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
       const file = c.windows, next = pickBoard(c, w, to);
       change(next);
       drop();
-      setErrors({ windows: file && !next.windows ? t('win.otherBoard', { file: file.fileName, board: woaBoard(to)!.name }) : null, factory: null, drivers: errors.drivers, armbian: null });
+      setErrors({ windows: file && !next.windows ? t('win.otherBoard', { file: file.fileName, board: woaBoard(to)!.name }) : null, factory: null, firmware: null, drivers: errors.drivers, armbian: null });
     },
     pickTask: (to) => { if (to !== c.task) { fault('factory', null); fault('armbian', null); change((x) => pickTask(x, to)); } },
     // The image that goes with Simple mode has the recommended one in its place.
-    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m, list); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
+    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m, list, simpleBoards(releases)); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
     lists: { loading, load },
     armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, remove: () => { fault('armbian', null); change((x) => (x.task === 'armbian' ? { ...x, armbian: LOCAL_ROW } : { ...x, hybridImage: LOCAL_ROW })); }, clear: () => { if (errors.armbian) fault('armbian', null); } } },
     windows: { error: errors.windows, reading: !!reads.windows, choose: chooseWindows, take: takeWindows, remove: () => { fault('windows', null); change({ windows: null, edition: null }); } },
     factory: { error: errors.factory, reading: !!reads.factory, choose: chooseFactory, remove: () => { fault('factory', null); change({ factory: null }); } },
+    firmwareFile: { error: errors.firmware, reading: !!reads.firmware, choose: chooseFirmware, remove: () => { fault('firmware', null); change({ firmwareFile: null }); } },
     drivers: { error: errors.drivers, reading: !!reads.drivers, choose: chooseDrivers, remove: () => { fault('drivers', null); change({ drivers: null }); } },
     upgrade: { ...upgrade, ...(running && !c.upgrade && !upgrade.error ? { error: t('wait.run') } : {}), load: loadUpgrade, drop, stop: async () => { if (onItsWay.current && !runs.current) { drop(); void api.cancel(); await onItsWay.current; } } },
     drives: { list: drives, refresh, set: (x) => { before.current = x; setDrives(x); } },

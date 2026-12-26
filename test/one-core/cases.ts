@@ -8,7 +8,7 @@ import { defaultLanguage, windowsZoneFor } from '../../src/shared/windows-intl';
 import { simpleOffers } from '../../src/woa/armbian-restore';
 import { armbianTargets } from '../../src/woa/armbian-alone';
 import { NO_TRIM } from '../../src/woa/trim';
-import { factoryFile, offers, upgradeImage, windowsFile, world, type WorldId } from './worlds';
+import { factoryFile, FIRMWARE_FILE, offers, upgradeImage, windowsFile, world, type WorldId } from './worlds';
 
 export interface Case { name: string; board: BoardId; world: WorldId; choices: Choices }
 export const LOCALE = 'en-NZ', ZONE = 'Pacific/Auckland';
@@ -36,7 +36,7 @@ function whole(mode: Mode, b: WoaBoard, task: Task, w: WorldId = 'usual'): Choic
   const c = begun(mode, b, task, w);
   const drive = task === 'stick' || task === 'uefi-sd' || task === 'factory-card' || (task === 'armbian' && armbianTargets(b)[0] === 'drive') ? CARD : null;
   return { ...(task === 'windows' ? person(withFile(c, b)) : c), drive, disk: task === 'windows' && c.dest !== 'emmc' ? (c.dest === 'nvme' ? NVME : CARD) : null,
-    factory: task === 'factory' || task === 'factory-card' ? factoryFile() : null, understood: !['upgrade', 'settings', 'partitions', 'usb-drive'].includes(task) };
+    factory: task === 'factory' || task === 'factory-card' ? factoryFile() : null, firmwareFile: b.otherUefi?.fromFile && (task === 'uefi' || task === 'uefi-keep') ? FIRMWARE_FILE : null, understood: !['upgrade', 'settings', 'partitions', 'usb-drive'].includes(task) };
 }
 /** Armbian beside Windows, complete. */
 function both(mode: Mode, b: WoaBoard, dest: Choices['dest'], w: WorldId = 'usual'): Choices {

@@ -21,7 +21,7 @@ export interface FirmwareFile {
 
 /** The module a board has, as install-firmware.ps1 -Chip names it; null on a board without a Broadcom module. */
 export const WIFI_CHIP: Record<BoardId, '43456' | '43752' | '43430' | null> = {
-  tspi3m: '43456', cm5io: '43752', rock4d: null, tspi1m: '43430', tspi4m: null,
+  tspi3m: '43456', cm5io: '43752', rock4d: null, tspi1m: '43430', tspi4m: null, opi5pro: null,
 };
 
 const ARMBIAN = 'https://raw.githubusercontent.com/armbian/firmware/db8cc456dad5ad511b04f8a5130acda392cad20b';

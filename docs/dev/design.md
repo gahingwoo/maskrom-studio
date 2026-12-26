@@ -433,6 +433,8 @@ From `src/woa/boards.ts`.
 | JLCLab (LCKFB) TaishanPi 1M | UEFI firmware, keep the partitions | sectors 64 to 30719, without the saved settings (sectors 26368 to 26623) |
 | JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, whole image | the whole image, from sector 0 |
 | JLCLab (LCKFB) TaishanPi 4M | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
+| Orange Pi 5 Pro | UEFI firmware, whole image | the whole image, from sector 0 |
+| Orange Pi 5 Pro | UEFI firmware, keep the partition table | sectors 34 to the end of the image; the saved settings (sectors 15872 to 16255) lie past the image and are not written |
 
 <!-- /generated -->
 

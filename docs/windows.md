@@ -4,7 +4,7 @@
 
 | Board | Windows goes onto |
 |---|---|
-| TaishanPi 3M, TaishanPi 1M, TaishanPi 4M | the eMMC |
+| TaishanPi 3M, TaishanPi 1M, TaishanPi 4M, Orange Pi 5 Pro (Advanced mode) | the eMMC |
 | CM5-IO | the eMMC, or an NVMe drive |
 | ROCK 4D | an NVMe drive |
 
@@ -39,8 +39,8 @@ also [build the ISO yourself](windows-image.md).
 
 This erases the eMMC.
 
-1. TaishanPi 1M and 4M only: first write **UEFI firmware, whole image**
-   ([how](firmware.md#taishanpi-1m-and-4m)). TaishanPi 4M: take an NVMe drive
+1. TaishanPi 1M and 4M and Orange Pi 5 Pro only: first write **UEFI firmware,
+   whole image** ([how](firmware.md)). TaishanPi 4M: take an NVMe drive
    out of the board.
 2. Choose your board, then **Install Windows**.
 3. Click **Choose the Windows file** and pick the ISO. The page says "ready to

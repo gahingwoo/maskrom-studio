@@ -14,7 +14,7 @@
 | 应用在虚拟机里运行 | 开发板连到了另一个系统 | 在 Parallels 或 VMware 的 USB 菜单里把开发板连接到虚拟机，开发板每次重启后都要再连一次。也可以直接在电脑本机上运行应用 |
 | “Windows 没有它的驱动” | 没有装瑞芯微的驱动 | 安装 [DriverAssistant](install.md#windows)（`DriverInstall.exe`），然后拔掉开发板重新连接 |
 | “它用的是 WinUSB 驱动，不是瑞芯微的 Rockusb 驱动” | 驱动被 Zadig 换过 | [删除 WinUSB，装瑞芯微的驱动](install.md#删除-winusb-驱动) |
-| “连接的设备不是处于刷机模式的……开发板” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（泰山派 1M）是 `2207:350a`，RK3588（泰山派 4M）是 `2207:350b` |
+| “连接的设备不是处于刷机模式的……开发板” | 选的板和接的板不一样 | 选对开发板。RK3576 是 `2207:350e`，RK3566（泰山派 1M）是 `2207:350a`，RK3588（泰山派 4M、Orange Pi 5 Pro）是 `2207:350b` |
 | “连接了……个 Rockchip 设备” | USB 上接了多块开发板 | 只留要写入的那一块 |
 | Loader 模式的开发板没有切换到 MaskROM 模式 | 它的引导程序不执行这个命令 | 按 [MaskROM 步骤](use.md#maskrom-模式)手动操作 |
 
@@ -50,7 +50,7 @@ Windows 电脑只能通过 USB 完成一部分任务（[具体有哪些](install
 |---|---|---|
 | 泰山派 3M、CM5-IO、ROCK 4D | RK3576 | Windows 10 2004 到 22H2，Windows 11 21H2 到 **23H2** |
 | 泰山派 1M | RK3566 | 同上，另加 Windows 11 24H2 和 25H2 |
-| 泰山派 4M | RK3588 | Windows 11 23H2、24H2、25H2 和 26H2 |
+| 泰山派 4M、Orange Pi 5 Pro | RK3588 | Windows 11 23H2、24H2、25H2 和 26H2 |
 
 Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows 映像](windows.md#获取-windows-映像)。
 
@@ -58,7 +58,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 |---|---|---|
 | “需要 ARMv8.1 原子指令” | RK3576 跑不了 24H2 及以后 | 用 23H2 |
 | “这是普通电脑用的 x64 版 Windows ISO” | ISO 是给普通电脑用的 | 换 ARM64 的 ISO |
-| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在泰山派 4M 上 | 其他开发板用 23H2 |
+| 微软官网现在的 ISO 提示“是预览版（Insider）或服务器版” | 26H2（26300）只能装在泰山派 4M 和 Orange Pi 5 Pro 上 | 其他开发板用 23H2 |
 
 ## 空间不够
 
@@ -102,6 +102,7 @@ Windows 11 23H2（22631）每块板都能用。下载来源见[获取 Windows �
 | 每次开机时间都不对，更新驱动时提示 "a required certificate is not within its validity period"，或者网页报证书错误 | 开发板的时钟慢了 | 插上网线再重启，让 Windows 自己对时。或者手动改：设置，时间和语言，日期和时间 |
 | ROCK 4D 没有 Wi-Fi 和蓝牙 | 它的模块没有 Windows 驱动 | 用网线 |
 | ROCK 4D 网线已连接，但拿不到地址 | 固件早于 0.5.0 | 更新固件 |
+| Orange Pi 5 Pro 的 Windows 里没有网口、Wi-Fi、蓝牙和耳机口 | 驱动包里没有它们的驱动 | 请用 USB 网卡 |
 | 泰山派 4M 没有蓝牙 | 驱动包 0.8.1 及更早没有它的驱动 | 等之后的[驱动发布](https://github.com/gahingwoo/woa-rockchip/releases) |
 
 ## NVMe

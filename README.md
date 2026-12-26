@@ -24,6 +24,7 @@ Linux.
 | Radxa ROCK 4D | SPI NOR | NVMe in the board (from an SD card), NVMe (USB enclosure), SD card | button | Windows on NVMe, Armbian on an SD card |
 | JLCLab (LCKFB) TaishanPi 1M | eMMC (quartz64_uefi) | eMMC | short the GND and MSK pads, REC with the factory system, or Reset to MaskROM in the UEFI firmware | no |
 | JLCLab (LCKFB) TaishanPi 4M | eMMC (edk2-rk3588) | eMMC | hold MSK and press RST (OTG USB-C port connected) | no |
+| Orange Pi 5 Pro | eMMC (edk2-rk3588) | eMMC | hold the button while connecting power (USB-A to USB-A cable in the upper USB 3.0 port) | no |
 
 <!-- /generated -->
 

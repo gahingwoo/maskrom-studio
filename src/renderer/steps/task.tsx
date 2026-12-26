@@ -13,6 +13,7 @@ import { either, m } from '../../job/say';
 import { Help, RepairPageContext, withHelp } from '../help';
 import { useI18n } from '../i18n';
 import { useJobView, type JobView } from '../use-job';
+import { FirmwareFile } from './file';
 import { Hint, ListState, type StepProps } from './parts';
 
 interface Words { label: ReactNode; text: ReactNode }
@@ -142,6 +143,7 @@ export function TaskStep({ amount }: StepProps) {
             </FormGroup>
           );
         })}
+        {(c.task === 'uefi' || c.task === 'uefi-keep') && f.fileAsked && <FirmwareFile />}
       </Form>
       {f.onBoard && c.task === 'windows' && w.here?.emmcRefusal && <Alert isInline variant="danger" title={t('task.emmcRefused')}>{msg(w.here.emmcRefusal)}</Alert>}
       {f.onBoard && c.task !== 'windows' && b.firmwareStorage === 'spinor' && w.here?.mtd.length === 0 && <Alert isInline variant="warning" title={t('task.noMtd')}>{msg(w.here.noMtdHelp)}</Alert>}

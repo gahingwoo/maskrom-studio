@@ -13,5 +13,7 @@ Pictures of the supported boards for Simple mode.
   the micro HDMI port circled.
 - `tspi4m.png`: JLCLab (LCKFB) TaishanPi 4M, from the same Armbian repository
   (board-images/lckfb-taishanpi-4m.png).
+- `opi5pro.png`: Orange Pi 5 Pro, from the same Armbian repository
+  (board-images/orangepi5pro.png).
 
 Cropped and scaled down; the boards' makers hold the rights to the photos.

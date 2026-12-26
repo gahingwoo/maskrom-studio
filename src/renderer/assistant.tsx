@@ -671,7 +671,7 @@ export function useAssistant(host: Host) {
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
           const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b) ? [x, BOTH] : [x]));
-          return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: HINTS.looks[id], tasks: all.map((x) => {
+          return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: (HINTS.looks as Partial<Record<BoardId, string>>)[id], tasks: all.map((x) => {
             const f = taskFacts(b, pageTask(x), keeps.get(id))!;
             const w = x === BOTH ? { ...h.taskWords(b, 'windows'), name: tt('s.what.both'), what: HINTS.both } : h.taskWords(b, x, keeps.get(id));
             return { id: x, ...w, keeps: keepsOf(x, !!keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: [...f.needs, ...(x === BOTH ? ['default_system'] : [])], ...(h.notYet(b, pageTask(x)) ? { not_yet: h.notYet(b, pageTask(x)) } : {}) };
