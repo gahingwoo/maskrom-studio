@@ -28,8 +28,8 @@ export interface PreWriteBackup {
   settings: 'kept' | 'empty' | 'none';
 }
 
-/** The whole SPI NOR flash of a ROCK 4D (readSpiPreWriteBackup); every other file kept is under 1 MiB. */
-const MAX_BACKUP_FILE = (name: string) => (name === 'spi-nor-before.bin' ? 16 << 20 : 1 << 20);
+/** The whole SPI NOR flash of a ROCK 4D (readSpiPreWriteBackup) and the firmware's slot for Armbian's U-Boot (add-armbian.ts); every other file kept is under 1 MiB. */
+const MAX_BACKUP_FILE = (name: string) => (name === 'spi-nor-before.bin' || /^slot-sectors-\d+-\d+\.bin$/.test(name) ? 16 << 20 : 1 << 20);
 
 /** Why the main process must not save this file of a backup (name, type, size), or null. */
 export function backupFileProblem(f: { name?: unknown; data?: unknown } | null | undefined): string | null {

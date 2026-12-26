@@ -5,6 +5,7 @@ import { readArmbianImage, SLOT_LBA, SLOT_SECTORS, TYPE_LINUX_ROOT_ARM64 } from 
 import { woaBoard } from '../src/woa/boards';
 import { buildGpt, lastUsableLba, parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA, TYPE_ESP, TYPE_RK_FIRMWARE, type GptPartition, type NewPartition } from '../src/woa/gpt';
 import { bytesSource } from '../src/woa/pieces';
+import { backupFileProblem } from '../src/woa/pre-write-backup';
 import { parseInfo, type End } from '../src/usbdisk/contract';
 import type { Disk as UsbDisk } from '../src/usbdisk/frames';
 import { fakeArmbian } from './armbian-fixture';
@@ -88,6 +89,9 @@ describe('Armbian added beside an installed Windows', () => {
     expect(writesOf(plan).map((w) => w.step)).toEqual(['root', 'slot', 'backup-entries', 'backup-header', 'primary-entries', 'primary-header']);
     expect(plan.save.map((s) => s.name)).toEqual(['gpt-primary-sectors-0-33.bin', `gpt-backup-sectors-${DISK - 33}-${DISK - 1}.bin`, `slot-sectors-${SLOT_LBA}-${SLOT_LBA + armbian.fit.size / SECTOR - 1}.bin`]);
     expect(plan.save[0].data).toEqual(i.head);
+    // The main process takes them as they are.
+    for (const f of plan.save) expect(backupFileProblem(f), f.name).toBeNull();
+    expect(backupFileProblem({ name: plan.save[2].name, data: new Uint8Array(SLOT_SECTORS * SECTOR) })).toBeNull();
     for (const w of writesOf(plan)) d.write(w.lba, w.source.read(0, w.source.size));
     const after = parsePrimaryGpt(d.read(0, 34));
     expect(after.diskGuid).toBe(g(99));
