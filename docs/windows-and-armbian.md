@@ -62,8 +62,9 @@ First make room in Windows:
 Then in the app:
 
 1. Choose the board, **Add Armbian beside Windows** and an Armbian.
-2. Connect the board. Turn it on and press Esc when the logo appears. Choose
-   **USB disk mode**, the eMMC, and let the computer write to it.
+2. Connect the board and turn it on. In the list of systems choose **Connect
+   this board's disks to a computer (USB)**. No list? Press F3 when the logo
+   appears. Then choose the eMMC and let the computer write to it.
 3. Click **Connect and write**. Compare the number with the one on the board's
    screen.
 4. Read the question, tick the box and click **Start**.

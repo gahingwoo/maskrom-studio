@@ -804,6 +804,9 @@ export const MESSAGES: Dict = {
   'add.then': d('The board restarts. Its list of systems then has Windows and Armbian.', '开发板重启，启动列表里会有 Windows 和 Armbian。'),
   'add.board': d('{board}, in the USB disk mode of its firmware', '{board}，使用固件的 USB 磁盘模式'),
   'add.shutdown': d('First shut Windows down: hold Shift while you choose Shut down.', '先关闭 Windows：按住 Shift 再选“关机”。'),
+  // the firmware's own names (edk2-rk3576, PlatformBmStrings.uni); with Windows alone it shows no list, F3 works in both cases
+  'add.how.2': d('Turn the board on. In the list of systems choose "Connect this board\'s disks to a computer (USB)". No list? Press F3 when the logo appears.', '给板子上电，在系统列表里选“把板子的存储连接到电脑（USB）”。没有列表？出现图标时按 F3。'),
+  'add.code': d('This makes sure that it is the right board.', '这是为了确认是正确的开发板。'),
   'add.windows': d('Windows', 'Windows'),
   'add.windows.value': d('{name}, {size}: stays as it is', '{name}，{size}：保持原样'),
   'add.goes': d('{size} from sector {lba}, as partition {n}: {file}', '从第 {lba} 扇区起 {size}，作为第 {n} 个分区：{file}'),

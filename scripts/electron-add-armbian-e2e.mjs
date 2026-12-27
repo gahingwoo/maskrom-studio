@@ -56,11 +56,11 @@ try {
   await app(roomy, {}, async (page) => {
     await page.waitForSelector('#add-connect');
     const text = await body(page);
-    check(/USB disk mode/.test(text) && /hold Shift/.test(text) && !/MaskROM button|MSK/.test(await page.evaluate(() => document.querySelector('#add-connect').innerText)), 'the last page says how the board shows its storage, not how it gets into MaskROM mode');
+    check(/Connect this board's disks to a computer \(USB\)/.test(text) && /press F3/i.test(text) && /hold Shift/.test(text) && !/MaskROM button|MSK/.test(await page.evaluate(() => document.querySelector('#add-connect').innerText)), 'the last page says how the board shows its storage, not how it gets into MaskROM mode');
     check(/never makes a Windows partition smaller/.test(text) && /Nothing is erased/.test(text), 'and that nothing is erased and no partition is made smaller');
     await next(page);
     await page.waitForSelector('#usb-code', { timeout: 60000 });
-    check(/123456/.test(await body(page)), 'the number on the board\'s screen is compared first');
+    check(/123456/.test(await body(page)) && /sure that it is the right board/.test(await body(page)) && !/is erased/.test(await page.evaluate(() => document.querySelector('#usb-code').innerText)), 'the number on the board\'s screen is compared first, and nothing is said to be erased');
     await page.click('#usb-code button.pf-m-primary');
     await page.waitForSelector('#confirm-window', { timeout: 60000 });
     const ask = await page.evaluate(() => document.querySelector('#confirm-window').innerText);

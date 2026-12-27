@@ -22,7 +22,7 @@ import { DriveCard } from '../usb-drive';
 import { Live } from './connect';
 
 /** What USB disk mode needs from the user: nothing, a look at the number, or MaskROM. */
-function UsbNote({ usb, board, onCode, onRetry }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; onCode: (same: boolean) => void; onRetry: (again: boolean) => void }) {
+function UsbNote({ usb, board, adds, onCode, onRetry }: { usb: NonNullable<Run['usb']>; board: WoaBoard | null; /** Armbian beside an installed Windows: nothing is erased. */ adds: boolean; onCode: (same: boolean) => void; onRetry: (again: boolean) => void }) {
   const { t } = useI18n();
   if (usb.code) {
     return (
@@ -30,7 +30,7 @@ function UsbNote({ usb, board, onCode, onRetry }: { usb: NonNullable<Run['usb']>
         <CardTitle>{t('usb.code.title', { code: usb.code })}</CardTitle>
         <CardBody>
           <Stack hasGutter>
-            <Content component="p">{t('usb.code.text')}</Content>
+            <Content component="p">{t(adds ? 'add.code' : 'usb.code.text')}</Content>
             <ActionList><ActionListGroup>
               <ActionListItem><Button variant="secondary" onClick={() => onCode(false)}>{t('usb.code.other')}</Button></ActionListItem>
               <ActionListItem><Button variant="primary" onClick={() => onCode(true)}>{t('usb.code.same')}</Button></ActionListItem>
@@ -137,7 +137,7 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
             R.update((r) => ({ ...r, settings: null }));
           }} />
       )}
-      {run.usb && !run.result && <UsbNote usb={run.usb} board={board}
+      {run.usb && !run.result && <UsbNote usb={run.usb} board={board} adds={f.adds}
         onCode={(same) => { R.update((r) => ({ ...r, usb: { ...r.usb, code: undefined } })); R.send({ type: 'usb-code-answer', same }); }}
         onRetry={(again) => { R.update((r) => ({ ...r, usb: {} })); R.send({ type: 'usb-retry-answer', again }); }} />}
       {run.drive && !run.result && (

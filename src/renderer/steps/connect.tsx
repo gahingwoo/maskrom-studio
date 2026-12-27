@@ -34,7 +34,7 @@ export function ConnectStep({ amount }: StepProps) {
         <Stack hasGutter>
           <Content component="p">{t('add.room.value')}</Content>
           <Content component="p">{t('add.shutdown')}</Content>
-          <List component="ol" type={OrderType.number}>{['repair.how.1', 'repair.how.2', 'repair.how.3'].map((k) => <ListItem key={k}>{t(k)}</ListItem>)}</List>
+          <List component="ol" type={OrderType.number}>{['repair.how.1', 'add.how.2', 'repair.how.3'].map((k) => <ListItem key={k}>{t(k)}</ListItem>)}</List>
           <Content component="p">{t('repair.how.format')}</Content>
         </Stack>
       </CardBody>
