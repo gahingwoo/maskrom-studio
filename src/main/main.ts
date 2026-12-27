@@ -924,6 +924,7 @@ const testArmbian = app.isPackaged ? undefined : process.env.WOA_IMAGER_TEST_ARM
 const TEST_ARMBIAN = testArmbian ? JSON.parse(testArmbian) as { base: string; key: { fingerprint: string; packet: string } } : null;
 const armbianFetch = (url: string, init?: RequestInit) => fetchHttps(TEST_ARMBIAN ? `${TEST_ARMBIAN.base}/${encodeURIComponent(url)}` : url, init);
 const FAKE_ARMBIAN = FAKE_RELEASES && !TEST_ARMBIAN;
+const FAKE_ARMBIAN_VERSION = (!app.isPackaged && process.env.WOA_IMAGER_FAKE_ARMBIAN_VERSION) || '26.11.0-trunk.137';
 const armbianFound = new Map<string, ArmbianImage>();
 const armbianKey = (board: BoardId, id: string) => `${board}:${id}`;
 /** The offers last listed that are nightly builds (looked up on dl.armbian.com/nightly/). */
@@ -944,7 +945,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
     board_slug: ARMBIAN_RESTORE[board]!.slug, file_extension: 'img.xz', file_application: '', distro, branch, variant,
     // The ROCK 4D's vendor images are nightly builds only (armbian-restore.ts).
     redi_url: `https://dl.armbian.com/${board === 'rock4d' && branch === 'vendor' ? 'nightly/' : ''}${ARMBIAN_RESTORE[board]!.slug}/${distro[0].toUpperCase()}${distro.slice(1)}_${branch}_${variant}`,
-    file_size: String(size), file_date: '2026-11-20T19:44:46Z', promoted: String(promoted), armbian_version: process.env.WOA_IMAGER_FAKE_ARMBIAN_VERSION ?? '26.11.0-trunk.137', kernel_version: k(branch),
+    file_size: String(size), file_date: '2026-11-20T19:44:46Z', promoted: String(promoted), armbian_version: FAKE_ARMBIAN_VERSION, kernel_version: k(branch),
   })) }, ARMBIAN_RESTORE[board]!.slug);
 }
 
