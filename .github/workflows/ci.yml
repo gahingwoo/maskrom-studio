@@ -161,6 +161,9 @@ jobs:
       - name: Armbian beside an installed Windows, inside Electron against a pretend TaishanPi 3M in USB disk mode
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-add-armbian-e2e.mjs
+      - name: The numbers beside the wizard's steps, for every task and after changing it, inside Electron
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a node scripts/electron-step-numbers-e2e.mjs
       - name: A board that goes away, Try again and Report a problem inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a node scripts/electron-retry-e2e.mjs
