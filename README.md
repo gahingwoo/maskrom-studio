@@ -64,7 +64,7 @@ licence.
   [AI assistants](docs/dev/ai-control.md) and their [security](docs/dev/ai-control-security.md),
   [boot log](docs/dev/serial-log.md)
 
-A fork of [Roxora Imager](https://github.com/roxora-os/imager), keeping its
+Originally based on [Roxora Imager](https://github.com/roxora-os/imager), keeping its
 history; the `upstream` remote points there. The board list and firmware
 sectors are [edk2-webflash](https://github.com/gahingwoo/edk2-webflash)'s,
 copied unchanged.
