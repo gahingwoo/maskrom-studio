@@ -25,6 +25,8 @@ export function ReadySteps({ board, ours = false }: { board: WoaBoard; ours?: bo
       <ExpandableSection toggleText={t('s.ready.other')}><ReadySteps board={board} /></ExpandableSection>
     </Stack>
   );
+  // Folded where a key does it too (3M); open where the pads are the way (1M).
+  const photo = board.maskromEntry === 'pads' && <img src={`resources/boards/${board.id}-maskrom.jpg`} alt={t('s.ready.photo')} className="maskrom-photo" />;
   return (
     <Stack hasGutter className="ready-steps">
       <Content component="p">{w.cable}</Content>
@@ -36,7 +38,7 @@ export function ReadySteps({ board, ours = false }: { board: WoaBoard; ours?: bo
         </>
       )}
       <Content component="p">{t('s.ready.dark')}</Content>
-      {board.maskromEntry === 'pads' && <img src={`resources/boards/${board.id}-maskrom.jpg`} alt={t('s.ready.photo')} className="maskrom-photo" />}
+      {photo && (own === key ? photo : <ExpandableSection toggleText={t('s.ready.photo')}>{photo}</ExpandableSection>)}
     </Stack>
   );
 }

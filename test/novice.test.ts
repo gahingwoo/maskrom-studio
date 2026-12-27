@@ -41,7 +41,8 @@ describe.each(['en', 'zh-CN'] as const)('Simple mode for a beginner (%s)', (lang
     const list = (sel: string) => [...p.doc.querySelectorAll(`.ready-steps ${sel} li`)].map((x) => x.textContent);
     expect(list('ol')).toEqual([1, 2].map((n) => w(`s.ready.tspi3m.${n}`)));
     expect(list('.ready-others')).toEqual([1, 2, 3].map((n) => w(`s.ready.alt.tspi3m.${n}`)));
-    expect(p.$('.ready-steps .maskrom-photo')).toBeTruthy();
+    // the pads' picture is there, folded: most boards take the RECOVERY key
+    expect(p.$('.ready-steps .pf-v6-c-expandable-section__content[hidden] .maskrom-photo')).toBeTruthy();
   });
 });
 

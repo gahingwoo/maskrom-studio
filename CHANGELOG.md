@@ -48,6 +48,8 @@ Changed:
   yet.
 - The app says when another kernel can be chosen in Armbian's setup at the first
   start.
+- TaishanPi 3M: the RECOVERY key comes first among the ways into flashing mode,
+  the MSK pads last. Their picture is folded away until you open it.
 
 Fixed:
 
