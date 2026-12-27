@@ -14,6 +14,7 @@ import { ConfirmWindow } from './confirm';
 import { ExternalLink } from './external';
 import { AssistantPageContext, RepairPageContext, SerialPageContext } from './help';
 import { useI18n } from './i18n';
+import { offerNews } from '../shared/update';
 import { Leaving, useEnterView } from './motion';
 import { PartitionsView } from './partitions-view';
 import { RepairView } from './repair-view';
@@ -176,7 +177,7 @@ export function App() {
                 <Alert isInline variant="info" title={t('update.available', { version: versionWords(offer) })}
                   actionClose={<AlertActionCloseButton onClose={() => { setDismissed(offer.version); try { localStorage.setItem('updateDismissed', offer.version); } catch { /* none */ } }} />}
                   actionLinks={<><AlertActionLink onClick={() => openPage('updates')}>{t('settings.update')}</AlertActionLink><ExternalLink href={offer.url}>{t('update.notes')}</ExternalLink></>}>
-                  {offer.notes}
+                  {offerNews(offer, lang).notes}
                 </Alert>
               </PageSection>
             )}

@@ -77,6 +77,15 @@ export function newestRelease(list: AppRelease[], opts: { beta: boolean }): AppR
   return best;
 }
 
+const linkWords = (x: string) => x.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+
+/** The release notes hold both languages, English first and then a heading "简体中文" or "中文": the part in each. `zh` is empty when there is none. */
+export function notesByLanguage(body: string | null | undefined): { en: string; zh: string } {
+  const lines = (body ?? '').replace(/\r/g, '').split('\n');
+  const at = lines.findIndex((l) => /^#{1,3}\s*(简体中文|中文)\s*$/.test(l));
+  return at < 0 ? { en: lines.join('\n'), zh: '' } : { en: lines.slice(0, at).join('\n'), zh: lines.slice(at + 1).join('\n') };
+}
+
 /** One line for the notice: the first item of the release notes. */
 export function whatsNew(body: string | null | undefined, max = 180): string {
   const lines = (body ?? '').replace(/\r/g, '').split('\n');
@@ -88,7 +97,7 @@ export function whatsNew(body: string | null | undefined, max = 180): string {
   } else {
     text = lines.find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
   }
-  text = text.replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
+  text = linkWords(text).replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
   return text.length > max ? `${text.slice(0, max - 3).replace(/\s+\S*$/, '')}...` : text;
 }
 
@@ -100,7 +109,7 @@ export function changesIn(body: string | null | undefined, max = 12): string[] {
     const item = /^\s*[-*] +(.*)/.exec(l);
     if (item) { items.push(item[1]); open = true; } else if (open && /^\s+\S/.test(l)) items[items.length - 1] += ` ${l.trim()}`; else open = false;
   }
-  return items.slice(0, max).map((x) => x.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return items.slice(0, max).map((x) => linkWords(x).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
 /**
@@ -245,9 +254,23 @@ export interface UpdateOffer {
   notes: string;
   /** All of its items (changesIn). */
   changes?: string[];
+  /** The same two in Chinese, when the release notes have them. */
+  zh?: { notes: string; changes: string[] };
   kind: InstallKind;
   /** The file the app would download; null when this copy is updated another way. */
   asset: { name: string; size: number } | null;
+}
+
+/** What is new, from the body of a release, for an offer. */
+function newsOf(body: string | null | undefined): Pick<UpdateOffer, 'notes' | 'changes' | 'zh'> {
+  const { en, zh } = notesByLanguage(body);
+  const changes = changesIn(zh);
+  return { notes: whatsNew(en), changes: changesIn(en), ...(changes.length ? { zh: { notes: whatsNew(zh), changes } } : {}) };
+}
+
+/** What is new in the language of the page; English when there is no other. */
+export function offerNews(offer: UpdateOffer, lang: string): { notes: string; changes: string[] } {
+  return (lang.startsWith('zh') && offer.zh) || { notes: offer.notes, changes: offer.changes ?? [] };
 }
 
 export type UpdateCheck =
@@ -262,7 +285,7 @@ export function judgeReleases(current: string, list: AppRelease[], o: { beta: bo
   if (pick && compareVersions(versionOf(pick), current) > 0) {
     const asset = pickAsset(pick.assets, o.kind, o.arch);
     return { state: 'newer', offer: {
-      version: versionOf(pick), url: pick.html_url, beta: isBeta(pick), notes: whatsNew(pick.body), changes: changesIn(pick.body), kind: o.kind,
+      version: versionOf(pick), url: pick.html_url, beta: isBeta(pick), ...newsOf(pick.body), kind: o.kind,
       asset: asset ? { name: asset.name, size: asset.size } : null,
     } };
   }
@@ -298,7 +321,7 @@ export function judgeChannel(current: string, commit: string, list: AppRelease[]
   const needsFile = o.kind !== 'brew' && o.kind !== 'apt' && o.kind !== 'none';
   if (ci && built && !same && (asset || !needsFile)) {
     return { state: 'newer', offer: {
-      version: `CI build ${built.slice(0, 7)}`, url: ci.html_url, beta: true, notes: whatsNew(ci.body), changes: changesIn(ci.body), kind: o.kind,
+      version: `CI build ${built.slice(0, 7)}`, url: ci.html_url, beta: true, ...newsOf(ci.body), kind: o.kind,
       asset: asset ? { name: asset.name, size: asset.size } : null,
     } };
   }

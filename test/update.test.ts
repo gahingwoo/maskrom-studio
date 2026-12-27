@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aptRepoCarries, assetSha256, brewCaskOwns, checkDue, compareVersions, installKind, judgeReleases, newestRelease, pickAsset, releasesFor,
-  UPDATE_INTERVAL, whatsNew, type AppRelease, type ReleaseAsset,
+  notesByLanguage, offerNews, UPDATE_INTERVAL, whatsNew, type AppRelease, type ReleaseAsset,
 } from '../src/shared/update';
 
 const asset = (name: string, digest: string | null = `sha256:${'a'.repeat(64)}`): ReleaseAsset =>
@@ -112,6 +112,18 @@ describe('what a check says', () => {
       version: '0.1.10', url: 'https://github.com/gahingwoo/maskrom-studio/releases/tag/v0.1.10', beta: false,
       notes: 'Fix: something that broke.', changes: ['Fix: something that broke.', 'More.'], kind: 'apt', asset: null,
     } });
+  });
+  it('shows the notes in the language of the page', () => {
+    const body = '# App 0.2.0\r\n\r\n[简体中文](#简体中文)\r\n\r\n## New\r\n\r\n- **One** thing. ([How](https://x))\r\n- Two.\r\n\r\n---\r\n\r\n## 简体中文\r\n\r\n### 新功能\r\n\r\n- **一件事**。（[说明](https://y)）\r\n- 第二件。\r\n';
+    const r = judgeReleases('0.1.9', [{ ...rel('0.2.0'), body }], { beta: false, kind: 'brew', arch: 'arm64' });
+    if (r.state !== 'newer') throw new Error(r.state);
+    expect(offerNews(r.offer, 'en')).toEqual({ notes: 'One thing. (How)', changes: ['One thing. (How)', 'Two.'] });
+    expect(offerNews(r.offer, 'zh-CN')).toEqual({ notes: '一件事。（说明）', changes: ['一件事。（说明）', '第二件。'] });
+    const old = judgeReleases('0.1.9', [rel('0.2.0')], { beta: false, kind: 'brew', arch: 'arm64' });
+    if (old.state !== 'newer') throw new Error(old.state);
+    expect(offerNews(old.offer, 'zh-CN').changes).toEqual(['Fix: something that broke.', 'More.']);
+    expect(notesByLanguage('a\n# 中文\nb')).toEqual({ en: 'a', zh: 'b' });
+    expect(notesByLanguage(null)).toEqual({ en: '', zh: '' });
   });
   it('shortens the notes to one line', () => {
     expect(whatsNew('\nA line first.\n\n- New: `this` thing\n  goes on here.\n- Other.')).toBe('New: this thing goes on here.');

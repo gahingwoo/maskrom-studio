@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+Fixed:
+
+- The page Updates shows what is new in the language of the app only, not both
+  languages one after the other.
+
 ## 0.5.1
 
 New:

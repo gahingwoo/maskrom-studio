@@ -10,7 +10,7 @@ import type { Channel } from '../shared/channel';
 import { formatBytes } from '../shared/format';
 import type { T } from '../shared/i18n';
 import type { AppSettings, Releases } from '../shared/ipc';
-import { APT_COMMAND, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
+import { APT_COMMAND, offerNews, type UpdateCheck, type UpdateOffer, type UpdateResult } from '../shared/update';
 import { api, BUILD, ChannelPicker, CopyBlock } from './common';
 import { ExternalLink } from './external';
 import { Help } from './help';
@@ -155,6 +155,7 @@ export function UpdatesPage({ u, writing, s, set, simple, releases, lists, onFir
 }) {
   const { t, lang, msg } = useI18n();
   const { offer, check, checking, last } = u;
+  const news = offer && offerNews(offer, lang);
   const others = [...new Map(Object.values(releases?.boardUefi ?? {}).map((b) => [b.project, b.tag]))];
   return (
     <Stack hasGutter id="updates-page">
@@ -177,7 +178,7 @@ export function UpdatesPage({ u, writing, s, set, simple, releases, lists, onFir
           <CardTitle component="h3">{t('update.new', { version: versionWords(offer) })}</CardTitle>
           <CardBody>
             <Stack hasGutter>
-              {offer.changes?.length ? <List>{offer.changes.map((x) => <ListItem key={x}>{x}</ListItem>)}</List> : offer.notes && <Content component="p">{offer.notes}</Content>}
+              {news?.changes.length ? <List>{news.changes.map((x) => <ListItem key={x}>{x}</ListItem>)}</List> : news?.notes && <Content component="p">{news.notes}</Content>}
               <div><ExternalLink href={offer.url}>{t('update.notes')}</ExternalLink></div>
             </Stack>
           </CardBody>
