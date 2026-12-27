@@ -50,7 +50,7 @@ const pick = (page, task) => page.click(`label[for="task-${task}"]`);
 const PAGES = { windows: 5, stick: 3, uefi: 3, 'uefi-keep': 3, upgrade: 4, 'uefi-sd': 3, settings: 3, 'usb-drive': 3, partitions: 3, armbian: 4, 'add-armbian': 4, factory: 4, 'factory-card': 4 };
 
 try {
-  // As a person does it, on a page that is seen and on one that is not: the first task chosen is the one that failed.
+  // In a window that is shown, with the movement (motion.ts) that keeps a step for a moment after it is gone, and without.
   for (const hidden of ['1', '']) await app({ WOA_IMAGER_HIDDEN: hidden, WOA_IMAGER_UI_MODE: 'advanced' }, async (page, numbers) => {
     const how = hidden ? 'hidden window' : 'window';
     await numbers(3, `${how}, at the start`);
@@ -75,7 +75,7 @@ try {
       await numbers(PAGES[id], `${how}, ${id}`);
     }
   });
-  await app({ WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: 'simple' }, async (page, numbers) => { await numbers(4, 'Simple mode'); });
+  await app({ WOA_IMAGER_HIDDEN: '', WOA_IMAGER_UI_MODE: 'simple' }, async (page, numbers) => { await numbers(4, 'Simple mode'); });
 } finally { rmSync(tmp, { recursive: true, force: true }); }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

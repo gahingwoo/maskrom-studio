@@ -43,6 +43,11 @@ Changed:
   TaishanPi 1M and 4M too, from Linux and macOS:
   [Write an update.img](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/factory.md).
 
+Fixed:
+
+- Advanced mode: the numbers beside the steps skipped one after a task was
+  chosen.
+
 ## 0.5.0
 
 New:

@@ -286,6 +286,9 @@ html.pf-v6-theme-dark .credit-badge__label { fill: var(--pf-t--global--text--col
 /* The steps' names take what they need and the page gets the rest; the one that is open is marked as wide as its name. */
 .pf-v6-c-wizard { --pf-v6-c-wizard__nav--lg--Width: 13rem; }
 .pf-v6-c-wizard__nav-link-main { flex: 0 1 auto; }
+/* The number is the page's own (pages.tsx). PatternFly's is a CSS counter: it also counts a step that motion.ts
+   still shows while it leaves, and the browser did not count again after that: 1, 2, 4, 5. */
+.pf-v6-c-wizard__nav-link::before { content: var(--step-number, counter(wizard-nav-count)); }
 /* What scrolls away fades out instead of being cut off at the edge. At rest there is only empty room under it. */
 .pf-v6-c-wizard__main { mask-image: linear-gradient(to bottom, transparent, #000 .75rem, #000 calc(100% - .75rem), transparent); }
 
