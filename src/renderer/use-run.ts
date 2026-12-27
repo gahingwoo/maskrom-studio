@@ -19,6 +19,7 @@ import type { JobOutcome } from '../woa/before-write';
 import type { BoardId, DriveTarget, WoaBoard } from '../woa/boards';
 import type { InstallAudit } from '../woa/install-audit';
 import type { RegionStage } from '../woa/maskrom-regions';
+import { hasKernelChoice } from '../woa/armbian-restore';
 import { withImageLanguage, type SetupOptions } from '../woa/setup-files';
 import type { AcpiState } from '../woa/system-table';
 import { anyTrim } from '../woa/trim';
@@ -87,6 +88,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const { armbian: armbianFound, hybridImage: hybridChoice, keepSd: armbianKeepSd, keepEmmc: armbianKeepEmmc, trim, tools: rkTools, charsiu: charsiuDesktop, ehci: ehciOn, optionalDrivers: optChosen } = f;
   /** No signature is checked for an image of a pre-release that has none. */
   const noSignature = (task === 'armbian' || f.adds ? armbianFound : hybridChoice)?.prerelease?.signed === false ? '.prerelease' : '';
+  /** Said beside the warning about Armbian's boot loader update, where the firmware stays. */
+  const kernelNext = hasKernelChoice((task === 'armbian' || f.adds ? armbianFound : f.hybrid ? hybridChoice : null)?.version) ? [t('armbian.kernelLater')] : [];
   const getArmbian = t(f.localImage ? 'run.local.armbian' : `run.restore.armbian${noSignature}`);
   const setup: SetupOptions = { skipSetup: f.skipSetup ? withImageLanguage(c.account, c.windows?.editions.find((e) => e.index === c.edition)?.languages) : null, ssh, sshKey: ssh ? c.sshKey : '', ...(f.layout ? { layout: f.layout } : {}), ...(anyTrim(trim) ? { trim } : {}), ...(rkTools ? { rkTools: true } : {}),
     ...(charsiuDesktop ? { charsiuDesktop: true } : {}), ...(hybridSd ? { armbianOnSd: true } : {}), ...(f.hybrid && c.hybridDefault === 'armbian' ? { osSetupPending: true } : {}), ...(f.skipUpdates ? {} : { skipOobeUpdates: false }), ...(optChosen.length ? { optionalDrivers: optChosen } : {}) };
@@ -289,9 +292,10 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
           : job.kind === 'add-armbian' ? t('add.done') : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
           wroteFresh ? [say(firmwareText(board!, { id: 'uefi' }, 'done')), t('s.fresh.next')]
-          : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc')]
-          : job.kind === 'add-armbian' ? [t('add.next.1'), t('add.next.2')]
-          : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), t('next.armbianKeep.3')] : undefined);
+          : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT, ...(hybridEmmc && kernelNext.length ? [...kernelNext, keepNext(board!)] : [])] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc')]
+          : job.kind === 'add-armbian' ? [t('add.next.1'), ...(kernelNext.length ? [...kernelNext, keepNext(board!)] : []), t('add.next.2')]
+          : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), ...kernelNext, t('next.armbianKeep.3')]
+          : job.kind === 'whole' && kernelNext.length ? [t('s.after.armbian'), ...kernelNext] : undefined);
         finish(done);
         // The virtual disk is many GB: not kept until the result page is closed.
         if (job.kind === 'vhd') api.releaseServed(job.vhd.url.split('/').pop()!);
@@ -390,8 +394,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         ? { kind: 'armbian', board: board.id, id: armbianId!, device: stick!, drive: shownDrive(stick) }
         : task === 'factory-card' ? { kind: 'factory-card', board: board.id, token: factory!.token, device: stick!, drive: shownDrive(stick) } : { kind: 'uefi-sd', board: board.id, device: stick!, drive: shownDrive(stick) }));
       finish(resultOf(r, armbianKeepSd ? t('result.keepSd') : isArmbian ? t('result.drive.armbian') : t(factoryTask ? 'result.drive.factory' : 'result.drive.uefi'),
-        armbianKeepSd ? [t('next.drive.format'), t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), t('next.hybridSd.keep')]
-          : task === 'factory-card' ? [t('next.factoryCard.1', { board: board.name }), t('next.drive.format')] : [t('next.drive.format'), t(`next.drive.${board.sdBoot}`, { board: board.name })]));
+        armbianKeepSd ? [t('next.drive.format'), t('next.keepSd.1', { board: board.name }), t('next.armbianKeep.2'), ...kernelNext, t('next.hybridSd.keep')]
+          : task === 'factory-card' ? [t('next.factoryCard.1', { board: board.name }), t('next.drive.format')] : [t('next.drive.format'), t(`next.drive.${board.sdBoot}`, { board: board.name }), ...kernelNext]));
       return;
     }
     if (task === 'stick') {
@@ -609,7 +613,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     await stageWindows(b, async () => {
       if (stopHere()) return;
       const a = await writeArmbianSd(b);
-      finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
+      finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), ...kernelNext, keepNext(b), t('next.stage.4')]));
     });
   };
 
@@ -648,7 +652,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     setStage('write', { percent: 100, note: t('run.written') });
     if (stopHere()) return;
     const a = await writeArmbianSd(b);
-    finish(resultOf(a, t('result.hybridSd'), [t('next.disk.nvme'), t('next.hybridSd.windows'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), keepNext(b), t('next.stage.4')]));
+    finish(resultOf(a, t('result.hybridSd'), [t('next.disk.nvme'), t('next.hybridSd.windows'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), ...kernelNext, keepNext(b), t('next.stage.4')]));
   };
 
   const cancel = () => {

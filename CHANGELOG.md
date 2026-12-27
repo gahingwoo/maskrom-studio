@@ -5,8 +5,8 @@
 New:
 
 - Armbian images that are so far only in a pre-release can be installed like
-  any other, without downloading a file by hand. This is the first way to get
-  Armbian onto a TaishanPi 4M with a few clicks. They are marked "Prerelease"
+  any other, without downloading a file by hand, when they are newer than
+  Armbian's own list. They are marked "Prerelease"
   and checked with GitHub's checksum, for Armbian does not sign them. Simple
   mode offers them only for a board that has nothing else, Advanced mode always.
 - Windows gets the program [Rockchip Tools](https://github.com/gahingwoo/rockchip-tools)
@@ -42,9 +42,17 @@ Changed:
   the maker's file and one you built yourself. Advanced mode has it for the
   TaishanPi 1M and 4M too, from Linux and macOS:
   [Write an update.img](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/factory.md).
+- The app says when another kernel can be chosen in Armbian's setup at the first
+  start.
 
 Fixed:
 
+- Armbian images can be chosen right after Armbian publishes a new release: when
+  its download server still has the old one, the app takes the file from the
+  address in Armbian's list, with the same checks. A release that is not in the
+  list yet is offered too.
+- Every message about finding and downloading Armbian is in Chinese in the
+  Chinese app.
 - Advanced mode: the numbers beside the steps skipped one after a task was
   chosen.
 

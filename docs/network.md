@@ -9,7 +9,7 @@ sites below and to no others.
 
 | Site | When | What for |
 |---|---|---|
-| github.com | At start, once a day for a new version of the app, and when a job needs a file | The release lists (one file, made every hour), the firmware, the Windows tools and drivers, app updates. Also Armbian images that are only in a pre-release, OpenSSH, Charsiu Desktop and a USB driver, if the install has them |
+| github.com | At start, once a day for a new version of the app, and when a job needs a file | The release lists (one file, made every hour), the firmware, the Windows tools and drivers, app updates. Also Armbian images that dl.armbian.com does not have, OpenSSH, Charsiu Desktop and a USB driver, if the install has them |
 | api.github.com | When that one file cannot be read or is too old, and for app updates | The same release lists, asked one by one, and Armbian's pre-releases |
 | raw.githubusercontent.com | First write over USB; Windows chosen | Rockchip's loader; the list of drivers; Wi-Fi and Bluetooth firmware for the board |
 | gitlab.com | Windows chosen, on boards whose devices need it | Firmware files of the linux-firmware project |
@@ -17,9 +17,10 @@ sites below and to no others.
 | git.kernel.org | Windows chosen, and gitlab.com does not answer | The same linux-firmware files |
 | github.armbian.com | Armbian chosen | The list of Armbian images |
 | dl.armbian.com | Armbian chosen | The image, its checksum and its signature |
+| cache.armbian.com | Armbian chosen, and dl.armbian.com does not have the image of the list | The checksum and the signature; the image comes from github.com |
 | dl.google.com | Chrome chosen (part of the recommended clean-up of Windows) | The Chrome installer |
 
-github.com and dl.armbian.com pass a download on to their own servers or
+github.com, dl.armbian.com and cache.armbian.com pass a download on to their own servers or
 mirrors. Every download uses https. Files are checked against a checksum
 before they are used.
 

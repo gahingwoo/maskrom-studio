@@ -15,7 +15,7 @@ import { formatBytes, sizeWords } from '../../shared/format';
 import { isLocalImage, type ArmbianChoice, type EditionInfo } from '../../shared/ipc';
 import { sourceFits, WINDOWS_SOURCES } from '../../shared/windows-sources';
 import { maxBuild } from '../../shared/windows-version';
-import { ARMBIAN_RESTORE, DESKTOPS, distroWords, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
+import { ARMBIAN_RESTORE, DESKTOPS, distroWords, hasKernelChoice, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
 import { branchOf, RECOMMENDED_BRANCH, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
 import { ExternalLink } from '../external';
 import { Help, withHelp } from '../help';
@@ -170,6 +170,14 @@ function WindowsFull() {
 /** The chosen image is one of a pre-release without Armbian's signature. */
 export const unsigned = (offers: ArmbianOffer[], chosen: string | null): boolean => { const p = offers.find((o) => o.id === chosen)?.prerelease; return !!p && p.asc === null; };
 
+/** The kernels in words, where there is a choice: in the list, or later in Armbian's own setup. `version`: the image's. */
+export function KernelNote({ version, offers = [] }: { version: string | undefined; offers?: ArmbianOffer[] }) {
+  const { t } = useI18n();
+  const later = hasKernelChoice(version), choice = new Set(offers.map((o) => o.branch)).size > 1;
+  if (!later && !choice) return null;
+  return <Content component="p" className="muted" id="armbian-kernels">{sentences(t('restore.kernels'), later ? t('armbian.kernelLater') : '')}</Content>;
+}
+
 /** The maker's kernel or the newest one, then a picture for each desktop; for Armbian alone and beside Windows. */
 export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null; onChoose: (id: string | null) => void }) {
   const { t } = useI18n();
@@ -323,7 +331,8 @@ function ArmbianFull() {
       {/* What to look out for comes before the facts, so that it is in sight. */}
       <LocalNotes x={a} />
       {a?.local && <LocalFacts x={a} />}
-      {!local && <Content component="p" className="muted">{t('restore.branches')}</Content>}
+      <KernelNote version={local ? a?.version : (offers.find((o) => o.id === c.armbian) ?? offers[0])?.version} offers={local ? [] : offers} />
+      {!local && <Content component="p" className="muted">{t('restore.list.from')}</Content>}
       {!local && <Looking what={armbian.image} words={t('restore.looking')} />}
       {a && !a.local && <FactList label={t('restore.found')} rows={[
         [t('restore.file'), a.file], [t('restore.version'), a.version], [t('restore.kernel'), t('restore.withNote', { what: a.kernel, note: a.branch })],

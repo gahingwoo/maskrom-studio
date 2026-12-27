@@ -4,10 +4,10 @@
 
 Armbian is Linux made for your board. The app downloads and checks it.
 
-Images marked **Prerelease** are newer and less tried. For the TaishanPi 4M there
-are only these so far. The app checks them with GitHub's checksum: Armbian does
-not sign them. For the other boards you find them in Advanced mode, below the
-normal images.
+Images marked **Prerelease** are newer and less tried. The app checks them with
+GitHub's checksum: Armbian does not sign them. You find them in Advanced mode,
+below the normal images. Simple mode shows them only for a board that has no
+others.
 
 ## Onto the eMMC
 
@@ -15,13 +15,17 @@ TaishanPi 3M, CM5-IO, TaishanPi 1M and 4M, and in Advanced mode the Orange Pi 5
 Pro. This erases the eMMC.
 
 1. Choose the board, then **Install Linux (Armbian)**.
-2. Choose a desktop, or **Without a desktop**. Keep the recommended kernel: it
-   supports the most hardware.
+2. Choose a desktop, or **Without a desktop**. If you can choose a kernel, keep
+   the recommended one: it supports the most hardware.
 3. TaishanPi 3M and CM5-IO: under **How Armbian starts** keep **Keep the UEFI
    firmware (recommended)**. You can then install Windows later.
 4. Put the board in [MaskROM mode](use.md#maskrom-mode).
 5. Tick the box, click **Start**, then **Erase and write**.
 6. The board restarts into Armbian. It asks for a password and a user name.
+
+Another kernel (vendor or mainline) can be chosen in Armbian's setup at the first
+start, with a network connection, or later with `armbian-config`: **System**,
+**Kernel**. Images from before 26.11.0-trunk.171 do not ask at the first start.
 
 With the UEFI firmware kept, never run `armbian-install` or a boot loader update
 in Armbian: they overwrite the firmware.

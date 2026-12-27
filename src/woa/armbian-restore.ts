@@ -9,7 +9,10 @@
 // dl.armbian.com/<board>/<Distro>_<branch>_<variant>, which answers with a
 // redirect to the current file (GitHub releases of armbian/community, or a
 // mirror); <redirect>.sha and <redirect>.asc are the SHA-256 line and the
-// detached OpenPGP signature. The index only says what to offer: what is
+// detached OpenPGP signature. After a new release the redirects lag behind the
+// index for hours (2026-12-27: another version, or HTTP 404), so an entry's own
+// addresses of the file (file_url and its .sha and .asc) are the second way to
+// it (ArmbianOffer.direct, main/restore.ts). The index only says what to offer: what is
 // downloaded must match the .sha and Igor Pecovnik's signature (key
 // DF00FAF1C577104B50BF1D0093D6889F9F0E78D5, docs.armbian.com "Verify image"),
 // whose public key packet is pinned here.
@@ -42,8 +45,8 @@ export const ARMBIAN_RESTORE: Partial<Record<BoardId, ArmbianBoard>> = {
   // RK3566; on 2026-12-10 Armbian 26.11.0-trunk.137 for vendor (6.1) and current (6.18): Debian trixie minimal,
   // Ubuntu resolute minimal, GNOME and KDE Plasma.
   tspi1m: { slug: 'lckfb-taishanpi', page: 'https://www.armbian.com/boards/lckfb-taishanpi' },
-  // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc, vendor kernel). On 2026-12-26
-  // the index lists no image for it yet, only a pre-release has some (armbian-prerelease.ts).
+  // RK3588; community board (armbian/build config/boards/lckfb-taishanpi-4m.csc). In the index since
+  // 26.11.0-trunk.181 (2026-12-27); before that only a pre-release had images (armbian-prerelease.ts).
   tspi4m: { slug: 'lckfb-taishanpi-4m', page: 'https://www.armbian.com/boards/lckfb-taishanpi-4m' },
   opi5pro: { slug: 'orangepi5pro', page: 'https://www.armbian.com/boards/orangepi5pro' },
 };
@@ -70,8 +73,33 @@ export interface ArmbianOffer {
   promoted: boolean;
   /** A nightly build (dl.armbian.com/nightly/), not a release. */
   nightly: boolean;
+  /** The file itself, where the index gives its address: for when the redirector has another one, or none. */
+  direct?: ArmbianDirect;
   /** Not in the index, only in a pre-release on GitHub (armbian-prerelease.ts): the file itself. `asc`: its signature, where there is one. */
   prerelease?: { file: string; url: string; sha256: string; asc: string | null };
+}
+
+/** One file at Armbian: the image, its .sha and its .asc. `sha256`: GitHub's own, where it is known; the .sha must say the same. */
+export interface ArmbianDirect { file: string; url: string; sha: string; asc: string; sha256?: string }
+
+/** Is this the name of the board's image with this distro, branch, variant and, where it is given, version? */
+export function namesImage(name: ArmbianFileName, slug: string, o: { distro: string; branch: string; variant: string; version?: string }): boolean {
+  return name.board.toLowerCase() === slug && name.distro === o.distro && name.branch === o.branch
+    && (name.variant === o.variant || name.variant === `${o.variant}_desktop`) && (!o.version || name.version === o.version);
+}
+
+/** Where Armbian keeps the .sha and .asc of what is in a GitHub release. */
+export const armbianSums = (slug: string, file: string) => { const at = `https://cache.armbian.com/artifacts/${slug}/archive/${file}`; return { sha: `${at}.sha`, asc: `${at}.asc` }; };
+
+/** The addresses of an index entry, when each is exactly where Armbian keeps such a file and the name is this image's; else none. */
+function directOf(a: Record<string, unknown>, slug: string, o: { distro: string; branch: string; variant: string; version: string }): ArmbianDirect | null {
+  const url = str(a.file_url), sha = str(a.file_url_sha), asc = str(a.file_url_asc), file = url.slice(url.lastIndexOf('/') + 1);
+  const name = parseArmbianFileName(file);
+  if (!name || !o.version || !namesImage(name, slug, o)) return null;
+  const archive = `https://dl.armbian.com/${slug}/archive/${file}`, sums = armbianSums(slug, file);
+  if (url !== archive && !['community', 'ci'].some((repo) => url === `https://github.com/armbian/${repo}/releases/download/${o.version}/${file}`)) return null;
+  if (!((sha === sums.sha && asc === sums.asc) || (sha === `${archive}.sha` && asc === `${archive}.asc`))) return null;
+  return { file, url, sha, asc };
 }
 
 /** What Simple mode offers from: a pre-release's images only where the index has none for the board. */
@@ -108,17 +136,22 @@ export function parseArmbianIndex(json: unknown, slug: string): ArmbianOffer[] {
     if ((redirect !== `https://dl.armbian.com/${slug}/${want}` && !nightly) || id !== want) continue;
     const size = Number(str(a.file_size));
     if (!Number.isFinite(size) || size <= 0) continue;
+    const direct = directOf(a, slug, { distro, branch, variant, version: str(a.armbian_version) });
     const offer: ArmbianOffer = {
       id, distro, branch, variant, desktop: !NO_DESKTOP.has(variant), version: str(a.armbian_version), kernel: str(a.kernel_version),
-      size, date: str(a.file_date).slice(0, 10), promoted: str(a.promoted) === 'true', nightly,
+      size, date: str(a.file_date).slice(0, 10), promoted: str(a.promoted) === 'true', nightly, ...(direct ? { direct } : {}),
     };
     // A release wins over a nightly build of the same image; else the newer one.
     const had = best.get(id);
     if (!had || (had.nightly && !nightly) || (had.nightly === nightly && offer.date > had.date)) best.set(id, offer);
   }
-  // Without a desktop first, then the desktops; Armbian's recommended one of each first.
-  return [...best.values()].sort((x, y) => Number(x.desktop) - Number(y.desktop) || x.variant.localeCompare(y.variant)
-    || Number(y.promoted) - Number(x.promoted) || BRANCH_ORDER.indexOf(x.branch) - BRANCH_ORDER.indexOf(y.branch) || x.distro.localeCompare(y.distro));
+  return [...best.values()].sort(offerOrder);
+}
+
+/** Without a desktop first, then the desktops; Armbian's recommended one of each first. */
+export function offerOrder(x: ArmbianOffer, y: ArmbianOffer): number {
+  return Number(x.desktop) - Number(y.desktop) || x.variant.localeCompare(y.variant)
+    || Number(y.promoted) - Number(x.promoted) || BRANCH_ORDER.indexOf(x.branch) - BRANCH_ORDER.indexOf(y.branch) || x.distro.localeCompare(y.distro);
 }
 
 const BRANCH_ORDER = ['vendor', 'current', 'edge', 'legacy'];
@@ -243,6 +276,18 @@ export function parseArmbianFileName(file: string): ArmbianFileName | null {
   const m = /^Armbian(?:_([a-z]+))?_(\d+\.\d+\.\d+(?:-[\w.]+)?)_([A-Za-z0-9-]+)_([a-z]+)_([a-z]+)_(\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)_([\w-]+?)\.img\.xz$/.exec(file);
   if (!m) return null;
   return { file, channel: m[1] ?? '', version: m[2], board: m[3], distro: m[4], branch: m[5], kernel: m[6], variant: m[7] };
+}
+
+/**
+ * Can another kernel be chosen in Armbian's setup at the first start? The step came to armbian/build's main branch on
+ * 2026-12-14 (#11853, with #11854: one kernel for each image). trunk.171 of 2026-12-16 is the first community release
+ * after it; the v26.11 branch of the 26.11.x releases does not have it. False for a version that is not known.
+ */
+export function hasKernelChoice(version: string | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.\d+(?:-trunk\.(\d+))?$/.exec(version ?? '');
+  if (!m) return false;
+  const later = Number(m[1]) * 100 + Number(m[2]) - 2611;
+  return later > 0 || (later === 0 && Number(m[3] ?? 0) >= 171);
 }
 
 /**

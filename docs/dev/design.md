@@ -598,7 +598,11 @@ resolute; on edge the same desktop and distro).
 For the chosen image the app asks the redirector
 `https://dl.armbian.com/<board>/<Distro>_<branch>_<variant>` for `.sha`,
 `.asc` and the size (HEAD); the redirect target is trusted for nothing. The
-`.sha` file name must match board and branch. The download is checked
+`.sha` file name must match board and branch. After a release the redirector
+lags behind the index for hours: when it has another file than the index, or
+none, the addresses in the index entry are used (`file_url`, its `.sha` and
+`.asc`), only where they are Armbian's own (`directOf`). A promoted release on
+GitHub that is newer than the index is offered in the same way (`releasedOffers`). The download is checked
 against the SHA-256 as it arrives (also for a cached copy), then against
 the detached OpenPGP signature with Igor Pecovnik's key
 DF00FAF1C577104B50BF1D0093D6889F9F0E78D5 pinned in `src/shared/openpgp.ts`

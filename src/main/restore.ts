@@ -9,8 +9,8 @@ import { basename } from 'node:path';
 import { fileSource } from '../helper/board-write';
 import { checkFile, markOf, type FileMark } from '../helper/file-mark';
 import { readPublicKey, readSignature, signatureVerifier } from '../shared/openpgp';
-import { ARMBIAN_INDEX, ARMBIAN_RESTORE, ARMBIAN_SIGNING_KEY, armbianRedirect, isDesktop, minimumDiskBytes, OFFER_ID, parseArmbianFileName, parseArmbianIndex, parseShaLine, xzUncompressedSize, type ArmbianBranch, type ArmbianOffer } from '../woa/armbian-restore';
-import { prereleaseOffers, withPrereleases } from '../woa/armbian-prerelease';
+import { ARMBIAN_INDEX, ARMBIAN_RESTORE, ARMBIAN_SIGNING_KEY, armbianRedirect, isDesktop, minimumDiskBytes, namesImage, OFFER_ID, parseArmbianFileName, parseArmbianIndex, parseShaLine, xzUncompressedSize, type ArmbianBranch, type ArmbianOffer } from '../woa/armbian-restore';
+import { prereleaseOffers, releasedOffers, withPrereleases } from '../woa/armbian-prerelease';
 import type { BoardId } from '../woa/boards';
 import type { GithubRelease } from '../woa/releases';
 import { readUpdateImage, type UpdateImage } from '../woa/rkfw';
@@ -44,10 +44,36 @@ export interface ArmbianImage {
   minBytes: number | null;
 }
 
-async function text(fetchFn: FetchFn, url: string, signal?: AbortSignal, who = 'Armbian'): Promise<string> {
-  const r = await fetchFn(url, { signal });
-  if (!r.ok) throw new Error(`${who} answered HTTP ${r.status} for ${url}.`);
-  return r.text();
+/** Armbian's and GitHub's small files and answers: after this long without one, the next address is asked. */
+const ANSWER_MS = 30_000;
+const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
+
+/** What `ask` gets, or an error that says who did not answer in time. */
+async function inTime<R>(url: string, signal: AbortSignal | undefined, ask: (signal: AbortSignal) => Promise<R>): Promise<R> {
+  const late = AbortSignal.timeout(ANSWER_MS);
+  try {
+    return await ask(signal ? AbortSignal.any([signal, late]) : late);
+  } catch (e) {
+    if (late.aborted && !signal?.aborted) throw new Error(`ETIMEDOUT: ${hostOf(url)} did not answer in ${ANSWER_MS / 1000} seconds.`);
+    throw e;
+  }
+}
+
+function text(fetchFn: FetchFn, url: string, signal?: AbortSignal, who = 'Armbian'): Promise<string> {
+  return inTime(url, signal, async (within) => {
+    const r = await fetchFn(url, { signal: within });
+    if (!r.ok) throw new Error(`${who} answered HTTP ${r.status} for ${url}.`);
+    return r.text();
+  });
+}
+
+/** The day the signature was made. It is checked against the file after the download; one that cannot be read is no image to offer. */
+function signedOn(asc: string): string | null {
+  try {
+    return readSignature(asc).created?.toISOString().slice(0, 10) ?? null;
+  } catch (e) {
+    throw new Error(`The OpenPGP signature of the image could not be read: ${(e as Error).message} Nothing was downloaded. Try again later, or choose another image.`);
+  }
 }
 
 const notListed = (slug: string) => `Armbian's image index lists no image for ${slug}.`;
@@ -58,7 +84,12 @@ async function readIndex(board: BoardId, fetchFn: FetchFn, signal?: AbortSignal)
   if (!b) throw new Error('Armbian has no image for this board.');
   const r = await fetchFn(ARMBIAN_INDEX, { signal });
   if (!r.ok) throw new Error(`Armbian answered HTTP ${r.status} for ${ARMBIAN_INDEX}.`);
-  return { slug: b.slug, offers: parseArmbianIndex(await r.json(), b.slug) };
+  let json: unknown;
+  try { json = JSON.parse(await r.text()); } catch (e) {
+    if (e instanceof SyntaxError) throw new Error('Armbian\'s image index could not be read. Try again later.');
+    throw e;
+  }
+  return { slug: b.slug, offers: parseArmbianIndex(json, b.slug) };
 }
 
 /** What Armbian publishes for the board, from its image index (armbian-restore.ts). */
@@ -72,7 +103,7 @@ export async function listArmbian(board: BoardId, fetchFn: FetchFn, signal?: Abo
 const PRERELEASE_WAIT_MS = 8000;
 
 /**
- * The index's images, then those of a pre-release (armbian-prerelease.ts; `releases` gives the list). Without an
+ * The index's images, then newer ones of a pre-release (armbian-prerelease.ts; `releases` gives the list). Without an
  * answer of the index there is no list: whether it has the board decides what Simple mode offers. Pre-releases that
  * cannot be read are an error only for a board that has nothing else.
  */
@@ -88,7 +119,7 @@ export async function listWithPrereleases(board: BoardId, fetchFn: FetchFn, rele
     console.log(`armbian: the pre-releases are left out: ${got.error}`);
     return offers;
   }
-  const all = withPrereleases(offers, prereleaseOffers(got.list, slug));
+  const all = withPrereleases(offers, prereleaseOffers(got.list, slug), releasedOffers(got.list, slug));
   if (all.length === 0) throw new Error(notListed(slug));
   return all;
 }
@@ -98,14 +129,14 @@ export async function findPrerelease(board: BoardId, offer: ArmbianOffer, fetchF
   const { file, url, sha256, asc: ascUrl } = offer.prerelease!;
   // Beside the image in the release: when it is there, it has to be right.
   const asc = ascUrl ? await text(fetchFn, ascUrl, signal, 'GitHub') : null;
-  const sig = asc === null ? null : readSignature(asc);
-  const head = await fetchFn(url, { method: 'HEAD', signal });
+  const signed = asc === null ? null : signedOn(asc);
+  const head = await inTime(url, signal, (within) => fetchFn(url, { method: 'HEAD', signal: within }));
   if (!head.ok) throw new Error(`GitHub answered HTTP ${head.status} for ${file}. Armbian may have replaced the pre-release: read the list again.`);
   if (Number(head.headers.get('content-length')) !== offer.size) throw new Error(`GitHub has ${file} with another size than its list of files names. Nothing was downloaded. Try again later, or choose another image.`);
   const imageBytes = await imageBytesOf(fetchFn, url, offer.size, signal);
   return {
     board, id: offer.id, branch: offer.branch, file, url, size: offer.size, sha256, asc, prerelease: true,
-    version: offer.version, kernel: offer.kernel, distro: offer.distro, variant: offer.variant, signed: sig?.created ? sig.created.toISOString().slice(0, 10) : null,
+    version: offer.version, kernel: offer.kernel, distro: offer.distro, variant: offer.variant, signed,
     desktop: offer.desktop, imageBytes, minBytes: imageBytes === null ? null : minimumDiskBytes(imageBytes, offer.desktop),
   };
 }
@@ -114,9 +145,13 @@ export async function findPrerelease(board: BoardId, offer: ArmbianOffer, fetchF
 async function imageBytesOf(fetchFn: FetchFn, url: string, size: number, signal?: AbortSignal): Promise<number | null> {
   try {
     const from = Math.max(0, size - 65536);
-    const r = await fetchFn(url, { signal, headers: { Range: `bytes=${from}-${size - 1}` } });
-    if (r.status !== 206) return null;
-    const tail = new Uint8Array(await r.arrayBuffer());
+    const tail = await inTime(url, signal, async (within) => {
+      const r = await fetchFn(url, { signal: within, headers: { Range: `bytes=${from}-${size - 1}` } });
+      if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
+      await r.body?.cancel().catch(() => {});
+      return null;
+    });
+    if (!tail) return null;
     return tail.length === size - from ? xzUncompressedSize(tail) : null;
   } catch {
     return null;
@@ -138,13 +173,12 @@ export async function findArmbian(board: BoardId, id: string, fetchFn: FetchFn, 
   if (!sha) throw new Error('Armbian\'s .sha file for the image could not be read.');
   const name = parseArmbianFileName(sha.file);
   if (!name) throw new Error(`Armbian's current image has a name this app does not know how to read: ${sha.file}`);
-  if (name.board.toLowerCase() !== b.slug || name.branch !== branch || name.distro !== distro.toLowerCase()
-    || (name.variant !== variant && name.variant !== `${variant}_desktop`)) {
+  if (!namesImage(name, b.slug, { distro: distro.toLowerCase(), branch, variant })) {
     throw new Error(`Armbian's redirector answered with ${sha.file}, which is not the ${id} image for ${b.slug}.`);
   }
   const asc = await text(fetchFn, `${redirect}.asc`, signal);
-  const sig = readSignature(asc);
-  const head = await fetchFn(redirect, { method: 'HEAD', signal });
+  const signed = signedOn(asc);
+  const head = await inTime(redirect, signal, (within) => fetchFn(redirect, { method: 'HEAD', signal: within }));
   if (!head.ok) throw new Error(`Armbian answered HTTP ${head.status} for ${redirect}.`);
   const size = Number(head.headers.get('content-length'));
   if (!Number.isFinite(size) || size <= 0) throw new Error('The download server did not say how large the image is.');
@@ -156,8 +190,7 @@ export async function findArmbian(board: BoardId, id: string, fetchFn: FetchFn, 
   return {
     board, id, branch, file: sha.file, url, size, sha256: sha.sha256, asc,
     version: name.version, kernel: name.kernel, distro: name.distro, variant,
-    signed: sig.created ? sig.created.toISOString().slice(0, 10) : null,
-    desktop, imageBytes, minBytes: imageBytes === null ? null : minimumDiskBytes(imageBytes, desktop),
+    signed, desktop, imageBytes, minBytes: imageBytes === null ? null : minimumDiskBytes(imageBytes, desktop),
   };
 }
 
@@ -177,25 +210,76 @@ export function offerDifference(found: { size: number; version: string }, offer:
   return null;
 }
 
-/** Builds that are replaced without a new name in the index: there the index may be older than the file for a while. */
+/** GitHub hands a release file out from its own hosts; Armbian's archive goes to one of its mirrors. */
+const GITHUB_HOST = /(^|\.)(github\.com|githubusercontent\.com)$/;
+
+/**
+ * The file of an index entry from the address the entry itself gives (armbian-restore.ts directOf), whose place and
+ * name were checked there: its .sha must name it, and it must have the size of the index.
+ */
+export async function findDirect(board: BoardId, offer: ArmbianOffer, fetchFn: FetchFn, signal?: AbortSignal): Promise<ArmbianImage & { asc: string }> {
+  const d = offer.direct!;
+  const name = parseArmbianFileName(d.file), sha = parseShaLine(await text(fetchFn, d.sha, signal));
+  if (!sha || !name) throw new Error('Armbian\'s .sha file for the image could not be read.');
+  if (sha.file !== d.file || (d.sha256 && d.sha256 !== sha.sha256)) throw new Error(`Armbian's .sha file is not the one of ${d.file}.`);
+  const asc = await text(fetchFn, d.asc, signal), signed = signedOn(asc);
+  const head = await inTime(d.url, signal, (within) => fetchFn(d.url, { method: 'HEAD', signal: within }));
+  const github = hostOf(d.url) === 'github.com';
+  if (!head.ok) throw new Error(`${github ? 'GitHub' : 'Armbian'} answered HTTP ${head.status} for ${d.url}.`);
+  const from = head.url || d.url;
+  if (!from.startsWith('https://') || (github && !GITHUB_HOST.test(hostOf(from)))) throw new Error(`The download of ${d.file} was sent to ${hostOf(from)}, where it does not belong.`);
+  if (Number(head.headers.get('content-length')) !== offer.size) throw new Error(differs(d.file, 'size', offer.id));
+  const imageBytes = await imageBytesOf(fetchFn, d.url, offer.size, signal);
+  // Not `from`: GitHub's own address of a file is good for an hour only.
+  return {
+    board, id: offer.id, branch: offer.branch, file: d.file, url: d.url, size: offer.size, sha256: sha.sha256, asc,
+    version: name.version, kernel: name.kernel, distro: name.distro, variant: offer.variant, signed,
+    desktop: offer.desktop, imageBytes, minBytes: imageBytes === null ? null : minimumDiskBytes(imageBytes, offer.desktop),
+  };
+}
+
+const differs = (file: string, what: 'size' | 'version', id: string) => `The download server offers ${file} with another ${what} than Armbian's list of images names for ${id}. Nothing was downloaded. Try again later, or choose another image.`;
+
+/** Builds that are replaced often: there the index that was read may be older than the files for a while. */
 const rolling = (o: Offered) => o.nightly === true || /trunk/.test(o.version ?? '');
 
 /**
- * findArmbian, and the file must be the one the index offers. A release that differs is refused. For a build that is
- * replaced often the index is read once more (`reread`), and the file must be the one of the new index.
+ * The file of the list that was shown. First from Armbian's redirector, which knows a mirror near the person. When
+ * that has another file (it lags behind the index after a release), or none, from the address in the index. When
+ * neither has it and the build is one that is replaced often, the index is read once more (`reread`): the file must
+ * then be the one the new index names.
  */
 export async function findOfferedArmbian(board: BoardId, id: string, offer: ArmbianOffer | undefined, fetchFn: FetchFn, signal?: AbortSignal,
   nightly = offer?.nightly ?? false): Promise<{ image: ArmbianImage; reread: boolean }> {
   if (offer?.prerelease) return { image: await findPrerelease(board, offer, fetchFn, signal), reread: false };
-  const image = await findArmbian(board, id, fetchFn, signal, nightly);
-  let what = offerDifference(image, offer);
-  if (!what) return { image, reread: false };
-  if (rolling(offer!)) {
-    const fresh = (await listArmbian(board, fetchFn, signal)).find((o) => o.id === id && o.nightly === offer!.nightly);
-    what = fresh ? offerDifference(image, fresh) : what;
-    if (fresh && !what) return { image, reread: true };
+  if (!offer) return { image: await findArmbian(board, id, fetchFn, signal, nightly), reread: false };
+  const failed: Error[] = [];
+  const attempt = async (get: () => Promise<ArmbianImage>): Promise<ArmbianImage | null> => {
+    try { return await get(); } catch (e) {
+      if (signal?.aborted) throw e;
+      failed.push(e as Error);
+      return null;
+    }
+  };
+  const sent = await attempt(() => findArmbian(board, id, fetchFn, signal, nightly));
+  const what = sent && offerDifference(sent, offer);
+  if (sent && !what) return { image: sent, reread: false };
+  if (sent && what) failed.push(new Error(differs(sent.file, what, id)));
+  const own = offer.direct ? await attempt(() => findDirect(board, offer, fetchFn, signal)) : null;
+  if (own) return { image: own, reread: false };
+  if (rolling(offer)) {
+    const list = await listArmbian(board, fetchFn, signal).catch((e: unknown) => { if (signal?.aborted) throw e; return []; });
+    const fresh = list.find((o) => o.id === id && o.nightly === offer.nightly);
+    if (fresh && (fresh.version !== offer.version || fresh.size !== offer.size)) {
+      if (sent && !offerDifference(sent, fresh)) return { image: sent, reread: true };
+      const now = fresh.direct ? await attempt(() => findDirect(board, fresh, fetchFn, signal)) : null;
+      if (now) return { image: now, reread: true };
+    }
   }
-  throw new Error(`The download server offers ${image.file} with another ${what} than Armbian's list of images names for ${id}. Nothing was downloaded. Try again later, or choose another image.`);
+  // The last address asked says most: the redirector's trouble is expected after a release.
+  const last = failed.at(-1)!;
+  if (failed.length > 1) console.log(`armbian: ${id}: ${failed.map((e) => e.message).join(' / ')}`);
+  throw last;
 }
 
 /** The signature of a downloaded image. Only one of a pre-release may have none: there GitHub's SHA-256 was compared (fetchImage). */

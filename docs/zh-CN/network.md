@@ -8,7 +8,7 @@ Maskrom Studio 不收集统计数据，也没有遥测。它只连接下面这�
 
 | 网站 | 什么时候 | 用来做什么 |
 |---|---|---|
-| github.com | 启动时；每天检查一次应用更新；任务需要文件时 | 发布列表（一个文件，每小时更新）、固件、Windows 工具和驱动、应用更新。只在预发布版里的 Armbian 映像。安装里包含时，还有 OpenSSH、Charsiu Desktop 和一个 USB 驱动 |
+| github.com | 启动时；每天检查一次应用更新；任务需要文件时 | 发布列表（一个文件，每小时更新）、固件、Windows 工具和驱动、应用更新。dl.armbian.com 上没有的 Armbian 映像。安装里包含时，还有 OpenSSH、Charsiu Desktop 和一个 USB 驱动 |
 | api.github.com | 读不到上面那个文件或文件太旧时；检查应用更新时 | 逐个查询同样的发布列表，以及 Armbian 的预发布版 |
 | raw.githubusercontent.com | 第一次通过 USB 写入；选择 Windows 时 | 瑞芯微的引导组件、驱动列表、开发板的 Wi-Fi 和蓝牙固件 |
 | gitlab.com | 选择 Windows，并且开发板的设备需要时 | linux-firmware 项目的固件文件 |
@@ -16,9 +16,10 @@ Maskrom Studio 不收集统计数据，也没有遥测。它只连接下面这�
 | git.kernel.org | 选择 Windows，但连不上 gitlab.com 时 | 同样的 linux-firmware 文件 |
 | github.armbian.com | 选择 Armbian 时 | Armbian 映像列表 |
 | dl.armbian.com | 选择 Armbian 时 | 映像、校验和与签名 |
+| cache.armbian.com | 选择 Armbian，但 dl.armbian.com 没有列表里的映像时 | 校验和与签名；映像从 github.com 下载 |
 | dl.google.com | 选了 Chrome 时（推荐的 Windows 精简里包含） | Chrome 安装程序 |
 
-github.com 和 dl.armbian.com 会把下载转到自己的服务器或镜像。所有下载都使用 https，文件使用之前会核对校验和。
+github.com、dl.armbian.com 和 cache.armbian.com 会把下载转到自己的服务器或镜像。所有下载都使用 https，文件使用之前会核对校验和。
 
 链接（从哪里获取 Windows、厂商页面、报告问题）在你的浏览器里打开。问题报告只有在你自己提交时才会发出。
 

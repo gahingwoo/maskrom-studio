@@ -62,7 +62,8 @@ describe('what is offered of a pre-release', () => {
     expect(prereleaseOffers(list, SLUG).map((o) => o.version)).toEqual(['26.11.0-trunk.173']);
     // The short list for the catalog says the same, with nothing else in it.
     expect(prereleaseOffers(shortList(list), SLUG)).toEqual(prereleaseOffers(list, SLUG));
-    expect(shortList([TRUNK, ...list]).map((r) => [r.tag_name, r.assets.length])).toEqual([[TAG, 5]]);
+    // With the newest promoted release, which the index may not have yet.
+    expect(shortList([TRUNK, ...list]).map((r) => [r.tag_name, r.prerelease, r.assets.length])).toEqual([[TAG, true, 5], ['26.11.0-trunk.137', false, 1]]);
   });
 });
 
@@ -257,9 +258,13 @@ describe('on the page', () => {
     expect(p.$(`[id="offer-${extra[1].id}"]`)!.textContent).toContain('Prerelease');
     expect(p.text()).toContain(MESSAGES['restore.checks'].en);
     expect(p.text()).not.toContain(MESSAGES['armbian.prerelease.checks'].en);
+    // trunk.137, the index's: its first start does not ask for a kernel; trunk.179's does.
+    expect(p.text()).toContain(MESSAGES['restore.kernels'].en);
+    expect(p.text()).not.toContain(MESSAGES['armbian.kernelLater'].en);
     await p.click(`[id="offer-${extra[1].id}"] input`);
     await p.until(() => p.text().includes(MESSAGES['armbian.prerelease.checks'].en), 'the other words');
     expect(p.text()).not.toContain(MESSAGES['restore.checks'].en);
     expect(p.text()).not.toContain(MESSAGES['restore.signed'].en);
+    expect(p.text()).toContain(MESSAGES['armbian.kernelLater'].en);
   }, 60000);
 });

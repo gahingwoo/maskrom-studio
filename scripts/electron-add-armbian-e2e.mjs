@@ -53,7 +53,7 @@ async function app(shown, more, fn) {
 }
 
 try {
-  await app(roomy, {}, async (page) => {
+  await app(roomy, { WOA_IMAGER_FAKE_ARMBIAN_VERSION: '26.11.0-trunk.181' }, async (page) => {
     await page.waitForSelector('#add-connect');
     const text = await body(page);
     check(/Connect this board's disks to a computer \(USB\)/.test(text) && /press F3/i.test(text) && /hold Shift/.test(text) && !/MaskROM button|MSK/.test(await page.evaluate(() => document.querySelector('#add-connect').innerText)), 'the last page says how the board shows its storage, not how it gets into MaskROM mode');
@@ -69,6 +69,7 @@ try {
     await page.click('#confirm-go');
     await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
     check(/Armbian is on the board, beside Windows/.test(await body(page)), 'the page says that it is done');
+    check(/Another kernel \(vendor or mainline\) can be chosen[^\n]*\s+(?:\d+\.\s+)?In Armbian, do not run armbian-install/.test(await body(page)), 'and that another kernel can be chosen, with the warning about the boot loader right after it');
     const at = (i) => readFileSync(`${report}.${i}`);
     const before = parsePrimaryGpt(new Uint8Array(readFileSync(roomy.find((x) => x.lba === 0).file))).partitions, after = parsePrimaryGpt(new Uint8Array(at(0))).partitions;
     check(after.length === before.length + 1 && before.every((p) => Buffer.from(after.find((x) => x.index === p.index).raw).equals(Buffer.from(p.raw))), 'every old entry is as it was, and there is one more');

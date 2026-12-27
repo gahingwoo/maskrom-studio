@@ -944,7 +944,7 @@ function fakeArmbianOffers(board: BoardId): ArmbianOffer[] {
     board_slug: ARMBIAN_RESTORE[board]!.slug, file_extension: 'img.xz', file_application: '', distro, branch, variant,
     // The ROCK 4D's vendor images are nightly builds only (armbian-restore.ts).
     redi_url: `https://dl.armbian.com/${board === 'rock4d' && branch === 'vendor' ? 'nightly/' : ''}${ARMBIAN_RESTORE[board]!.slug}/${distro[0].toUpperCase()}${distro.slice(1)}_${branch}_${variant}`,
-    file_size: String(size), file_date: '2026-11-20T19:44:46Z', promoted: String(promoted), armbian_version: '26.11.0-trunk.137', kernel_version: k(branch),
+    file_size: String(size), file_date: '2026-11-20T19:44:46Z', promoted: String(promoted), armbian_version: process.env.WOA_IMAGER_FAKE_ARMBIAN_VERSION ?? '26.11.0-trunk.137', kernel_version: k(branch),
   })) }, ARMBIAN_RESTORE[board]!.slug);
 }
 

@@ -1,17 +1,22 @@
-// Armbian's images that are so far only in a pre-release of armbian/community
-// on GitHub. Armbian's index (armbian-restore.ts) has promoted releases and
-// signed nightly builds only, so a new board has nothing there at first: on
-// 2026-12-26 the TaishanPi 4M. These files have no .sha and no .asc anywhere.
-// What they are checked with is the SHA-256 GitHub's API gives for each file
-// ("digest") and its size, and the address must be the release's own. An .asc
-// beside one in the release has to be right too (main/restore.ts).
+// Armbian's images that are in a release of armbian/community on GitHub, but
+// not in Armbian's index (armbian-restore.ts).
+//
+// Pre-releases: the index has promoted releases and signed nightly builds
+// only, so a new board has nothing there at first (the TaishanPi 4M until
+// 2026-12-27). What they are checked with is the SHA-256 GitHub's API gives
+// for each file ("digest") and its size, and the address must be the release's
+// own. An .asc beside one in the release has to be right too (main/restore.ts).
+//
+// Promoted releases: one is no pre-release any more some hours before the
+// index has it (2026-12-26 22:33Z and 2026-12-27 03:31Z). In between its images
+// are offered like the index's, with Armbian's .sha and signature.
 //
 // The list is in the hourly catalog (release-source.ts), made by the same
 // functions; GitHub itself is asked only without it. A release there has
 // about 950 files, and GitHub answers a long list with HTTP 502 now and then:
 // so few releases at a time, and each page is asked for again.
 
-import { ARMBIAN_RESTORE, isDesktop, parseArmbianFileName, type ArmbianOffer } from './armbian-restore';
+import { ARMBIAN_RESTORE, armbianSums, isDesktop, offerOrder, parseArmbianFileName, type ArmbianOffer } from './armbian-restore';
 import { plainName } from './release-trust';
 import type { GithubRelease } from './releases';
 
@@ -27,7 +32,7 @@ export const isPrereleaseId = (id: string | null | undefined): boolean => !!id?.
 
 const VARIANT = /^[a-z0-9][a-z0-9-]*$/;
 const published = (r: GithubRelease) => r.published_at ?? '';
-const newestFirst = (list: GithubRelease[]) => list.filter((r) => r?.prerelease === true && !r.draft && Array.isArray(r.assets) && !Number.isNaN(Date.parse(published(r))))
+const newestFirst = (list: GithubRelease[], prerelease: boolean) => list.filter((r) => r?.prerelease === prerelease && !r.draft && Array.isArray(r.assets) && !Number.isNaN(Date.parse(published(r))))
   .sort((a, b) => Date.parse(published(b)) - Date.parse(published(a)));
 
 /** The images of one board in one pre-release. One without GitHub's SHA-256 or with an address elsewhere is none. */
@@ -54,25 +59,35 @@ function offersIn(r: GithubRelease, slug: string): ArmbianOffer[] {
 
 /** The images of the newest pre-release that has any for the board, which need not be the newest one. */
 export function prereleaseOffers(list: GithubRelease[], slug: string): ArmbianOffer[] {
-  for (const r of newestFirst(list)) {
+  for (const r of newestFirst(list, true)) {
     const offers = offersIn(r, slug);
     if (offers.length) return offers;
   }
   return [];
 }
 
-/** Only what prereleaseOffers needs for our boards: a few of the thousands of files. */
+/** The images of the newest promoted release that has any for the board, as the index would list them. */
+export function releasedOffers(list: GithubRelease[], slug: string): ArmbianOffer[] {
+  for (const r of newestFirst(list, false)) {
+    const offers = offersIn(r, slug).map(({ prerelease, ...o }): ArmbianOffer => ({ ...o, id: o.id.slice(0, -SUFFIX.length),
+      direct: { file: prerelease!.file, url: prerelease!.url, ...armbianSums(slug, prerelease!.file), sha256: prerelease!.sha256 } }));
+    if (offers.length) return offers;
+  }
+  return [];
+}
+
+/** Only what prereleaseOffers and releasedOffers need for our boards: a few of the thousands of files. */
 export function shortList(list: GithubRelease[]): GithubRelease[] {
   const keep = new Map<string, Set<string>>();
   for (const { slug } of Object.values(ARMBIAN_RESTORE)) {
-    for (const o of prereleaseOffers(list, slug)) {
-      const tag = list.find((r) => r.assets?.some((a) => a.browser_download_url === o.prerelease!.url))!.tag_name;
+    for (const { file, url } of [...prereleaseOffers(list, slug), ...releasedOffers(list, slug)].map((o) => (o.prerelease ?? o.direct)!)) {
+      const tag = list.find((r) => r.assets?.some((a) => a.browser_download_url === url))!.tag_name;
       const names = keep.get(tag) ?? keep.set(tag, new Set()).get(tag)!;
-      names.add(o.prerelease!.file).add(`${o.prerelease!.file}.asc`);
+      names.add(file).add(`${file}.asc`);
     }
   }
-  return newestFirst(list).filter((r) => keep.has(r.tag_name)).map((r) => ({
-    tag_name: r.tag_name, draft: false, prerelease: true, published_at: r.published_at,
+  return [...newestFirst(list, true), ...newestFirst(list, false)].filter((r) => keep.has(r.tag_name)).map((r) => ({
+    tag_name: r.tag_name, draft: false, prerelease: r.prerelease === true, published_at: r.published_at,
     // By name: GitHub lists them in no fixed order.
     assets: r.assets.filter((a) => keep.get(r.tag_name)!.has(a.name)).sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ({ name: a.name, size: a.size, browser_download_url: a.browser_download_url, digest: a.digest ?? null })),
   }));
@@ -103,7 +118,22 @@ export async function askPrereleases(get: (url: string) => Promise<{ status: num
   return shortList(all);
 }
 
-/** The board's images: the index's first, then a pre-release's, without those the index has in the same version. */
-export function withPrereleases(index: ArmbianOffer[], pre: ArmbianOffer[]): ArmbianOffer[] {
-  return [...index, ...pre.filter((p) => !index.some((o) => `${o.id}${SUFFIX}` === p.id && o.version === p.version))];
+/** Over 0 when `a` is the newer build. The trunk's builds have a number; they and the releases beside them only have their dates in common. */
+export function newerBuild(a: Pick<ArmbianOffer, 'version' | 'date'>, b: Pick<ArmbianOffer, 'version' | 'date'>): number {
+  const parts = (v: string) => /^(\d+)\.(\d+)\.(\d+)(?:-trunk\.(\d+))?$/.exec(v)?.slice(1);
+  const x = parts(a.version), y = parts(b.version);
+  if (!x || !y || (x[3] === undefined) !== (y[3] === undefined)) return a.version === b.version ? 0 : a.date.localeCompare(b.date);
+  for (let i = 0; i < 4; i++) { const n = Number(x[i] ?? 0) - Number(y[i] ?? 0); if (n) return n; }
+  return 0;
+}
+
+/**
+ * The board's images: the index's first, then a pre-release's that are newer than what the index has. `released`:
+ * a promoted release the index does not have yet takes the place of the older ones in it.
+ */
+export function withPrereleases(index: ArmbianOffer[], pre: ArmbianOffer[], released: ArmbianOffer[] = []): ArmbianOffer[] {
+  const gap = released.filter((r) => index.every((o) => newerBuild(r, o) > 0));
+  const said = new Map(index.map((o) => [o.id, o]));
+  const base = gap.length ? [...index.filter((o) => !gap.some((r) => r.id === o.id)), ...gap.map((r) => ({ ...r, promoted: said.get(r.id)?.promoted ?? false }))].sort(offerOrder) : index;
+  return [...base, ...pre.filter((p) => base.every((o) => { const n = newerBuild(p, o); return n > 0 || (n === 0 && `${o.id}${SUFFIX}` !== p.id); }))];
 }
