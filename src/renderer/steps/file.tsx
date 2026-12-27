@@ -15,8 +15,8 @@ import { formatBytes, sizeWords } from '../../shared/format';
 import { isLocalImage, type ArmbianChoice, type EditionInfo } from '../../shared/ipc';
 import { sourceFits, WINDOWS_SOURCES } from '../../shared/windows-sources';
 import { maxBuild } from '../../shared/windows-version';
-import { ARMBIAN_RESTORE, DESKTOPS, distroWords, hasKernelChoice, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
-import { branchOf, RECOMMENDED_BRANCH, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
+import { ARMBIAN_RESTORE, DESKTOPS, distroWords, hasKernelChoice, recommendedBranch, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
+import { branchOf, onlyWith, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
 import { ExternalLink } from '../external';
 import { Help, withHelp } from '../help';
 import { useI18n } from '../i18n';
@@ -175,15 +175,17 @@ export function KernelNote({ version, offers = [] }: { version: string | undefin
   const { t } = useI18n();
   const later = hasKernelChoice(version), choice = new Set(offers.map((o) => o.branch)).size > 1;
   if (!later && !choice) return null;
-  return <Content component="p" className="muted" id="armbian-kernels">{sentences(t('restore.kernels'), later ? t('armbian.kernelLater') : '')}</Content>;
+  // Mainline is not recommended where the list has none.
+  const kernels = offers.some((o) => o.branch !== 'vendor') ? t('restore.kernels') : '';
+  return <Content component="p" className="muted" id="armbian-kernels">{sentences(kernels, later ? t('armbian.kernelLater') : '')}</Content>;
 }
 
 /** The maker's kernel or the newest one, then a picture for each desktop; for Armbian alone and beside Windows. */
 export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null; onChoose: (id: string | null) => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { w: { offers }, armbian } = useJobView();
   const onChoose = (id: string | null) => { armbian.local.clear(); put(id); };
-  const branches = simpleBranches(offers), branch = branchOf(offers, chosen) ?? RECOMMENDED_BRANCH, on = simpleOffers(offers, branch);
+  const branches = simpleBranches(offers), first = recommendedBranch(offers), branch = branchOf(offers, chosen) ?? first, on = simpleOffers(offers, branch);
   const card = (o: ArmbianOffer) => {
     const picture = o.desktop ? DESKTOPS[o.variant]?.picture : undefined, name = variantWords(o.variant), own = t(`s.desk.${o.variant}`);
     return (
@@ -215,11 +217,12 @@ export function ArmbianCards({ chosen, onChoose: put }: { chosen: string | null;
         <FormGroup role="radiogroup" fieldId="s-branch" label={t('s.branch.label')} labelHelp={<Help id="kernel" />} isStack>
           {branches.map((x) => (
             <Radio key={x} id={`s-branch-${x}`} name="s-branch" isChecked={branch === x} description={t(`s.branch.${x}.desc`)}
-              label={x === RECOMMENDED_BRANCH ? t('s.branch.recommended', { name: t(`s.branch.${x}`) }) : t(`s.branch.${x}`)} onChange={() => onChoose(switchBranch(offers, chosen, x, simpleOffers(offers, x)))} />
+              label={x === first ? t('s.branch.recommended', { name: t(`s.branch.${x}`) }) : t(`s.branch.${x}`)} onChange={() => onChoose(switchBranch(offers, chosen, x, simpleOffers(offers, x)))} />
           ))}
         </FormGroup>
       )}
       {offers.length > 0 && <Gallery hasGutter minWidths={{ default: '12rem' }}>{[...on.desktops, ...(on.cli ? [on.cli] : [])].map(card)}</Gallery>}
+      {onlyWith(offers, branch).map((x) => <Hint key={x.branch} id={`s-branch-also-${x.branch}`}>{t('s.branch.also', { kernel: t(`s.branch.${x.branch}`), what: x.variants.map((v) => (v === null ? t('s.armbian.cli') : variantWords(v))).join(lang === 'zh-CN' ? '、' : ', ') })}</Hint>)}
       {unsigned(offers, chosen) && <Hint id="s-armbian-prerelease">{t('armbian.prerelease.checks')}</Hint>}
     </>
   );
@@ -301,10 +304,16 @@ function ArmbianShort() {
 }
 
 function ArmbianFull() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), a = f.armbian, b = f.board!;
   const local = isLocalImage(c.armbian);
   const pick = (id: string) => change({ armbian: id });
+  const best = simpleOffers(offers).recommended;
+  /** Ours, Armbian's own mark, or that it is a pre-release. */
+  const imageLabel = (o: ArmbianOffer) => {
+    const notes = [...(o.id === best ? ['restore.recommended'] : []), ...(o.prerelease ? ['tier.prerelease'] : o.promoted ? ['restore.promoted'] : [])].map((k) => t(k));
+    return notes.length ? t('restore.withNote', { what: say(kindOfImage(o)), note: notes.join(lang === 'zh-CN' ? '，' : ', ') }) : say(kindOfImage(o));
+  };
   return (
     <>
       <Controls><ArmbianFrom chosen={c.armbian} onChoose={(id) => change({ armbian: id })} download={null} /></Controls>
@@ -319,7 +328,7 @@ function ArmbianFull() {
           {offers.map((o, i) => (
             <Tr key={o.id} id={`offer-${o.id}`} isClickable isRowSelected={c.armbian === o.id} onRowClick={() => pick(o.id)}>
               <Td select={{ rowIndex: i, onSelect: () => pick(o.id), isSelected: c.armbian === o.id, variant: 'radio' }} />
-              <Td dataLabel={t('restore.col.desktop')}>{o.promoted || o.prerelease ? t('restore.withNote', { what: say(kindOfImage(o)), note: t(o.prerelease ? 'tier.prerelease' : 'restore.promoted') }) : say(kindOfImage(o))}</Td>
+              <Td dataLabel={t('restore.col.desktop')}>{imageLabel(o)}</Td>
               <Td dataLabel={t('restore.col.system')}>{distroWords(o.distro)}</Td>
               <Td dataLabel={t('restore.col.kernel')}>{t('restore.withNote', { what: o.kernel, note: say({ key: `restore.branch.${o.branch}`, or: o.branch }) })}</Td>
               <Td dataLabel={t('restore.col.download')} modifier="nowrap">{formatBytes(o.size)}</Td>

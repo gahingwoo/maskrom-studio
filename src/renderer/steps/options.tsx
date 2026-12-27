@@ -12,7 +12,7 @@ import { driverLabel, kindOfImage, layoutRows } from '../../job/summary';
 import { formatBytes } from '../../shared/format';
 import { defaultDriverRelease, WIN10_REFERENCE, win10Support, type DriverRelease } from '../../shared/driver-releases';
 import { imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices } from '../../shared/windows-intl';
-import { distroWords } from '../../woa/armbian-restore';
+import { distroWords, simpleOffers } from '../../woa/armbian-restore';
 import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../../woa/driver-package';
 import { OPENSSH, type Account } from '../../woa/setup-files';
 import { simpleHybrid, simpleWindowsTarget } from '../../woa/simple-mode';
@@ -128,6 +128,7 @@ function BothFull() {
   const { t } = useI18n();
   const { c, w: { offers }, j: { facts: f }, change, say, armbian } = useJobView(), b = f.board!, x = f.hybridImage, time = f.boot?.timeout;
   if (!f.hybridPossible) return null;
+  const best = simpleOffers(offers).recommended;
   const where = m(`where.${c.dest}`), board = { board: b.name }, late = f.pickerTimeout === null;
   return (
     <FormSection title={withHelp(t('hybrid.title'), 'dualBoot')} titleElement="h3">
@@ -147,7 +148,7 @@ function BothFull() {
             <>
               <FormGroup role="radiogroup" fieldId="hybrid-image" label={t('hybrid.image')} isRequired isStack>
                 <Looking what={armbian.offers} words={t('restore.list.looking')} />
-                {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={`${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
+                {offers.map((o) => <Radio key={o.id} id={`hybrid-${o.id}`} name="hybrid-image" isChecked={c.hybridImage === o.id} onChange={() => change({ hybridImage: o.id })} label={o.id === best ? t('restore.withNote', { what: `${say(kindOfImage(o))}, ${distroWords(o.distro)}`, note: t('restore.recommended') }) : `${say(kindOfImage(o))}, ${distroWords(o.distro)}`}
                   description={t('hybrid.image.desc', { kernel: o.kernel, branch: o.branch, size: formatBytes(o.size) }) + (o.nightly ? ` ${t('hybrid.image.nightly')}` : o.prerelease ? ` (${t('tier.prerelease')})` : '')} />)}
                 <Hint variant={c.hybridImage ? 'default' : 'warning'}>{t(!c.hybridImage ? 'why.hybrid.pick' : unsigned(offers, c.hybridImage) ? 'armbian.prerelease.checks' : 'hybrid.image.help')}</Hint>
               </FormGroup>

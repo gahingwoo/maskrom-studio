@@ -42,6 +42,10 @@ Changed:
   the maker's file and one you built yourself. Advanced mode has it for the
   TaishanPi 1M and 4M too, from Linux and macOS:
   [Write an update.img](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/factory.md).
+- The mainline kernel is now the recommended one wherever Armbian has images with
+  it, on the ROCK 4D too. The board maker's kernel stays a choice, for a MIPI
+  camera with picture processing and other hardware that mainline does not have
+  yet.
 - The app says when another kernel can be chosen in Armbian's setup at the first
   start.
 

@@ -117,11 +117,11 @@ describe('Armbian images', () => {
     expect(cm5.every((o) => o.id.split('_').length === 3)).toBe(true);
     expect(() => parseArmbianIndex({}, 'x')).toThrow(/no list/);
   });
-  it('gives Simple mode one card per desktop and one without, on the board maker\'s kernel', () => {
+  it('gives Simple mode one card per desktop and one without, on the mainline kernel', () => {
     const s = simpleOffers(parseArmbianIndex(index, 'armsom-cm5-io'));
-    expect(s.desktops.map((o) => o.id)).toEqual(['Resolute_vendor_gnome', 'Resolute_vendor_kde-plasma']);
-    expect(s.cli?.id).toBe('Trixie_vendor_minimal');
-    expect(s.recommended).toBe('Resolute_vendor_gnome');
+    expect(s.desktops.map((o) => o.id)).toEqual(['Resolute_edge_gnome', 'Resolute_edge_kde-plasma']);
+    expect(s.cli?.id).toBe('Trixie_edge_minimal');
+    expect(s.recommended).toBe('Resolute_edge_gnome');
     expect(simpleOffers([])).toEqual({ desktops: [], cli: null, recommended: null });
   });
   it('reads the decompressed size from the end of an .xz file', () => {

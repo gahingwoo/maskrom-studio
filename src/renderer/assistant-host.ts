@@ -9,7 +9,7 @@ import { simpleOffers } from '../woa/armbian-restore';
 import { hasUefi } from '../woa/boards';
 import { bootSupport } from '../woa/boot-choice';
 import { hasFeature } from '../woa/firmware-features';
-import { simpleWindowsTarget } from '../woa/simple-mode';
+import { simpleBranches, simpleWindowsTarget } from '../woa/simple-mode';
 import { settingOptions } from '../woa/uefi-settings';
 import { driveOffered } from '../usbdisk/drive';
 import type { Host } from './assistant';
@@ -28,7 +28,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
   const { c, w, j, say, upgrade } = J, { run } = R, f = j.facts;
   const why = j.missing.find((x) => x.id !== 'tick');
   const best = simpleOffers(w.offers).recommended;
-  const shown = (['vendor', 'edge'] as const).flatMap((br) => { const x = simpleOffers(w.offers, br); return [...x.desktops.map((o) => o.id), ...(x.cli ? [x.cli.id] : [])]; });
+  const shown = simpleBranches(w.offers).flatMap((br) => { const x = simpleOffers(w.offers, br); return [...x.desktops.map((o) => o.id), ...(x.cli ? [x.cli.id] : [])]; });
   const refusal = () => { const x = c.windows!, first = x.editions[0]; return x.refuse ? say({ said: x.refuse }) : first && first.check.level !== 'ok' ? t(`win.check.${first.check.code}`, first.check.vars) : t('s.windows.bad'); };
   return {
     mode: J.ready ? c.mode : null, releases: w.releases, board: f.board, task: c.task, run, facts: said, errorText: J.errorText, toolsOpen: tools, page, goTo, toSimple, leaveRun: leave,

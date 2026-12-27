@@ -21,7 +21,7 @@
 // - Writing an update.img: on the TaishanPi 3M and the CM5-IO; Advanced mode has it on the TaishanPi 1M and 4M too.
 
 import { armbianKeepsFirmwareOnSd } from './armbian-alone';
-import { ARMBIAN_RESTORE, simplePool, type ArmbianOffer } from './armbian-restore';
+import { ARMBIAN_RESTORE, KERNEL_BRANCHES, recommendedBranch, simpleOffers, simplePool, type ArmbianBranch, type ArmbianOffer } from './armbian-restore';
 import { driveBoard } from '../usbdisk/drive';
 import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type WindowsTarget, type WoaBoard } from './boards';
 
@@ -100,20 +100,23 @@ export function simpleHybrid(b: WoaBoard): boolean {
   return !!b.hybrid && !!ARMBIAN_RESTORE[b.id] && !!target && hybridFits(b.hybrid, target);
 }
 
-/** The Armbian kernel branches Simple mode offers: the board maker's kernel (recommended), and the newest mainline. */
-export type SimpleBranch = 'vendor' | 'edge';
-export const SIMPLE_BRANCHES: SimpleBranch[] = ['vendor', 'edge'];
-export const RECOMMENDED_BRANCH: SimpleBranch = 'vendor';
+/** The kernel branches Simple mode offers of those the board has images for, the recommended one first. */
+export function simpleBranches(offers: ArmbianOffer[]): ArmbianBranch[] {
+  const pool = simplePool(offers), some = KERNEL_BRANCHES.filter((br) => pool.some((o) => o.branch === br));
+  return some.length || !pool.length ? some : [recommendedBranch(offers)];
+}
 
-/** The branches Armbian publishes images of for the board, of the two Simple mode offers. */
-export function simpleBranches(offers: ArmbianOffer[]): SimpleBranch[] {
-  return SIMPLE_BRANCHES.filter((br) => simplePool(offers).some((o) => o.branch === br));
+/** What only another kernel has: its desktops (or the image without one, null) that are not among those of `branch`. */
+export function onlyWith(offers: ArmbianOffer[], branch: ArmbianBranch): Array<{ branch: ArmbianBranch; variants: Array<string | null> }> {
+  const has = (br: ArmbianBranch) => { const s = simpleOffers(offers, br); return [...s.desktops.map((o) => o.variant), ...(s.cli ? [null] : [])]; };
+  const here = has(branch);
+  return simpleBranches(offers).filter((br) => br !== branch).map((br) => ({ branch: br, variants: has(br).filter((v) => !here.includes(v)) })).filter((x) => x.variants.length > 0);
 }
 
 /** The branch of an offer when it is one Simple mode offers. */
-export function branchOf(offers: ArmbianOffer[], id: string | null): SimpleBranch | null {
+export function branchOf(offers: ArmbianOffer[], id: string | null): ArmbianBranch | null {
   const br = simplePool(offers).find((o) => o.id === id)?.branch;
-  return br === 'vendor' || br === 'edge' ? br : null;
+  return br && simpleBranches(offers).includes(br) ? br : null;
 }
 
 /**
@@ -121,7 +124,7 @@ export function branchOf(offers: ArmbianOffer[], id: string | null): SimpleBranc
  * that branch when Armbian builds it, else that branch's recommended image.
  * `pick` is simpleOffers for that branch.
  */
-export function switchBranch(offers: ArmbianOffer[], currentId: string | null, branch: SimpleBranch,
+export function switchBranch(offers: ArmbianOffer[], currentId: string | null, branch: ArmbianBranch,
   pick: { desktops: ArmbianOffer[]; cli: ArmbianOffer | null; recommended: string | null }): string | null {
   const cur = offers.find((o) => o.id === currentId);
   const cards = [...pick.desktops, ...(pick.cli ? [pick.cli] : [])];

@@ -109,10 +109,10 @@ try {
   await page.waitForSelector('#s-branch-edge');
   await page.waitForFunction(() => !!document.querySelector('[id^="s-armbian-"].pf-m-selected, [id^="s-armbian-"] input:checked'));
   const picked = () => page.evaluate(() => [...document.querySelectorAll('input[name="s-armbian"]')].find((x) => x.checked)?.id ?? '');
-  expect(/_vendor_/.test(await picked()), `the board maker's kernel is preselected (${await picked()})`);
-  await page.click('label[for="s-branch-edge"]');
-  await page.waitForFunction(() => [...document.querySelectorAll('input[name="s-armbian"]')].some((x) => x.checked && /_edge_/.test(x.id)));
-  expect(true, 'edge switches the cards to the newest mainline');
+  expect(/_edge_/.test(await picked()), `the mainline kernel is preselected (${await picked()})`);
+  await page.click('label[for="s-branch-vendor"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('input[name="s-armbian"]')].some((x) => x.checked && /_vendor_/.test(x.id)));
+  expect(true, 'vendor switches the cards to the board maker\'s kernel');
   expect(await disabled(page) === true, 'Next is off until the default system is chosen');
   await page.click('label[for="hybrid-default-windows"]');
   await page.waitForFunction((s) => !document.querySelector(s)?.disabled, primary, { timeout: 30000 });

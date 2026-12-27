@@ -14,7 +14,7 @@ import type { AiState, Client, PageAnswer, PageRequest } from '../main/ai-server
 import { simpleOffers } from '../woa/armbian-restore';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import { woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
-import { SIMPLE_BOARDS, simpleHybrid, simpleTasks, type SimpleTask } from '../woa/simple-mode';
+import { SIMPLE_BOARDS, simpleBranches, simpleHybrid, simpleTasks, type SimpleTask } from '../woa/simple-mode';
 import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
@@ -696,7 +696,7 @@ export function useAssistant(host: Host) {
         const armbian = simpleTasks(b).includes('armbian') ? await api.listArmbian(b.id) : null;
         const offers: ArmbianOffer[] = armbian && 'offers' in armbian ? armbian.offers : [];
         const best = simpleOffers(offers).recommended;
-        const both = [...new Map((['vendor', 'edge'] as const).flatMap((br) => { const s = simpleOffers(offers, br); return [...s.desktops, ...(s.cli ? [s.cli] : [])]; }).map((o) => [o.id, o])).values()];
+        const both = [...new Map(simpleBranches(offers).flatMap((br) => { const s = simpleOffers(offers, br); return [...s.desktops, ...(s.cli ? [s.cli] : [])]; }).map((o) => [o.id, o])).values()];
         return yes({
           firmware: b.otherUefi ? (other ? { project: other.project, version: asData('release name', other.tag, 80), file: asData('file name', other.file, 120), size: formatBytes(other.size) } : null)
             : r.firmware && own ? { project: 'edk2-rk3576', version: asData('release name', r.firmware.tier.label, 80), kind: r.firmware.tier.used, file: asData('file name', own.file, 120), size: formatBytes(own.size) } : null,

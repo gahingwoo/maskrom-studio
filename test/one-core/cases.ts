@@ -70,7 +70,7 @@ export function cases(): Case[] {
         if (task === 'factory' || task === 'factory-card') add(b, 'refused file', { ...full, factory: factoryFile('Not for this chip.') });
         if (task === 'armbian') {
           const targets = armbianTargets(b), first = targets[0];
-          add(b, 'edge kernel', { ...full, armbian: 'Resolute_edge_gnome' });
+          add(b, 'the maker\'s kernel', { ...full, armbian: 'Resolute_vendor_gnome' });
           if (first === 'emmc') add(b, 'image too big', { ...full, armbian: 'Resolute_vendor_kde-plasma' });
           else add(b, 'card too small for a later image', { ...full, armbian: 'Resolute_vendor_kde-plasma', understood: false });
           if (b.hybrid) {

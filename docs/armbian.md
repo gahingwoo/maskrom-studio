@@ -16,7 +16,9 @@ Pro. This erases the eMMC.
 
 1. Choose the board, then **Install Linux (Armbian)**.
 2. Choose a desktop, or **Without a desktop**. If you can choose a kernel, keep
-   the recommended one: it supports the most hardware.
+   **Newest mainline kernel (recommended)**. Take **Board maker's kernel** for a
+   MIPI camera with picture processing, for other hardware that does not work with
+   mainline yet, or for a desktop that only it has.
 3. TaishanPi 3M and CM5-IO: under **How Armbian starts** keep **Keep the UEFI
    firmware (recommended)**. You can then install Windows later.
 4. Put the board in [MaskROM mode](use.md#maskrom-mode).

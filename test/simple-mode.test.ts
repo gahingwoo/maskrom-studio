@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WOA_BOARDS, woaBoard } from '../src/woa/boards';
 import {
-  branchOf, hybridFits, RECOMMENDED_BRANCH, SIMPLE_BOARDS, simpleArmbianAlone, simpleBoards, simpleArmbianShare, simpleBranches,
+  branchOf, hybridFits, SIMPLE_BOARDS, simpleArmbianAlone, simpleBoards, simpleArmbianShare, simpleBranches,
   simpleFactory, simpleFirmwareTasks, simpleHybrid, simpleTasks, simpleWindowsTarget, switchBranch,
 } from '../src/woa/simple-mode';
 import { parseArmbianIndex, simpleOffers } from '../src/woa/armbian-restore';
@@ -101,16 +101,16 @@ describe('Simple mode Armbian branch', () => {
   const index = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'armbian-images.json'), 'utf8'));
   const offers = parseArmbianIndex(index, 'armsom-cm5-io');
 
-  it('offers vendor (recommended) and edge, each with its cards', () => {
-    expect(RECOMMENDED_BRANCH).toBe('vendor');
-    expect(simpleBranches(offers)).toEqual(['vendor', 'edge']);
+  it('offers edge (recommended) and vendor, each with its cards', () => {
+    expect(simpleBranches(offers)).toEqual(['edge', 'vendor']);
     const edge = simpleOffers(offers, 'edge');
     expect(edge.desktops.map((o) => o.id)).toEqual(['Resolute_edge_gnome', 'Resolute_edge_kde-plasma']);
     expect(edge.desktops.every((o) => o.branch === 'edge')).toBe(true);
     expect(edge.cli?.branch).toBe('edge');
     // The desktop Armbian promotes on vendor is the recommended one on edge too.
     expect(edge.recommended).toBe('Resolute_edge_gnome');
-    expect(simpleOffers(offers).recommended).toBe('Resolute_vendor_gnome');
+    expect(simpleOffers(offers)).toEqual(edge);
+    expect(simpleOffers(offers, 'vendor').recommended).toBe('Resolute_vendor_gnome');
     expect(simpleOffers([], 'edge')).toEqual({ desktops: [], cli: null, recommended: null });
   });
 

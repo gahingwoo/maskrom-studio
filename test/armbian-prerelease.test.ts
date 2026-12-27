@@ -89,7 +89,7 @@ describe('beside Armbian\'s index', () => {
   it('one chosen in Advanced mode does not go along to Simple mode, unless that offers it too', () => {
     const c = { ...start('advanced'), armbian: extra[0].id };
     expect(setMode(c, 'simple', all).armbian).toBeNull();
-    expect(choicesFor({ ...c, mode: 'simple' }, all).armbian).toBe('Resolute_vendor_gnome');
+    expect(choicesFor({ ...c, mode: 'simple' }, all).armbian).toBe('Resolute_edge_gnome');
     expect(choicesFor(c, all).armbian).toBe(extra[0].id);
     const pre = prereleaseOffers([TRUNK], SLUG);
     expect(choicesFor(setMode({ ...c, armbian: IDS[3] }, 'simple', pre), pre).armbian).toBe(IDS[3]);

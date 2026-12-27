@@ -220,9 +220,9 @@ const simpleArmbian = async (page, shot) => {
   await page.click('#s-board-tspi3m');
   await next(page);
   await page.click('label[for="s-task-armbian"]');
-  await page.waitForSelector('#s-armbian-Resolute_vendor_gnome');
+  await page.waitForSelector('#s-armbian-Resolute_edge_gnome');
   await page.waitForSelector('text=26.11.0-trunk.137');
-  await page.locator('#s-armbian-Trixie_vendor_minimal').scrollIntoViewIfNeeded();
+  await page.locator('#s-armbian-Trixie_edge_minimal').scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   await shot('simple-armbian');
 };
