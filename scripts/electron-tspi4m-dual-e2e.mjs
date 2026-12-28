@@ -73,6 +73,8 @@ async function session(o, run) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', `--user-data-dir=${join(tmp, 'user')}`], env });
   const page = await app.firstWindow();
+  // Tall enough for a whole page on one picture.
+  if (shots) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 1700));
   try {
     await page.evaluate((l) => localStorage.setItem('lang', l), o.lang ?? 'en');
     await page.reload();
@@ -186,8 +188,8 @@ try {
     await page.click('label[for="hybrid-default-armbian"]');
     await picture(page, 'simple-options');
     check(/启动设置 > 默认系统/.test(await body(page)), 'Simple mode names the place in this firmware\'s menu');
-    for (let i = 0; i < 4 && !(await page.$('#s-confirm-page')); i++) { await page.click(PRIMARY); await page.waitForTimeout(400); }
-    await page.waitForSelector('#s-confirm-page');
+    for (let i = 0; i < 4 && !(await page.$('#s-understand')); i++) { await page.click(PRIMARY); await page.waitForTimeout(400); }
+    await page.waitForSelector('#s-understand');
     await picture(page, 'simple-confirm');
     await page.click('label[for="s-understand"]');
     const r = await runIt(page, 'simple');
