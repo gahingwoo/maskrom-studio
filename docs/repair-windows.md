@@ -20,7 +20,7 @@ If the computer offers to format the disk, choose **Cancel**.
 
 | Button | What it does |
 |---|---|
-| **Save the logs** | One zip file for a problem report. User names, Wi-Fi names, serial numbers and passwords are taken out. Look into it before you send it |
+| **Save the logs** | One zip file for a problem report, with the logs, the start entries, the monitors and the memory size. User names, Wi-Fi names, serial numbers and passwords are taken out. The names of programs stay in, and crash files hold small parts of the memory. Look into it before you send it |
 | **Switch off**, **Switch on** | One of the board's drivers. Black or white screen: switch **Graphics** off first. The picture is then slower |
 | **Go back to the driver before** | Windows puts the older version in at its next start, if it still has one. The newer one stays on the board |
 | **SSH key** (Advanced mode) | Lets you sign in over the network with your key |

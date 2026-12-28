@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { World } from '../../src/job';
 import type { ArmbianChoice, EditionInfo, FactoryChoice, Releases, UpgradeImage, WindowsChoice } from '../../src/shared/ipc';
+import { featureGate } from '../../src/shared/features';
 import { BUILT_IN_GATE } from '../../src/shared/maskrom-host';
 import type { Target } from '../../src/shared/targets';
 import { windowsVersion, type Soc } from '../../src/shared/windows-version';
@@ -29,6 +30,9 @@ const fine = { failed: false, saved: null, fault: null };
 const gone = { failed: true, saved: null, fault: null };
 const others = WOA_BOARDS.filter((b) => b.otherUefi);
 
+/** What waits for the catalog is open here, so that its pages are recorded too. */
+const OPEN = featureGate({ features: { features: [{ feature: 'windows-armbian', boards: ['tspi4m'], on: true }] } }, '0.5.2');
+
 function releases(id: WorldId): Releases {
   const off = { 'old-firmware': 'armbianOnce', 'no-windows': 'windows', 'no-usb-disk': 'usbDiskWrite' }[id as string];
   const missing = id === 'no-lists';
@@ -51,7 +55,7 @@ function releases(id: WorldId): Releases {
     boardUefi: missing || id === 'no-other' ? {} : { tspi1m: { project: 'quartz64_uefi', tag: 'v2.3-tspi1m.4', url: null, file: 'TAISHANPI-1M_EFI.img.gz', size: 1048576 },
       tspi4m: { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, file: 'tspi-4m_UEFI_Release_v1.1.img', size: 9437184, armbianOnce: id !== 'old-firmware' } },
     driversNeeded: true, problems: [],
-    windowsGate: id === 'win-closed' ? { open: { ...BUILT_IN_GATE.open, 'windows-emmc': [] }, closed: [{ fn: 'windows-emmc', board: 'tspi3m', reason: { en: 'A fault.', 'zh-CN': '有问题。' } }] } : BUILT_IN_GATE,
+    gate: id === 'win-closed' ? { rules: [], windows: { open: { ...BUILT_IN_GATE.open, 'windows-emmc': [] }, closed: [{ fn: 'windows-emmc', board: 'tspi3m', reason: { en: 'A fault.', 'zh-CN': '有问题。' } }] } } : OPEN,
     lists: { firmware: missing ? gone : fine, winpe: missing ? gone : fine, uefi: Object.fromEntries(others.map((b) => [b.id, missing ? gone : fine])) },
   };
 }
@@ -80,7 +84,7 @@ export function world(id: WorldId, board: BoardId | null): World {
   const list = offers(board);
   const win = id.startsWith('win');
   return {
-    platform: win ? 'win32' : 'linux', rockusb: win && id !== 'win-arm' ? { test: id === 'win32-build' ? 'build' : null } : null, usbDiskTest: id === 'usb-disk', test: win && id === 'win32-build' ? 'build' : null,
+    platform: win ? 'win32' : 'linux', rockusb: win && id !== 'win-arm' ? { test: id === 'win32-build' ? 'build' : null } : null, usbDiskTest: id === 'usb-disk',
     releases: releases(id),
     here: id.startsWith('here') && b?.firmwareStorage ? { rk3576: true, boardId: b.id, boardName: b.name, compatible: b.compatible, smbiosProduct: null,
       emmc: b.emmc ? { device: '/dev/mmcblk0', bytes: b.emmc.bytes, model: 'A3A561', mounts: [], id: null } : null,

@@ -1,9 +1,11 @@
 // Writing a plan to the board's storage while it is a USB disk: everything
 // is written, flushed, read back whole and compared. Unlike over MaskROM the
-// disk reads back what is there everywhere, so nothing is only sampled.
+// disk reads back what is there everywhere, so nothing is only sampled. The
+// person may skip what lies behind the first 32 MiB (shared/verify.ts).
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { checkedLog, checkOrder, cutAtHead, inHead, type SkipCheck } from '../shared/verify';
 import type { Region } from '../woa/stage-layout';
 import { LOADER, SECTOR } from './contract';
 import { DISK_BLOCK, type Disk } from './frames';
@@ -11,7 +13,9 @@ import type { Parts } from './split';
 
 export interface WriteHooks {
   stage(s: 'write' | 'check'): void;
-  progress(done: number, total: number): void;
+  /** `skippable`: what is read back now may be skipped. */
+  progress(done: number, total: number, skippable?: boolean): void;
+  skip?: SkipCheck;
   log(line: string): void;
   now?(): number;
 }
@@ -42,9 +46,9 @@ const padded = (n: number) => Math.ceil(n / SECTOR) * SECTOR;
  * start and ends in MaskROM by itself (docs/USB-DISK-AUTO.md, "The order for a whole disk"). One that only lost the
  * cable runs from memory and still shows its disk.
  */
-export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: WriteState): Promise<{ bytes: number; speed: number }> {
+export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: WriteState): Promise<{ bytes: number; speed: number; skipped: boolean }> {
   const now = h.now ?? (() => performance.now());
-  const first = [...parts.body, ...parts.boot];
+  const body = cutAtHead(parts.body), first = [...body, ...cutAtHead(parts.boot)];
   const total = [...first, ...parts.tables, ...parts.loader].reduce((n, r) => n + padded(r.source.size), 0);
   const sums = new Map<Region, string>();
   const write = async (r: Region) => {
@@ -62,16 +66,19 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
     sums.set(r, bytesToHex(sum.digest()));
   };
   let checked = 0;
-  const check = async (r: Region) => {
+  /** False: skipped in the middle, nothing is said about it. */
+  const check = async (r: Region, skippable = false): Promise<boolean> => {
     const sum = sha256.create();
     const size = padded(r.source.size);
     for (let off = 0; off < size; off += DISK_BLOCK) {
       const d = await disk.read(r.lba * SECTOR + off, Math.min(DISK_BLOCK, size - off));
       sum.update(d);
       checked += d.length;
-      h.progress(checked, total);
+      h.progress(checked, total, skippable);
+      if (skippable && h.skip?.on) return false;
     }
     if (bytesToHex(sum.digest()) !== sums.get(r)) throw new CompareError(`${r.label} does not read back as written (sector ${r.lba})`);
+    return true;
   };
 
   h.stage('write');
@@ -85,7 +92,7 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
   if (parts.interim.length) await disk.flush();
   const from = now();
   for (const [i, r] of first.entries()) {
-    if (i === parts.body.length) {
+    if (i === body.length) {
       // What was sent so far is on the storage before the part without which nothing starts.
       await disk.flush();
       state.boot = true;
@@ -97,13 +104,18 @@ export async function writeDisk(disk: Disk, parts: Parts, h: WriteHooks, state: 
   h.log(`USB disk: ${(state.written / 1e6).toFixed(1)} MB written, ${(speed / 1e6).toFixed(1)} MB/s.`);
 
   h.stage('check');
-  for (const r of first) await check(r);
+  let skipped = false;
+  for (const r of checkOrder(first)) {
+    const may = !inHead(r);
+    if ((may && h.skip?.on) || !await check(r, may)) { skipped = true; break; }
+  }
+  if (skipped) h.log('USB disk: the check of the rest was skipped.');
   if (parts.loader.length) state.boot = true;
   for (const last of [parts.tables, parts.loader]) {
     for (const r of last) await write(r);
     if (last.length) await disk.flush();
     for (const r of last) await check(r);
   }
-  h.log(`USB disk: all ${total} bytes read back and equal.`);
-  return { bytes: state.written, speed };
+  h.log(`USB disk: ${checkedLog(checked, total, skipped)}`);
+  return { bytes: state.written, speed, skipped };
 }

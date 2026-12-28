@@ -1,7 +1,8 @@
 # Overview
 
 Maskrom Studio is an Electron app in TypeScript. This page is the map; the
-details are in [design](design.md).
+details are in [design](design.md). What a board can do, and how that is
+switched: [features](features.md). [Add a board](new-board.md).
 
 ```
  page (src/renderer)  -- IPC, src/shared/ipc.ts --  main process (src/main)

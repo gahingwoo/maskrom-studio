@@ -47,6 +47,8 @@ export interface Catalog {
   lists: Record<string, GithubRelease[]>;
   /** SHA256SUMS.txt, FEATURES.json and drivers.tsv, by URL. */
   files: Record<string, string>;
+  /** catalog/features.json, for shared/features.ts. Versions before 0.5.2 do not read it. */
+  features?: unknown;
   /** catalog/windows-maskrom.json, for shared/maskrom-host.ts windowsGate. 0.4.0 does not read it. */
   windowsMaskrom?: unknown;
   /**
@@ -85,8 +87,8 @@ export interface ReleaseSource {
   state(repo: string): { saved: string | null; fault: ListFault | null } | null;
   /** Ends every request now, so that the load that waits for them ends too: a new one is wanted. */
   cancel(): void;
-  /** The catalog's windowsMaskrom, however old the catalog is; undefined when it was not read or has none. */
-  windowsMaskrom(): Promise<unknown>;
+  /** What the catalog switches on and off, however old it is; both undefined when it was not read. */
+  gate(): Promise<{ features?: unknown; windowsMaskrom?: unknown }>;
   /** The pre-releases of armbian/community with images for our boards: the catalog, GitHub's API, else the saved copy. */
   armbianPrereleases(): Promise<GithubRelease[]>;
 }
@@ -295,7 +297,7 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
     armbianPrereleases,
     state: (repo) => states.get(repo) ?? null,
     cancel: () => given.abort(),
-    windowsMaskrom: async () => (await theCatalog())?.windowsMaskrom,
+    gate: async () => { const c = await theCatalog(); return { features: c?.features, windowsMaskrom: c?.windowsMaskrom }; },
     fetch: async (url) => {
       let p = asked.get(url);
       if (!p) {

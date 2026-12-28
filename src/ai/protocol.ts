@@ -97,7 +97,7 @@ export const pageTask = (t: AssistantTask): SimpleTask => (t === BOTH ? 'windows
  * One request of an assistant: a board, one of Simple mode's tasks, and for some of them an Armbian image, a drive, or
  * the path of a Windows ISO on this computer, `armbian` that of an Armbian image: the two paths there are (main/iso-path.ts).
  */
-export interface Choice { board: BoardId; task: AssistantTask; image?: string; drive?: string; iso?: string; armbian?: string }
+export interface Choice { board: BoardId; task: AssistantTask; image?: string; drive?: string; iso?: string; armbian?: string; /** The command line's --no-check, typed by a person; an assistant's plan_task has no such argument. */ skip_check?: true }
 
 /**
  * Text without what hides or reorders it: control characters (line ends stay), zero-width and direction

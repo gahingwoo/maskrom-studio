@@ -42,6 +42,8 @@ maskrom-studio install tspi3m armbian --armbian ~/Downloads/Armbian_26.11.0_Lckf
 命令会一直等：等人勾选方框、点**开始**，再等写入完成。
 在点**开始**之前按 Ctrl+C，请求会撤回；之后按，写入会继续。
 
+加上 `--no-check`，写入后只检查开头 32 MiB。应用会在点**开始**之前显示这一点。
+
 想在写入时做别的事：
 
 ```

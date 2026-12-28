@@ -2,12 +2,10 @@
 import type { ReactNode } from 'react';
 import { Alert, AlertActionLink, Content, DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, FormHelperText, HelperText, HelperTextItem, List, ListItem } from '@patternfly/react-core';
 import type { Target } from '../../shared/targets';
-import { hiddenChoices, recommend } from '../../job';
-import { offNote } from '../../job/missing';
+import { here, hiddenChoices, offWords, recommend } from '../../job';
 import { MaskromOffNote } from '../common';
 import { useI18n } from '../i18n';
 import { errorOf, useJobView, type Asked } from '../use-job';
-import { onWebflash } from '../../shared/maskrom-host';
 import { sentences } from '../../shared/i18n';
 
 /** How much a step shows: what everybody needs, or everything there is. */
@@ -44,12 +42,10 @@ export function ListState() {
   );
 }
 
-/** The MaskROM part of the job is off on this computer. */
+/** The job is switched off on this computer (shared/features.ts). */
 export function OffHere() {
-  const { lang } = useI18n();
-  const { j, w } = useJobView();
-  const f = j.facts;
-  return f.off ? <MaskromOffNote note={offNote(f, w)} reason={f.closed?.reason?.[lang]} board={f.board?.name ?? ''} web={f.fn !== null && onWebflash(f.fn, !!f.board?.webflash)} /> : null;
+  const { j: { facts: f }, w } = useJobView();
+  return f.off && f.what && f.may ? <MaskromOffNote words={offWords(f.what, f.board, f.may, here(w), f)} /> : null;
 }
 
 /** Armbian's list or an image of it: on its way, or why it did not come, with a way to ask again. */

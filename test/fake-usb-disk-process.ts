@@ -14,7 +14,7 @@ import { DISK_OP } from '../src/usbdisk/frames';
 import { PLACE } from '../src/usbdisk/contract';
 import type { BoardId } from '../src/woa/boards';
 
-const o = JSON.parse(process.env.FAKE_USB_DISK!) as { storage: string; bytes: number; board: BoardId; report: string; badWrites?: boolean; shown?: Array<{ lba: number; file: string }>; dump?: Array<[number, number]> };
+const o = JSON.parse(process.env.FAKE_USB_DISK!) as { storage: string; bytes: number; board: BoardId; report: string; badWrites?: boolean; /** Reads from this byte on take so long, in ms each. */ slow?: { from: number; ms: number }; /** This byte comes back wrong. */ badRead?: number; shown?: Array<{ lba: number; file: string }>; dump?: Array<[number, number]> };
 appendFileSync(`${o.report}.starts`, 'x');
 const store = new FakeStore(o.bytes);
 let info: Uint8Array | null = null;
@@ -49,7 +49,12 @@ const answer = (r: Uint8Array): Uint8Array => {
       store.write(at, r.slice(9));
       if (at < o.bytes / 2) far = Math.max(far, at + r.length - 9);
       return ok();
-    case DISK_OP.read: return ok(store.read(at, v.getUint32(9, true)));
+    case DISK_OP.read: {
+      const n = v.getUint32(9, true), d = store.read(at, n);
+      if (o.slow && at >= o.slow.from && writes > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, o.slow.ms);
+      if (o.badRead !== undefined && writes > 0 && o.badRead >= at && o.badRead < at + n) d[o.badRead - at] ^= 1;
+      return ok(d);
+    }
     case DISK_OP.flush: return ok();
     case DISK_OP.end:
       end = r[1];

@@ -1,7 +1,8 @@
 // What the preload script exposes to the page as window.imager.
 import type { DriveNow, Ejected } from '../main/usb-drive';
 import type { InstallAudit } from '../woa/install-audit';
-import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
+import type { FeatureGate } from './features';
+import type { MaskromFunction, TestMode } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
 import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
@@ -29,10 +30,12 @@ export type JobProgress = {
   speed?: number;
   /** A line of text instead of a byte count (the Windows host build's steps). */
   note?: string;
+  /** Read back: the first 32 MiB are compared, the rest may be skipped (skipCheck). */
+  skippable?: true;
 };
 
 /** `audit`: a Windows install, what goes in and what is left out (woa/install-audit.ts). */
-export type JobResult = { ok: true; sha256: string; audit?: InstallAudit } | { ok: false; reason: string; detail?: string };
+export type JobResult = { ok: true; sha256: string; audit?: InstallAudit; /** Only the first 32 MiB were read back. */ skipped?: true } | { ok: false; reason: string; detail?: string };
 
 /** A release's settings section for one board, as FEATURES.json has it; section undefined when it has none. */
 export interface SettingsSchema { tag: string | null; firmwareVersion: string | null; section?: unknown }
@@ -40,7 +43,7 @@ export interface SettingsSchema { tag: string | null; firmwareVersion: string | 
 /** The latest edk2-rk3576 and woa-rk3576 releases, as far as they could be read. */
 /** What the page knows of main/settings.ts. */
 export interface AppSettings {
-  updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; uiMode: 'simple' | 'advanced';
+  updateCheck: boolean; appChannel: 'stable' | 'prerelease' | 'ci'; firmwareChannel: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom: boolean; /** What was written is read back whole; false: only the first 32 MiB. */ checkWrites: boolean; uiMode: 'simple' | 'advanced';
   /** When the last check for a new version was made, ms since the epoch; 0: never. */
   lastUpdateCheck: number;
 }
@@ -65,8 +68,8 @@ export interface Releases {
   /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
   driversNeeded?: boolean;
   problems: string[];
-  /** What is open over MaskROM on Windows: the built-in list with what the catalog says. */
-  windowsGate: WindowsGate;
+  /** What the catalog switches on and off, for shared/features.ts feature(). */
+  gate: FeatureGate;
   /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
   lists: { firmware: ListState; winpe: ListState;
     /** UEFI firmware from other projects, by board. */
@@ -387,8 +390,6 @@ export interface ImagerApi {
   testWorker?: string;
   /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
   rockusb?: { test: TestMode; blockSectors: number };
-  /** The test mode on every system: a test build, a developer's run, or null (dual-boot.ts). */
-  test?: TestMode;
   /** Developers' test (MASKROM_STUDIO_USB_DISK_TEST=1): USB disk mode is offered on every board. */
   usbDiskTest?: boolean;
   releases(force?: boolean): Promise<Releases>;
@@ -480,6 +481,8 @@ export interface ImagerApi {
   cacheInfo(): Promise<CacheInfo>;
   /** Delete the downloads and loader pieces (and the UEFI settings copies when asked); refused while a write runs. */
   clearCache(o: { nvdata: boolean }): Promise<ClearResult>;
+  /** The person does not wait for the rest of the check of a card or drive (shared/verify.ts). */
+  skipCheck(): Promise<void>;
   cancel(): Promise<void>;
   onProgress(cb: (p: JobProgress) => void): () => void;
   /** `job`: what it is for. On Windows the main process gives it out only for a job that is open there. */
@@ -493,7 +496,7 @@ export interface ImagerApi {
   onUsbChoice(cb: (choices: { deviceId: string; productName?: string; productId: number }[]) => void): () => void;
   answerUsbChoice(deviceId: string): void;
   getSettings(): Promise<AppSettings>;
-  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; resetAfterMaskrom?: boolean; uiMode?: 'simple' | 'advanced' }): Promise<void>;
+  setSettings(s: { updateCheck?: boolean; appChannel?: 'stable' | 'prerelease' | 'ci'; firmwareChannel?: 'stable' | 'prerelease' | 'ci'; checkWrites?: boolean; resetAfterMaskrom?: boolean; uiMode?: 'simple' | 'advanced' }): Promise<void>;
   checkUpdate(force: boolean): Promise<UpdateCheck | null>;
   installUpdate?(): Promise<UpdateResult>;
   cancelUpdate?(): Promise<void>;

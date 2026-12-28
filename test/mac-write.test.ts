@@ -140,6 +140,15 @@ async function write(mode: string, over: Partial<MacWriteOptions> = {}) {
 }
 
 describe('writing through the rawdisk helper', () => {
+  it('skips the check behind the first 32 MiB, never before', async () => {
+    const big = randomBytes(36 * 1024 * 1024), skip = new AbortController();
+    skip.abort();
+    const image = { extractSize: big.length, extractSha256: createHash('sha256').update(big).digest('hex'), open: async () => ({ stream: Readable.from([big]), close: async () => {} }), skip: skip.signal };
+    expect((await write('', image)).out).toEqual({ type: 'done', ok: true, sha256: '', skipped: true });
+    expect(readFileSync(disk).equals(big)).toBe(true);
+    // The pretend disk gives byte 5 back wrong.
+    expect((await write('corrupt', image)).out).toMatchObject({ ok: false, reason: MISMATCH });
+  });
   it('unmounts, writes, reads back and compares with the release', async () => {
     const r = await write('');
     expect(r.out).toEqual({ type: 'done', ok: true, sha256: sha });

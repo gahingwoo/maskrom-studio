@@ -86,7 +86,7 @@ try {
     await go(page);
     const r = JSON.parse(readFileSync(report, 'utf8'));
     check(r.end === 1 && r.far === image.length && r.sha256 === createHash('sha256').update(image).digest('hex'), 'the image is on the disk byte for byte, and the board restarts');
-    check(/written over USB/.test(await body(page)), 'the page says so');
+    check(/written over USB/.test(await body(page)) && /Everything that was written was read back/.test(await body(page)), 'the page says so, and that all of it was checked');
     check(starts() === 1, 'one helper, one question for the rights');
   });
 
@@ -97,6 +97,44 @@ try {
     check(same(), 'then everything is written over MaskROM');
     check(!/written over USB/.test(await body(page)), 'and the page does not claim USB');
     check(starts() === 1, 'the rights were asked for once');
+  });
+
+  // The check after the write: what lies behind the first 32 MiB may be skipped, and the board restarts all the same.
+  const big = Buffer.alloc(44 << 20);
+  for (let i = 0; i < big.length; i += 4096) big.fill((i >> 12) & 255, i, i + 4096);
+  big[510] = 0x55; big[511] = 0xaa;
+  writeFileSync(join(tmp, 'big.img'), big);
+  const large = { ...ON, WOA_IMAGER_TEST_ARMBIAN_IMAGE: join(tmp, 'big.img') }, HEAD = 32 << 20;
+  const begin = async (page) => {
+    await page.click('label[for="review-understood"]');
+    await next(page);
+    await page.click('label[for="confirm-tick"]', { timeout: 90000 });
+    await page.click('#confirm-go');
+  };
+  await app(large, { slow: { from: HEAD, ms: 1500 } }, async (page) => {
+    // From the first moment on: the button is never there while less than 32 MiB have been read back.
+    await page.evaluate(() => { window.early = 0; new MutationObserver(() => { const b = document.querySelector('#skip-check'), n = /([\d.]+) MiB \/|([\d.]+) MiB of/.exec(document.querySelector('#stage-check .job-note')?.textContent ?? ''); if (b && n && Number(n[1] ?? n[2]) < 32) window.early++; }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
+    await begin(page);
+    await page.waitForSelector('#skip-check', { timeout: 120000 });
+    check(await page.evaluate(() => window.early) === 0, 'Skip appears only after the first 32 MiB');
+    if (process.env.EVIDENCE) { mkdirSync(process.env.EVIDENCE, { recursive: true }); await page.screenshot({ path: join(process.env.EVIDENCE, 'skip-button.png') }); }
+    await page.click('#skip-check');
+    await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
+    const r = JSON.parse(readFileSync(report, 'utf8'));
+    check(r.end === 1 && r.far === big.length && r.sha256 === createHash('sha256').update(big).digest('hex'), 'after Skip the image is on the disk and the board restarts');
+    check(/Check skipped: only the first 32 MiB were checked/.test(await body(page)) && /write it once more/.test(await body(page)), 'the page says so, and what to do if it does not start');
+    if (process.env.EVIDENCE) await page.screenshot({ path: join(process.env.EVIDENCE, 'skip-result.png') });
+  });
+  await app({ ...large, XDG_CONFIG_HOME: join(tmp, 'config-nocheck') }, { badRead: 5 << 20 }, async (page) => {
+    await page.evaluate(() => window.imager.setSettings({ checkWrites: false }));
+    await page.reload();
+    await page.click('label[for="board-tspi1m"]'); await next(page);
+    await page.click('label[for="task-armbian"]'); await next(page);
+    await page.waitForSelector('dl[aria-label]'); await next(page);
+    await page.waitForSelector('#maskrom-live', { timeout: 15000 });
+    await begin(page);
+    await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
+    check(JSON.parse(readFileSync(report, 'utf8')).end === 2, 'with the check switched off an error in the first 32 MiB is still found');
   });
 
   // The same settings for three starts: a choice for one emergency does not become the way of every later write.

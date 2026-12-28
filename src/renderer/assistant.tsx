@@ -6,7 +6,7 @@
 // for one thing only, the click handler of AskWindow. Texts from an
 // assistant are never shown; its name is, as what it calls itself.
 import { useEffect, useRef, useState } from 'react';
-import { digestOf, chipBoards, driveId, namedDrives, openHere, taskFacts } from '../ai/board-tasks';
+import { digestOf, chipBoards, driveId, namedDrives, taskFacts, taskState } from '../ai/board-tasks';
 import { codeOf, explain, type ErrorCode } from '../ai/codes';
 import { GUIDE_MORE, HINTS, inLang } from '../ai/guide';
 import { asData, BOTH, cleanText, dataLines, MAX_LOG_LINES, pageTask, type AssistantTask, type Choice, type Data } from '../ai/protocol';
@@ -19,8 +19,8 @@ import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
 import type { ArmbianChoice, Releases, Served, WindowsChoice } from '../shared/ipc';
-import { dualBootOpen } from '../shared/dual-boot';
-import { BUILT_IN_GATE, type TestMode, type WindowsGate } from '../shared/maskrom-host';
+import { feature, shown as isShown, type FeatureGate, type FeatureId, type FeatureState, type Here } from '../shared/features';
+import { offLine, offWords, say as sayText } from '../job';
 import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
@@ -99,6 +99,8 @@ export interface Host {
   steps(b: BoardId): { steps: string[]; cable: string };
   pickBoard(b: BoardId): void;
   pickTask(t: SimpleTask): void;
+  /** The command line's --no-check, for this one job; the page says it before Start. */
+  setSkipCheck(on: boolean): void;
   pickImage(id: string): void;
   pickDrive(drives: Target[], device: string): void;
   /** What the page's own Start button does. */
@@ -142,7 +144,9 @@ const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', se
 /** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
 const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
 /** Windows and Armbian in one request: where both go to the board's own storage. With a card for Armbian the person chooses on the page. */
-export const bothByAssistant = (b: WoaBoard, at: { test: TestMode; gate: WindowsGate }): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b) && dualBootOpen(b.id, at);
+export const bothByAssistant = (b: WoaBoard, here: Here): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b) && isShown(feature('windows-armbian', b.id, here));
+
+const hereNow = (r: { gate: FeatureGate } | null | undefined): Here => ({ platform: api.platform, rockusb: api.rockusb ?? null, gate: r?.gate });
 
 /** What a client may take back: its own, and one command what another command asked for. An assistant's is the assistant's. */
 const ownOf = (of: Client, by: Client): boolean => of.id === by.id || (of.role === 'cli' && by.role === 'cli');
@@ -201,6 +205,8 @@ export function useAssistant(host: Host) {
   now.current = host;
   const words = useRef({ t, lang });
   words.current = { t, lang };
+  /** Why a task is off here, and what works instead: the page's own words. The reason is text of the catalog. */
+  const offData = (b: WoaBoard, id: FeatureId, s: FeatureState, here: Here) => asData('app', offLine(offWords(id, b, s, here, null), (x) => sayText(x, { ...words.current, msg: (m) => m }), words.current.lang));
   const [state, setState] = useState<AiState | null>(null);
   const [ask, setAskState] = useState<Request | null>(null);
   const asked = useRef<Request | null>(null);
@@ -296,10 +302,12 @@ export function useAssistant(host: Host) {
     if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
     const both = c.task === BOTH, task = pageTask(c.task);
     // Where the second system needs a card of its own, the person chooses both on the page.
-    if (both && !bothByAssistant(b, { test: api.test ?? null, gate: h().releases?.windowsGate ?? BUILT_IN_GATE })) return no('TASK_NOT_OFFERED', asData('app', 'Windows and Armbian together are not planned from here for this board.'));
+    if (both && !bothByAssistant(b, hereNow(h().releases))) return no('TASK_NOT_OFFERED', asData('app', 'Windows and Armbian together are not planned from here for this board.'));
     const facts = taskFacts(b, task, task === 'armbian' ? await h().keepsFirmware(b) : true);
     if (!facts) return no('TASK_NOT_OFFERED');
-    if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
+    const may = taskState(b, facts, hereNow(h().releases), both);
+    if (may.state === 'none' || may.state === 'hidden') return no('TASK_NOT_OFFERED');
+    if (may.state !== 'open') return no('OFF_HERE', offData(b, both ? 'windows-armbian' : facts.what, may, hereNow(h().releases)));
     const later = h().notYet(b, task);
     if (later) return no('TASK_NOT_OFFERED', asData('app', later));
     if (c.image !== undefined && c.task !== 'armbian' && !both) return no('BAD_ARGUMENTS', asData('app', 'image is for the tasks armbian and windows-armbian only'));
@@ -329,6 +337,7 @@ export function useAssistant(host: Host) {
         h().pickTask(task);
       }
     }
+    h().setSkipCheck(c.skip_check === true);
     // The effects of the choice (lists, the image, the firmware for an update) begin after the render.
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };
@@ -666,16 +675,18 @@ export function useAssistant(host: Host) {
           ...(h.board ? { board_on_the_page: boardNames(h.board.name, words.current.lang) } : {}), activity: p.state, ...(first ? { guide: inLang(GUIDE_MORE, words.current.lang) } : {}) });
       }
       case 'boards': {
-        const gate = h.releases?.windowsGate ?? BUILT_IN_GATE;
+        const here = hereNow(h.releases);
         // What Armbian erases depends on the firmware there is for the board: the same answer as the plan and the page.
         const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b, { test: api.test ?? null, gate }) ? [x, BOTH] : [x]));
+          const all: AssistantTask[] = simpleTasks(b).flatMap((x): AssistantTask[] => (x === 'windows' && bothByAssistant(b, here) ? [x, BOTH] : [x]))
+            .filter((x) => isShown(taskState(b, taskFacts(b, pageTask(x), keeps.get(id))!, here, x === BOTH)));
           return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: (HINTS.looks as Partial<Record<BoardId, string>>)[id], tasks: all.map((x) => {
             const f = taskFacts(b, pageTask(x), keeps.get(id))!;
             const w = x === BOTH ? { ...h.taskWords(b, 'windows'), name: tt('s.what.both'), what: HINTS.both } : h.taskWords(b, x, keeps.get(id));
-            return { id: x, ...w, keeps: keepsOf(x, !!keeps.get(id)), open_on_this_computer: openHere(b, f, api.platform, api.rockusb ?? null, gate), board_in_flashing_mode: !!f.fn, person_must_choose: [...f.needs, ...(x === BOTH ? ['default_system'] : [])], ...(h.notYet(b, pageTask(x)) ? { not_yet: h.notYet(b, pageTask(x)) } : {}) };
+            const may = taskState(b, f, here, x === BOTH);
+            return { id: x, ...w, keeps: keepsOf(x, !!keeps.get(id)), open_on_this_computer: may.state === 'open', ...(may.state === 'open' ? {} : { why_not: offData(b, x === BOTH ? 'windows-armbian' : f.what, may, here) }), board_in_flashing_mode: !!f.fn, person_must_choose: [...f.needs, ...(x === BOTH ? ['default_system'] : [])], ...(h.notYet(b, pageTask(x)) ? { not_yet: h.notYet(b, pageTask(x)) } : {}) };
           }) };
         }), notes: HINTS.boards });
       }

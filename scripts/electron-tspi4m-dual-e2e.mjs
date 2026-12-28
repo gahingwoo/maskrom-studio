@@ -55,8 +55,9 @@ await lib.writeXz(image, xz, lzma.createCompressor({ preset: 0 }));
 const signature = await lib.signed(xz);
 const armbian = await lib.armbianServer(xz, signature, 'tspi4m');
 
-const OPEN = JSON.stringify({ open: { 'windows-emmc': ['tspi4m'], 'windows-armbian': ['tspi4m'] }, closed: [] });
-const CLOSED = JSON.stringify({ open: { 'windows-emmc': ['tspi4m'] }, closed: [] });
+// Windows alone is open on a Windows PC, as published; both only with an entry in catalog/features.json.
+const GATE = JSON.stringify({ open: { 'windows-emmc': ['tspi4m'] }, closed: [] });
+const OPEN = JSON.stringify({ features: [{ feature: 'windows-armbian', boards: ['tspi4m'], on: true }] }), CLOSED = JSON.stringify({ features: [] });
 const PRIMARY = '.pf-v6-c-wizard__footer button.pf-m-primary';
 const body = (page) => page.evaluate(() => document.body.innerText);
 let sessions = 0;
@@ -66,7 +67,7 @@ async function session(o, run) {
   for (const f of [saved, log]) rmSync(f, { force: true });
   const env = { ...process.env, WOA_IMAGER_HIDDEN: '1', WOA_IMAGER_UI_MODE: o.mode ?? 'advanced', WOA_IMAGER_FAKE_RELEASES: '1', WOA_IMAGER_FAKE_UPDATE: 'current', WOA_IMAGER_SHOW_PLATFORM: 'win32',
     WOA_IMAGER_FAKE_RK3588: resolve('test/fixtures/edk2-rk3588-features.json'), WOA_IMAGER_TEST_WINPE: resolve('test/fixtures/winpe-small.img.xz'), WOA_IMAGER_TEST_PICK: iso,
-    WOA_IMAGER_TEST_ARMBIAN: JSON.stringify({ base: armbian.base, key: signature.key }), WOA_IMAGER_FAKE_GATE: o.gate ?? OPEN,
+    WOA_IMAGER_TEST_ARMBIAN: JSON.stringify({ base: armbian.base, key: signature.key }), WOA_IMAGER_FAKE_GATE: GATE, WOA_IMAGER_FAKE_FEATURES: o.features ?? OPEN,
     WOA_IMAGER_ROCKUSB_HELPER: JSON.stringify([process.execPath, helper]),
     FAKE_ROCKUSB: JSON.stringify({ pid: 0x350b, image: o.emmc ?? emmc, awayFor: 2, slowLoader: 1, savePages: saved, log, fillerFrom: 32 * 1024 * 1024, storages: { 1: o.bytes ?? EMMC } }),
     WOA_IMAGER_FAKE_PNP: JSON.stringify([{ productId: 0x350b, service: 'Rockusb' }]), XDG_CONFIG_HOME: join(tmp, 'config') };
@@ -124,7 +125,8 @@ async function toReview(page) {
 
 /** Start, the question before erasing when it comes, and the end of the run. */
 async function runIt(page, name) {
-  await page.waitForSelector('#maskrom-live');
+  // Simple mode looked for the board on the page before.
+  if (name !== 'simple') await page.waitForSelector('#maskrom-live');
   await page.click(PRIMARY);
   const erase = page.locator('#confirm-go');
   await erase.or(page.locator('button:has-text("Try again"), button:has-text("重试")')).first().waitFor({ timeout: 300000 });
@@ -160,14 +162,14 @@ function onBoard(what, saved, gb, system, secs) {
 }
 
 try {
-  await session({ gate: CLOSED }, async (page) => {
+  await session({ features: CLOSED }, async (page) => {
     await toSetup(page);
     check(await page.$('#hybrid-on') === null && !/Armbian/.test(await page.evaluate(() => document.querySelector('.pf-v6-c-wizard__main').textContent)), 'closed: Advanced mode does not mention it');
     const loader = await page.evaluate(() => window.imager.getLoader('rk3588_spl_loader.bin', { board: 'tspi4m', fn: 'windows-armbian' }));
     check(!!loader.error, 'closed: the main process gives out no loader for it');
     await picture(page, 'closed-advanced');
   });
-  await session({ gate: CLOSED, mode: 'simple' }, async (page) => {
+  await session({ features: CLOSED, mode: 'simple' }, async (page) => {
     await page.click('#s-board-tspi4m');
     await page.click(PRIMARY);
     await page.click('#s-task-windows');

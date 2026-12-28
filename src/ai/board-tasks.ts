@@ -5,12 +5,15 @@
 import { woaBoard, type WoaBoard, type BoardId } from '../woa/boards';
 import { facts, NOTHING_KNOWN, pickBoard, pickTask, start } from '../job';
 import { simpleTasks, type SimpleTask } from '../woa/simple-mode';
-import { maskromOff, type MaskromFunction, type TestMode, type WindowsGate } from '../shared/maskrom-host';
+import { feature, type FeatureId, type FeatureState, type Here } from '../shared/features';
+import type { MaskromFunction } from '../shared/maskrom-host';
 import type { Target } from '../shared/targets';
 
 export interface TaskFacts {
   /** What it uses the board for over MaskROM; null: only a card or drive of this computer is written. */
   fn: MaskromFunction | null;
+  /** The job in shared/features.ts. */
+  what: FeatureId;
   storage: 'emmc' | 'spinor' | 'drive';
   needs: Array<'windows_file' | 'factory_file' | 'drive'>;
 }
@@ -27,16 +30,14 @@ export function taskFacts(b: WoaBoard, task: SimpleTask, keeps = true): TaskFact
   const toDrive = f.driveTask || f.windowsToDrive;
   return {
     fn: f.fn,
+    what: f.what!,
     storage: toDrive ? 'drive' : b.firmwareStorage === 'spinor' ? 'spinor' : 'emmc',
     needs: [...(task === 'windows' ? ['windows_file' as const] : []), ...(f.factoryTask ? ['factory_file' as const] : []), ...(toDrive ? ['drive' as const] : [])],
   };
 }
 
-/** Open on this computer, by the same list as the pages and the main process. `rockusb`: null on Windows on Arm, where there is no way to a board. */
-export function openHere(b: WoaBoard, f: TaskFacts, platform: string, rockusb: { test: TestMode } | null, gate: WindowsGate): boolean {
-  if (!f.fn) return true;
-  return !(platform === 'win32' && !rockusb) && !maskromOff(platform, f.fn, b.id, rockusb?.test, gate.open);
-}
+/** Whether it can be done on this computer, by the same question as the pages and the main process. `both`: Windows with Armbian beside it. */
+export const taskState = (b: WoaBoard, f: TaskFacts, here: Here, both = false): FeatureState => feature(both ? 'windows-armbian' : f.what, b.id, here);
 
 /** The drives an assistant hears of: removable cards and USB drives the page could choose. A fixed disk the page lists with a warning is left out. */
 export function namedDrives(targets: Target[]): Target[] {

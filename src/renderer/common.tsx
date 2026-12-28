@@ -11,6 +11,7 @@ import { CHANNELS, type Channel } from '../shared/channel';
 import { AssistantPageContext, Para, SerialPageContext, withHelp } from './help';
 import { ExternalItem, ExternalLink } from './external';
 import { useI18n } from './i18n';
+import { say, type OffWords } from '../job';
 import { between, LANG_NAMES, LANGS } from '../shared/i18n';
 
 declare global {
@@ -127,20 +128,15 @@ export function StepPage({ title, lead, notices, children }: {
   );
 }
 
-/** In place of the MaskROM steps on a computer that cannot use them (shared/maskrom-host.ts). */
-export function MaskromOffNote({ note, reason, board, web }: { note: string; reason?: string; board: string; web: boolean }) {
-  const { t } = useI18n();
+/** In place of the steps of a job that is switched off here (job/off.ts): what is off, why, and what can be done now. */
+export function MaskromOffNote({ words }: { words: OffWords }) {
+  const speaker = useI18n();
   return (
-    <Alert isInline variant="warning" className="maskrom-off" title={maskromOffText(t, board, note)}>
-      {reason && api.rockusb && <p className="maskrom-reason">{reason}</p>}
-      {web && <p>{t('maskrom.off.web')}</p>}
-      <p>{t('maskrom.off.text')}</p>
+    <Alert isInline variant="warning" className="maskrom-off" title={say(words.title, speaker)}>
+      {words.lines.map((x, i) => <p key={i}>{say(x, speaker)}</p>)}
     </Alert>
   );
 }
-
-/** Why a job is off on this computer: this board on Windows, or Windows on Arm altogether. */
-export const maskromOffText = (t: (k: string, v?: Record<string, string>) => string, board: string, note: string): string => (api.rockusb || note === 'maskrom.off.card' ? t(note, { board }) : t('maskrom.off.arm'));
 
 /** Windows, test mode only: says that this way is a test. */
 export function RockusbTestNote() {

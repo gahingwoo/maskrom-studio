@@ -2,6 +2,8 @@
 // (fixtures/ntfs/make.sh). Whether Windows itself takes the changed registry
 // is tested on Windows: scripts/repair-windows-ci.ps1.
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { BoardWindows, provePages, Refused, type Action } from '../src/repair/windows';
@@ -13,12 +15,14 @@ import { headerSum, recoverHive } from '../src/repair/regf-log';
 import { addKey, parseKey, removeKey, TASK_SERVICE } from '../src/repair/boot-task';
 import { cleanDump, cleanText, privateNames } from '../src/repair/private';
 import { driverVer, newer } from '../src/repair/drivers';
+import { bcdText, cleanEdid, fatFiles, memoryMb } from '../src/repair/report-parts';
 import { eventLines } from '../src/repair/evtx';
 import { zip } from '../src/repair/zip-write';
 import { unzip } from '../src/woa/zip';
+import { FatVolume } from '../src/woa/fat32';
 import { buildGpt, randomGuid, SECTOR, TYPE_BASIC_DATA } from '../src/woa/gpt';
-import { dword, Hive, REG_DWORD } from '../src/woa/regf';
-import { dirtyHive, dump, hiveLog, NEW, OLD, systemHive } from './repair-fixture';
+import { dword, Hive, REG_BINARY, REG_DWORD, REG_SZ, regSz } from '../src/woa/regf';
+import { dirtyHive, dump, edid, emptyHive, hiveLog, NEW, OLD, systemHive } from './repair-fixture';
 
 const VOLUME = new Uint8Array(gunzipSync(readFileSync(new URL('./fixtures/ntfs/windows.ntfs.gz', import.meta.url))));
 const START = 2048 * SECTOR;
@@ -296,14 +300,49 @@ describe('the logs', () => {
     const w = await BoardWindows.open(disk().io, quiet);
     const files = await w.collect('0.5.0', () => {});
     const back = unzip(await zip(files), (x) => new Uint8Array(inflateRawSync(x)));
-    expect(back.map((f) => f.path).sort()).toEqual(['Minidump/122426-1.dmp', 'Panther/setupact.log', 'Panther/setuperr.log', 'about.txt', 'drivers.txt', 'registry.txt', 'setupapi.dev.log']);
+    expect(back.map((f) => f.path).sort()).toEqual(['LiveKernelReports.txt', 'LiveKernelReports/WATCHDOG_WATCHDOG-20261228-1.dmp', 'Logs/woa-stage.log', 'MaskromStudio/firstboot.log', 'Minidump/122426-1.dmp', 'Panther/setupact.log', 'Panther/setuperr.log', 'SrtTrail.txt',
+      'about.txt', 'displays.txt', 'drivers.txt', ...back.filter((f) => f.path.startsWith('mali-log/')).map((f) => f.path).sort(), 'memory.txt', 'registry.txt', 'setupapi.dev.log']);
+    expect(back.filter((f) => f.path.startsWith('mali-log/'))).toHaveLength(20);
     const all = back.map((f) => Buffer.from(f.data).toString('latin1')).join('\n');
     const wide = all.replace(/\0/g, '');
-    for (const x of ['annie', 'ANNS-BOARD', 'Garden Shed', 'GARDEN SHED', 'Caf&e', 'Ann Example', '4C530001230815', 'secret-pw', 'topsecret', 'SERIAL-0815']) { expect(all).not.toContain(x); expect(wide).not.toContain(x); }
+    for (const x of ['annie', 'ANNS-BOARD', 'Garden Shed', 'GARDEN SHED', 'Caf&e', 'Ann Example', '4C530001230815', 'secret-pw', 'topsecret', 'SERIAL-0815', 'EDIDSER', '45 44 49 44 53 45 52', '12 34 56 78']) { expect(all).not.toContain(x); expect(wide).not.toContain(x); }
     const get = (p: string) => new TextDecoder().decode(back.find((f) => f.path === p)!.data);
     expect(get('setupapi.dev.log')).toContain('ACPI\\RKCP7402\\1');
     expect(get('drivers.txt')).toContain('maliwddm: on, version 13.23.16.746 of 2026-12-22, before: version 13.2.1.10');
     expect(get('registry.txt')).toContain('Start = 3');
+    expect(get('memory.txt')).toMatch(/^Memory: 4032 MB\r\npagefile\.sys: 1 MB/);
+    expect(get('LiveKernelReports.txt')).toMatch(/9437184 {2}USBHUB3-20261228-2\.dmp/);
+    expect(get('SrtTrail.txt')).toContain('Boot critical file is corrupt.');
+    // "DELL U2720Q" stays.
+    expect(get('displays.txt').replace(/\s+/g, ' ')).toContain('44 45 4c 4c 20 55 32 37 32 30 51');
+  });
+  it('a monitor\'s EDID stays readable without its serial number', () => {
+    const x = cleanEdid(edid());
+    expect(x.length).toBe(384);
+    for (const at of [0, 128, 256]) expect(x.subarray(at, at + 128).reduce((n, y) => n + y, 0) % 256).toBe(0);
+    expect(new TextDecoder('latin1').decode(x)).not.toContain('EDIDSER');
+    expect([...x.subarray(12, 16)]).toEqual([0, 0, 0, 0]);
+    expect(cleanEdid(edid().slice(0, 100))).toHaveLength(0);
+  });
+  it('the start entries as text, a device as the partition it means', () => {
+    const h = new Hive(emptyHive(), { limit: 1 << 20 }), at = (o: string, e: string) => `Objects\\${o}\\Elements\\${e}`, guid = '01020304-0506-0708-090a-0b0c0d0e0f10', device = new Uint8Array(88);
+    device.set([4, 3, 2, 1, 6, 5, 8, 7, 9, 10, 11, 12, 13, 14, 15, 16], 32);
+    h.setValue(at('{1}', '11000001'), 'Element', REG_BINARY, device);
+    h.setValue(at('{1}', '12000002'), 'Element', REG_SZ, regSz('\\Windows\\system32\\winload.efi'));
+    h.setValue(at('{1}', '16000049'), 'Element', REG_BINARY, Uint8Array.of(1));
+    expect(bcdText(new Hive(h.bytes()), [{ index: 3, guid, name: 'Windows' }])).toBe('{1}\r\n  device = partition 3 (Windows)\r\n  path = \\Windows\\system32\\winload.efi\r\n  testsigning = Yes');
+    expect(bcdText(new Hive(h.bytes()), [])).toContain('device = no partition of this disk');
+  });
+  it('files of the EFI partition are read piece by piece', async () => {
+    const raw = execFileSync('xz', ['-dc', fileURLToPath(new URL('./fixtures/winpe-small.img.xz', import.meta.url))], { maxBuffer: 1 << 30 }), fat = Number(raw.readBigUInt64LE(2 * SECTOR + 32)) * SECTOR;
+    const whole = new FatVolume({ size: raw.length, read: (o: number, n: number) => raw.subarray(fat + o, fat + o + n) } as never), path = whole.listFiles('EFI')[0];
+    const [a, b] = await fatFiles(async (o, n) => { const x = new Uint8Array(n); x.set(raw.subarray(o, o + n)); return x; }, fat, [path, 'EFI/not there']);
+    expect(Buffer.from(a!).equals(Buffer.from(whole.readFile(path)))).toBe(true);
+    expect(b).toBeNull();
+  });
+  it('the memory from what the installer wrote down', () => {
+    expect(memoryMb('nothing')).toBeNull();
+    expect(memoryMb('.Translated REG_RESOURCE_LIST 00000000000000000000000000000000000000000000')).toBeNull();
   });
   it('takes names, serial numbers and addresses out', () => {
     const names = privateNames(['bo', 'Administrator', 'x', null, '王小明', 'bo\0']);

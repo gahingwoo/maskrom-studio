@@ -47,6 +47,9 @@ The command waits until somebody has ticked the box and clicked **Start**, and
 until the write is done. Ctrl+C before **Start**
 takes the request back. After it the write goes on.
 
+`--no-check` reads back only the first 32 MiB after the write. The app shows
+this before **Start**.
+
 To do something else during the write:
 
 ```

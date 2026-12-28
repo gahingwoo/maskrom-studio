@@ -22,6 +22,8 @@
 //
 // Linux and Windows write through the elevated writer instead (elevate.ts).
 
+import { checkOrder, cutAtHead, inHead } from '../shared/verify';
+import { headSum } from '../shared/head-sum';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Transform } from 'node:stream';
@@ -101,7 +103,7 @@ export function outcomeOf(end: RawdiskEnd, expect: { size: number; sha256: strin
 }
 
 /** Passes at most `size` bytes on and fails if more arrive; counts them. */
-export function exactly(size: number, onBytes: (total: number) => void): Transform {
+export function exactly(size: number, onBytes: (total: number, piece: Buffer) => void): Transform {
   let total = 0;
   return new Transform({
     transform(chunk: Buffer, _enc, cb) {
@@ -110,13 +112,28 @@ export function exactly(size: number, onBytes: (total: number) => void): Transfo
         cb(new Error(`the image holds more than the ${size} bytes the release states`));
         return;
       }
-      onBytes(total);
+      onBytes(total, chunk);
       cb(null, chunk);
     },
     flush(cb) {
       cb(total < size ? new Error(`the image ended after ${total} of ${size} bytes`) : null);
     },
   });
+}
+
+/**
+ * When the check may end early. The helper has written and flushed everything before it reads the first byte back, and
+ * then only reads: ending it there leaves the disk as a whole check does.
+ */
+function checkEnd(child: { kill(s: 'SIGKILL'): boolean }, skip: AbortSignal | undefined) {
+  const s = { may: false, skipped: false, wrong: false,
+    /** The first 32 MiB are equal. */
+    allow: () => { s.may = true; if (skip?.aborted) now(); },
+    /** They are not. */
+    stop: () => { s.wrong = true; child.kill('SIGKILL'); } };
+  const now = () => { if (s.may && !s.skipped) { s.skipped = true; child.kill('SIGKILL'); } };
+  skip?.addEventListener('abort', now, { once: true });
+  return s;
 }
 
 async function listDrives(): Promise<DriveInfo[]> {
@@ -144,8 +161,10 @@ export interface MacWriteOptions {
   extractSha256: string;
   /** maskrom-studio-rawdisk. */
   helperPath: string;
-  onProgress: (p: { stage: 'write' | 'verify'; bytes: number; speed: number }) => void;
+  onProgress: (p: { stage: 'write' | 'verify'; bytes: number; speed: number; skippable?: true }) => void;
   signal?: AbortSignal;
+  /** The person does not wait for the rest of the check (shared/verify.ts). */
+  skip?: AbortSignal;
   /**
    * Only for the CI test: write to a disk the target rules hide, a RAM disk
    * from hdiutil. The app never sets it.
@@ -208,20 +227,27 @@ export async function macWrite(o: MacWriteOptions): Promise<HelperOutcome> {
   child.stdin.on('error', () => {});
 
   let lastSent = 0;
+  // The first 32 MiB as they were sent and as they came back: once they are equal the rest may be skipped.
+  const sent = headSum(o.extractSize), back = headSum(o.extractSize);
+  let sentBytes = 0;
+  const end = checkEnd(child, o.skip);
   const report = (stage: 'write' | 'verify', bytes: number, since: number) => {
     const now = Date.now();
     if (now - lastSent < 100 && bytes < o.extractSize) return;
     lastSent = now;
-    o.onProgress({ stage, bytes, speed: Math.round(bytes * 1000 / Math.max(1, now - since)) });
+    o.onProgress({ stage, bytes, speed: Math.round(bytes * 1000 / Math.max(1, now - since)), ...(stage === 'verify' && end.may ? { skippable: true as const } : {}) });
   };
 
   const hash = createHash('sha256');
   let readBack = 0;
   let verifyStarted = 0;
   child.stdout.on('data', (c: Buffer) => {
+    if (end.skipped) return;
     if (!verifyStarted) verifyStarted = Date.now();
     hash.update(c);
+    const whole = back.add(c, readBack);
     readBack += c.length;
+    if (whole !== null && readBack < o.extractSize) { if (whole === sent.sum) end.allow(); else end.stop(); }
     report('verify', readBack, verifyStarted);
   });
 
@@ -242,7 +268,7 @@ export async function macWrite(o: MacWriteOptions): Promise<HelperOutcome> {
       const src = await (o.open ?? openImage)(o.image);
       const writeStarted = Date.now();
       try {
-        await pipeline(src.stream, exactly(o.extractSize, (n) => report('write', n, writeStarted)), child.stdin);
+        await pipeline(src.stream, exactly(o.extractSize, (n, piece) => { sent.add(piece, sentBytes); sentBytes = n; report('write', n, writeStarted); }), child.stdin);
       } catch (e) {
         feedError = String((e as Error)?.message ?? e);
         // The helper sees the end of its input and stops with "ended early".
@@ -256,6 +282,8 @@ export async function macWrite(o: MacWriteOptions): Promise<HelperOutcome> {
       return fail(opened ? 'Cancelled. The drive is only partly written.' : `Cancelled. ${NOTHING}`);
     }
     if (spawnError) return fail('The writer could not be started.', String((spawnError as Error).message));
+    if (end.wrong) return fail(MISMATCH, 'the first 32 MiB differ');
+    if (end.skipped) return { type: 'done', ok: true, sha256: '', skipped: true };
     return outcomeOf({ code, stderr, readBack, sha256: hash.digest('hex'), feedError },
       { size: o.extractSize, sha256: o.extractSha256 });
   } finally {
@@ -302,8 +330,9 @@ export interface MacRegionsOptions {
   /** The smallest drive this is offered for (stage-layout.ts MIN_DISK_BYTES). */
   minSize: number;
   helperPath: string;
-  onProgress: (p: { stage: 'write' | 'verify'; bytes: number; total: number; speed: number }) => void;
+  onProgress: (p: { stage: 'write' | 'verify'; bytes: number; total: number; speed: number; skippable?: true }) => void;
   signal?: AbortSignal;
+  skip?: AbortSignal;
   /** Asked with the disk open, before the first byte: a sentence when what is to be written changed. */
   changed?: () => string | null;
   /** What the password dialog says is written (default: Windows staging files). */
@@ -356,7 +385,9 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
   }
   if (o.signal?.aborted) return fail(`Cancelled. ${NOTHING}`);
 
-  const total = o.regions.reduce((s, r) => s + r.source.size, 0);
+  // Read back in the helper's order: what begins in the first 32 MiB first (rawdisk.c write_regions).
+  const regions = cutAtHead(o.regions), order = checkOrder(regions), heads = regions.filter(inHead).length;
+  const total = regions.reduce((s, r) => s + r.source.size, 0);
   const child = spawn(o.helperPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
   let spawnError: Error | null = null;
   let stderr = '';
@@ -380,27 +411,34 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
     const now = Date.now();
     if (now - lastSent < 100 && bytes < total) return;
     lastSent = now;
-    o.onProgress({ stage, bytes, total, speed: Math.round(bytes * 1000 / Math.max(1, now - since)) });
+    o.onProgress({ stage, bytes, total, speed: Math.round(bytes * 1000 / Math.max(1, now - since)), ...(stage === 'verify' && end.may ? { skippable: true as const } : {}) });
   };
 
-  // The read-back arrives region after region, in the order written.
-  const sent: string[] = [];
-  const back: string[] = [];
+  const end = checkEnd(child, o.skip);
+  const sent = new Map<MacRegion, string>();
   let cur = 0;
   let inCur = 0;
   let h = createHash('sha256');
   let readBack = 0;
   let verifyStarted = 0;
+  let bad: MacRegion | null = null;
   child.stdout.on('data', (c: Buffer) => {
+    if (end.skipped || end.wrong) return;
     if (!verifyStarted) verifyStarted = Date.now();
     readBack += c.length;
     let off = 0;
-    while (off < c.length && cur < o.regions.length) {
-      const n = Math.min(c.length - off, o.regions[cur].source.size - inCur);
+    // Nothing in the first 32 MiB, not even a table: nothing has to be waited for.
+    if (cur === heads && !end.may) end.allow();
+    while (off < c.length && cur < order.length) {
+      const n = Math.min(c.length - off, order[cur].source.size - inCur);
       h.update(c.subarray(off, off + n));
       off += n;
       inCur += n;
-      if (inCur === o.regions[cur].source.size) { back.push(h.digest('hex')); h = createHash('sha256'); cur++; inCur = 0; }
+      if (inCur === order[cur].source.size) {
+        if (h.digest('hex') !== sent.get(order[cur])) { bad = order[cur]; end.stop(); return; }
+        h = createHash('sha256'); cur++; inCur = 0;
+        if (cur === heads && cur < order.length) end.allow();
+      }
     }
     report('verify', readBack, verifyStarted);
   });
@@ -429,7 +467,7 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
       const started = Date.now();
       let done = 0;
       try {
-        for (const r of o.regions) {
+        for (const r of regions) {
           await put(regionHeader(r.lba * SECTOR, r.source.size));
           const rh = createHash('sha256');
           for (let off = 0; off < r.source.size; off += PIECE) {
@@ -440,7 +478,7 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
             done += b.length;
             report('write', done, started);
           }
-          sent.push(rh.digest('hex'));
+          sent.set(r, rh.digest('hex'));
         }
         await put(regionHeader(0, 0));
         child.stdin.end();
@@ -454,15 +492,14 @@ export async function macWriteRegions(o: MacRegionsOptions): Promise<HelperOutco
       return fail(opened ? 'Cancelled. The drive is only partly written.' : `Cancelled. ${NOTHING}`);
     }
     if (spawnError) return fail('The writer could not be started.', String((spawnError as Error).message));
-    if (code === RAWDISK_EXIT.ok) {
-      const bad = o.regions.findIndex((_r, i) => back[i] !== sent[i]);
-      if (bad >= 0 || readBack !== total) {
-        const r = o.regions[bad >= 0 ? bad : 0];
-        return fail(`${r.label} does not read back as written (sector ${r.lba}). Write it again.`,
-          readBack !== total ? `read ${readBack} bytes back, expected ${total}` : undefined);
-      }
+    const wrong = bad as MacRegion | null ?? (code === RAWDISK_EXIT.ok && readBack !== total ? order[Math.min(cur, order.length - 1)] : null);
+    if (wrong) {
+      return fail(`${wrong.label} does not read back as written (sector ${wrong.lba}). Write it again.`,
+        !bad ? `read ${readBack} bytes back, expected ${total}` : undefined);
+    }
+    if (code === RAWDISK_EXIT.ok || end.skipped) {
       await (o.eject ?? ejectDisk)(o.device).catch(() => {});
-      return { type: 'done', ok: true, sha256: '' };
+      return { type: 'done', ok: true, sha256: '', ...(end.skipped ? { skipped: true as const } : {}) };
     }
     // The other statuses read as for a whole image.
     return outcomeOf({ code, stderr, readBack, sha256: '', feedError }, { size: total, sha256: '' });

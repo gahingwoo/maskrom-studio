@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { facts, NOTHING_KNOWN, pickBoard, pickTask, start, type World } from '../src/job';
 import { offered } from '../src/job/offered';
-import { DUAL_BOOT_OFF, dualBootOpen } from '../src/shared/dual-boot';
-import { BUILT_IN_GATE, TEST_BUILD_OPEN, WINDOWS_OPEN, windowsGate } from '../src/shared/maskrom-host';
+import { BUILT_IN_FEATURES, feature, featureGate, featureProblems } from '../src/shared/features';
+import type { TestMode } from '../src/shared/maskrom-host';
 import { fitLength, readArmbianImage, SLOT_LBA, SLOT_SECTORS, type ArmbianParts } from '../src/woa/armbian-hybrid';
 import { checkArmbianOnce } from '../src/woa/armbian-once';
 import { woaBoard } from '../src/woa/boards';
@@ -236,28 +236,23 @@ describe('what the edk2-rk3588 release says of the board', () => {
 });
 
 describe('who sees it', () => {
+  const ENTRY = { features: [{ feature: 'windows-armbian', boards: ['tspi4m'], on: true }] };
   const releases = (o: { armbianOnce?: boolean | null; open?: boolean } = {}) => ({
-    firmware: null, winpe: null, problems: [], windowsGate: o.open ? windowsGate({ open: { 'windows-armbian': ['tspi4m'] }, closed: [] }, '0.5.2') : BUILT_IN_GATE,
+    firmware: null, winpe: null, problems: [], gate: o.open ? featureGate({ features: ENTRY }, '0.5.2') : BUILT_IN_FEATURES,
     boardUefi: { tspi4m: { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, file: 'x.img', size: 1, armbianOnce: o.armbianOnce ?? true } },
     lists: { firmware: { failed: false, saved: null, fault: null }, winpe: { failed: false, saved: null, fault: null }, uefi: {} },
   }) as unknown as World['releases'];
   const world = (o: Partial<World> & { open?: boolean; armbianOnce?: boolean | null } = {}): World => { const { open, armbianOnce, ...w } = o; return { ...NOTHING_KNOWN, releases: releases({ open, armbianOnce }), ...w }; };
   const at = (mode: 'simple' | 'advanced', w: World) => facts({ ...pickTask(pickBoard(start(mode), w, 'tspi4m'), 'windows'), withArmbian: true }, w);
 
-  it('nobody, on any system, until the catalog or a test mode opens it', () => {
+  it('nobody, on any system, until the catalog opens it; a Windows test build has it', () => {
+    expect(featureProblems(ENTRY)).toEqual([]);
     for (const platform of ['linux', 'darwin', 'win32']) for (const mode of ['simple', 'advanced'] as const) {
-      const windows = platform === 'win32' ? { rockusb: { test: null } } : {};
-      expect(at(mode, world({ platform, ...windows })), `${platform} ${mode}`).toMatchObject({ hybridPossible: false, hybridNoFirmware: null, hybrid: false });
-      expect(at(mode, world({ platform, ...windows, open: true })), `${platform} ${mode} open`).toMatchObject({ hybridPossible: true, hybridEmmc: true, fn: 'windows-armbian', off: false });
-      expect(at(mode, world({ platform, ...(platform === 'win32' ? { rockusb: { test: 'build' as const } } : {}), test: 'build' })), `${platform} ${mode} test`).toMatchObject({ hybridPossible: true, off: false });
+      const windows = (test: TestMode) => (platform === 'win32' ? { rockusb: { test } } : {});
+      expect(at(mode, world({ platform, ...windows(null) })), `${platform} ${mode}`).toMatchObject({ hybridPossible: false, hybridNoFirmware: null, hybrid: false });
+      expect(at(mode, world({ platform, ...windows(null), open: true })), `${platform} ${mode} open`).toMatchObject({ hybridPossible: true, hybridEmmc: true, fn: 'windows-armbian', off: false });
     }
-    expect(DUAL_BOOT_OFF).toMatch(/not open/);
-    expect(WINDOWS_OPEN['windows-armbian']).toEqual([]);
-    expect(TEST_BUILD_OPEN['windows-armbian']).toContain('tspi4m');
-  });
-
-  it('the other boards are as they were', () => {
-    for (const id of ['tspi3m', 'cm5io', 'rock4d'] as const) expect(dualBootOpen(id, { test: null, gate: BUILT_IN_GATE }), id).toBe(true);
+    for (const mode of ['simple', 'advanced'] as const) expect(at(mode, world({ platform: 'win32', rockusb: { test: 'build' } })), mode).toMatchObject({ hybridPossible: true, off: false });
   });
 
   it('a choice of both does not stay hidden when the 4M is picked while it is closed', () => {
@@ -274,6 +269,7 @@ describe('who sees it', () => {
     const w = world({ open: true });
     const tasks = offered(pickBoard(start('advanced'), w, 'tspi4m'), w).map((x) => x.task);
     expect(tasks).not.toContain('add-armbian');
+    expect(feature('add-armbian', 'tspi4m', { platform: 'linux', gate: w.releases!.gate }).state).toBe('none');
     expect(facts({ ...pickTask(pickBoard(start('advanced'), w, 'tspi4m'), 'armbian') }, w).keepOffered).toBe(false);
   });
 });

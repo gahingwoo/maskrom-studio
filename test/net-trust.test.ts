@@ -62,7 +62,7 @@ describe('release lists', () => {
       { get: (u) => saved[u] ?? null, set: (u, x) => { saved[u] = x; } }, { catalog: true, now: () => new Date('2026-12-23T12:00:00Z') });
     expect(await (await s.fetch(API)).json()).toEqual(list());
     expect(calls).toEqual([CATALOG_URL, API]);
-    expect(await s.windowsMaskrom()).toBeUndefined();
+    expect((await s.gate()).windowsMaskrom).toBeUndefined();
   });
   it('a saved list is looked at the same way', async () => {
     const s = releaseSource(async () => { throw new Error('offline'); }, { get: (u) => (u === API ? { text: JSON.stringify(ELSEWHERE[0][1]), time: '2026-12-23T00:00:00.000Z' } : null), set: () => {} });

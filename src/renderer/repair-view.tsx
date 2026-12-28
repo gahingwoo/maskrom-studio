@@ -12,7 +12,8 @@ import type { RepairEvent, RepairRequest } from '../repair/repair-worker';
 import type { Answer, RepairAsk } from '../repair/session';
 import type { DriverState, WindowsState } from '../repair/windows';
 import { WOA_BOARDS, woaBoard, type BoardId } from '../woa/boards';
-import { api } from './common';
+import type { OffWords } from '../job';
+import { api, MaskromOffNote } from './common';
 import { look } from './maskrom-live';
 import { ReportLink } from './external';
 import type { ToolNow } from './task-pill';
@@ -25,11 +26,11 @@ type Phase = 'start' | 'connecting' | 'open' | 'ended';
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
-export function RepairView({ board: chosen, ssh, version, onNow, onClose }: {
-  board: BoardId | null; /** Advanced mode. */ ssh: boolean; version: string; onNow: (x: ToolNow) => void; onClose: () => void;
+export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }: {
+  board: BoardId | null; /** Switched off (shared/features.ts): why, in place of the steps. */ off: OffWords | null; /** Advanced mode. */ ssh: boolean; version: string; onNow: (x: ToolNow) => void; onClose: () => void;
 }) {
   const { t, msg } = useI18n();
-  const [board, setBoard] = useState<BoardId>(chosen ?? 'tspi3m');
+  const [board, setBoard] = useState<BoardId>(WOA_BOARDS.find((b) => b.id === chosen)?.id ?? 'tspi3m');
   const [phase, setPhase] = useState<Phase>('start');
   const [state, setState] = useState<WindowsState | null>(null);
   const [undo, setUndo] = useState(false);
@@ -167,7 +168,8 @@ export function RepairView({ board: chosen, ssh, version, onNow, onClose }: {
       )}
       {busy && !code && <StackItem id="repair-busy" className="busy-line" aria-live="polite"><Spinner size="md" aria-label={t('repair.working')} /><span>{busy}</span></StackItem>}
       {phase === 'connecting' && !code && <ActionList><ActionListGroup>{button('repair-cancel', t('cancel'), () => { stop(); setBusy(null); setPhase('start'); })}</ActionListGroup></ActionList>}
-      {phase === 'start' && (
+      {phase === 'start' && off && <><MaskromOffNote words={off} /><ActionList><ActionListGroup>{button('repair-close', t('repair.back'), onClose, 'link')}</ActionListGroup></ActionList></>}
+      {phase === 'start' && !off && (
         <>
           <Card>
             <CardTitle>{t('repair.how')}</CardTitle>

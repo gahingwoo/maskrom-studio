@@ -29,8 +29,8 @@ export const REPAIR_MESSAGES: Dict = {
   'repair.working': d('Working. Leave the cable in.', '正在处理，请不要拔线。'),
 
   'repair.logs': d('Collect the logs', '收集日志'),
-  'repair.logs.text': d('Puts what Windows wrote about the trouble into one zip file for a problem report. User names, Wi-Fi names, serial numbers and passwords are taken out. Nothing on the board changes.',
-    '把 Windows 记录的故障信息放进一个 zip 文件，用于报告问题。用户名、Wi-Fi 名称、序列号和密码会去掉。板子上的内容不变。'),
+  'repair.logs.text': d('Puts what Windows wrote about the trouble into one zip file for a problem report. User names, Wi-Fi names, serial numbers and passwords are taken out. The names of programs stay in, and crash files hold small parts of the memory. Nothing on the board changes.',
+    '把 Windows 记录的故障信息放进一个 zip 文件，用于报告问题。用户名、Wi-Fi 名称、序列号和密码会去掉。程序的名称会保留，崩溃文件里有一小部分内存内容。板子上的内容不变。'),
   'repair.logs.go': d('Save the logs', '保存日志'),
   'repair.logs.done': d('The logs are in {path}. Look into the file before you send it to somebody.', '日志在 {path}。发给别人之前请先看一下内容。'),
 

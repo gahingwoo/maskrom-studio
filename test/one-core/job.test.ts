@@ -2,7 +2,7 @@
 // recorded by golden.test.ts from the page itself), for every case, and what
 // must hold for any choice.
 import { describe, expect, it } from 'vitest';
-import { facts, hiddenChoices, job, offered, pickBoard, pickTask, pickWindows, question, say, setMode, start, type BoardRead, type Choices, type Question, type Text, type World } from '../../src/job';
+import { facts, here, hiddenChoices, job, offered, offWords, pickBoard, pickTask, pickWindows, question, say, setMode, start, type BoardRead, type Choices, type Question, type Text, type World } from '../../src/job';
 import type { Row } from '../../src/job/summary';
 import type { Asked } from './app';
 import { taskFacts } from '../../src/ai/board-tasks';
@@ -12,7 +12,7 @@ import { WOA_BOARDS, woaBoard } from '../../src/woa/boards';
 import { simpleBoards, simpleTasks } from '../../src/woa/simple-mode';
 import { cases, type Case } from './cases';
 import { golden, goldenCases, type Answer } from './golden';
-import { SPEAKER } from './speaker';
+import { offAnswer, SPEAKER } from './speaker';
 import { boardRead, DRIVES, windowsFile, world, type WorldId } from './worlds';
 
 const words = (x: Text) => say(x, SPEAKER);
@@ -39,7 +39,7 @@ function answer(c: Choices, w: World): Omit<Answer, 'does'> {
     start: { label: words(j.start.label), on: j.start.on, why: why === null ? null : words(why), ...(j.question && f.erases ? { tick: words(j.question.tick) } : {}) },
     last: j.question ? asked(j.question) : { rows: rows(j.summary.full) },
     note: simple ? erased : `${words(j.erased.note!.title)} ${words(j.erased.note!.text)}`,
-    board: `${f.off ? `off: ${(j.missing[0].say as { key: string }).key}${f.closed?.reason ? ` (${f.closed.reason['zh-CN']})` : ''}` : f.fn && !f.adds ? 'MaskROM' : 'not needed'}${f.usbDisk ? `; USB disk${f.usbShownOffered ? ', also from its menu' : ''}` : ''}`,
+    board: `${f.off ? offAnswer(offWords(f.what!, f.board, f.may!, here(w), f)) : f.fn && !f.adds ? 'MaskROM' : 'not needed'}${f.usbDisk ? `; USB disk${f.usbShownOffered ? ', also from its menu' : ''}` : ''}`,
     ...(Object.keys(drives).length ? { drives } : {}),
   };
 }

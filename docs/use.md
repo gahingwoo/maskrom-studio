@@ -151,6 +151,12 @@ needed.
 | a firmware upgrade or UEFI settings, in MaskROM mode | everything is read back and compared |
 | a system on the eMMC, in MaskROM mode | the start of the eMMC, at most the first 32 MiB: most boards do not let the computer read more |
 
+Where everything is read back you can skip the rest: **Skip** appears beside the
+progress once the first 32 MiB, with the partition table and the boot loader,
+have been checked. Settings, **Check after writing** turns the rest off for
+good. If the system then does not start, write it once more and let the check
+finish.
+
 The board checks the Windows file itself while it installs. Nothing checks
 Armbian on the eMMC past the first 32 MiB, alone or beside Windows. If it does
 not start, write it once more.

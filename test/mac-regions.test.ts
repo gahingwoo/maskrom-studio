@@ -1,7 +1,7 @@
 // The staged layout written on macOS (mac-write.ts macWriteRegions) against a
 // stand-in for maskrom-studio-rawdisk --regions that speaks the same
 // protocol: 16-byte headers (offset, length), the data, a zero-length end,
-// then every region read back in order. Its "disk" is a file.
+// then every region read back, the ones in the first 32 MiB first. Its "disk" is a file.
 import type { DriveId } from '../src/shared/drive-id';
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
@@ -42,6 +42,7 @@ process.stdin.on('end', () => {
   }
   fs.writeFileSync(process.env.FAKE_DISK, disk);
   process.stderr.write('written\\n');
+  list.sort((a, b) => (a[0] >= 33554432) - (b[0] >= 33554432));
   const out = Buffer.concat(list.map(([o, l]) => Buffer.from(disk.subarray(o, o + l))));
   if (mode === 'corrupt') out[out.length - 3] ^= 1;
   process.stdout.write(out, () => process.exit(0));
@@ -117,6 +118,21 @@ describe('writing the staged layout on macOS', () => {
     }
     // Between the regions the disk is untouched.
     expect(d.subarray(34 * 512, 2048 * 512).every((b) => b === 0xa5)).toBe(true);
+  });
+  it('ends the check behind the first 32 MiB when the person skips it, and ejects as always', async () => {
+    const far = [...regions, { lba: 65536 - 8, source: bytesSource(new Uint8Array(randomBytes(6 * MiB))), label: 'Windows' }];
+    const go = new AbortController();
+    go.abort();
+    const r = await write('', { regions: far, skip: go.signal });
+    expect(r.out).toEqual({ type: 'done', ok: true, sha256: '', skipped: true });
+    expect(r.ejected).toEqual(['/dev/disk4']);
+    expect(Buffer.compare(readFileSync(disk).subarray(65528 * 512, 65528 * 512 + 6 * MiB), Buffer.from(far[4].source.read(0, 6 * MiB)))).toBe(0);
+    // Nobody skips: all of it, and the button is offered once the first 32 MiB are equal.
+    const offered: boolean[] = [];
+    expect((await write('', { regions: far, onProgress: (p) => { if (p.stage === 'verify') offered.push(p.skippable === true); } })).out).toEqual({ type: 'done', ok: true, sha256: '' });
+    expect(offered.at(-1)).toBe(true);
+    // An error in the first 32 MiB is an error, skipped or not: nothing of these regions lies behind them.
+    expect((await write('corrupt', { skip: go.signal })).out).toMatchObject({ ok: false, reason: expect.stringContaining('does not read back as written') });
   });
   it('names the region that reads back wrong', async () => {
     const r = await write('corrupt');

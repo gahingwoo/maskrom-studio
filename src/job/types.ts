@@ -93,6 +93,8 @@ export interface Choices {
   writeWay: 'auto' | 'maskrom';
   /** The board shows its storage as a USB disk already. */
   usbShown: boolean;
+  /** Only the first 32 MiB of what is written are read back, for this one job (the command line's --no-check); the setting is World.checkWrites. */
+  skipCheck: boolean;
   /** The box at the end: what is erased was read. */
   understood: boolean;
 }
@@ -102,8 +104,6 @@ export interface World {
   /** Windows: the way to a board there; null where there is none (elsewhere, and on Windows on Arm). */
   rockusb: { test: TestMode } | null;
   usbDiskTest: boolean;
-  /** The test mode, on every system (shared/dual-boot.ts). */
-  test: TestMode;
   releases: Releases | null;
   here: BoardHereInfo | null;
   /** The release's settings list for the board; null until it was read. */
@@ -112,9 +112,11 @@ export interface World {
   offers: ArmbianOffer[];
   images: Record<string, ArmbianChoice>;
   drives: Target[];
+  /** The setting "Check what was written"; left out: on. */
+  checkWrites?: boolean;
 }
 
 /** Before any list was read. Where the MaskROM part works (Linux, macOS) says nothing about this computer. */
 export const NOTHING_KNOWN: World = {
-  platform: 'linux', rockusb: null, usbDiskTest: false, test: null, releases: null, here: null, settings: null, offers: [], images: {}, drives: [],
+  platform: 'linux', rockusb: null, usbDiskTest: false, releases: null, here: null, settings: null, offers: [], images: {}, drives: [],
 };

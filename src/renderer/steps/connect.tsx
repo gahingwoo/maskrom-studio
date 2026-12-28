@@ -2,7 +2,8 @@
 // there, whether it is there, and which way is written.
 import { Card, CardBody, CardTitle, Content, List, ListItem, OrderType, Stack } from '@patternfly/react-core';
 import type { T } from '../../shared/i18n';
-import { maskromOff } from '../../shared/maskrom-host';
+import { here } from '../../job';
+import { feature } from '../../shared/features';
 import { maskromSteps as boardMaskrom, type WoaBoard } from '../../woa/boards';
 import { DriversNote, RockusbTestNote } from '../common';
 import { withHelp } from '../help';
@@ -18,14 +19,14 @@ const maskromSteps = (b: WoaBoard, t: T, lang: string): string[] => boardMaskrom
 /** Whether the board is there now. */
 export function Live() {
   const { j: { facts: f }, w } = useJobView(), b = f.board!;
-  return <MaskromLive board={b.name} soc={b.soc} pid={b.maskromPid} loaderModeOff={maskromOff(w.platform, 'loader-mode', b.id, w.rockusb?.test, f.gate.open)} />;
+  return <MaskromLive board={b.name} soc={b.soc} pid={b.maskromPid} loaderModeOff={feature('loader-mode', b.id, here(w)).state !== 'open'} />;
 }
 
 export function ConnectStep({ amount }: StepProps) {
   const { t, lang } = useI18n();
   const { c, j: { facts: f }, change } = useJobView(), b = f.board;
+  if (b && f.off) return <OffHere />;
   if (!b || f.fn === null) return null;
-  if (f.off) return <OffHere />;
   // Not over MaskROM: the board shows its storage from the firmware's own menu.
   if (f.adds) return (
     <Card id="add-connect">

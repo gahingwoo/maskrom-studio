@@ -50,6 +50,8 @@ export interface JobView {
   drives: { list: Target[] | null; refresh(): void; /** The drives an assistant was told of, so its choice names the same ones. */ set(list: Target[]): void };
   /** The language was picked by hand: a new image no longer changes it. */
   localePicked(): void;
+  /** The setting "Check what was written" was changed. */
+  setCheckWrites(on: boolean): void;
 }
 
 const Ctx = createContext<JobView | null>(null);
@@ -90,12 +92,14 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
       .finally(() => { if (mine === listsAsked.current) setLoading(false); });
   };
   const [here, setHere] = useState<BoardHereInfo | null>(null);
+  const [checkWrites, setCheckWrites] = useState(true);
   useEffect(() => {
     void api.getSettings().then(async (st) => {
       // Simple mode always uses the Stable firmware and WinPE.
       const stable = st.uiMode === 'simple' && st.firmwareChannel !== 'stable';
       if (stable) await api.setSettings({ firmwareChannel: 'stable' });
       change({ mode: st.uiMode });
+      setCheckWrites(st.checkWrites !== false);
       setReady(true);
       void load(stable);
     });
@@ -168,11 +172,11 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     setDrives(is);
   };
 
-  const world = useRef<World>({ platform: api.platform, rockusb: api.rockusb ?? null, usbDiskTest: api.usbDiskTest === true, test: api.test ?? null, releases: null, here: null, settings: null, offers: [], images: {}, drives: [] });
+  const world = useRef<World>({ platform: api.platform, rockusb: api.rockusb ?? null, usbDiskTest: api.usbDiskTest === true, releases: null, here: null, settings: null, offers: [], images: {}, drives: [] });
   const w = useMemo<World>(() => ({ ...world.current, releases, here, settings, offers: list,
-    images: Object.fromEntries(Object.entries(images).flatMap(([k, v]) => { const x = got(v); return x ? [[k, x]] : []; })), drives: drives ?? [] }),
+    images: Object.fromEntries(Object.entries(images).flatMap(([k, v]) => { const x = got(v); return x ? [[k, x]] : []; })), drives: drives ?? [], checkWrites }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [releases, here, settings, offers, images, drives]);
+  [releases, here, settings, offers, images, drives, checkWrites]);
   world.current = w;
   const j = job(c, w), f = j.facts;
 
@@ -326,7 +330,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     drivers: { error: errors.drivers, reading: !!reads.drivers, choose: chooseDrivers, remove: () => { fault('drivers', null); change({ drivers: null }); } },
     upgrade: { ...upgrade, ...(running && !c.upgrade && !upgrade.error ? { error: t('wait.run') } : {}), load: loadUpgrade, drop, stop: async () => { if (onItsWay.current && !runs.current) { drop(); void api.cancel(); await onItsWay.current; } } },
     drives: { list: drives, refresh, set: (x) => { before.current = x; setDrives(x); } },
-    localePicked: () => { byHand.current = true; },
+    localePicked: () => { byHand.current = true; }, setCheckWrites,
   };
 }
 export const languagesOf = (x: WindowsChoice): string[] => [...new Set(x.editions.flatMap((e) => e.languages))];

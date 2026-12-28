@@ -208,3 +208,20 @@ export function versionIni(build: number): Record<string, string> {
     windows_wificx: x ? (x.wificx ?? 'none') : family === 'win10' ? 'none' : '1.0',
   };
 }
+
+/** Microsoft's English names of the editions an ARM64 image can have, by the image's EDITIONID; "N" ones are made from them. */
+const EDITION_NAMES: Record<string, string> = {
+  core: 'Home', coresinglelanguage: 'Home Single Language', corecountryspecific: 'Home China', professional: 'Pro', professionaleducation: 'Pro Education', professionalworkstation: 'Pro for Workstations',
+  education: 'Education', enterprise: 'Enterprise', enterpriseg: 'Enterprise G', enterprises: 'Enterprise LTSC', iotenterprise: 'IoT Enterprise', iotenterprises: 'IoT Enterprise LTSC', serverrdsh: 'Enterprise multi-session', cloudedition: 'SE', ppipro: 'Team',
+};
+
+/**
+ * The edition's name for the install script: the console of WinPE shows nothing but plain letters, and an image in
+ * another language calls its editions by its own words ("Windows 11 \u4e13\u4e1a\u7248"). The page shows the image's own name.
+ */
+export function scriptEdition(e: { name: string; editionId?: string; build: number | null }): string {
+  if (/^[\x20-\x7e]+$/.test(e.name)) return e.name;
+  const id = (e.editionId ?? '').replace(/[^A-Za-z0-9]/g, ''), low = id.toLowerCase();
+  const name = EDITION_NAMES[low] ?? (low.endsWith('n') && EDITION_NAMES[low.slice(0, -1)] ? `${EDITION_NAMES[low.slice(0, -1)]} N` : id);
+  return `Windows ${e.build !== null && e.build < 22000 ? '10' : '11'}${name ? ` ${name}` : ''}`;
+}

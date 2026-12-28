@@ -17,7 +17,7 @@ import type { WatchedRunner } from '../maskrom/checked-runner';
 import { STORAGES } from '../maskrom/boards';
 import { isSparse, sparseSources } from '../rockusb/factory';
 import { keepEmmc, outcome, type JobOutcome } from '../woa/before-write';
-import { woaBoard, type WoaBoard } from '../woa/boards';
+import { otherStorageProblem, woaBoard, type WoaBoard } from '../woa/boards';
 import { PRIMARY_SECTORS, SECTOR } from '../woa/gpt';
 import { BOARD_GONE, readSectors, TRUSTED_READ_BYTES, writeRegions, type Probe, type RegionStage } from '../woa/maskrom-regions';
 import { bytesSource, concatSource, type ByteSource } from '../woa/pieces';
@@ -202,7 +202,7 @@ export async function runPartsJob(r: WatchedRunner, job: PartsJob, io: PartsIo, 
   const plan = async (p: Probe): Promise<{ regions: Region[]; summary: unknown } | { stop: string }> => {
     if (job.kind === 'restart') return { regions: [], summary: null };
     if (p.capacity === null) return { stop: `The board did not report the size of its storage. ${NOTHING}` };
-    const where = spiStorageProblem(board, p.capacity);
+    const where = spiStorageProblem(board, p.capacity) ?? otherStorageProblem(board, p.capacity);
     if (where) return { stop: where };
     const capacity = p.capacity;
     const sectors = Math.floor(capacity / SECTOR);

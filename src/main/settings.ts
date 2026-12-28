@@ -13,6 +13,8 @@ export interface Settings {
   lastUpdateCheck: number;
   /** Reset the board after a Maskrom write. */
   resetAfterMaskrom: boolean;
+  /** Read back everything that was written; false: the first 32 MiB only (shared/verify.ts). */
+  checkWrites: boolean;
   /** Which releases of the app are offered as updates (channel.ts); was betaUpdates. */
   appChannel: Channel;
   /** Which releases of edk2-rk3576 and woa-rk3576 the writes use. */
@@ -27,7 +29,7 @@ export interface Settings {
   partitionFiles: KeptFiles;
 }
 
-const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', assistant: false, knownRelease: null, partitionFiles: {} };
+const DEFAULTS: Settings = { updateCheck: true, lastUpdateCheck: 0, resetAfterMaskrom: true, checkWrites: true, appChannel: 'stable', firmwareChannel: 'stable', uiMode: 'simple', assistant: false, knownRelease: null, partitionFiles: {} };
 
 function file(): string {
   return join(app.getPath('userData'), 'settings.json');
@@ -40,6 +42,8 @@ export function loadSettings(): Settings {
       updateCheck: typeof raw.updateCheck === 'boolean' ? raw.updateCheck : DEFAULTS.updateCheck,
       lastUpdateCheck: Number.isFinite(raw.lastUpdateCheck) ? raw.lastUpdateCheck : 0,
       resetAfterMaskrom: typeof raw.resetAfterMaskrom === 'boolean' ? raw.resetAfterMaskrom : DEFAULTS.resetAfterMaskrom,
+      // Nothing but a clear no.
+      checkWrites: raw.checkWrites !== false,
       // Until 0.5.0 the way to write ("MaskROM only") was kept here too. It is a choice for this run of the app
       // (job/types.ts); an old one is not read, and goes with the next save.
       // The earlier on/off for betas is the Prerelease tier.

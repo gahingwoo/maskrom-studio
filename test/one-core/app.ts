@@ -15,14 +15,14 @@ vi.mock('../../src/renderer/theme', () => ({ readTheme: () => 'system', applyThe
 vi.mock('../../src/renderer/motion', () => ({ Leaving: ({ children }: { children: unknown }) => children, useEnter: () => ({ current: null }), useEnterView: () => {}, roomRef: () => {}, settled: async () => {}, still: () => true }));
 vi.mock('../../src/renderer/i18n', async (original) => ({ ...await original<object>(), useI18n: () => SPEAKER }));
 
-import type { Choices, World } from '../../src/job';
+import type { Choices, OffWords, World } from '../../src/job';
 import type { Target } from '../../src/shared/targets';
 import type { WindowsChoice } from '../../src/shared/ipc';
 import type { PageAnswer, PageRequest } from '../../src/main/ai-server';
 import { woaBoard } from '../../src/woa/boards';
 import { TRIM_KEYS } from '../../src/woa/trim';
 import { LOCALE, ZONE } from './cases';
-import { SPEAKER } from './speaker';
+import { offAnswer, SPEAKER } from './speaker';
 import { boardRead, upgradeImage } from './worlds';
 
 // --- reading the tree ----------------------------------------------------------
@@ -276,7 +276,7 @@ export class Page {
       start: { label: text(go.props.children), on: !go.props.isDisabled, why: why ? text(why.props.children) : null, ...(tick ? { tick: String(tick.props.label) } : {}) },
       last: question ? asked(question.props.facts as Props) : { rows: rowsOf(inside(last, 'Rows')[0].props.rows) },
       note: warned ? `${String(warned.props.variant)}: ${String(warned.props.title)}: ${text(warned.props.children)}` : text(this.find('review-erase')?.props.children),
-      board: `${off ? `off: ${!this.w.rockusb && off.props.note !== 'maskrom.off.card' ? 'maskrom.off.arm' : String(off.props.note)}${off.props.reason ? ` (${String(off.props.reason)})` : ''}` : live ? 'MaskROM' : 'not needed'}${way ? `; USB disk${way.props.shown === null ? '' : ', also from its menu'}` : ''}`,
+      board: `${off ? offAnswer(off.props.words as OffWords) : live ? 'MaskROM' : 'not needed'}${way ? `; USB disk${way.props.shown === null ? '' : ', also from its menu'}` : ''}`,
       ...(Object.keys(drives).length ? { drives } : {}),
     };
   }

@@ -48,8 +48,8 @@ import { addToClient, listClients } from './ai-clients';
 import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
-import { DUAL_BOOT_OFF, dualBootOpen } from '../shared/dual-boot';
-import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
+import { feature, featureGate, featureProblems, FEATURE_IDS, type Here, type RawGate } from '../shared/features';
+import { MASKROM_OFF, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { boardShowsDisk, serveUsbDisk } from './usb-disk';
 import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
@@ -77,7 +77,7 @@ import { driverStamp, DRIVERS_STAMP, type PackageSelection, type SelectOptions }
 import { mirrorUrl } from '../woa/driver-firmware';
 import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
 import type { InstallAudit } from '../woa/install-audit';
-import { type Soc } from '../shared/windows-version';
+import { scriptEdition, type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, noReleaseYet, otherUefiRelease, releaseAsset, releaseSums, tierRelease, TOOLS_REPO, toolsForEveryBoard, toolsRelease, WINPE_REPO, winpeRelease, type ReleaseAsset, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
@@ -159,6 +159,8 @@ let win: BrowserWindow | null = null;
 const ipcMain = guardIpc<IpcMainEvent & IpcMainInvokeEvent>(everyIpc, () => win, ORIGIN);
 /** Who holds what (resources.ts). Whoever wants the board, a disk or a serial port asks here. */
 const resources = new Resources();
+/** Aborted when the person does not wait for the rest of that job's check (shared/verify.ts). */
+let skipCheck = new AbortController();
 /** The one job of exclusive(), for the person's cancel. */
 let job: AbortController | null = null;
 const pendingUsb = new Map<number, (id: string) => void>();
@@ -229,6 +231,7 @@ async function exclusive<T>(fn: (signal: AbortSignal) => Promise<T>, busy: T, di
     held.push(r);
   }
   job = new AbortController();
+  skipCheck = new AbortController();
   try {
     return await fn(job.signal);
   } finally {
@@ -308,18 +311,31 @@ if (FAKE_RELEASES) {
 
 const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lists.json'));
 /** What the catalog last closed, for a start without it: a fault does not end when the network does. What it opened is not kept. */
-const GATE_KEY = `${CATALOG_URL}#windowsMaskrom`;
+const GATE_KEY = `${CATALOG_URL}#features`;
 let gate = (() => {
   let raw: unknown;
-  try { raw = JSON.parse(releaseStoreFile.get(GATE_KEY)?.text ?? 'null'); } catch { /* as if there were none */ }
-  return windowsGate({ closed: (raw as { closed?: unknown } | null)?.closed }, app.getVersion());
+  try {
+    // 0.5.1 kept catalog/windows-maskrom.json alone, under another name.
+    const own = releaseStoreFile.get(GATE_KEY)?.text, before = releaseStoreFile.get(`${CATALOG_URL}#windowsMaskrom`)?.text;
+    raw = own ? JSON.parse(own) : before ? { windowsMaskrom: JSON.parse(before) } : null;
+  } catch { /* as if there were none */ }
+  return featureGate(raw, app.getVersion(), true);
 })();
+/** For developers: a file as catalog/features.json, used in place of the published one (docs/dev/features.md). */
+const FEATURES_FILE = !app.isPackaged && process.env.MASKROM_STUDIO_FEATURES;
 async function readGate(source: ReleaseSource): Promise<void> {
-  const raw = FAKE_RELEASES ? JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null') as unknown : await source.windowsMaskrom();
-  if (!raw || typeof raw !== 'object') return;
-  gate = windowsGate(raw, app.getVersion());
-  if (!FAKE_RELEASES) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+  let raw: RawGate = FAKE_RELEASES ? { windowsMaskrom: JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null'), features: JSON.parse(process.env.WOA_IMAGER_FAKE_FEATURES ?? 'null') } : await source.gate();
+  if (!FAKE_RELEASES && (raw.windowsMaskrom || raw.features)) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+  if (FEATURES_FILE) {
+    try {
+      const features = JSON.parse(readFileSync(FEATURES_FILE, 'utf8')) as unknown;
+      for (const x of featureProblems(features)) console.log(`MASKROM_STUDIO_FEATURES: ${x}`);
+      raw = { ...raw, features };
+    } catch (e) { console.log(`MASKROM_STUDIO_FEATURES: ${(e as Error).message}`); }
+  }
+  if (raw.windowsMaskrom || raw.features) gate = featureGate(raw, app.getVersion());
 }
+const hereNow = (): Here => ({ platform: shownPlatform(), rockusb: shownPlatform() === 'win32' && ROCKUSB ? { test: ROCKUSB_TEST } : null, gate });
 
 const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
@@ -461,7 +477,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       ...(v!.features === 'failed' ? { unread: true as const } : { armbianOnce: v!.features?.features.armbianOnce?.built ?? null }) }])),
     driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
-    windowsGate: gate,
+    gate,
     lists,
   };
 }
@@ -1106,8 +1122,8 @@ async function driveSize(device: string): Promise<number | null> {
 }
 
 /** The end of a write to a drive of this computer, which may have been pulled out. */
-async function ended(r: { ok: true; sha256?: string } | { ok: false; reason: string; detail?: string }, device: string): Promise<JobResult> {
-  if (r.ok) return { ok: true, sha256: r.sha256 ?? '' };
+async function ended(r: { ok: true; sha256?: string; skipped?: true } | { ok: false; reason: string; detail?: string }, device: string): Promise<JobResult> {
+  if (r.ok) return { ok: true, sha256: r.sha256 ?? '', ...(r.skipped ? { skipped: true as const } : {}) };
   const { reason, detail } = driveLeft(r, await driveSize(device).catch(() => 0));
   return { ok: false, reason, ...(detail ? { detail } : {}) };
 }
@@ -1137,15 +1153,15 @@ async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { pa
   }
   const out = process.platform === 'darwin'
     ? await macWrite({
-      signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
-      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: img.size, speed: p.speed }),
+      signal, skip: skipCheck.signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
+      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: img.size, speed: p.speed, ...(p.skippable ? { skippable: true as const } : {}) }),
     })
     : await runHelper({
-      signal,
+      signal, skip: skipCheck.signal,
       launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
       args: (socket, token) => ['--socket', socket, '--token', token, '--image', img.path, '--image-sha256', imageSum, '--device', device,
         '--extract-size', String(img.size), '--extract-sha256', img.sha256, '--expect', packDriveId(drive!)],
-      onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed }); },
+      onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed, ...(m.skippable ? { skippable: true as const } : {}) }); },
       elevate: sudoPromptElevate,
     });
   return ended(out, device);
@@ -1544,7 +1560,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
         target: req.target, mode: req.target === 'emmc' ? 'vhd' : 'disk',
         ...(req.target === 'emmc' ? { vhdPath, vhdBytes: board.emmc!.bytes } : { diskNumber, diskBytes, drive: req.drive! }),
         source: img.container === 'iso' ? { path: img.path, kind: 'iso', inner: `sources\\${img.imageName}` } : { path: img.path, kind: 'wim', inner: '' },
-        index: ed.index, edition: ed.name, build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
+        index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
         compact: !board.uncompressedWindows,
       });
     } finally {
@@ -1621,14 +1637,14 @@ ipcMain.handle('woa:board-here', async (): Promise<BoardHereInfo> => {
 
 function runElevated(wc: WebContents, signal: AbortSignal, args: (socket: string, token: string) => string[], total: () => number): Promise<JobResult> {
   return runHelper({
-    signal,
+    signal, skip: skipCheck.signal,
     launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
     args,
     onMessage: (m) => {
-      if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: Math.max(total(), m.bytes), speed: m.speed });
+      if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: Math.max(total(), m.bytes), speed: m.speed, ...(m.skippable ? { skippable: true as const } : {}) });
     },
     elevate: sudoPromptElevate,
-  }).then((out) => (out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) }));
+  }).then((out) => (out.ok ? { ok: true, sha256: out.sha256, ...(out.skipped ? { skipped: true as const } : {}) } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) }));
 }
 
 /**
@@ -1648,8 +1664,8 @@ async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, 
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
-      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
+      signal, skip: skipCheck.signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
+      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed, ...(p.skippable ? { skippable: true as const } : {}) }),
     });
     return await ended(out, job.device);
   } finally {
@@ -1702,7 +1718,7 @@ async function writeBoard(wc: WebContents, signal: AbortSignal, req: BoardJobReq
       bj = { kind: 'stage-disk', target: req.target, device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: await packed(extras),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
+          index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else if (req.kind === 'stage') {
       const img = windowsImages.get(req.windowsToken);
@@ -1719,7 +1735,7 @@ async function writeBoard(wc: WebContents, signal: AbortSignal, req: BoardJobReq
       bj = { kind: 'stage', device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: await packed(extras),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
+          index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else {
       const path = await firmwareFile(wc, req.boardId, signal);
@@ -1810,6 +1826,7 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
   }
 });
 
+ipcMain.handle('job:skip-check', () => { skipCheck.abort(); });
 ipcMain.handle('job:cancel', () => { job?.abort(); });
 
 // --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
@@ -2100,31 +2117,27 @@ ipcMain.handle('usbdrive:show', async (_e, token: unknown, path: unknown) => {
   return await shell.openPath(path as string) === '';
 });
 
-/** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
+/** The job is open on this computer, by the same question as the page's, and the loader is its board's (shared/features.ts). */
 function jobOpen(name: string, job: unknown): boolean {
-  if (shownPlatform() !== 'win32') return true;
-  if (!ROCKUSB) return false;
+  if (shownPlatform() === 'win32' && !ROCKUSB) return false;
   if (ROCKUSB_TEST === 'dev') return true;
   const j = job as { board?: unknown; fn?: unknown } | undefined;
-  const board = WOA_BOARDS.find((b) => b.id === j?.board);
-  const fn = MASKROM_FUNCTIONS.find((f) => f === j?.fn);
-  return !!board && !!fn && board.loader === name && !maskromOff('win32', fn, board.id, ROCKUSB_TEST, gate.open);
+  const board = woaBoard(String(j?.board));
+  const fn = FEATURE_IDS.find((f) => f === j?.fn), s = board && fn ? feature(fn, board.id, hereNow()).state : null;
+  return shownPlatform() === 'win32' ? s === 'open' && board!.loader === name : s !== 'closed' && s !== 'hidden';
 }
 
 ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
   // No MaskROM job can start without the loader. The catalog may just be on its way.
   loaderGiven = false;
   if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
-  const asked = job as { board?: unknown; fn?: unknown } | undefined;
-  const both = asked?.fn === 'windows-armbian' ? WOA_BOARDS.find((b) => b.id === asked.board) : undefined;
-  if (both && !dualBootOpen(both.id, { test: ROCKUSB_TEST, gate })) return { error: DUAL_BOOT_OFF };
   if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
     loaderGiven = true;
     // jobOpen has found the board on Windows; elsewhere Loader mode is open for all.
-    const board = WOA_BOARDS.find((b) => b.id === (job as { board?: unknown } | undefined)?.board);
-    const loaderMode = shownPlatform() !== 'win32' || (board ? !maskromOff('win32', 'loader-mode', board.id, ROCKUSB_TEST, gate.open) : ROCKUSB_TEST === 'dev');
+    const board = woaBoard(String((job as { board?: unknown } | undefined)?.board));
+    const loaderMode = shownPlatform() !== 'win32' || (board ? feature('loader-mode', board.id, hereNow()).state === 'open' : ROCKUSB_TEST === 'dev');
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}`, loaderMode };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
@@ -2163,9 +2176,9 @@ function uiMode(): 'simple' | 'advanced' {
 
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, checkWrites: s.checkWrites, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
 });
-ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
+ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; checkWrites?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
   const s = loadSettings();
   saveSettings({
     ...s,
@@ -2175,6 +2188,7 @@ ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?:
     ...(isChannel(patch.firmwareChannel) ? { firmwareChannel: patch.firmwareChannel } : {}),
     ...(patch.uiMode === 'simple' || patch.uiMode === 'advanced' ? { uiMode: patch.uiMode } : {}),
     ...(typeof patch.resetAfterMaskrom === 'boolean' ? { resetAfterMaskrom: patch.resetAfterMaskrom } : {}),
+    ...(typeof patch.checkWrites === 'boolean' ? { checkWrites: patch.checkWrites } : {}),
   });
 });
 ipcMain.handle('update:check', (_e, force: boolean) => checkForUpdate(force === true));
@@ -2196,7 +2210,6 @@ ipcMain.on('app:info', (e) => {
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
     ...(ROCKUSB ? { rockusb: { test: ROCKUSB_TEST, blockSectors: ROCKUSB_BLOCK } } : {}),
     ...(USB_DISK_TEST ? { usbDiskTest: true } : {}),
-    ...(ROCKUSB_TEST !== null ? { test: ROCKUSB_TEST } : {}),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),
     timeZone: (!app.isPackaged && process.env.WOA_IMAGER_TEST_TZ) || Intl.DateTimeFormat().resolvedOptions().timeZone,

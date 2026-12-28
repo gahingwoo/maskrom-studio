@@ -4,8 +4,8 @@
 // erased.ts, summary.ts and downloads.ts ask.
 
 import { defaultDriverRelease, optionalFor, releasesForBoard, win10Notice } from '../shared/driver-releases';
-import { BUILT_IN_GATE, maskromFunction, maskromOff } from '../shared/maskrom-host';
-import { dualBootOpen } from '../shared/dual-boot';
+import { feature, shown, type FeatureId, type Here } from '../shared/features';
+import { maskromFunction } from '../shared/maskrom-host';
 import type { ListState } from '../shared/ipc';
 import { usbMayWrite } from '../usbdisk/contract';
 import { driveOffered } from '../usbdisk/drive';
@@ -32,6 +32,9 @@ export const MIN_STICK_BYTES = 600e6;
 export const typedBytes = (v: string): number => (/^\d+(\.\d+)?$/.test(v.trim()) ? Math.round(Number(v) * 1024) * MiB : NaN);
 
 export type Facts = ReturnType<typeof facts>;
+
+/** This computer and the catalog, for shared/features.ts feature(). */
+export const here = (w: World): Here => ({ platform: w.platform, rockusb: w.rockusb, gate: w.releases?.gate });
 
 export function facts(c: Choices, w: World) {
   const advanced = c.mode === 'advanced';
@@ -60,7 +63,6 @@ export function facts(c: Choices, w: World) {
   const otherUnknown = !!board?.otherUefi && !other && !fileAsked && (!releases || !!releases.lists.uefi[board.id]?.failed);
   const otherMissing = !!board?.otherUefi && !!releases && !other && !otherUnknown && !fileAsked;
   const options = w.settings?.options ?? null;
-  const gate = releases?.windowsGate ?? BUILT_IN_GATE;
   /** The firmware can start Armbian from the eMMC or a card: as its own release says. */
   const startsArmbian = board?.otherUefi ? other?.armbianOnce ?? null : has('armbianOnce');
 
@@ -88,7 +90,7 @@ export function facts(c: Choices, w: World) {
   // Armbian beside Windows.
   const kind = board?.hybrid ?? null;
   const onCard = hybridOnSd(kind);
-  const hybridAsked = !!board && !!kind && !!ARMBIAN_RESTORE[board.id] && dualBootOpen(board.id, { test: w.test, gate }) && task === 'windows' && !onBoard && (advanced || simpleHybrid(board));
+  const hybridAsked = !!board && shown(feature('windows-armbian', board.id, here(w))) && task === 'windows' && !onBoard && (advanced || simpleHybrid(board));
   const hybridFits = kind === 'one-emmc' ? staged && dest === 'emmc'
     : kind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme'
       // Simple mode on the ROCK 4D: choosing both moves Windows from the board's drive to one in an enclosure.
@@ -165,14 +167,22 @@ export function facts(c: Choices, w: World) {
   // The board over MaskROM.
   const fn = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive,
     boardFirst: (driveTask && keepSd) || (windowsToDrive && hybridSd), hybrid, built: method === 'host', keep }) : null;
-  const closed = gate.closed.find((x) => x.fn === fn && x.board === c.board) ?? null;
-  const off = !!board && fn !== null && ((w.platform === 'win32' && !w.rockusb) || maskromOff(w.platform, fn, board.id, w.rockusb?.test, gate.open));
-  const usbDisk = !!board && !onBoard && fn !== null && !off && !windowsToDrive && !driveTask && (task === 'windows' || task === 'armbian')
+  // The job as shared/features.ts knows it. On the board itself nothing goes over a cable, so its system decides nothing.
+  const what: FeatureId | null = fn ?? (!board || !task || onBoard ? null : task === 'stick' ? 'winpe-stick' : task === 'uefi-sd' ? 'firmware-card' : task === 'factory-card' ? 'factory-card' : windowsToDrive ? 'windows-drive' : 'armbian-card');
+  const may = board && what ? feature(what, board.id, here(w)) : null;
+  const off = !!may && may.state !== 'open';
+  const usbDisk = !!board && !onBoard && fn !== null && !off && !windowsToDrive && !driveTask && (task === 'windows' || task === 'armbian') && feature('usb-write', board.id, here(w)).state !== 'closed'
     && usbMayWrite(board.id, task === 'armbian' && !keep, has('usbDiskWrite'), w.usbDiskTest);
   /** It can also start from a board that shows its storage as a USB disk already: only what leaves the firmware alone. */
   const usbShownOffered = usbDisk && task === 'windows' && !hybrid;
 
+  /** The person may skip the check behind the first 32 MiB (shared/verify.ts); `skipRest`: it is skipped from the start. */
+  const maySkip = feature('skip-check', null, here(w)).state === 'open';
+  const readsAll = usbDisk || adds || driveTask || task === 'stick' || windowsToDrive || hybridSd || (onBoard && task === 'windows');
+  const skipRest = maySkip && readsAll && (c.skipCheck || w.checkWrites === false);
+
   return {
+    maySkip, skipRest,
     advanced, board, task, dest, releases, onBoard, method, staged,
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, adds, restoreTask, driveTask, windowsToDrive,
@@ -189,7 +199,9 @@ export function facts(c: Choices, w: World) {
     ehciAsked, ehci: ehciAsked && c.ehci,
     skipSetup, accountWrong: skipSetup ? accountProblem(c.account) : null, passwordsDiffer: skipSetup && c.account.password !== c.password2, sshKeyWrong: c.ssh ? sshKeyProblem(c.sshKey) : null,
     /** The MaskROM function of the job, in part or whole; null: the board is not needed. */
-    fn, gate, closed, off, usbDisk, usbShownOffered,
+    fn,
+    /** The job by its name in shared/features.ts, and whether it can be done here. */
+    what, may, off, usbDisk, usbShownOffered,
     /** The smallest drive the job takes, null when it writes none; what the chosen image says goes first. */
     driveMin: windowsToDrive ? minDiskBytes(dest)
       : task === 'armbian' && driveTask ? armbian?.minBytes ?? MIN_CARD_BYTES

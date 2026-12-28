@@ -16,7 +16,8 @@ import { createRockusbRunner } from '../rockusb/runner';
 import { HelperTransport, portExchange } from '../rockusb/transport';
 import { xhrSource } from '../maskrom/worker';
 import { isChangedText } from '../shared/file-changed';
-import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
+import type { SkipCheck } from '../shared/verify';
+import { otherStorageProblem, woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
@@ -125,13 +126,17 @@ export type WoaWorkerRequest =
        */
       usb?: { port: MessagePort; shown: boolean };
       /** The user has confirmed this very job for this board; it is written again after USB disk mode failed. */
-      confirmed?: { capacity: number; heads: string[] } }
+      confirmed?: { capacity: number; heads: string[] };
+      /** Skip the check behind the first 32 MiB from the start: the setting says so. */
+      skipCheck?: boolean }
   /** `why`: not confirmed because of this (a chosen file changed while the question was open). */
   | { type: 'woa-confirm'; ok: boolean; why?: string }
   /** After usb-retry: once more over USB, or MaskROM. */
   | { type: 'usb-retry-answer'; again: boolean }
   /** Does the board's screen show the number of usb-code? */
   | { type: 'usb-code-answer'; same: boolean }
+  /** The person does not wait for the rest of the check (shared/verify.ts). */
+  | { type: 'woa-skip-check' }
   /** The page saved the settings backup (or could not). */
   | { type: 'woa-backup-saved'; path: string | null; error?: string }
   /** What to do with the settings read (settings job); close: write nothing. */
@@ -140,7 +145,8 @@ export type WoaWorkerRequest =
 export type WoaWorkerEvent =
   | { type: 'log'; line: string }
   | { type: 'stage'; stage: RegionStage; detail?: string }
-  | { type: 'progress'; done: number; total: number; of?: 'check' }
+  /** `skippable`: what is read back now may be skipped (woa-skip-check). */
+  | { type: 'progress'; done: number; total: number; of?: 'check'; skippable?: true }
   /** USB disk mode: which part runs, and what to tell the user (messages.ts usb.*). */
   | { type: 'usb-stage'; stage: 'firmware' | 'write' | 'check' }
   | { type: 'usb-tell'; key: string }
@@ -154,7 +160,7 @@ export type WoaWorkerEvent =
   | { type: 'pre-backup'; boardId: string; files: Array<{ name: string; data: Uint8Array }>; notes: string[] }
   /** The settings job read the board: its settings area, where it is and which firmware runs. */
   | { type: 'settings-read'; read: BoardArea & { sameFirmware: boolean } }
-  | { type: 'result'; result: JobOutcome & Pick<UsbJobResult, 'usb'> & { zh?: string; room?: true } };
+  | { type: 'result'; result: JobOutcome & Pick<UsbJobResult, 'usb'> & { zh?: string; room?: true; skipped?: true } };
 
 const post = (m: WoaWorkerEvent) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
@@ -164,6 +170,8 @@ let codeAnswer: ((same: boolean) => void) | null = null;
 let retryAnswer: ((again: boolean) => void) | null = null;
 let saved: ((r: { path: string | null; error?: string }) => void) | null = null;
 let settingsAnswer: ((r: SettingsRequest | { kind: 'close' }) => void) | null = null;
+
+const skip: SkipCheck = { on: false };
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
@@ -255,7 +263,9 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
   if (m.type === 'usb-code-answer') { codeAnswer?.(m.same); codeAnswer = null; return; }
   if (m.type === 'woa-backup-saved') { saved?.({ path: m.path, ...(m.error ? { error: m.error } : {}) }); saved = null; return; }
   if (m.type === 'settings-apply') { settingsAnswer?.(m.request); settingsAnswer = null; return; }
+  if (m.type === 'woa-skip-check') { skip.on = true; return; }
   if (m.type !== 'woa-start') return;
+  skip.on = m.skipCheck === true;
   try {
     const log = (line: string) => post({ type: 'log', line });
     const wasmRunner = async () => {
@@ -343,10 +353,11 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         tryAgain: (why) => new Promise((resolve) => { retryAnswer = resolve; post({ type: 'usb-retry', why }); }),
         sameCode: (code) => new Promise((resolve) => { codeAnswer = resolve; post({ type: 'usb-code', code }); }),
         stage: (stage) => { if (stage !== 'firmware') last[stage] = -1; post({ type: 'usb-stage', stage }); },
-        progress: (of, done, total) => {
-          const pct = Math.floor((done * 1000) / Math.max(1, total));
-          if (pct !== last[of]) { last[of] = pct; post({ type: 'progress', done, total, ...(of === 'check' ? { of } : {}) }); }
+        progress: (of, done, total, skippable) => {
+          const pct = Math.floor((done * 1000) / Math.max(1, total)) + (skippable ? 0.5 : 0);
+          if (pct !== last[of]) { last[of] = pct; post({ type: 'progress', done, total, ...(of === 'check' ? { of } : {}), ...(skippable ? { skippable: true as const } : {}) }); }
         },
+        skip,
       };
     };
     const write = (given: RegionJob, firmware: ByteSource | null, wholeDisk = false): Promise<UsbJobResult> => {
@@ -631,6 +642,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         loader, readHead: false, spotCheck: true, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES, before,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
+          const none = otherStorageProblem(board, p.capacity);
+          if (none) return { stop: none };
           const r = planFactoryRegions(file, pkg, p.capacity, board.soc);
           if ('stop' in r) return r;
           // The partition table from parameter.txt, then the partitions, then the boot loader (restore-plan.ts), compared like them.

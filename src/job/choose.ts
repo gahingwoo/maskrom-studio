@@ -4,8 +4,7 @@
 // not, and changing how much is shown changes nothing.
 
 import { isLocalImage, type WindowsChoice } from '../shared/ipc';
-import { dualBootOpen } from '../shared/dual-boot';
-import { BUILT_IN_GATE } from '../shared/maskrom-host';
+import { feature, shown } from '../shared/features';
 import { armbianTargets } from '../woa/armbian-alone';
 import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -13,7 +12,7 @@ import { PICKER_TIMEOUT_DEFAULT } from '../woa/boot-choice';
 import { DEFAULT_SETUP } from '../woa/setup-files';
 import { branchOf, SIMPLE_ARMBIAN_GB, simpleWindowsTarget } from '../woa/simple-mode';
 import { anyTrim, RECOMMENDED_TRIM, TRIM_KEYS } from '../woa/trim';
-import { facts } from './facts';
+import { facts, here } from './facts';
 import { hasTask } from './offered';
 import type { Choices, Mode, StepId, Task, World } from './types';
 
@@ -28,7 +27,7 @@ export function start(mode: Mode, timeZone = ''): Choices {
     ssh: DEFAULT_SETUP.ssh, sshKey: '', layout: 'whole', winGb: '', rest: 'unallocated', dataLabel: 'Data', linuxGb: '0', trim: RECOMMENDED_TRIM,
     skipUpdates: true, tools: true, charsiu: DEFAULT_SETUP.charsiuDesktop === true, ehci: true, drivers: null, driverRelease: null, optionalDrivers: [],
     freshFirmware: true, freshKeepSettings: true, keepSettings: true, settings: {}, driveChanges: false,
-    writeWay: 'auto', usbShown: false, understood: false,
+    writeWay: 'auto', usbShown: false, skipCheck: false, understood: false,
   };
 }
 
@@ -38,7 +37,7 @@ const place = (b: WoaBoard, withArmbian: boolean): WindowsTarget => simpleWindow
 export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
   if (id === c.board) return c;
   const b = woaBoard(id)!;
-  const withArmbian = c.withArmbian && !!b.hybrid && dualBootOpen(id, { test: w.test, gate: w.releases?.windowsGate ?? BUILT_IN_GATE });
+  const withArmbian = c.withArmbian && shown(feature('windows-armbian', id, here(w)));
   const fits = c.mode === 'advanced' && b.windowsTargets.includes(c.dest);
   // The editions were checked for the old board's chip: 24H2 and later run only on some.
   const windows = c.windows?.soc === b.soc ? c.windows : null;
@@ -48,7 +47,7 @@ export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
     windows, edition: windows ? c.edition : null, factory: null, upgrade: null, upgradeFrom: 'release', firmwareFile: null, armbian: null, hybridImage: null, hybridDefault: null,
     dest: fits ? c.dest : place(b, withArmbian), armbianTo: armbianTargets(b)[0] ?? 'emmc', method: hasUefi(b) ? c.method : 'stage',
     // What is erased is chosen anew for another board.
-    disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, understood: false,
+    disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, skipCheck: false, understood: false,
   };
 }
 

@@ -250,7 +250,7 @@ describe('writing the plan', () => {
   it('writes the tables only after the two before them read back, each step on the storage before the next', async () => {
     const { d, plan } = setup(), s = session(d);
     const r = await writePlan(s.disk, plan, quiet, () => {});
-    expect(r).toEqual({ ok: true, written: writesOf(plan).reduce((n, w) => n + w.source.size, 0) });
+    expect(r).toEqual({ ok: true, skipped: false, written: writesOf(plan).reduce((n, w) => n + w.source.size, 0) });
     const first = s.state.writes.findIndex((x) => x === DISK - 33);
     expect(s.state.writes.slice(first)).toEqual([DISK - 33, DISK - 1, 2, 1]);
     expect(parsePrimaryGpt(d.read(0, 34)).partitions).toHaveLength(5);

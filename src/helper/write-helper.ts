@@ -15,6 +15,8 @@
 // drive back and compares the SHA-256 of the image's bytes with the release's
 // extract_sha256.
 
+import { flushDevice, headSum, keepHead } from '../shared/head-sum';
+import type { SkipCheck } from '../shared/verify';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
@@ -51,8 +53,9 @@ export interface HelperArgs {
 
 export type HelperMessage =
   | { type: 'hello'; token: string }
-  | { type: 'progress'; stage: 'write' | 'verify'; percent: number; bytes: number; speed: number }
-  | { type: 'done'; ok: true; sha256: string }
+  /** `skippable`: the first 32 MiB have been compared, and the person may skip the rest (shared/verify.ts). */
+  | { type: 'progress'; stage: 'write' | 'verify'; percent: number; bytes: number; speed: number; skippable?: true }
+  | { type: 'done'; ok: true; sha256: string; /** Only the first 32 MiB were compared. */ skipped?: true }
   | { type: 'done'; ok: false; reason: string; detail?: string };
 
 export function parseArgs(argv: string[]): HelperArgs {
@@ -129,18 +132,27 @@ export function readJob(path: string, sha256: string): BoardJob {
   return JSON.parse(text.toString('utf8')) as BoardJob;
 }
 
-async function readBackSha256(drive: drivelist.Drive, length: number,
-  progress: (bytes: number) => void): Promise<string> {
+/**
+ * Reads the drive back. `head`: the SHA-256 of its first 32 MiB as they were written, or null when it is not known: then
+ * nothing can be skipped. A wrong start ends it at once. Null: the rest was skipped.
+ */
+async function readBackSha256(drive: drivelist.Drive, length: number, head: string | null, skip: SkipCheck,
+  progress: (bytes: number, skippable: boolean) => void): Promise<string | null> {
   const dev = new sourceDestination.BlockDevice({ drive, write: false, direct: true });
+  guardReadsAfterClose(dev);
   await dev.open();
   try {
     const stream = await dev.createReadStream({ start: 0, end: length - 1, alignment: dev.alignment });
-    const h = createHash('sha256');
+    const h = createHash('sha256'), start = headSum(length);
     let done = 0;
     for await (const chunk of stream as AsyncIterable<Buffer>) {
       h.update(chunk);
+      const whole = start.add(chunk, done);
       done += chunk.length;
-      progress(done);
+      if (whole !== null && head !== null && whole !== head) throw new WrongStart(whole);
+      const may = head !== null && start.sum !== null && done < length;
+      progress(done, may);
+      if (may && skip.on) return null;
     }
     if (done !== length) throw new Error(`read ${done} bytes back, expected ${length}`);
     return h.digest('hex');
@@ -149,7 +161,10 @@ async function readBackSha256(drive: drivelist.Drive, length: number,
   }
 }
 
-export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void): Promise<void> {
+/** The first 32 MiB are not what was written. */
+class WrongStart extends Error {}
+
+export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void, skip: SkipCheck = { on: false }): Promise<void> {
   const drives = await drivelist.list();
   let drive = drives.find((d) => d.device === a.device);
   const loop = a.allowLoop && /^\/dev\/loop\d+$/.test(a.device);
@@ -194,13 +209,13 @@ export async function runWrite(a: HelperArgs, send: (m: HelperMessage) => void):
     return;
   }
   try {
-    await writeChecked(a, drive, image, send);
+    await writeChecked(a, drive, image, send, skip);
   } finally {
     image?.close();
   }
 }
 
-async function writeChecked(a: HelperArgs, drive: drivelist.Drive, image: CheckedFile | null, send: (m: HelperMessage) => void): Promise<void> {
+async function writeChecked(a: HelperArgs, drive: drivelist.Drive, image: CheckedFile | null, send: (m: HelperMessage) => void, skip: SkipCheck): Promise<void> {
   if (image && !image.same()) {
     send({ type: 'done', ok: false, reason: 'The image file is not the one the app checked. Nothing was written.' });
     return;
@@ -208,6 +223,7 @@ async function writeChecked(a: HelperArgs, drive: drivelist.Drive, image: Checke
   const source = new sourceDestination.File({ path: image?.path ?? a.image });
   guardReadsAfterClose(source);
   const dest = new sourceDestination.BlockDevice({ drive, write: true, direct: true, unmountOnSuccess: false });
+  const head = keepHead(dest as unknown as Parameters<typeof keepHead>[0], a.extractSize);
   let failure: Error | null = null;
   await multiWrite.decompressThenFlash({
     source,
@@ -232,14 +248,27 @@ async function writeChecked(a: HelperArgs, drive: drivelist.Drive, image: Checke
     return;
   }
 
-  let last = 0;
-  const sha = await readBackSha256(drive, a.extractSize, (bytes) => {
-    const pct = Math.floor(bytes * 100 / a.extractSize);
-    if (pct !== last) {
-      last = pct;
-      send({ type: 'progress', stage: 'verify', percent: pct, bytes, speed: 0 });
-    }
-  });
+  flushDevice(drive.device);
+  let last = 0, may = false;
+  let sha: string | null;
+  try {
+    sha = await readBackSha256(drive, a.extractSize, head(), skip, (bytes, skippable) => {
+      const pct = Math.floor(bytes * 100 / a.extractSize);
+      if (pct !== last || skippable !== may) {
+        last = pct;
+        may = skippable;
+        send({ type: 'progress', stage: 'verify', percent: pct, bytes, speed: 0, ...(skippable ? { skippable: true as const } : {}) });
+      }
+    });
+  } catch (e) {
+    if (!(e instanceof WrongStart)) throw e;
+    send({ type: 'done', ok: false, reason: 'The drive does not read back what the release contains. Do not use it; try another card or drive.', detail: `the first 32 MiB read back ${e.message}` });
+    return;
+  }
+  if (sha === null) {
+    send({ type: 'done', ok: true, sha256: '', skipped: true });
+    return;
+  }
   if (sha !== a.extractSha256) {
     send({ type: 'done', ok: false, reason: 'The drive does not read back what the release contains. Do not use it; try another card or drive.',
       detail: `read back ${sha}, release ${a.extractSha256}` });
@@ -267,11 +296,12 @@ export async function main(argv: string[]): Promise<number> {
   send({ type: 'hello', token: args.token });
   // The app asks us to stop by sending "cancel". The drive is then left
   // half written, which the app says.
-  sock.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); });
+  const skip: SkipCheck = { on: false };
+  sock.on('data', (d) => { if (d.toString().includes('"cancel"')) process.exit(3); if (d.toString().includes('"skip-check"')) skip.on = true; });
   const finished = endsWithApp(sock);
   let code = 0;
   try {
-    await runWrite(args, send);
+    await runWrite(args, send, skip);
   } catch (e) {
     send({ type: 'done', ok: false, reason: 'Writing stopped with an error.', detail: String((e as Error)?.message ?? e) });
     code = 1;
@@ -360,12 +390,13 @@ async function boardMain(argv: string[]): Promise<number> {
   const rule = stopRule(job.kind);
   const send = (m: HelperMessage) => { rule.sent(m); sock.write(`${JSON.stringify(m)}\n`); };
   send({ type: 'hello', token: get('token') });
-  sock.on('data', (d) => { if (d.toString().includes('"cancel"') && rule.mayStop()) process.exit(3); });
+  const skip: SkipCheck = { on: false };
+  sock.on('data', (d) => { if (d.toString().includes('"cancel"') && rule.mayStop()) process.exit(3); if (d.toString().includes('"skip-check"')) skip.on = true; });
   // The board's own firmware is finished without the app too: half of it would not start.
   const finished = ownFirmware(job.kind) ? () => {} : endsWithApp(sock);
   let code = 0;
   try {
-    await runBoardJob(job, send);
+    await runBoardJob(job, send, skip);
   } catch (e) {
     send({ type: 'done', ok: false, reason: 'Writing stopped with an error.', detail: String((e as Error)?.message ?? e) });
     code = 1;

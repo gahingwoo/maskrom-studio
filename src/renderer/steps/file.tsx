@@ -364,7 +364,7 @@ function FactoryFile({ amount }: StepProps) {
   const group = (
     <>
       {card ? <Alert isInline variant="info" id="factory-card-boot" title={t('sd.factory.title', { board: b.name })}>{t(`sd.factory.${b.id}`)}</Alert> : <Content component="p" className="muted">{t('restore.factory.emmcOnly')}</Content>}
-      <Content component="p">{t(`restore.factory.${b.id}`)}{between(t(`restore.factory.${b.id}`))}<ExternalLink href={lang === 'en' ? page?.en : page?.zh}>{t('restore.factory.where')}</ExternalLink></Content>
+      <Content component="p">{t(`restore.factory.${b.id}`)}{page && <>{between(t(`restore.factory.${b.id}`))}<ExternalLink href={lang === 'en' ? page.en : page.zh}>{t('restore.factory.where')}</ExternalLink></>}</Content>
       {card && !b.factoryCard!.android && <Content component="p">{t('restore.factory.card.linux')}</Content>}
       <PickFile id="choose-factory" kind="firmware" label={t('restore.factory.choose')} reading={factory.reading} error={factory.error} onChoose={factory.choose} onRemove={factory.remove}
         chosen={x && { name: x.fileName, size: x.size, found: t('pick.factory', { model: [x.manufacturer, x.model].filter(Boolean).join(' ') || '?', chip: x.chip, version: x.version }), bad: x.refuse ? msg(x.refuse) : null }} />
