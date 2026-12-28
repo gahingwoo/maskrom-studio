@@ -56,6 +56,8 @@ export interface RunHelperOptions {
   /** Runs the command with administrator rights. Tests pass something else. */
   elevate: (cmd: string, env: Record<string, string>) => Promise<void>;
   signal?: AbortSignal;
+  /** The person does not wait for the rest of the check (shared/verify.ts). */
+  skip?: AbortSignal;
 }
 
 export type HelperOutcome = Extract<HelperMessage, { type: 'done' }>;
@@ -88,6 +90,7 @@ export async function runHelper(o: RunHelperOptions): Promise<HelperOutcome> {
             trusted = true; peer = s;
             // Stop was pressed while the password was asked for: the writer has just come up and must not start.
             if (o.signal?.aborted) s.write('{"type":"cancel"}\n');
+            else if (o.skip?.aborted) s.write('{"type":"skip-check"}\n');
             continue;
           }
           s.destroy();
@@ -101,6 +104,8 @@ export async function runHelper(o: RunHelperOptions): Promise<HelperOutcome> {
   await new Promise<void>((r) => server.listen(socketPath, r));
   const onAbort = () => { peer?.write('{"type":"cancel"}\n'); };
   o.signal?.addEventListener('abort', onAbort);
+  const onSkip = () => { peer?.write('{"type":"skip-check"}\n'); };
+  o.skip?.addEventListener('abort', onSkip);
   try {
     const launch = o.launch(dir);
     const cmd = commandLine(launch, o.args(socketPath, token));
@@ -121,6 +126,7 @@ export async function runHelper(o: RunHelperOptions): Promise<HelperOutcome> {
     return outcome ?? { type: 'done', ok: false, reason: 'The writer stopped without saying why.' };
   } finally {
     o.signal?.removeEventListener('abort', onAbort);
+    o.skip?.removeEventListener('abort', onSkip);
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }

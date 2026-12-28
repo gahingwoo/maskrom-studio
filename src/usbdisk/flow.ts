@@ -25,7 +25,7 @@ export interface FlowDeps {
 
 export type FlowResult =
   /** `restarts`: the board took the command to restart. */
-  | { ok: true; bytes: number; speed: number; restarts: boolean }
+  | { ok: true; bytes: number; speed: number; /** The person did not wait for the whole check. */ skipped: boolean; restarts: boolean }
   /**
    * `partly`: the storage holds a part of the system; `boot`: the board cannot start: its loader is zeroed, or
    * the boot region is only partly written; `ended`: the board took the command to restart into MaskROM, so nobody has to do it.

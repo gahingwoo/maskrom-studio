@@ -10,6 +10,8 @@
 // is read from the disk itself. Everything written is read back from the
 // disk (after the kernel's cache of it is dropped) and compared.
 
+import { flushDevice } from '../shared/head-sum';
+import { checkOrder, cutAtHead, inHead, type SkipCheck } from '../shared/verify';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, fsyncSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
@@ -73,7 +75,7 @@ const CHUNK = 4 << 20;
 const breathe = () => new Promise<void>((r) => setImmediate(r));
 
 async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
-  fail: (reason: string, detail?: string) => void): Promise<void> {
+  fail: (reason: string, detail?: string) => void, skip: SkipCheck): Promise<void> {
   const board = woaBoard(job.boardId);
   if (!board) return fail('Unknown board.');
   // The same check the SD writer makes: never a system disk, a mounted
@@ -88,9 +90,9 @@ async function runDiskJob(job: DriveJob, send: (m: HelperMessage) => void,
   if ('stop' in planned) return fail(planned.stop);
   try {
     const regions = planned.regions;
-    const bad = await writeDriveRegions(job.device, job.expect, regions, send, planned.changed);
-    if (bad) return fail('stop' in bad ? bad.stop : `${bad.failed} Write it again.`);
-    send({ type: 'done', ok: true, sha256: '' });
+    const end = await writeDriveRegions(job.device, job.expect, regions, send, planned.changed, skip);
+    if (end !== null && end !== 'skipped') return fail('stop' in end ? end.stop : `${end.failed} Write it again.`);
+    send({ type: 'done', ok: true, sha256: '', ...(end ? { skipped: true as const } : {}) });
   } finally {
     planned.close();
   }
@@ -188,9 +190,34 @@ function flushCache(device: string): void {
   spawnSync('blockdev', ['--flushbufs', device]);
 }
 
-async function writeAndVerify(device: string, regions: Region[], send: (m: HelperMessage) => void): Promise<string | null> {
+/**
+ * Reads the regions back and compares them with the sums made while they were written, the first 32 MiB first; the
+ * person may skip what lies behind them. What is wrong, "skipped", or null when all is equal.
+ */
+export async function readRegionsBack(regions: Region[], sums: Map<Region, string>, read: (at: number, n: number) => Promise<Uint8Array | null>,
+  send: (m: HelperMessage) => void, skip: SkipCheck): Promise<{ wrong: string } | 'skipped' | null> {
+  const total = regions.reduce((a, r) => a + r.source.size, 0);
+  let checked = 0;
+  for (const r of checkOrder(regions)) {
+    const h = createHash('sha256'), may = !inHead(r);
+    for (let off = 0; off < r.source.size; off += CHUNK) {
+      if (may && skip.on) return 'skipped';
+      const n = Math.min(CHUNK, r.source.size - off), b = await read(r.lba * 512 + off, n);
+      if (!b) return { wrong: `${r.label}: the disk ended while reading it back` };
+      h.update(b);
+      checked += n;
+      send({ type: 'progress', stage: 'verify', bytes: checked, percent: Math.floor((checked * 100) / total), speed: 0, ...(may ? { skippable: true as const } : {}) });
+      await breathe();
+    }
+    if (h.digest('hex') !== sums.get(r)) return { wrong: `${r.label} does not read back as written (sector ${r.lba}).` };
+  }
+  return null;
+}
+
+async function writeAndVerify(device: string, planned: Region[], send: (m: HelperMessage) => void, skip: SkipCheck): Promise<{ wrong: string } | 'skipped' | null> {
+  const regions = cutAtHead(planned);
   const total = regions.reduce((s, r) => s + r.source.size, 0);
-  const sums: string[] = [];
+  const sums = new Map<Region, string>();
   const fd = openSync(device, 'r+');
   const started = Date.now();
   let done = 0;
@@ -209,7 +236,7 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
         // After the message, so that a Stop is not looked at between the first write and what says that it began (stopRule).
         await breathe();
       }
-      sums.push(h.digest('hex'));
+      sums.set(r, h.digest('hex'));
     }
     fsyncSync(fd);
   } finally {
@@ -217,31 +244,19 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
   }
   flushCache(device);
   const rd = openSync(device, 'r');
-  let checked = 0;
+  let end: Awaited<ReturnType<typeof readRegionsBack>>;
   try {
-    for (const [i, r] of regions.entries()) {
-      const h = createHash('sha256');
-      const b = Buffer.allocUnsafe(CHUNK);
-      for (let off = 0; off < r.source.size; off += CHUNK) {
-        const n = Math.min(CHUNK, r.source.size - off);
-        let got = 0;
-        while (got < n) {
-          const k = readSync(rd, b, got, n - got, r.lba * 512 + off + got);
-          if (k === 0) return `${r.label}: the disk ended while reading it back`;
-          got += k;
-        }
-        h.update(b.subarray(0, n));
-        await breathe();
-        checked += n;
-        send({ type: 'progress', stage: 'verify', bytes: checked, percent: Math.floor((checked * 100) / total), speed: 0 });
-      }
-      if (h.digest('hex') !== sums[i]) return `${r.label} does not read back as written (sector ${r.lba}).`;
-    }
+    end = await readRegionsBack(regions, sums, async (at, n) => {
+      const b = Buffer.allocUnsafe(n);
+      for (let got = 0; got < n;) { const k = readSync(rd, b, got, n - got, at + got); if (k === 0) return null; got += k; }
+      return b;
+    }, send, skip);
   } finally {
     closeSync(rd);
   }
+  if (end !== null && end !== 'skipped') return end;
   spawnSync('blockdev', ['--rereadpt', device]);
-  return null;
+  return end;
 }
 
 /**
@@ -249,7 +264,8 @@ async function writeAndVerify(device: string, regions: Region[], send: (m: Helpe
  * BlockDevice (which on Windows cleans the disk first and handles
  * alignment), then read every region back and compare.
  */
-async function writeDriveRegions(device: string, expect: DriveId | null, regions: Region[], send: (m: HelperMessage) => void, changed: () => string | null): Promise<{ failed: string } | { stop: string } | null> {
+async function writeDriveRegions(device: string, expect: DriveId | null, planned: Region[], send: (m: HelperMessage) => void, changed: () => string | null, skip: SkipCheck): Promise<{ failed: string } | { stop: string } | 'skipped' | null> {
+  const regions = cutAtHead(planned);
   const drivelist = await import('drivelist');
   const { BlockDevice } = await import('etcher-sdk/build/source-destination/block-device');
   const drive = (await drivelist.list()).find((d) => d.device === device);
@@ -263,7 +279,7 @@ async function writeDriveRegions(device: string, expect: DriveId | null, regions
   // is flushed before the read-back, so the read-back sees the drive.
   const dev = new BlockDevice({ drive, write: true, direct: false, unmountOnSuccess: false });
   await dev.open();
-  const sums: string[] = [];
+  const sums = new Map<Region, string>();
   const started = Date.now();
   let done = 0;
   try {
@@ -278,44 +294,33 @@ async function writeDriveRegions(device: string, expect: DriveId | null, regions
         send({ type: 'progress', stage: 'write', bytes: done, percent: Math.floor((done * 100) / total),
           speed: done / Math.max(0.001, (Date.now() - started) / 1000) });
       }
-      sums.push(h.digest('hex'));
+      sums.set(r, h.digest('hex'));
     }
   } finally {
     await dev.close();
   }
+  flushDevice(device);
   if (process.platform === 'linux') flushCache(device);
   const rd = new BlockDevice({ drive, write: false, direct: false });
   await rd.open();
-  let checked = 0;
   try {
-    for (const [i, r] of regions.entries()) {
-      const h = createHash('sha256');
-      for (let off = 0; off < r.source.size; off += CHUNK) {
-        const n = Math.min(CHUNK, r.source.size - off);
-        const b = Buffer.alloc(n);
-        await rd.read(b, 0, n, r.lba * 512 + off);
-        h.update(b);
-        checked += n;
-        send({ type: 'progress', stage: 'verify', bytes: checked, percent: Math.floor((checked * 100) / total), speed: 0 });
-      }
-      if (h.digest('hex') !== sums[i]) return { failed: `${r.label} does not read back as written (sector ${r.lba}).` };
-    }
+    const end = await readRegionsBack(regions, sums, async (at, n) => { const b = Buffer.alloc(n); await rd.read(b, 0, n, at); return b; }, send, skip);
+    return end !== null && end !== 'skipped' ? { failed: end.wrong } : end;
   } finally {
     await rd.close();
   }
-  return null;
 }
 
-export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => void): Promise<void> {
-  try { await boardJob(job, send); } catch (e) {
+export async function runBoardJob(job: BoardJob, send: (m: HelperMessage) => void, skip: SkipCheck = { on: false }): Promise<void> {
+  try { await boardJob(job, send, skip); } catch (e) {
     if (!(e instanceof FileChanged)) throw e;
     send({ type: 'done', ok: false, reason: e.message });
   }
 }
 
-async function boardJob(job: BoardJob, send: (m: HelperMessage) => void): Promise<void> {
+async function boardJob(job: BoardJob, send: (m: HelperMessage) => void, skip: SkipCheck): Promise<void> {
   const fail = (reason: string, detail?: string) => send({ type: 'done', ok: false, reason, ...(detail ? { detail } : {}) });
-  if (job.kind === 'stage-disk' || job.kind === 'factory-card') return runDiskJob(job, send, fail);
+  if (job.kind === 'stage-disk' || job.kind === 'factory-card') return runDiskJob(job, send, fail, skip);
   const here = await boardHere();
   const board = woaBoard(job.boardId);
   if (!here.rk3576 || !board) return fail('This is not an RK3576 board the imager knows. Nothing was written.');
@@ -402,9 +407,9 @@ async function boardJob(job: BoardJob, send: (m: HelperMessage) => void): Promis
     if (other) return fail(other);
     const now = changed();
     if (now) return fail(now);
-    const bad = await writeAndVerify(job.device, regions, send);
-    if (bad) return fail(`${bad} Write it again.`);
-    send({ type: 'done', ok: true, sha256: '' });
+    const end = await writeAndVerify(job.device, regions, send, skip);
+    if (end !== null && end !== 'skipped') return fail(`${end.wrong} Write it again.`);
+    send({ type: 'done', ok: true, sha256: '', ...(end ? { skipped: true as const } : {}) });
   } finally {
     for (const o of open) o.close();
   }

@@ -64,6 +64,7 @@ const api: ImagerApi = {
   listDrives: (minSize) => ipcRenderer.invoke('drives:list', minSize),
   writeWinpeStick: (device, drive) => ipcRenderer.invoke('woa:write-stick', device, drive),
   cancel: () => ipcRenderer.invoke('job:cancel'),
+  skipCheck: () => ipcRenderer.invoke('job:skip-check'),
   cacheInfo: () => ipcRenderer.invoke('cache:info'),
   clearCache: (o) => ipcRenderer.invoke('cache:clear', o),
   onProgress: (cb) => on<JobProgress>('job:progress', cb),

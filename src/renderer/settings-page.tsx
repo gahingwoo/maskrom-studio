@@ -22,7 +22,7 @@ import { Fact, UpdateAction, UpdatesPage, UpdateState, versionLine, type Updates
 
 export type SettingsTab = 'general' | 'downloads' | 'ai' | 'updates' | 'about';
 
-export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode, writing, updates, releases, lists, onFirmwareChannel, onSimple }: {
+export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode, writing, updates, releases, lists, onFirmwareChannel, onSimple, onCheckWrites }: {
   tab: SettingsTab; onTab: (tab: SettingsTab) => void; onBack: () => void;
   theme: Theme; setTheme: (t: Theme) => void;
   /** null while the mode cannot be changed. */
@@ -31,6 +31,7 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
   writing: boolean;
   updates: Updates; releases: Releases | null; lists: { loading: boolean; load: (force: boolean) => Promise<void> };
   onFirmwareChannel: () => void;
+  onCheckWrites: ((on: boolean) => void) | null;
   /** Switches to Simple mode for an assistant; null while that is not possible. */
   onSimple: (() => void) | null;
 }) {
@@ -47,7 +48,7 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
   }, []);
   const set = (patch: Partial<AppSettings>): Promise<unknown> => { setS((cur) => (cur ? { ...cur, ...patch } : cur)); return api.setSettings(patch); };
   const tabs: Array<{ id: SettingsTab; name: string; lead?: string; page: () => ReactNode }> = [
-    { id: 'general', name: t('settings.general'), page: () => s && <General {...{ s, set, theme, setTheme, mode, onMode }} /> },
+    { id: 'general', name: t('settings.general'), page: () => s && <General {...{ s, set, theme, setTheme, mode, onMode, onCheckWrites }} /> },
     { id: 'downloads', name: t('cache.label'), lead: t('cache.lead'), page: () => <Downloads writing={writing} /> },
     ...(api.ai ? [{ id: 'ai' as const, name: t('ai.settings'), lead: sentences(t('aip.lead'), writing ? t('aip.running') : ''), page: () => <AssistantPage simple={mode === 'simple'} onSimple={onSimple} /> }] : []),
     { id: 'updates', name: t('settings.updates'), page: () => s && <UpdatesPage u={updates} simple={mode === 'simple'} {...{ writing, s, set, releases, lists, onFirmwareChannel }} /> },
@@ -82,7 +83,7 @@ export function SettingsPage({ tab, onTab, onBack, theme, setTheme, mode, onMode
   );
 }
 
-function General({ s, set, theme, setTheme, mode, onMode }: { s: AppSettings; set: (patch: Partial<AppSettings>) => Promise<unknown>; theme: Theme; setTheme: (t: Theme) => void; mode: UiMode | null; onMode: (m: UiMode) => void }) {
+function General({ s, set, theme, setTheme, mode, onMode, onCheckWrites }: { /** null: the check cannot be skipped now (shared/features.ts). */ onCheckWrites: ((on: boolean) => void) | null; s: AppSettings; set: (patch: Partial<AppSettings>) => Promise<unknown>; theme: Theme; setTheme: (t: Theme) => void; mode: UiMode | null; onMode: (m: UiMode) => void }) {
   const { t, lang, setLang } = useI18n();
   return (
     <Card>
@@ -107,6 +108,12 @@ function General({ s, set, theme, setTheme, mode, onMode }: { s: AppSettings; se
           <FormGroup fieldId="set-reset" label={t('settings.reset.label')} hasNoPaddingTop>
             <Switch id="set-reset" label={t('settings.reset')} isChecked={s.resetAfterMaskrom} onChange={(_e, v) => { void set({ resetAfterMaskrom: v }); }} />
           </FormGroup>
+          {onCheckWrites && (
+            <FormGroup fieldId="set-check" label={t('settings.check.label')} hasNoPaddingTop>
+              <Switch id="set-check" label={t('settings.check')} isChecked={s.checkWrites !== false} onChange={(_e, v) => { void set({ checkWrites: v }); onCheckWrites(v); }} />
+              <FormHelperText><HelperText><HelperTextItem>{t('settings.check.help')}</HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
         </Form>
       </CardBody>
     </Card>

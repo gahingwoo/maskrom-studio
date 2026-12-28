@@ -167,6 +167,7 @@ button.brand:hover { background-color: var(--pf-t--global--background--color--ac
 .job-now .pf-v6-c-progress__indicator { width: var(--exact) !important; }
 .job-steps { --pf-v6-c-progress-stepper--m-vertical__step-main--MarginBlockEnd: var(--pf-t--global--spacer--md); }
 .job-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--md); font-variant-numeric: tabular-nums; }
+.job-now > .job-skip { grid-column: 1 / -1; justify-self: start; }
 .job-now > .pf-v6-c-progress { grid-column: 1 / -1; --pf-v6-c-progress--GridGap: 0; }
 .pf-v6-c-wizard__nav-link, .pf-v6-c-wizard__nav-link::before, .pf-v6-c-wizard__nav-link-main { transition: background-color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default), color var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--default); }
 .pf-v6-c-menu { transition: opacity var(--pf-t--global--motion--duration--fade--short) var(--pf-t--global--motion--timing-function--decelerate); }

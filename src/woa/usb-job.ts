@@ -13,6 +13,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { CARD_LBA, FIRMWARE_PLACES, PLACE_LBA, PLACE_BYTES, readCard, requestBlock, SECTOR, STORAGE, type Info, type DiskRequest } from '../usbdisk/contract';
 import { UsbFailure, type Cause } from '../usbdisk/fallback';
+import type { SkipCheck } from '../shared/verify';
 import { writeOverUsb, type FlowResult, type OpenedDisk } from '../usbdisk/flow';
 import { DISK_BLOCK } from '../usbdisk/frames';
 import { PRIMARY, rangesOf, splitRegions, usbOrder } from '../usbdisk/split';
@@ -29,11 +30,12 @@ export interface UsbHooks {
   sameCode(code: string): Promise<boolean>;
   tryAgain?(why: string): Promise<boolean>;
   stage(s: 'firmware' | 'write' | 'check'): void;
-  progress(of: 'write' | 'check', done: number, total: number): void;
+  progress(of: 'write' | 'check', done: number, total: number, skippable?: boolean): void;
+  skip?: SkipCheck;
 }
 
 /** What the page needs to go on over MaskROM by itself, or to show the speed. */
-export type UsbOutcome = { bytes: number; speed: number; restarts: boolean } | { cause: Cause; boot: boolean; ended: boolean; partly: boolean; capacity: number;
+export type UsbOutcome = { bytes: number; speed: number; restarts: boolean; skipped: boolean } | { cause: Cause; boot: boolean; ended: boolean; partly: boolean; capacity: number;
   /** What the board's first 34 sectors may be now (headId): the second write takes the confirmation only for this board. */
   heads: string[] };
 export type UsbJobResult = RegionResult & { usb?: UsbOutcome };
@@ -104,13 +106,13 @@ const flowHooks = (o: UsbJob, hooks: RegionHooks) => {
   let of: 'write' | 'check' = 'write';
   return {
     open: o.usb.open, log: hooks.log, tell: o.usb.tell, ...(o.usb.tryAgain ? { tryAgain: o.usb.tryAgain } : {}),
-    hooks: { stage: (s: 'write' | 'check') => { of = s; o.usb.stage(s); }, progress: (done: number, total: number) => o.usb.progress(of, done, total), log: hooks.log },
+    hooks: { stage: (s: 'write' | 'check') => { of = s; o.usb.stage(s); }, progress: (done: number, total: number, skippable?: boolean) => o.usb.progress(of, done, total, skippable), log: hooks.log, ...(o.usb.skip ? { skip: o.usb.skip } : {}) },
   };
 };
 
 function merged(f: FlowResult, r: { capacity: number; written: number; summary: unknown; heads: Heads }): UsbJobResult {
   if (f.ok) {
-    return { ok: true, capacity: r.capacity, written: r.written + f.bytes, summary: r.summary, checks: { headBytes: r.written + f.bytes, matched: 0, filler: 0, unsure: 0, samples: 0 }, usb: { bytes: f.bytes, speed: f.speed, restarts: f.restarts } };
+    return { ok: true, capacity: r.capacity, written: r.written + f.bytes, summary: r.summary, checks: { headBytes: r.written + f.bytes, matched: 0, filler: 0, unsure: 0, samples: 0 }, usb: { bytes: f.bytes, speed: f.speed, restarts: f.restarts, skipped: f.skipped } };
   }
   return { ok: false, reason: `${OVER_USB} (${f.cause}).`, detail: f.detail, written: r.written, usb: { cause: f.cause, boot: f.boot, ended: f.ended, partly: f.partly, capacity: r.capacity, heads: [...r.heads.before, ...(f.partly ? r.heads.after : [])] } };
 }

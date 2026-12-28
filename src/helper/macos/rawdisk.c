@@ -274,14 +274,20 @@ static unsigned long long le64(const unsigned char *b)
 
 /*
  * --regions: read the regions from stdin and write each where it belongs,
- * then read them all back to stdout.
+ * then read them all back to stdout: first the ones that begin in the first
+ * HEAD_BYTES, then the others, each time in the order they came. The app ends
+ * this program there when the person skips the rest of the check; by then
+ * everything is on the disk.
  */
+#define HEAD_BYTES (32ULL << 20)
+
 static int write_regions(int fd, uint32_t block, unsigned long long end, unsigned char *buf)
 {
 	struct region *list = NULL;
 	size_t count = 0, i;
 	unsigned long long left;
 	unsigned char head[16];
+	int behind;
 
 	for (;;) {
 		struct region r;
@@ -341,7 +347,10 @@ static int write_regions(int fd, uint32_t block, unsigned long long end, unsigne
 	}
 	fprintf(stderr, "written\n");
 
+	for (behind = 0; behind < 2; behind++)
 	for (i = 0; i < count; i++) {
+		if ((list[i].offset >= HEAD_BYTES) != behind)
+			continue;
 		if (lseek(fd, (off_t)list[i].offset, SEEK_SET) != (off_t)list[i].offset) {
 			fprintf(stderr, "seek to byte %llu: %s\n", list[i].offset, strerror(errno));
 			return EXIT_READ;

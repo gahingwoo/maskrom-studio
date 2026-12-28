@@ -170,7 +170,7 @@ export function App() {
           {front && front !== 'serial' && (
             <SettingsPage tab={front} onTab={setFront} onBack={closeFront} theme={theme} setTheme={(x) => { setThemeState(x); applyTheme(x); }}
               mode={work ? null : mode} onMode={(m) => { void setMode(m); }} writing={running} updates={updates} releases={live.w.releases} lists={live.lists}
-              onFirmwareChannel={() => { live.upgrade.drop(); void live.lists.load(true); }} onSimple={work ? null : () => { void setMode('simple'); }} />
+              onFirmwareChannel={() => { live.upgrade.drop(); void live.lists.load(true); }} onSimple={work ? null : () => { void setMode('simple'); }} onCheckWrites={live.j.facts.maySkip ? live.setCheckWrites : null} />
           )}
           {/* Behind such a page everything stays mounted: the step, every choice, a job and its log. */}
           <div className={front ? 'page-away' : 'page-here'} aria-hidden={!!front || undefined}>

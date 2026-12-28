@@ -56,6 +56,8 @@ export const FEATURES = {
   'usb-write': def('Writing over USB 3', '通过 USB 3 写入', (b) => boardUsb(b.id).on),
   /** Not a job but a state: maskrom-host.ts. */
   'loader-mode': def('Loader mode', 'Loader 模式', () => true),
+  /** Skip the check of what was written, but for the first 32 MiB (shared/verify.ts). */
+  'skip-check': def('Skip the check after writing', '跳过写入后的校验', 'app'),
   'repair-windows': def('Repair Windows on the board', '修复板子上的 Windows', 'app'),
   /** What the entries of woa/boards.ts OTHER_BOARDS have: `partitions` and `factory`. */
   'other-boards': def('Other Rockchip boards', '其他瑞芯微板子', 'app', 'all'),

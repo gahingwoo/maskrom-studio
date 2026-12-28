@@ -99,6 +99,8 @@ export interface Host {
   steps(b: BoardId): { steps: string[]; cable: string };
   pickBoard(b: BoardId): void;
   pickTask(t: SimpleTask): void;
+  /** The command line's --no-check, for this one job; the page says it before Start. */
+  setSkipCheck(on: boolean): void;
   pickImage(id: string): void;
   pickDrive(drives: Target[], device: string): void;
   /** What the page's own Start button does. */
@@ -335,6 +337,7 @@ export function useAssistant(host: Host) {
         h().pickTask(task);
       }
     }
+    h().setSkipCheck(c.skip_check === true);
     // The effects of the choice (lists, the image, the firmware for an update) begin after the render.
     await pause(300);
     const settled = async () => { const end = Date.now() + PLAN_WAIT; while (h().loading && Date.now() < end) await pause(100); return !h().loading; };

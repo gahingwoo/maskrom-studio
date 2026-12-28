@@ -4,6 +4,11 @@
 
 New:
 
+- **Skip** the check after writing: a button beside the progress, once the first
+  32 MiB (partition table and boot loader) have been checked. The job then ends
+  as always, and the last page says that only this part was checked. For cards,
+  drives and boards written as a USB disk. Settings has a switch for it, and the
+  command line `--no-check`. The check stays on unless you turn it off.
 - A feature can be switched on or off without a new version of the app
   ([features](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/dev/features.md)).
   The app reads this at every start.

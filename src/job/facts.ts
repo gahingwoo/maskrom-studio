@@ -174,7 +174,13 @@ export function facts(c: Choices, w: World) {
   /** It can also start from a board that shows its storage as a USB disk already: only what leaves the firmware alone. */
   const usbShownOffered = usbDisk && task === 'windows' && !hybrid;
 
+  /** The person may skip the check behind the first 32 MiB (shared/verify.ts); `skipRest`: it is skipped from the start. */
+  const maySkip = feature('skip-check', null, here(w)).state === 'open';
+  const readsAll = usbDisk || adds || driveTask || task === 'stick' || windowsToDrive || hybridSd;
+  const skipRest = maySkip && readsAll && (c.skipCheck || w.checkWrites === false);
+
   return {
+    maySkip, skipRest,
     advanced, board, task, dest, releases, onBoard, method, staged,
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, adds, restoreTask, driveTask, windowsToDrive,

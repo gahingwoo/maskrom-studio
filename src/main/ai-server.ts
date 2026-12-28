@@ -442,6 +442,9 @@ export class AiServer {
     const client = this.clientOf(c);
     const def = tool(name);
     if (!def) return { ok: false, code: 'UNKNOWN_TOOL' };
+    // Only a person at the command line may leave the check out (--no-check): an assistant's list of functions does not have it, and a call with it is refused.
+    const own = client.role === 'cli' && def.name === 'plan_task' && !!args && typeof args === 'object' && (args as { skip_check?: unknown }).skip_check === true;
+    if (own) { const { skip_check: _skip, ...rest } = args as Record<string, unknown>; args = rest; }
     const bad = argumentProblem(def, args);
     if (bad) return { ok: false, code: 'BAD_ARGUMENTS', details: asData('app', bad) };
     const a = args as { board: string; plan_id: string; wait_seconds?: number; lines?: number; code: string; step: 'board' | 'task' | 'file' | 'image' | 'drive' | 'connect' | 'repair'; ask_again?: 'yes' } & Choice;
@@ -458,7 +461,7 @@ export class AiServer {
       case 'get_progress': return this.progress(c, client, a.wait_seconds ?? 0);
       case 'message_user': return this.message(c, client, (args as { text: string }).text, (args as { answers?: string[] }).answers ?? [], a.wait_seconds ?? 0);
       case 'plan_task': {
-        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}), ...(a.armbian !== undefined ? { armbian: a.armbian } : {}) };
+        const choice: Choice = { board: a.board, task: a.task, ...(a.image !== undefined ? { image: a.image } : {}), ...(a.drive !== undefined ? { drive: a.drive } : {}), ...(a.iso !== undefined ? { iso: a.iso } : {}), ...(a.armbian !== undefined ? { armbian: a.armbian } : {}), ...(own ? { skip_check: true as const } : {}) };
         const r = await this.o.page({ method: 'plan', client, choice, ...(a.ask_again === 'yes' ? { again: true } : {}) });
         if (!r.ok) return r;
         const { digest, ...result } = r.result;

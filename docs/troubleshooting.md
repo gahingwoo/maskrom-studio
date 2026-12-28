@@ -30,6 +30,7 @@ macOS computer.
 |---|---|---|
 | "Sending the loader failed" or "Unplug the board first" | The board no longer answers over USB | Close RKDevTool. Unplug the board's power and USB, wait a few seconds, enter MaskROM mode again, then **Try again** |
 | "The board was disconnected" | Loose cable, or the board restarted | Use another cable or port, enter MaskROM mode again, then **Try again** |
+| The system does not start or its install fails, and the check was skipped | What was written was not compared | Write it once more and let the check finish |
 | After a failed write the board does not start | The eMMC is only partly written | Write again. MaskROM mode always works: it is in the chip |
 
 <!-- generated:usb-disk-troubleshooting -->

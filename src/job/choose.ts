@@ -26,7 +26,7 @@ export function start(mode: Mode, timeZone = ''): Choices {
     ssh: DEFAULT_SETUP.ssh, sshKey: '', layout: 'whole', winGb: '', rest: 'unallocated', dataLabel: 'Data', linuxGb: '0', trim: RECOMMENDED_TRIM,
     skipUpdates: true, tools: true, charsiu: DEFAULT_SETUP.charsiuDesktop === true, ehci: true, drivers: null, driverRelease: null, optionalDrivers: [],
     freshFirmware: true, freshKeepSettings: true, keepSettings: true, settings: {}, driveChanges: false,
-    writeWay: 'auto', usbShown: false, understood: false,
+    writeWay: 'auto', usbShown: false, skipCheck: false, understood: false,
   };
 }
 
@@ -46,7 +46,7 @@ export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
     windows, edition: windows ? c.edition : null, factory: null, upgrade: null, upgradeFrom: 'release', firmwareFile: null, armbian: null, hybridImage: null, hybridDefault: null,
     dest: fits ? c.dest : place(b, withArmbian), armbianTo: armbianTargets(b)[0] ?? 'emmc', method: hasUefi(b) ? c.method : 'stage',
     // What is erased is chosen anew for another board.
-    disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, understood: false,
+    disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, skipCheck: false, understood: false,
   };
 }
 

@@ -93,6 +93,8 @@ export interface Choices {
   writeWay: 'auto' | 'maskrom';
   /** The board shows its storage as a USB disk already. */
   usbShown: boolean;
+  /** Only the first 32 MiB of what is written are read back, for this one job (the command line's --no-check); the setting is World.checkWrites. */
+  skipCheck: boolean;
   /** The box at the end: what is erased was read. */
   understood: boolean;
 }
@@ -110,6 +112,8 @@ export interface World {
   offers: ArmbianOffer[];
   images: Record<string, ArmbianChoice>;
   drives: Target[];
+  /** The setting "Check what was written"; left out: on. */
+  checkWrites?: boolean;
 }
 
 /** Before any list was read. Where the MaskROM part works (Linux, macOS) says nothing about this computer. */

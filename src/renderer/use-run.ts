@@ -37,7 +37,7 @@ import type { JobView } from './use-job';
 type WorkerResult = Extract<WoaWorkerEvent, { type: 'result' }>['result'];
 
 /** eta: "about N min left" (shared/eta.ts), only while bytes are moving and there is enough to go on. */
-export interface Stage { id: string; /** What is done in it now, when the app says it: a card's stage first downloads. */ doing?: JobProgress['stage']; label: string; percent: number | null; /** The same with its decimals, for the bar. */ exact?: number; note?: string; eta?: string }
+export interface Stage { id: string; /** What is done in it now, when the app says it: a card's stage first downloads. */ doing?: JobProgress['stage']; label: string; percent: number | null; /** The same with its decimals, for the bar. */ exact?: number; note?: string; eta?: string; /** Reading back: the rest may be skipped (shared/verify.ts). */ skippable?: boolean }
 export interface Run {
   title: string;
   stages: Stage[];
@@ -45,7 +45,9 @@ export interface Run {
   confirm: BoardRead | null;
   /** The board shows its storage as a USB drive, or is about to (usb-drive.tsx). */
   drive?: { token: Uint8Array; changes: boolean; state: DriveState };
-  result: { ok: boolean; /** Most of what was written could not be read back. */ few?: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
+  /** The person clicked Skip: the job ends as after a whole check. */
+  skipping?: boolean;
+  result: { ok: boolean; /** What was read back, where all of it could be: everything, or the first 32 MiB only. */ checked?: 'all' | 'head'; /** Most of what was written could not be read back. */ few?: boolean; title: string; text?: string; detail?: string; next?: string[]; help?: 'noBoard' | 'gone' | 'stuck'; partly?: string; reason?: string } | null;
   /** USB disk mode: what is said while it runs, the number to compare, and the way back to MaskROM (usbdisk/fallback.ts). */
   usb?: { tell?: string; /** A second line under it (usb-say.ts). */ more?: string; code?: string; /** The app's helper did not start: why. */ retry?: string; back?: { say: string; boot: boolean; ended: boolean; vm?: boolean } | null };
   /** Where the partition table and UEFI settings were kept before the write (pre-write-backup.ts). */
@@ -81,6 +83,16 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   /** A card or drive of this computer was written to: its partition table is another one now, so the drive that was confirmed is not found again. */
   const driveTouched = useRef(false);
   const startedAt = useRef(0);
+  /** A card or drive was written by a way that reads everything back. */
+  const readsBack = useRef(false);
+  /** A part of this run was not checked whole. */
+  const headOnly = useRef(false);
+  /** Each write has its own check. */
+  const checkAgain = () => setRun((r) => (r?.skipping ? { ...r, skipping: false } : r));
+  const skipCheck = () => {
+    setRun((r) => (r && !r.skipping ? { ...r, skipping: true } : r));
+    if (worker.current) worker.current.postMessage({ type: 'woa-skip-check' } satisfies WoaWorkerRequest); else void api.skipCheck();
+  };
 
   // The job, by short names.
   const { board, task, dest, method, onBoard, edition, fresh, hybridEmmc, hybridSd, hybridSdEmmc, driveTask, factoryTask, restoreTask, packageThere, armbianBytes, wifiValues, driverRelease: driverRel, other: otherFw, releases, firmwareTag: fwTag } = f;
@@ -112,7 +124,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   // --- running -----------------------------------------------------------------
   const update = (f: (r: Run) => Run) => setRun((cur) => (cur ? f(cur) : cur));
   // A patch without an eta drops the old one: the bar moved on to something else.
-  const setStage = (id: string, patch: Partial<Stage>) => update((r) => ({ ...r, stages: r.stages.map((s) => (s.id === id ? { ...s, eta: undefined, ...patch } : s)) }));
+  const setStage = (id: string, patch: Partial<Stage>) => update((r) => ({ ...r, stages: r.stages.map((s) => (s.id === id ? { ...s, eta: undefined, skippable: false, ...patch } : s)) }));
   const etaFor = (id: string, done: number, total: number): string | undefined => {
     const m = steady.current.show(id, etaMessage(etas.current.update(id, done, total)));
     return m ? t(m.key, { n: m.n }) : undefined;
@@ -120,16 +132,18 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   const addLog = (line: string) => update((r) => ({ ...r, log: [...r.log.slice(-5000), line] }));
   const noteWifiSetting = () => update((r) => (r.audit && !r.audit.leftOut.some((x) => x.why === 'setting')
     ? { ...r, audit: { ...r.audit, leftOut: [...r.audit.leftOut, { what: 'audit.what.wifi', why: 'setting', detail: 'SDIO Wi-Fi' }] } } : r));
-  const finish = (result: Run['result']) => { etas.current.clear(); steady.current.clear(); update((r) => ({ ...r, result, confirm: null, started: r.started ?? startedAt.current, ended: Date.now(), stages: r.stages.map((s) => ({ ...s, eta: undefined })) })); };
+  const finish = (result: Run['result']) => { etas.current.clear(); steady.current.clear(); update((r) => ({ ...r, result, confirm: null, started: r.started ?? startedAt.current, ended: Date.now(), stages: r.stages.map((s) => ({ ...s, eta: undefined, skippable: false, ...(result?.checked === 'head' ? { percent: 100 } : {}) })) })); };
 
   const withProgress = async <R,>(id: string, fn: () => Promise<R>): Promise<R> => {
     const off = api.onProgress((p: JobProgress) => {
       if (p.stage === 'write' || p.stage === 'verify') driveTouched.current = true;
+      if (p.stage === 'write') { readsBack.current = true; checkAgain(); }
+      if (p.skippable && f.skipRest) skipCheck();
       setStage(id, {
         doing: p.stage,
         percent: p.total > 0 ? Math.min(100, Math.floor((p.bytes * 100) / p.total)) : 0, exact: p.total > 0 ? Math.min(100, (p.bytes * 100) / p.total) : 0,
         note: t(`progress.${p.stage}`, { done: formatBytes(p.bytes), total: formatBytes(p.total) }),
-        eta: etaFor(`${id}.${p.stage}`, p.bytes, p.total),
+        eta: etaFor(`${id}.${p.stage}`, p.bytes, p.total), skippable: p.skippable === true && f.maySkip,
       });
     });
     try { return await fn(); } finally { off(); }
@@ -139,7 +153,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     if (r.ok) {
       let text: string | undefined;
       let few = false;
-      if ('usb' in r && r.usb && 'speed' in r.usb) text = t('usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
+      if ('usb' in r && r.usb && 'speed' in r.usb) text = t('skipped' in r.usb && r.usb.skipped ? 'usb.done.skipped' : 'usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
       else if ('checks' in r && r.checks) {
         const c = r.checks, c_ = J.c;
         const head = c.headBytes ? `${t('result.samples.head', { size: formatBytes(c.headBytes) })} ` : '';
@@ -153,7 +167,10 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         // What nobody has read is said as it is: Windows is checked by the board, Armbian beside it by nothing.
         if (unread) text = [text, own ? t('result.few.windows') : '', hybridEmmc ? t('result.few.armbian') : own ? '' : t('result.few.other'), f.usbDisk && c_.writeWay === 'maskrom' ? t('cf.checked.useUsb') : ''].reduce(sentences);
       }
-      return { ok: true, title: okTitle, ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
+      const usb = 'usb' in r && !!r.usb && 'speed' in r.usb, skipped = ('skipped' in r && r.skipped) || (usb && !!(r.usb as { skipped?: boolean }).skipped) || headOnly.current;
+      const checked = skipped ? 'head' as const : usb || f.adds || ('sha256' in r && readsBack.current) ? 'all' as const : null;
+      if (checked) addLog(t(`result.checked.${checked}`));
+      return { ok: true, title: okTitle, ...(checked ? { checked } : {}), ...(few ? { few } : {}), ...(text ? { text } : {}), ...(next ? { next } : {}) };
     }
     return { ok: false, title: 'zh' in r && r.zh && lang !== 'en' ? r.zh : errorText(r.reason), reason: r.reason, ...('room' in r && r.room ? { next: ['1', '2', '3', '4'].map((n) => t(`add.shrink.${n}`)) } : {}), ...('partly' in r && r.partly ? { partly: r.partly } : {}), ...('detail' in r && r.detail ? { detail: r.detail } : {}),
       ...(/^The board does not answer over USB any more/.test(r.reason) ? { help: 'stuck' as const } : /^No board in MaskROM mode was found|^The board is connected, but another program|^The board did not switch from Loader mode|^The board is in Loader mode, which/.test(r.reason) ? { help: 'noBoard' as const }
@@ -240,6 +257,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         if (m.stage === 'firmware') setStage('board', { percent: null, note: t('usb.stage.firmware') });
         else {
           // The disk is there: only what is worth knowing during the write stays.
+          if (m.stage === 'write') checkAgain();
           update((r) => ({ ...r, usb: { ...(r.usb?.tell === 'usb.usb2' ? { tell: r.usb.tell } : {}) } }));
           setStage('board', { percent: 100, note: t('run.connected') });
           if (m.stage === 'check') setStage('write', { percent: 100, note: t('run.written') });
@@ -253,7 +271,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         setStage(target, { note: t(m.stage === 'probe' && board && !board.emmc ? 'stage.probe.spinor' : `stage.${m.stage as RegionStage}`) });
       } else if (m.type === 'progress') {
         const bar = m.of ?? 'write';
-        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), exact: Math.min(100, (m.done * 100) / Math.max(1, m.total)), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total) });
+        setStage(bar, { percent: Math.min(100, Math.floor((m.done * 100) / Math.max(1, m.total))), exact: Math.min(100, (m.done * 100) / Math.max(1, m.total)), note: t('run.of', { done: formatBytes(m.done), total: formatBytes(m.total) }), eta: etaFor(bar, m.done, m.total), skippable: m.skippable === true && f.maySkip });
       } else if (m.type === 'backup') {
         api.saveNvdata(m.boardId as BoardId, m.data).then((r) => {
           if ('path' in r) addLog(t('upgrade.backupSaved', { path: r.path }));
@@ -284,6 +302,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         const wroteFresh = m.result.ok && !!(m.result.summary as { fresh?: unknown } | null)?.fresh;
         const wroteSettings = m.result.ok && (m.result.summary as { written?: boolean } | null)?.written === true;
         if (m.result.ok && onWritten) {
+          headOnly.current ||= !!m.result.usb && 'skipped' in m.result.usb && m.result.usb.skipped;
           // The run goes on (the Armbian card): the MaskROM part is done.
           update((r) => ({ ...r, stages: r.stages.map((s) => (['board', 'write', 'check'].includes(s.id) ? { ...s, percent: 100 } : s)) }));
           onWritten().catch((e: unknown) => finish({ ok: false, title: errorText(String((e as Error)?.message ?? e)) }));
@@ -309,7 +328,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     // A session from the board's menu leaves the firmware and its settings alone; the way back writes all of the job.
     const { fresh: _fresh, boot: _boot, ...kept } = job as Extract<WoaJob, { kind: 'stage' }>;
     startWorker(w, { type: 'woa-start', job: usbWay?.shown ? kept as WoaJob : job, moduleUrl: at('wasm/rkdeveloptool.js'), wasmUrl: at('wasm/rkdeveloptool.wasm'), loaderUrl: loader.url, loaderMode: loader.loaderMode,
-      ...(confirmed !== undefined ? { confirmed } : {}) }, usbWay);
+      ...(confirmed !== undefined ? { confirmed } : {}), ...(f.skipRest ? { skipCheck: true } : {}) }, usbWay);
     };
     run_(usbFirst && (job.kind === 'stage' || job.kind === 'vhd' || job.kind === 'armbian-keep' || job.kind === 'whole') ? { shown: fromShown } : job.kind === 'add-armbian' ? { shown: true } : null);
   };
@@ -367,7 +386,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   };
 
   // Every failure ends on the run page with Try again, never in a run that waits for nothing.
-  const start = () => { startedAt.current = Date.now(); stopped.current = false; writing.current = false; driveTouched.current = false; setSavedLog(null); return makeWay().then(startJob).catch((e: unknown) => {
+  const start = () => { startedAt.current = Date.now(); stopped.current = false; writing.current = false; driveTouched.current = false; readsBack.current = false; headOnly.current = false; setSavedLog(null); return makeWay().then(startJob).catch((e: unknown) => {
     const reason = String((e as Error)?.message ?? e);
     setRun((r) => ({ ...(r ?? { title: t('run.stopped'), stages: [], log: [], confirm: null }), confirm: null,
       result: { ok: false, title: errorText(reason), reason } }));
@@ -649,6 +668,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     } else {
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, wifiSetting, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       if (!r.ok) { finish(resultOf(r, '')); return; }
+      headOnly.current ||= !!r.skipped;
       noteAudit(r);
     }
     writing.current = true;
@@ -698,7 +718,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
   return { run, running,
     /** The job ended early after its drive was written to: the drive has to be chosen once more. */
     driveAgain: !!run?.result && !run.result.ok && driveTouched.current && f.listFrom !== null,
-    savedLog, start, answer, cancel, close, saveLog, update, setStage, finish, extrasFor,
+    savedLog, start, answer, cancel, skipCheck, close, saveLog, update, setStage, finish, extrasFor,
     reportFacts,
     send: (x: WoaWorkerRequest) => { worker.current?.postMessage(x); },
     /** Ends a run that has not been confirmed: a download, or the reading of the board. */

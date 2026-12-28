@@ -9,6 +9,8 @@
 // Each part is read back before the next one is written. When a part fails,
 // what was there is put back, and the result says whether that worked.
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { Ntfs, NtfsError } from '../repair/ntfs';
 import { STORAGE, type DiskRequest } from '../usbdisk/contract';
 import { UsbFailure } from '../usbdisk/fallback';
@@ -32,7 +34,7 @@ export interface AddSummary {
   totalBytes: number;
 }
 /** `zh`: the reason in Chinese, for the sentences of add-armbian.ts. `room`: too little of it; the page says how to make some. `partly`: a table may be wrong. */
-export type AddResult = { ok: true; written: number; capacity: number; summary: AddSummary } | { ok: false; written: number; reason: string; zh?: string; detail?: string; room?: true; partly?: string };
+export type AddResult = { ok: true; written: number; capacity: number; summary: AddSummary; skipped?: true } | { ok: false; written: number; reason: string; zh?: string; detail?: string; room?: true; partly?: string };
 
 export interface AddHooks {
   stage(s: 'detect' | 'probe' | 'confirm'): void;
@@ -112,7 +114,7 @@ export async function addArmbian(o: { board: WoaBoard; armbian: ArmbianParts; la
 
     const r = await writePlan(disk, plan, usb, hooks.log);
     if (!r.ok) { stay = !!r.partly; return r; }
-    return { ok: true, written: r.written, capacity: info.bytes, summary };
+    return { ok: true, written: r.written, capacity: info.bytes, summary, ...(r.skipped ? { skipped: true as const } : {}) };
   } catch (e) {
     if (e instanceof AddError) return { ok: false, written: 0, reason: e.en, zh: e.zh, ...(e.code === 'no-room' || e.code === 'not-at-end' ? { room: true as const } : {}) };
     const detail = String((e as Error)?.message ?? e);
@@ -125,24 +127,33 @@ export async function addArmbian(o: { board: WoaBoard; armbian: ArmbianParts; la
 }
 
 /** Writes the plan, each part read back before the next; puts back what was there when one fails. */
-export async function writePlan(disk: Disk, plan: AddPlan, on: Pick<UsbHooks, 'stage' | 'progress'>, log: (line: string) => void): Promise<{ ok: true; written: number } | Extract<AddResult, { ok: false }>> {
+export async function writePlan(disk: Disk, plan: AddPlan, on: Pick<UsbHooks, 'stage' | 'progress' | 'skip'>, log: (line: string) => void): Promise<{ ok: true; written: number; skipped: boolean } | Extract<AddResult, { ok: false }>> {
   const total = [plan.root, plan.slot, ...plan.backup, ...plan.primary].reduce((n, w) => n + w.source.size, 0);
-  let written = 0;
+  let written = 0, skipped = false;
+  /** Made while writing, so that the check does not read the source again. */
+  const sums = new Map<AddWrite, string>();
   const put = async (w: AddWrite, count = true) => {
+    const sum = sha256.create();
     for (let at = 0; at < w.source.size; at += DISK_BLOCK) {
       const d = w.source.read(at, Math.min(DISK_BLOCK, w.source.size - at));
       await disk.write(w.lba * SECTOR + at, d);
+      sum.update(d);
       if (count) { written += d.length; on.progress('write', written, total); }
     }
+    sums.set(w, bytesToHex(sum.digest()));
     // On the storage before anything that builds on it.
     await disk.flush();
   };
   const holds = async (w: AddWrite, show = false) => {
+    const sum = sha256.create(), wanted = sums.get(w), bad = (at: number) => new Error(`${w.label} does not read back as written (sector ${w.lba + Math.floor(at / SECTOR)})`);
     for (let at = 0; at < w.source.size; at += DISK_BLOCK) {
-      const n = Math.min(DISK_BLOCK, w.source.size - at);
-      if (!same(await disk.read(w.lba * SECTOR + at, n), w.source.read(at, n))) throw new Error(`${w.label} does not read back as written (sector ${w.lba + Math.floor(at / SECTOR)})`);
-      if (show) on.progress('check', at + n, w.source.size);
+      // Only the file system in the free space may be skipped (shared/verify.ts): it lies far behind the first 32 MiB.
+      if (show && on.skip?.on) { skipped = true; return; }
+      const n = Math.min(DISK_BLOCK, w.source.size - at), d = await disk.read(w.lba * SECTOR + at, n);
+      if (wanted) sum.update(d); else if (!same(d, w.source.read(at, n))) throw bad(at);
+      if (show) on.progress('check', at + n, w.source.size, true);
     }
+    if (wanted && bytesToHex(sum.digest()) !== wanted) throw bad(0);
   };
   let step: 'root' | 'slot' | 'backup' | 'primary' = 'root';
   try {
@@ -157,8 +168,8 @@ export async function writePlan(disk: Disk, plan: AddPlan, on: Pick<UsbHooks, 's
       for (const w of plan[step]) await put(w);
       for (const w of plan[step]) await holds(w);
     }
-    log(`Armbian added: ${written} bytes written, all read back and equal.`);
-    return { ok: true, written };
+    log(`Armbian added: ${written} bytes written. ${skipped ? 'The check of its file system was skipped; its boot loader and the partition tables read back equal.' : 'All read back and equal.'}`);
+    return { ok: true, written, skipped };
   } catch (e) {
     const detail = String((e as Error)?.message ?? e);
     log(`Stopped in the step "${step}": ${detail}`);

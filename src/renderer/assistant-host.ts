@@ -59,6 +59,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     notYet: (b, id) => (id === 'usb-drive' && w.releases && !driveOffered(b.id, w.releases.firmware?.features, w.usbDiskTest) ? t('ud.later') : null),
     pickBoard: J.pickBoard,
     // Windows alone, and the card or drive named anew: what was picked for another task does not count.
+    setSkipCheck: (skipCheck) => { if (c.skipCheck !== skipCheck) J.change({ skipCheck }); },
     pickTask: (id) => { J.pickTask(id); J.change({ withArmbian: false, disk: null, drive: null, armbianBoot: 'keep', usbShown: false, driveChanges: false, ...(id === 'windows' && f.board ? { dest: simpleWindowsTarget(f.board) ?? 'emmc' } : {}) }); if (id === 'upgrade' && upgrade.error) void upgrade.load('release'); },
     pickImage: (id) => J.change({ armbian: id }),
     pickDrive: (list, device) => { J.drives.set(list); J.change(c.task === 'windows' ? { disk: device } : { drive: device }); },

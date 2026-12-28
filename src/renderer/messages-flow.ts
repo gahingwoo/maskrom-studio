@@ -41,6 +41,8 @@ export const FLOW_MESSAGES: Dict = {
   'cf.checked.armbian': d('Nothing checks the Armbian part after it was written.', 'Armbian 部分写入之后没有检查。'),
   'cf.checked.usb': d('With the board as a USB disk everything is read back and compared. If the app has to change to MaskROM:', '开发板显示为 U 盘时，写入的全部内容都会读回比较。如果应用只能改用 MaskROM：'),
   'cf.checked.useUsb': d('To have everything read back, choose "Automatic" under "How to write": this board can be written as a USB disk.', '想全部读回，请在“写入方式”里选“自动”：这块板可以作为 U 盘写入。'),
+  'cf.checked.skip': d('Only the first 32 MiB are read back and compared: the check is switched off.', '只读回比较开头 32 MiB：校验已关闭。'),
+  'cf.checked.usb.skip': d('With the board as a USB disk the first 32 MiB are read back and compared, the rest is not: the check is switched off. If the app has to change to MaskROM:', '开发板显示为 U 盘时，只读回比较开头 32 MiB，其余不检查：校验已关闭。如果应用只能改用 MaskROM：'),
   'cf.checked.full': d('Everything written is read back and compared.', '写入的内容全部读回比较。'),
   'cf.backup': d('Old settings', '旧设置的副本'),
   'cf.backup.copy': d('Copy the path', '复制路径'),

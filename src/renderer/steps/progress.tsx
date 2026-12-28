@@ -82,7 +82,7 @@ function UsbNote({ usb, board, adds, onCode, onRetry }: { usb: NonNullable<Run['
 export const runningStage = (stages: Stage[]): number => stages.findIndex((s) => s.percent !== 100);
 
 /** The steps of the job: done with a tick, the running one with its bar and the time left, the coming ones by name. */
-function JobSteps({ stages, over, failed, detailed }: { stages: Stage[]; over: boolean; failed: boolean; /** With what is known of the ones that are done. */ detailed: boolean }) {
+function JobSteps({ stages, over, failed, detailed, onSkip }: { stages: Stage[]; over: boolean; failed: boolean; /** Skips the rest of the check; null once it was clicked. */ onSkip?: (() => void) | null; /** With what is known of the ones that are done. */ detailed: boolean }) {
   const { t } = useI18n();
   const now = runningStage(stages);
   return (
@@ -97,6 +97,7 @@ function JobSteps({ stages, over, failed, detailed }: { stages: Stage[]; over: b
                 <Progress size={ProgressSize.sm} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.none} aria-label={s.label} valueText={s.note ?? `${s.percent ?? 0}%`} {...(s.eta && s.percent !== null ? { 'aria-describedby': `eta-${s.id}` } : {})} />
                 <span className="job-note">{s.note ?? (s.percent === null ? t('run.starting') : `${s.percent}%`)}</span>
                 {s.eta && s.percent !== null && <span className="job-eta" id={`eta-${s.id}`}>{s.eta}</span>}
+                {s.skippable && onSkip !== undefined && <Button id="skip-check" className="job-skip" variant="link" isInline isDisabled={onSkip === null} onClick={() => onSkip?.()}>{t('run.skip')}</Button>}
               </div>
             ) : (done && detailed) || (here && failed) ? s.note : undefined}>
             {s.label}
@@ -147,11 +148,13 @@ export function ProgressStep({ R, onStop, onLeave }: { R: RunState; onStop: () =
           onStop={() => R.finish({ ok: false, title: t('ud.stopped'), detail: t('ud.stopped.text'), reason: 'The board did not appear as a USB drive.' })} />
       )}
       {!run.result && run.stages.length > 1 && <Content component="p" id="run-step">{sentences(t('run.step', { n: runningStage(run.stages) < 0 ? run.stages.length : runningStage(run.stages) + 1, of: run.stages.length }), j.question && !run.settings && !run.drive ? t('run.time', { time: say(j.question.time) }) : '')}</Content>}
-      {!run.result && <JobSteps stages={run.stages} over={false} failed={false} detailed={c.mode === 'advanced'} />}
+      {!run.result && <JobSteps stages={run.stages} over={false} failed={false} detailed={c.mode === 'advanced'} onSkip={run.skipping ? null : R.skipCheck} />}
       {run.result && (
         <Alert isInline isLiveRegion variant={!run.result.ok ? 'danger' : run.result.few ? 'info' : 'success'} title={run.result.title}>
           {run.result.few && <p><strong>{t('result.few')}</strong></p>}
           {run.result.text && <p>{run.result.text}</p>}
+          {run.result.checked && <p id="checked">{t(`result.checked.${run.result.checked}`)}</p>}
+          {run.result.checked === 'head' && <p id="checked-again">{t(boardGoesOn || f.windowsToDrive ? 'result.checked.again.windows' : 'result.checked.again')}</p>}
           {run.result.partly && !f.adds && <p id="partly-written">{t('result.partly', { storage: run.result.partly === 'eMMC' ? 'eMMC' : t('storage.spinor') })}</p>}
           {run.result.detail && <p className="detail">{run.result.detail}</p>}
           {run.backup && <p>{t(board?.spi ? 'backup.where.spinor' : 'backup.where', { path: run.backup })}</p>}

@@ -67,17 +67,17 @@ export function layoutRows(f: Facts): Row[] {
 /** How what was written is checked, in the same words on the page, in the window and for an assistant. */
 export function checkedHow(c: Choices, f: Facts): Text {
   if (f.task === 'usb-drive') return m('ud.checked');
-  if (f.adds) return m('add.checked');
+  if (f.adds) return m(f.skipRest ? 'add.checked.skip' : 'add.checked');
   if (f.task === 'upgrade') return m('review.upgrade.checked');
   if (f.fn && (f.task === 'uefi' || f.task === 'uefi-keep')) return m(f.board?.spi ? 'review.checked.fw.spi' : 'review.checked.fw.maskrom');
-  if (!f.fn || f.windowsToDrive || f.driveTask) return m('cf.checked.full');
+  if (!f.fn || f.windowsToDrive || f.driveTask) return m(f.skipRest ? 'cf.checked.skip' : 'cf.checked.full');
   const usb = f.usbDisk && c.writeWay === 'auto', built = f.task === 'windows' && !f.staged;
   // Over MaskROM (woa-worker.ts): with a new firmware, and for a whole image, all of the first 32 MiB; else the partition
   // table. What lies behind is only sampled, and the loader of most boards answers those samples with filler.
   const maskrom: Text[] = [m(f.fresh || f.restoreTask ? 'cf.checked.head' : 'cf.checked.table'), ' ', m('cf.checked.rest'),
     ...(f.task === 'windows' && !built ? [' ', m('cf.checked.windows')] : []), ...(f.hybridEmmc ? [' ', m('cf.checked.armbian')] : [])];
   const dism: Text[] = built ? [m('review.checked.host.disk'), ' '] : [];
-  if (usb) return [...dism, m('cf.checked.usb'), ' ', ...maskrom];
+  if (usb) return [...dism, m(f.skipRest ? 'cf.checked.usb.skip' : 'cf.checked.usb'), ' ', ...maskrom];
   return [...dism, ...maskrom, ...(f.usbDisk ? [' ', m('cf.checked.useUsb')] : [])];
 }
 

@@ -159,6 +159,8 @@ let win: BrowserWindow | null = null;
 const ipcMain = guardIpc<IpcMainEvent & IpcMainInvokeEvent>(everyIpc, () => win, ORIGIN);
 /** Who holds what (resources.ts). Whoever wants the board, a disk or a serial port asks here. */
 const resources = new Resources();
+/** Aborted when the person does not wait for the rest of that job's check (shared/verify.ts). */
+let skipCheck = new AbortController();
 /** The one job of exclusive(), for the person's cancel. */
 let job: AbortController | null = null;
 const pendingUsb = new Map<number, (id: string) => void>();
@@ -229,6 +231,7 @@ async function exclusive<T>(fn: (signal: AbortSignal) => Promise<T>, busy: T, di
     held.push(r);
   }
   job = new AbortController();
+  skipCheck = new AbortController();
   try {
     return await fn(job.signal);
   } finally {
@@ -1111,8 +1114,8 @@ async function driveSize(device: string): Promise<number | null> {
 }
 
 /** The end of a write to a drive of this computer, which may have been pulled out. */
-async function ended(r: { ok: true; sha256?: string } | { ok: false; reason: string; detail?: string }, device: string): Promise<JobResult> {
-  if (r.ok) return { ok: true, sha256: r.sha256 ?? '' };
+async function ended(r: { ok: true; sha256?: string; skipped?: true } | { ok: false; reason: string; detail?: string }, device: string): Promise<JobResult> {
+  if (r.ok) return { ok: true, sha256: r.sha256 ?? '', ...(r.skipped ? { skipped: true as const } : {}) };
   const { reason, detail } = driveLeft(r, await driveSize(device).catch(() => 0));
   return { ok: false, reason, ...(detail ? { detail } : {}) };
 }
@@ -1142,15 +1145,15 @@ async function writeImageToDrive(wc: WebContents, signal: AbortSignal, img: { pa
   }
   const out = process.platform === 'darwin'
     ? await macWrite({
-      signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
-      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: img.size, speed: p.speed }),
+      signal, skip: skipCheck.signal, image: img.path, device, expect: drive, extractSize: img.size, extractSha256: img.sha256, helperPath: writerPath(RAWDISK),
+      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: img.size, speed: p.speed, ...(p.skippable ? { skippable: true as const } : {}) }),
     })
     : await runHelper({
-      signal,
+      signal, skip: skipCheck.signal,
       launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
       args: (socket, token) => ['--socket', socket, '--token', token, '--image', img.path, '--image-sha256', imageSum, '--device', device,
         '--extract-size', String(img.size), '--extract-sha256', img.sha256, '--expect', packDriveId(drive!)],
-      onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed }); },
+      onMessage: (m) => { if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: img.size, speed: m.speed, ...(m.skippable ? { skippable: true as const } : {}) }); },
       elevate: sudoPromptElevate,
     });
   return ended(out, device);
@@ -1626,14 +1629,14 @@ ipcMain.handle('woa:board-here', async (): Promise<BoardHereInfo> => {
 
 function runElevated(wc: WebContents, signal: AbortSignal, args: (socket: string, token: string) => string[], total: () => number): Promise<JobResult> {
   return runHelper({
-    signal,
+    signal, skip: skipCheck.signal,
     launch: (dir) => helperLaunch({ writerPath: writerPath(), dir, appImage: process.env.APPIMAGE }),
     args,
     onMessage: (m) => {
-      if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: Math.max(total(), m.bytes), speed: m.speed });
+      if (m.type === 'progress') sendProgress(wc, { stage: m.stage, bytes: m.bytes, total: Math.max(total(), m.bytes), speed: m.speed, ...(m.skippable ? { skippable: true as const } : {}) });
     },
     elevate: sudoPromptElevate,
-  }).then((out) => (out.ok ? { ok: true, sha256: out.sha256 } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) }));
+  }).then((out) => (out.ok ? { ok: true, sha256: out.sha256, ...(out.skipped ? { skipped: true as const } : {}) } : { ok: false, reason: out.reason, ...(out.detail ? { detail: out.detail } : {}) }));
 }
 
 /**
@@ -1653,8 +1656,8 @@ async function driveJobMac(wc: WebContents, signal: AbortSignal, job: DriveJob, 
   if ('stop' in planned) return { ok: false, reason: planned.stop };
   try {
     const out = await macWriteRegions({
-      signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
-      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed }),
+      signal, skip: skipCheck.signal, device: job.device, expect: job.expect, regions: planned.regions, changed: planned.changed, minSize: driveJobMinBytes(job), helperPath: writerPath(RAWDISK), ...(what ? { what } : {}),
+      onProgress: (p) => sendProgress(wc, { stage: p.stage, bytes: p.bytes, total: p.total, speed: p.speed, ...(p.skippable ? { skippable: true as const } : {}) }),
     });
     return await ended(out, job.device);
   } finally {
@@ -1815,6 +1818,7 @@ ipcMain.handle('report:save-log', async (_e, f: Partial<ReportFacts>): Promise<{
   }
 });
 
+ipcMain.handle('job:skip-check', () => { skipCheck.abort(); });
 ipcMain.handle('job:cancel', () => { job?.abort(); });
 
 // --- control by an AI assistant or the command line (docs/dev/ai-control.md) ----------
@@ -2164,9 +2168,9 @@ function uiMode(): 'simple' | 'advanced' {
 
 ipcMain.handle('settings:get', () => {
   const s = loadSettings();
-  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
+  return { updateCheck: s.updateCheck, appChannel: s.appChannel, firmwareChannel: s.firmwareChannel, resetAfterMaskrom: s.resetAfterMaskrom, checkWrites: s.checkWrites, uiMode: uiMode(), lastUpdateCheck: s.lastUpdateCheck };
 });
-ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
+ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; checkWrites?: boolean; appChannel?: unknown; firmwareChannel?: unknown; resetAfterMaskrom?: boolean; uiMode?: unknown }) => {
   const s = loadSettings();
   saveSettings({
     ...s,
@@ -2176,6 +2180,7 @@ ipcMain.handle('settings:set', (_e, patch: { updateCheck?: boolean; appChannel?:
     ...(isChannel(patch.firmwareChannel) ? { firmwareChannel: patch.firmwareChannel } : {}),
     ...(patch.uiMode === 'simple' || patch.uiMode === 'advanced' ? { uiMode: patch.uiMode } : {}),
     ...(typeof patch.resetAfterMaskrom === 'boolean' ? { resetAfterMaskrom: patch.resetAfterMaskrom } : {}),
+    ...(typeof patch.checkWrites === 'boolean' ? { checkWrites: patch.checkWrites } : {}),
   });
 });
 ipcMain.handle('update:check', (_e, force: boolean) => checkForUpdate(force === true));
