@@ -72,12 +72,12 @@ describe('the catalog that carries it', () => {
   const now = () => new Date('2026-12-23T01:00:00Z');
 
   it('gives the list to the app, from an old catalog too', async () => {
-    expect(await releaseSource(net(catalog({ windowsMaskrom })), store(), { catalog: true, now }).windowsMaskrom()).toEqual(windowsMaskrom);
-    expect(await releaseSource(net(catalog({ windowsMaskrom })), store(), { catalog: true, now: () => new Date('2027-03-01T00:00:00Z') }).windowsMaskrom()).toEqual(windowsMaskrom);
+    expect((await releaseSource(net(catalog({ windowsMaskrom })), store(), { catalog: true, now }).gate()).windowsMaskrom).toEqual(windowsMaskrom);
+    expect((await releaseSource(net(catalog({ windowsMaskrom })), store(), { catalog: true, now: () => new Date('2027-03-01T00:00:00Z') }).gate()).windowsMaskrom).toEqual(windowsMaskrom);
   });
   it('gives nothing when it is missing or older than this list: the built-in list counts', async () => {
     for (const s of [releaseSource(net(null), store(), { catalog: true, now }), releaseSource(net(catalog({})), store(), { catalog: true, now }), releaseSource(net(catalog({ windowsMaskrom })), store(), { now })]) {
-      const raw = await s.windowsMaskrom();
+      const raw = (await s.gate()).windowsMaskrom;
       expect(raw).toBeUndefined();
       expect(windowsGate(raw, VERSION)).toEqual(BUILT_IN_GATE);
     }

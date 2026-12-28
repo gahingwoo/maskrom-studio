@@ -27,7 +27,7 @@ const CODES = {
   ADVANCED_MODE: { zh: ['应用处于高级模式，你只能在简单模式下帮忙。', ['请使用者点窗口顶部的“简单”。']] },
   UNKNOWN_BOARD: { zh: ['应用不认识这块开发板。', ['问板子上印着什么，和 list_boards 对照。不在列表里就如实说这个应用做不了，不要拿相近的板子代替。']] },
   TASK_NOT_OFFERED: { zh: ['这块开发板没有这个任务。', ['在 list_boards 里看它有哪些任务。']] },
-  OFF_HERE: { zh: ['这台电脑暂时不能对这块开发板做这件事。装了这个应用的 Mac 或 Linux 电脑可以。', ['在使用者下载或连接任何东西之前，用一条消息说清两点：这台电脑不行，Mac 或 Linux 电脑可以。', '没有绕过的办法，也不要让使用者等新版本。']],
+  OFF_HERE: { zh: ['这台电脑暂时不能对这块开发板做这件事，原因和现在能做什么在 details 里。', ['在使用者下载或连接任何东西之前，用一条消息说清 details 里的内容：什么不行，现在可以怎么做。', '没有绕过的办法。']],
     match: /^This is not available over MaskROM on Windows/ },
   UNKNOWN_IMAGE: { zh: ['没有这个 Armbian 映像。', ['调用 list_releases。']] },
   DRIVE_NEEDED: { zh: ['需要选择一张 SD 卡或一个硬盘。', ['请使用者把卡插进电脑，调用 list_drives，由使用者说是哪一个。']] },

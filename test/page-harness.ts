@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import type { ImagerApi, Releases, WindowsChoice } from '../src/shared/ipc';
 import { windowsVersion } from '../src/shared/windows-version';
-import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
+import { BUILT_IN_FEATURES } from '../src/shared/features';
 import type { Lines, SerialState } from '../src/shared/serial';
 import { WOA_BOARDS } from '../src/woa/boards';
 import { featuresFromRelease } from './page-features';
@@ -25,7 +25,7 @@ export const releases = (): Releases => ({
     boards: Object.fromEntries(WOA_BOARDS.filter((b) => b.firmwareStorage).map((b) => [b.id, { file: `${b.id}.img`, size: 32 << 20 }])), sdcard: { tspi3m: { file: 'sd.img', size: 32 << 20 }, cm5io: { file: 'sd.img', size: 32 << 20 } } },
   winpe: { tag: '0.8.1', url: null, file: 'winpe.img.xz', size: 3e8, tier: tier('0.8.1') as never, tools: { file: 'tools.zip', size: 2e6, everyBoard: false }, drivers: { file: 'drivers.zip', size: 8e7 } },
   boardUefi: Object.fromEntries(WOA_BOARDS.filter((b) => b.otherUefi).map((b) => [b.id, { project: b.otherUefi!.project, tag: 'v1', url: null, file: 'fw.img', size: 16 << 20 }])),
-  driverReleases: [], charsiu: null, driversNeeded: true, problems: [], windowsGate: BUILT_IN_GATE,
+  driverReleases: [], charsiu: null, driversNeeded: true, problems: [], gate: BUILT_IN_FEATURES,
   lists: { firmware: { failed: false, saved: null, fault: null }, winpe: { failed: false, saved: null, fault: null }, uefi: Object.fromEntries(WOA_BOARDS.filter((b) => b.otherUefi).map((b) => [b.id, { failed: false, saved: null, fault: null }])) },
 });
 export const windowsFile = (soc: WindowsChoice['soc'] = 'RK3576'): WindowsChoice => ({

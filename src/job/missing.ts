@@ -4,9 +4,9 @@
 
 import { formatBytes } from '../shared/format';
 import { isLocalImage } from '../shared/ipc';
-import { maskromOff } from '../shared/maskrom-host';
-import type { Facts } from './facts';
-import { m, type Msg, type Text } from './say';
+import { here, type Facts } from './facts';
+import { offWords } from './off';
+import { m, type Text } from './say';
 import type { Choices, StepId, World } from './types';
 
 export type MissingId = 'board' | 'task' | 'off' | 'lists' | 'disk' | 'sd-drive' | 'fresh-firmware' | 'emmc-refused' | 'no-windows' | 'other-firmware' | 'winpe' | 'drivers'
@@ -39,18 +39,6 @@ const STOPS: Record<MissingId, { simple: 'next' | 'start'; advanced: 'next' | 's
   drivers: { simple: 'start', advanced: 'start' }, 'picker-time': { simple: 'start', advanced: 'start' }, 'boot-settings': { simple: 'start', advanced: 'start' }, mtd: { simple: 'start', advanced: 'start' }, tick: { simple: 'start', advanced: 'start' },
 };
 export const stopsNext = (x: Missing, mode: Choices['mode']): boolean => STOPS[x.id][mode] === 'next';
-
-/** Which words say why the MaskROM part is off on this computer. */
-export function offNote(f: Facts, w: World): string {
-  // Built on this computer is off, but the board may install it itself: said instead of naming other systems.
-  const stagedOpen = !!f.board && !maskromOff(w.platform, 'windows-emmc', f.board.id, w.rockusb?.test, f.gate.open);
-  // The ROCK 4D's Armbian card: only the part on the board is off, the card alone can be written.
-  return !f.closed && f.keepSd ? 'maskrom.off.card' : f.closed ? 'maskrom.closed' : f.fn === 'windows-built' && stagedOpen ? 'maskrom.off.built' : 'maskrom.off';
-}
-export function offText(f: Facts, w: World): Msg {
-  const note = offNote(f, w);
-  return w.rockusb || note === 'maskrom.off.card' ? m(note, { board: f.board?.name ?? '' }) : m('maskrom.off.arm');
-}
 
 /** The choice needs a release list that is not there; the app tries again by itself. */
 function listsMissing(f: Facts, c: Choices): boolean {
@@ -89,7 +77,7 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
     add(c.factory?.refuse, 'factory-refused', 'file', 'factory-file', m('why.restore.factory'));
   };
 
-  add(f.off, 'off', 'connect', null, offText(f, w));
+  if (f.may && f.what && f.off) add(true, 'off', 'connect', null, offWords(f.what, board, f.may, here(w), f).title);
   add(listsMissing(f, c), 'lists', 'task', 'list-retry', m('list.why'));
 
   if (task === 'windows') {

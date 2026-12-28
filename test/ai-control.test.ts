@@ -19,11 +19,10 @@ import { runCli } from '../src/ai/cli';
 import { codeOf, ERROR_CODES, explain } from '../src/ai/codes';
 import { asData, cleanText, clientName, lineReader, MAX_CALLS_A_MINUTE, MAX_REQUEST, proofText } from '../src/ai/protocol';
 import { argumentProblem, inputSchema, tool, TOOLS } from '../src/ai/tools';
-import { driveId, namedDrives, openHere, taskFacts } from '../src/ai/board-tasks';
+import { driveId, namedDrives, taskState, taskFacts } from '../src/ai/board-tasks';
 import { GUIDE, guideIn } from '../src/ai/guide';
 import { woaBoard } from '../src/woa/boards';
 import { SIMPLE_BOARDS, simpleTasks } from '../src/woa/simple-mode';
-import { BUILT_IN_GATE } from '../src/shared/maskrom-host';
 import type { Target } from '../src/shared/targets';
 import { tempDir } from './temp';
 
@@ -718,11 +717,11 @@ describe('texts and tables', () => {
     const rock = woaBoard('rock4d')!;
     expect(taskFacts(rock, 'armbian')).toEqual({ fn: 'armbian-keep', storage: 'drive', needs: ['drive'] });
     expect(taskFacts(rock, 'windows')).toEqual({ fn: null, storage: 'drive', needs: ['windows_file', 'drive'] });
-    expect(openHere(b, taskFacts(b, 'windows')!, 'win32', { test: null }, BUILT_IN_GATE)).toBe(true);
-    expect(openHere(b, taskFacts(b, 'upgrade')!, 'win32', { test: null }, BUILT_IN_GATE)).toBe(false);
-    expect(openHere(b, taskFacts(b, 'windows')!, 'win32', null, BUILT_IN_GATE)).toBe(false);
-    expect(openHere(rock, taskFacts(rock, 'windows')!, 'win32', null, BUILT_IN_GATE)).toBe(true);
-    expect(openHere(b, taskFacts(b, 'upgrade')!, 'linux', null, BUILT_IN_GATE)).toBe(true);
+    expect(taskState(b, taskFacts(b, 'windows')!, { platform: 'win32', rockusb: { test: null } }).state === 'open').toBe(true);
+    expect(taskState(b, taskFacts(b, 'upgrade')!, { platform: 'win32', rockusb: { test: null } }).state === 'open').toBe(false);
+    expect(taskState(b, taskFacts(b, 'windows')!, { platform: 'win32', rockusb: null }).state === 'open').toBe(false);
+    expect(taskState(rock, taskFacts(rock, 'windows')!, { platform: 'win32', rockusb: null }).state === 'open').toBe(true);
+    expect(taskState(b, taskFacts(b, 'upgrade')!, { platform: 'linux', rockusb: null }).state === 'open').toBe(true);
   });
 
   it('names cards and USB drives only, and another card is another id', () => {

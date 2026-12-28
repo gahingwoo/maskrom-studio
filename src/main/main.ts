@@ -48,7 +48,8 @@ import { addToClient, listClients } from './ai-clients';
 import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
-import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
+import { feature, featureGate, featureProblems, FEATURE_IDS, type Here, type RawGate } from '../shared/features';
+import { MASKROM_OFF, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { boardShowsDisk, serveUsbDisk } from './usb-disk';
 import { driveNow, ejectDrive, runProgram, type DriveDeps } from './usb-drive';
@@ -302,18 +303,31 @@ if (FAKE_RELEASES) {
 
 const releaseStoreFile = releaseStore(join(app.getPath('userData'), 'release-lists.json'));
 /** What the catalog last closed, for a start without it: a fault does not end when the network does. What it opened is not kept. */
-const GATE_KEY = `${CATALOG_URL}#windowsMaskrom`;
+const GATE_KEY = `${CATALOG_URL}#features`;
 let gate = (() => {
   let raw: unknown;
-  try { raw = JSON.parse(releaseStoreFile.get(GATE_KEY)?.text ?? 'null'); } catch { /* as if there were none */ }
-  return windowsGate({ closed: (raw as { closed?: unknown } | null)?.closed }, app.getVersion());
+  try {
+    // 0.5.1 kept catalog/windows-maskrom.json alone, under another name.
+    const own = releaseStoreFile.get(GATE_KEY)?.text, before = releaseStoreFile.get(`${CATALOG_URL}#windowsMaskrom`)?.text;
+    raw = own ? JSON.parse(own) : before ? { windowsMaskrom: JSON.parse(before) } : null;
+  } catch { /* as if there were none */ }
+  return featureGate(raw, app.getVersion(), true);
 })();
+/** For developers and testers: a file as catalog/features.json, used in place of the published one (docs/dev/features.md). */
+const FEATURES_FILE = process.env.MASKROM_STUDIO_FEATURES;
 async function readGate(source: ReleaseSource): Promise<void> {
-  const raw = FAKE_RELEASES ? JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null') as unknown : await source.windowsMaskrom();
-  if (!raw || typeof raw !== 'object') return;
-  gate = windowsGate(raw, app.getVersion());
-  if (!FAKE_RELEASES) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+  let raw: RawGate = FAKE_RELEASES ? { windowsMaskrom: JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null'), features: JSON.parse(process.env.WOA_IMAGER_FAKE_FEATURES ?? 'null') } : await source.gate();
+  if (!FAKE_RELEASES && (raw.windowsMaskrom || raw.features)) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
+  if (FEATURES_FILE) {
+    try {
+      const features = JSON.parse(readFileSync(FEATURES_FILE, 'utf8')) as unknown;
+      for (const x of featureProblems(features)) console.log(`MASKROM_STUDIO_FEATURES: ${x}`);
+      raw = { ...raw, features };
+    } catch (e) { console.log(`MASKROM_STUDIO_FEATURES: ${(e as Error).message}`); }
+  }
+  if (raw.windowsMaskrom || raw.features) gate = featureGate(raw, app.getVersion());
 }
+const hereNow = (): Here => ({ platform: shownPlatform(), rockusb: shownPlatform() === 'win32' && ROCKUSB ? { test: ROCKUSB_TEST } : null, gate });
 
 const NOT_ASKED: ListState = { failed: false, saved: null, fault: null };
 /** Where each list came from at its last load. */
@@ -454,7 +468,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
     driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
-    windowsGate: gate,
+    gate,
     lists,
   };
 }
@@ -2091,15 +2105,14 @@ ipcMain.handle('usbdrive:show', async (_e, token: unknown, path: unknown) => {
   return await shell.openPath(path as string) === '';
 });
 
-/** The job is open on this computer, by the same list as the page's, and the loader is its board's (shared/maskrom-host.ts). */
+/** The job is open on this computer, by the same question as the page's, and the loader is its board's (shared/features.ts). */
 function jobOpen(name: string, job: unknown): boolean {
-  if (shownPlatform() !== 'win32') return true;
-  if (!ROCKUSB) return false;
+  if (shownPlatform() === 'win32' && !ROCKUSB) return false;
   if (ROCKUSB_TEST === 'dev') return true;
   const j = job as { board?: unknown; fn?: unknown } | undefined;
   const board = WOA_BOARDS.find((b) => b.id === j?.board);
-  const fn = MASKROM_FUNCTIONS.find((f) => f === j?.fn);
-  return !!board && !!fn && board.loader === name && !maskromOff('win32', fn, board.id, ROCKUSB_TEST, gate.open);
+  const fn = FEATURE_IDS.find((f) => f === j?.fn), s = board && fn ? feature(fn, board.id, hereNow()).state : null;
+  return shownPlatform() === 'win32' ? s === 'open' && board!.loader === name : s !== 'closed' && s !== 'hidden';
 }
 
 ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
@@ -2112,7 +2125,7 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
     loaderGiven = true;
     // jobOpen has found the board on Windows; elsewhere Loader mode is open for all.
     const board = WOA_BOARDS.find((b) => b.id === (job as { board?: unknown } | undefined)?.board);
-    const loaderMode = shownPlatform() !== 'win32' || (board ? !maskromOff('win32', 'loader-mode', board.id, ROCKUSB_TEST, gate.open) : ROCKUSB_TEST === 'dev');
+    const loaderMode = shownPlatform() !== 'win32' || (board ? feature('loader-mode', board.id, hereNow()).state === 'open' : ROCKUSB_TEST === 'dev');
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}`, loaderMode };
   } catch (err) {
     return { error: String((err as Error).message ?? err) };

@@ -2,16 +2,21 @@
 // shows the ones a person without a serial cable needs; the rest are shown in
 // Advanced mode.
 
-import { maskromOff } from '../shared/maskrom-host';
-import { driveBoard } from '../usbdisk/drive';
-import { armbianKeepsFirmware, armbianTargets } from '../woa/armbian-alone';
-import { firmwareTargets, hasUefi, hasWindows, type WoaBoard } from '../woa/boards';
+import { feature, shown, type FeatureId } from '../shared/features';
+import { firmwareTargets, type WoaBoard } from '../woa/boards';
 import { simpleBoards, simpleTasks, type SimpleTask } from '../woa/simple-mode';
-import { facts } from './facts';
+import { facts, here } from './facts';
 import type { Choices, Task, World } from './types';
 
 /** As Simple mode shows them. */
 const ORDER: SimpleTask[] = ['windows', 'armbian', 'uefi', 'uefi-keep', 'upgrade', 'factory', 'usb-drive', 'factory-card'];
+
+/** The features a task stands for: it is there while one of them is. */
+const FEATURE_OF: Record<Task, FeatureId[]> = {
+  windows: ['windows-emmc', 'windows-built', 'windows-drive', 'windows-armbian'], stick: ['winpe-stick'], uefi: ['firmware'], 'uefi-keep': ['firmware-keep'], upgrade: ['upgrade'], 'uefi-sd': ['firmware-card'],
+  settings: ['settings'], 'usb-drive': ['usb-drive'], partitions: ['partitions'], armbian: ['armbian', 'armbian-keep', 'armbian-card'], 'add-armbian': ['add-armbian'], factory: ['factory'], 'factory-card': ['factory-card'],
+};
+const TRIED: FeatureId[] = ['factory', 'partitions', 'add-armbian'];
 
 export interface Offer { task: Task; on: boolean }
 
@@ -19,28 +24,26 @@ export function offered(c: Choices, w: World): Offer[] {
   const f = facts(c, w);
   const b = f.board;
   if (!b) return [];
-  // A test build does not show what nobody may try yet.
-  const shown = (fn: 'factory' | 'partitions' | 'add-armbian') => !(w.rockusb?.test === 'build' && maskromOff(w.platform, fn, b.id, 'build', f.gate.open));
-  const factory = !!b.emmc && !!b.factoryPage && shown('factory');
+  /** One of these is there for the person: open, or closed and saying why. A test build does not show what nobody may try yet. */
+  const has = (...ids: FeatureId[]) => ids.some((id) => { const s = feature(id, b.id, here(w)); return shown(s) && !(w.rockusb?.test === 'build' && s.state === 'closed' && TRIED.includes(id)); });
   if (!f.advanced && !simpleBoards(w.releases).includes(b.id)) return [];
-  if (!f.advanced) return ORDER.filter((x) => simpleTasks(b).includes(x) && (x !== 'factory' || factory)).map((task) => ({ task, on: task === 'windows' ? !f.otherMissing : task !== 'usb-drive' || f.driveOpen }));
+  if (!f.advanced) return ORDER.filter((x) => simpleTasks(b).includes(x) && has(...FEATURE_OF[x])).map((task) => ({ task, on: task === 'windows' ? !f.otherMissing : task !== 'usb-drive' || f.driveOpen }));
   const cable = !f.onBoard;
-  const list: Array<[Task, boolean, boolean]> = [
-    ['windows', hasWindows(b), !(f.onBoard && !b.emmc) && !f.otherMissing],
-    ['stick', hasUefi(b) && !!b.emmc, cable],
-    ...firmwareTargets(b).map((x): [Task, boolean, boolean] => [x.id as Task, true, true]),
-    ['upgrade', b.firmwareStorage === 'emmc', cable],
-    ['uefi-sd', hasUefi(b) && !!f.cardFirmware, cable],
-    ['settings', hasUefi(b), cable],
-    ['usb-drive', driveBoard(b.id), cable && f.driveOpen],
-    ['partitions', shown('partitions'), cable],
-    ['armbian', armbianTargets(b).length > 0, cable],
-    // Both on one eMMC, and the firmware starts Armbian from its slot: the TaishanPi 3M.
-    ['add-armbian', b.hybrid === 'one-emmc' && armbianKeepsFirmware(b) && shown('add-armbian'), cable],
-    ['factory', factory, cable],
-    ['factory-card', armbianTargets(b).length > 0 && !!b.factoryCard, cable],
+  const list: Array<[Task, boolean]> = [
+    ['windows', !(f.onBoard && !b.emmc) && !f.otherMissing],
+    ['stick', cable],
+    ...firmwareTargets(b).map((x): [Task, boolean] => [x.id as Task, true]),
+    ['upgrade', cable],
+    ...(f.cardFirmware ? [['uefi-sd', cable] as [Task, boolean]] : []),
+    ['settings', cable],
+    ['usb-drive', cable && f.driveOpen],
+    ['partitions', cable],
+    ['armbian', cable],
+    ['add-armbian', cable],
+    ['factory', cable],
+    ['factory-card', cable],
   ];
-  return list.filter(([, there]) => there).map(([task, , on]) => ({ task, on }));
+  return list.filter(([task]) => has(...FEATURE_OF[task])).map(([task, on]) => ({ task, on }));
 }
 
 /** The task is one of the board's in this mode; `now`: and can be chosen now. */

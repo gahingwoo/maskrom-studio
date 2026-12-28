@@ -11,6 +11,7 @@
 // gives out no loader and starts no helper. The release catalog can open more
 // and close again what is open (windowsGate). A test build opens
 // TEST_BUILD_OPEN; MASKROM_STUDIO_ROCKUSB_TEST=1, for developers, all of it.
+// The question itself is shared/features.ts feature(), which takes this in.
 // What does not use MaskROM (cards, drives, downloads, Windows built onto a
 // drive) is not touched.
 
@@ -74,7 +75,7 @@ export function maskromOff(platform: string, fn: MaskromFunction, board: BoardId
   return !open[fn].includes(board) && !(test === 'build' && TEST_BUILD_OPEN[fn].includes(board));
 }
 
-export interface Closed { fn: MaskromFunction; board: BoardId; /** For the page, as plain text. */ reason: { en: string; 'zh-CN': string } | null }
+export interface Closed { fn: MaskromFunction; board: BoardId; /** For the page, as plain text. */ reason: { en: string; 'zh-CN': string } | null; /** The first version that has it. */ fixedIn?: string }
 /** `open`: what is open now, all in all; `closed`: what the catalog closed, and why. */
 export interface WindowsGate { open: Open; closed: Closed[] }
 
@@ -88,7 +89,7 @@ const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
 
 /** One line without control or direction characters, not longer than MAX_REASON. */
-const oneLine = (x: unknown): string => (typeof x === 'string' ? [...x.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, MAX_REASON).join('') : '');
+export const oneLine = (x: unknown): string => (typeof x === 'string' ? [...x.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, MAX_REASON).join('') : '');
 
 /**
  * What the catalog says (catalog/windows-maskrom.json) on top of WINDOWS_OPEN, which is the minimum:
@@ -103,7 +104,7 @@ export function windowsGate(raw: unknown, version: string): WindowsGate {
     if (!isFunction(c.function) || !isBoard(c.board)) return [];
     if (typeof c.fixedIn === 'string' && VERSION.test(c.fixedIn) && compareVersions(version, c.fixedIn) >= 0) return [];
     const en = oneLine(record(c.reason).en), zh = oneLine(record(c.reason)['zh-CN']);
-    return [{ fn: c.function, board: c.board, reason: en || zh ? { en: en || zh, 'zh-CN': zh || en } : null }];
+    return [{ fn: c.function, board: c.board, reason: en || zh ? { en: en || zh, 'zh-CN': zh || en } : null, ...(typeof c.fixedIn === 'string' && VERSION.test(c.fixedIn) ? { fixedIn: c.fixedIn } : {}) }];
   });
   const more = record(r.open);
   const open = Object.fromEntries(MASKROM_FUNCTIONS.map((fn) => {

@@ -19,6 +19,8 @@ on:
       - src/woa/armbian-restore.ts
       - src/woa/boards.ts
       - src/shared/maskrom-host.ts
+      - src/shared/features.ts
+      - catalog/features.json
       - catalog/windows-maskrom.json
 
 concurrency:

@@ -1,7 +1,8 @@
 // What the preload script exposes to the page as window.imager.
 import type { DriveNow, Ejected } from '../main/usb-drive';
 import type { InstallAudit } from '../woa/install-audit';
-import type { MaskromFunction, TestMode, WindowsGate } from './maskrom-host';
+import type { FeatureGate } from './features';
+import type { MaskromFunction, TestMode } from './maskrom-host';
 import type { ListFault } from '../woa/release-source';
 import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
@@ -61,8 +62,8 @@ export interface Releases {
   /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
   driversNeeded?: boolean;
   problems: string[];
-  /** What is open over MaskROM on Windows: the built-in list with what the catalog says. */
-  windowsGate: WindowsGate;
+  /** What the catalog switches on and off, for shared/features.ts feature(). */
+  gate: FeatureGate;
   /** Whether each list is GitHub's, a saved copy, or missing: "not loaded" is never "not supported". */
   lists: { firmware: ListState; winpe: ListState;
     /** UEFI firmware from other projects, by board. */

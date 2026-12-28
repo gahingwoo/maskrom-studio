@@ -28,6 +28,10 @@ async function make() {
   const windowsMaskrom = JSON.parse(readFileSync('catalog/windows-maskrom.json', 'utf8'));
   const wrong = app.gateProblems(windowsMaskrom);
   if (wrong.length) throw new Error(`catalog/windows-maskrom.json: ${wrong.join('; ')}`);
+  // The features that are switched on and off, for every system; it goes before the file above.
+  const features = JSON.parse(readFileSync('catalog/features.json', 'utf8'));
+  const bad = app.featureProblems(features);
+  if (bad.length) throw new Error(`catalog/features.json: ${bad.join('; ')}`);
   const lists = {};
   const files = {};
   const fetchFn = async (url) => {
@@ -88,7 +92,7 @@ async function make() {
   if (gone.length) throw new Error(`files that are not there:\n  ${gone.join('\n  ')}`);
   console.log(`${Object.keys(lists).length} repositories, ${Object.values(lists).flat().length} releases, ${urls.length} files, all there; ${Object.keys(files).length} small files`);
   const armbianPrereleases = await armbian();
-  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files, windowsMaskrom, ...(armbianPrereleases ? { armbianPrereleases } : {}) };
+  return { format: app.CATALOG_FORMAT, made: new Date().toISOString(), lists, files, features, windowsMaskrom, ...(armbianPrereleases ? { armbianPrereleases } : {}) };
 }
 
 /** The pre-releases of Armbian with images for our boards; null, and the app asks GitHub itself, when they cannot be read: that must not hold up the rest. */
