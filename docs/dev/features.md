@@ -87,6 +87,34 @@ board without an eMMC is refused before anything is written.
 Without the catalog. "on, not Windows": Linux and macOS computers only.
 
 <!-- features -->
+| Feature | tspi3m | cm5io | rock4d | tspi1m | tspi4m | opi5pro |
+|---|---|---|---|---|---|---|
+| `windows-emmc` | on | on, not Windows |  | on, not Windows | on, not Windows | on, not Windows |
+| `windows-built` | on, not Windows | on, not Windows |  |  |  |  |
+| `windows-drive` | on | on | on |  |  |  |
+| `windows-armbian` | on, not Windows | on, not Windows | on, not Windows |  |  |  |
+| `add-armbian` | on, not Windows |  |  |  |  |  |
+| `winpe-stick` | on | on |  |  |  |  |
+| `firmware` | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows |
+| `firmware-keep` | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows |
+| `upgrade` | on, not Windows | on, not Windows |  |  |  |  |
+| `settings` | on, not Windows | on, not Windows | on, not Windows |  |  |  |
+| `firmware-card` | on | on | on |  |  |  |
+| `armbian` | on, not Windows | on, not Windows |  | on, not Windows | on, not Windows | on, not Windows |
+| `armbian-keep` | on | on, not Windows | on, not Windows |  |  |  |
+| `armbian-card` | on | on | on | on | on |  |
+| `factory` | on, not Windows | on, not Windows |  | on, not Windows | on, not Windows |  |
+| `factory-card` |  | on |  | on | on |  |
+| `partitions` | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows |
+| `usb-drive` | on, not Windows | on, not Windows |  | on, not Windows | on, not Windows |  |
+| `usb-write` | on |  |  |  |  |  |
+| `loader-mode` | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows |
+
+| Feature of the app | Built in |
+|---|---|
+| `skip-check` | on |
+| `repair-windows` | on |
+| `other-boards` | off |
 <!-- /features -->
 
 ## Still asked in another way

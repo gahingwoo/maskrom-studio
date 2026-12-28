@@ -8,7 +8,7 @@ import type { HelperMessage } from '../src/helper/write-helper';
 import { headSum, keepHead } from '../src/shared/head-sum';
 import { checkOrder, cutAtHead, HEAD_BYTES, inHead } from '../src/shared/verify';
 import { writeOverUsb } from '../src/usbdisk/flow';
-import { diskOver } from '../src/usbdisk/frames';
+import type { Disk } from '../src/usbdisk/frames';
 import { parseInfo } from '../src/usbdisk/contract';
 import { bytesSource } from '../src/woa/pieces';
 import type { Region } from '../src/woa/stage-layout';
@@ -72,12 +72,13 @@ describe('the board as a USB disk', () => {
   const BYTES = 64 * MIB;
   const run = async (o: { skip: boolean; click?: boolean; spoil?: number }) => {
     const d = new FakeDisk({ board: 'tspi4m', bytes: BYTES }), log: string[] = [], offered: number[] = [], skip = { on: o.skip };
-    d.onWrite = (_n, at) => { if (o.spoil !== undefined && at <= o.spoil) queueMicrotask(() => { d.data[o.spoil!] ^= 1; }); return undefined; };
-    const helper = d.helper();
+    const disk: Disk = {
+      write: async (at, x) => { d.data.set(x, at); if (o.spoil !== undefined && o.spoil >= at && o.spoil < at + x.length) d.data[o.spoil] ^= 1; },
+      read: async (at, n) => d.data.slice(at, at + n), flush: async () => {}, end: async (w) => { d.ended = w; },
+    };
     const r = await writeOverUsb({ request: { token: TOKEN, boardId: 'tspi4m', storage: 'emmc', wholeDisk: false }, diskBytes: BYTES, boot: [{ start: 34 * S, end: 18432 * S }],
       regions: [region(20000, 100000 - 20000, 7, 'Windows'), region(0, 34, 1, 'table'), region(BYTES / S - 33, 33, 2, 'backup table')] }, {
-      open: async () => { const disk = diskOver(helper); await helper.ask(new Uint8Array([0])).catch(() => {}); return { disk: { ...disk, write: (at, x) => { d.data.set(x, at); d.onWrite?.(0, at); d.order.push(at); return Promise.resolve(); },
-        read: async (at, n) => d.data.slice(at, at + n), flush: async () => {}, end: async (w) => { d.ended = w; } } as never, info: parseInfo(infoBlock({ board: 'tspi4m', bytes: BYTES, token: TOKEN, link: 5000, flags: 11, protect: [{ start: 34 * S, end: 18432 * S }] }))!, close: () => {} }; },
+      open: async () => ({ disk, info: parseInfo(infoBlock({ board: 'tspi4m', bytes: BYTES, token: TOKEN, link: 5000, flags: 11, protect: [{ start: 34 * S, end: 18432 * S }] }))!, close: () => {} }),
       log: (l) => log.push(l), tell: () => {}, hooks: { stage: () => {}, log: (l) => log.push(l), skip, progress: (done, _total, may) => { if (may) { offered.push(done); if (o.click) skip.on = true; } } },
     });
     return { r, d, log: log.join('\n'), offered };
@@ -107,7 +108,7 @@ describe('what is said before Start', () => {
   const c = (more: Partial<Choices>): Choices => ({ ...start('advanced'), board: 'tspi3m', task: 'armbian', armbianTo: 'drive', armbianBoot: 'replace', drive: '/dev/sdy', ...more });
   const said = (x: Choices, checkWrites?: boolean) => { const w = { ...world('usual', 'tspi3m'), ...(checkWrites === undefined ? {} : { checkWrites }) }; return JSON.stringify(question(x, w, facts(x, w))!.more); };
   it('names the short check when the setting or --no-check asks for it', () => {
-    expect(said(c({}))).toContain('cf.checked.full');
+    expect(said(c({}))).toContain('review.stick.checked');
     expect(said(c({}), false)).toContain('cf.checked.skip');
     expect(said(c({ skipCheck: true }))).toContain('cf.checked.skip');
   });

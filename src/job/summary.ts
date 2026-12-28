@@ -183,7 +183,7 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
       [m('review.hybrid.check'), f.fresh && f.hybridSdEmmc ? m('review.hybrid.check.fresh') : m('review.hybrid.check.value', { board: board.name })] as Row] : []),
     ...(f.staged ? [
       [m('review.written'), [m(emmc ? 'review.written.windows' : `review.written.windows.${dest}`, { size: c.windows ? formatBytes(c.windows.imageSize + 560e6) : '' }), f.onBoard || !emmc ? '' : m('review.written.maskrom')]] as Row,
-      [m('review.checked'), !emmc ? m('review.checked.disk') : f.onBoard ? m('review.checked.here') : checkedHow(c, f)] as Row,
+      [m('review.checked'), f.skipRest && (!emmc || f.onBoard) ? m('cf.checked.skip') : !emmc ? m('review.checked.disk') : f.onBoard ? m('review.checked.here') : checkedHow(c, f)] as Row,
       [m('review.then'), [m(emmc ? 'review.then.windows' : dest === 'board-nvme' ? 'review.then.windows.board-nvme' : 'review.then.windows.disk'), ...then]] as Row,
     ] : [
       [m('review.checked'), emmc ? checkedHow(c, f) : m('review.checked.host.disk')] as Row,
@@ -226,7 +226,7 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       ...(task === 'uefi-sd' ? featureRow : []),
       ...(f.keepOffered ? [[m('armbian.boot'), f.keep ? [m('armbian.boot.keep'), '. ', m('armbian.boot.keep.windows')] : m('armbian.boot.card')] as Row] : []),
       ...(f.keepSd ? [[m('review.hybrid.default'), m('review.keepSd.default')] as Row, [m('review.hybrid.check'), m('review.keepSd.check', { board: board.name })] as Row] : []),
-      erasedRow, [checked, m('review.stick.checked')],
+      erasedRow, [checked, m(f.skipRest ? 'cf.checked.skip' : 'review.stick.checked')],
       [then, f.keepSd ? m('review.keepSd.then') : task === 'factory-card' ? m(`sd.factory.${board.id}`) : m(`sd.boot.${board.sdBoot}.${task === 'armbian' ? 'armbian' : 'uefi'}`, { board: board.name })]];
     if (f.keep) return [
       [written, armbian('review.keep.written')],
@@ -241,7 +241,7 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       [written, task === 'armbian' ? armbian('review.restore.written.armbian') : factory('review.restore.written.factory', { n: p?.partitions.filter((x) => x.lba !== null).length ?? 0 })],
       erasedRow, [checked, checkedHow(c, f)], [then, m(task === 'armbian' ? 'review.restore.then.armbian' : 'review.restore.then.factory')]];
     if (task === 'stick') return [
-      [written, r?.winpe ? m('review.stick.written', { tag: r.winpe.tier.label, file: r.winpe.file }) : unavailable], erasedRow, [checked, m('review.stick.checked')]];
+      [written, r?.winpe ? m('review.stick.written', { tag: r.winpe.tier.label, file: r.winpe.file }) : unavailable], erasedRow, [checked, m(f.skipRest ? 'cf.checked.skip' : 'review.stick.checked')]];
     if (board.otherUefi) return [
       [m('review.firmware'), f.other ? `${f.other.project} ${f.other.tag}, ${f.other.file}` : f.firmwareFile ? `${f.firmwareFile.file}, SHA-256 ${f.firmwareFile.sha256}` : f.fileAsked ? notChosen : unavailable],
       [written, task === 'uefi-keep' ? m(byLayout(board, 'review.fw.parts')) : m('review.fw.whole', { lba: 0 })],

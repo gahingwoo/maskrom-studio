@@ -138,7 +138,7 @@ describe('a board the app does not know', () => {
     expect(tasks('linux', BUILT_IN_FEATURES)).toEqual(['', '', '']);
     expect(tasks('linux', on)).toEqual(['partitions factory', 'partitions factory', 'partitions factory']);
     expect(tasks('linux', on, 'simple')).toEqual(['', '', '']);
-    expect(OTHER_BOARDS.flatMap((b) => FEATURE_IDS.filter((id) => ask(id, b.id, 'win32', on).state === 'open'))).toEqual(['repair-windows', 'other-boards', 'repair-windows', 'other-boards', 'repair-windows', 'other-boards']);
+    expect(OTHER_BOARDS.flatMap((b) => FEATURE_IDS.filter((id) => FEATURES[id].wired !== 'app' && ask(id, b.id, 'win32', on).state === 'open'))).toEqual([]);
   });
   it('is in no list of the boards the app knows, and has its words in both languages', () => {
     for (const b of OTHER_BOARDS) {

@@ -176,7 +176,7 @@ export function facts(c: Choices, w: World) {
 
   /** The person may skip the check behind the first 32 MiB (shared/verify.ts); `skipRest`: it is skipped from the start. */
   const maySkip = feature('skip-check', null, here(w)).state === 'open';
-  const readsAll = usbDisk || adds || driveTask || task === 'stick' || windowsToDrive || hybridSd;
+  const readsAll = usbDisk || adds || driveTask || task === 'stick' || windowsToDrive || hybridSd || (onBoard && task === 'windows');
   const skipRest = maySkip && readsAll && (c.skipCheck || w.checkWrites === false);
 
   return {
