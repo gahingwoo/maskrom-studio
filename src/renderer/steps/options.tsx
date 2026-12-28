@@ -27,7 +27,7 @@ import { DriveChoice } from '../usb-drive';
 import { languagesOf, useJobView } from '../use-job';
 import { PickFile } from '../pick-file';
 import { ArmbianCards, ArmbianFrom, Controls, ImageLine, KernelNote, LocalFacts, LocalNotes, unsigned } from './file';
-import { FactList, Hint, Looking, type StepProps } from './parts';
+import { FactList, Hint, Looking, OffHere, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
 
 const GB = (n: number) => `${(n / GiB).toFixed(1)} GB`;
@@ -108,6 +108,7 @@ function BothShort() {
           description={say({ spaced: m(f.onCard ? 's.systems.both.sd' : 's.systems.both.emmc', { board: b.name, where: m(`where.${simpleWindowsTarget(b, c.withArmbian && simpleHybrid(b)) ?? 'emmc'}`) }) })} />
         {f.hybridNoFirmware && <Hint id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: b.name, tag: f.firmwareTag })}</Hint>}
       </FormGroup>
+      <OffHere beside="both" />
       {f.hybrid && (
         <FormGroup fieldId="s-hybrid" role="radiogroup" label={t('s.armbian.label')}>
           <ArmbianCards chosen={c.hybridImage} onChoose={(id) => change({ hybridImage: id })} />
@@ -135,6 +136,7 @@ function BothFull() {
       <Checkbox id="hybrid-on" label={t(f.onCard ? 'hybrid.on.sd' : 'hybrid.on')} isChecked={c.withArmbian}
         description={f.kind === 'windows-and-sd' ? say({ spaced: m('hybrid.wsd.on.desc', { where }) }) : t(f.onCard ? 'hybrid.on.sd.desc' : 'hybrid.on.desc')}
         onChange={(_e, v) => change({ withArmbian: v, ...(v ? { hybridImage: null, sdDrive: null, hybridDefault: null } : {}) })} />
+      <OffHere beside="both" />
       {/* What the firmware must have, said before anything is chosen; the app checks it over MaskROM. */}
       {f.onCard && (
         <Alert isInline variant="warning" id="hybrid-firmware" title={t('hybrid.sd.fw.title')}>

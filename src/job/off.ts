@@ -14,14 +14,10 @@ export const featureName = (id: FeatureId): Text => ({ name: { en: FEATURES[id].
 
 export interface OffWords { title: Msg; /** Under the title, one paragraph each. */ lines: Text[] }
 
-/** The catalog's reason and the version that has it, without saying a version twice. */
-export function whyClosed(s: FeatureState): Text[] {
-  const w = s.works, version = w ? w.version : null;
-  return [
-    ...(s.reason ? [{ name: { en: s.reason.en, zh: s.reason['zh-CN'] } }] : []),
-    ...(w && version && !s.reason?.en.includes(version) ? [w.already ? m('off.from', { version }) : m('off.after', { version })] : []),
-  ];
-}
+const reasonOf = (s: FeatureState): Text => ({ name: { en: s.reason!.en, zh: s.reason!['zh-CN'] } });
+/** The version that has it, unless the reason names it already. */
+const versionOf = ({ works, reason }: FeatureState): Text[] => (!works || reason?.en.includes(works.version) ? []
+  : [works.already ? m('off.from', { version: works.version }) : m('off.after', { version: works.version })]);
 
 /** Of a job, or of a page that is one feature (`f` null). */
 export function offWords(id: FeatureId, b: WoaBoard | null, s: FeatureState, h: Here, f: Facts | null): OffWords {
@@ -41,11 +37,12 @@ export function offWords(id: FeatureId, b: WoaBoard | null, s: FeatureState, h: 
     : catalog ? m('maskrom.closed', vars)
       : id === 'windows-built' && is('windows-emmc') ? m('maskrom.off.built', vars) : m('maskrom.off', vars);
   return { title, lines: [
-    ...(catalog ? whyClosed(s) : []),
+    ...(catalog && s.reason ? [reasonOf(s)] : []),
     ...(instead ? [instead] : []),
+    ...(catalog ? versionOf(s) : []),
     ...(catalog && elsewhere ? [m('off.elsewhere')] : []),
     ...(b && s.by === 'windows' && f?.fn && onWebflash(f.fn, !!b.webflash) ? [m('maskrom.off.web')] : []),
-    ...(b && h.platform === 'win32' ? [m('maskrom.off.text')] : []),
+    ...(b && h.platform === 'win32' && !instead ? [m('maskrom.off.text')] : []),
   ] };
 }
 

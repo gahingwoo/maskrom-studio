@@ -89,6 +89,11 @@ jobs:
       - uses: ./.github/actions/loaders
       - run: npm run build
       - run: xvfb-run -a node scripts/run-e2e.mjs --shard ${{ matrix.shard }}/6
+        env: { EVIDENCE: evidence }
+      # Pages that only a running job shows, as the tests saw them.
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: "evidence-${{ matrix.shard }}", path: evidence/, if-no-files-found: ignore }
 
   screenshots:
     name: Screenshots

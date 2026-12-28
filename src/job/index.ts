@@ -34,7 +34,7 @@ export function job(c: Choices, w: World) {
 }
 
 export { facts, here, type Facts } from './facts';
-export { featureName, offLine, offWords, whyClosed, type OffWords } from './off';
+export { featureName, offLine, offWords, type OffWords } from './off';
 export { question, type Question } from './confirm';
 export type { BoardRead } from './board-read';
 export { say, m, type Msg, type Speaker, type Text } from './say';

@@ -34,11 +34,11 @@ const board = (J: JobView) => J.j.facts.board as WoaBoard;
 /** By the pages' ids in src/job/steps.ts. */
 const PAGES: Record<string, PageOf> = {
   's-board': { name: 's.step.board', lead: (_J, t) => t('s.board.lead'), steps: [BoardStep] },
-  's-what': { name: 's.step.what', lead: (J, t) => t('s.what.lead', { board: board(J).name }), steps: [HiddenChoices, TaskStep, Choices, OffHere, More] },
+  's-what': { name: 's.step.what', lead: (J, t) => t('s.what.lead', { board: board(J).name }), steps: [HiddenChoices, TaskStep, Choices, () => <OffHere beside="rest" />, More] },
   's-ready': { name: 's.step.ready', lead: ({ j: { facts: f } }, t) => t(f.fn === null ? 's.ready.lead.drive' : f.listFrom !== null ? 's.ready.lead.both' : 's.ready.lead'), steps: [DrivesStep, ConnectStep, ErasedNote] },
   's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [HiddenChoices, ConfirmStep] },
   board: { name: 'step.board', lead: (_J, t) => t('board.lead'), steps: [BoardStep] },
-  task: { name: 'step.task', lead: (J, t) => t('task.lead', { board: board(J).name }), steps: [TaskStep, ({ amount }) => (useJobView().c.task === 'windows' ? <PlaceStep amount={amount} /> : null), DriveUse, OffHere] },
+  task: { name: 'step.task', lead: (J, t) => t('task.lead', { board: board(J).name }), steps: [TaskStep, ({ amount }) => (useJobView().c.task === 'windows' ? <PlaceStep amount={amount} /> : null), DriveUse, () => <OffHere beside="rest" />] },
   windows: { name: 'step.windows', lead: (J, t) => { const { soc, id } = board(J); return withHelp(t(id === 'opi5pro' ? 'win.lead.rk3588.opi5pro' : soc === 'RK3588' ? 'win.lead.rk3588' : maxBuild(soc) === null ? 'win.lead.armv81' : 'win.lead'), 'windowsVersion'); }, steps: [FileStep] },
   setup: { name: 'step.setup', lead: (_J, t) => t('setup.lead'), steps: [OptionsStep] },
   upgrade: { name: 'step.upgrade', lead: (_J, t) => withHelp(t('upgrade.lead'), 'uefi'), steps: [FileStep, OptionsStep] },
