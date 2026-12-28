@@ -6,7 +6,7 @@ import { hybridOnSd, WOA_BOARDS, woaBoard, type BoardId, type WoaBoard } from '.
 import { offered, pickBoard, pickTask, pickWindows, start, type Choices, type Mode, type Task } from '../../src/job';
 import { defaultLanguage, windowsZoneFor } from '../../src/shared/windows-intl';
 import { simpleOffers } from '../../src/woa/armbian-restore';
-import { armbianTargets } from '../../src/woa/armbian-alone';
+import { armbianKeepOffered, armbianTargets } from '../../src/woa/armbian-alone';
 import { NO_TRIM } from '../../src/woa/trim';
 import { factoryFile, FIRMWARE_FILE, offers, upgradeImage, windowsFile, world, type WorldId } from './worlds';
 
@@ -73,7 +73,7 @@ export function cases(): Case[] {
           add(b, 'the maker\'s kernel', { ...full, armbian: 'Resolute_vendor_gnome' });
           if (first === 'emmc') add(b, 'image too big', { ...full, armbian: 'Resolute_vendor_kde-plasma' });
           else add(b, 'card too small for a later image', { ...full, armbian: 'Resolute_vendor_kde-plasma', understood: false });
-          if (b.hybrid) {
+          if (armbianKeepOffered(b, first)) {
             add(b, 'own firmware', { ...full, armbianBoot: 'replace' });
             add(b, 'old firmware', full, 'old-firmware');
             add(b, 'no Armbian default', full, 'no-armbian-default');
@@ -127,7 +127,7 @@ export function cases(): Case[] {
           add(b, `and Armbian, ${dest}, no image`, { ...two, hybridImage: null, understood: false });
           add(b, `and Armbian, ${dest}, no list at boot`, { ...two, pickerSecs: '0' });
           add(b, `and Armbian, ${dest}, 99 s`, { ...two, pickerSecs: '99' });
-          if (dest === 'emmc') add(b, `and Armbian, ${dest}, firmware not written`, { ...two, freshFirmware: false });
+          if (dest === 'emmc' && b.firmwareStorage) add(b, `and Armbian, ${dest}, firmware not written`, { ...two, freshFirmware: false });
         }
       }
       add(b, 'and Armbian', { ...full, withArmbian: false }, 'old-firmware');
@@ -154,8 +154,8 @@ export function cases(): Case[] {
     add(b, 'wrong key', { ...full, sshKey: 'nonsense', understood: false });
     add(b, 'looks for updates', { ...full, skipUpdates: false });
     add(b, 'no SSH, own drivers', { ...full, ssh: false, drivers: { token: 'd', name: 'mine', files: 3, bytes: 1000, infs: 1 } });
-    if (b.hybrid) add(b, 'optional driver', { ...full, optionalDrivers: ['rkisp'] });
-    if (b.hybrid) add(b, 'older package', { ...full, driverRelease: '0.5.0' });
+    if (b.hybrid && b.firmwareStorage) add(b, 'optional driver', { ...full, optionalDrivers: ['rkisp'] });
+    if (b.hybrid && b.firmwareStorage) add(b, 'older package', { ...full, driverRelease: '0.5.0' });
     if (b.firmwareStorage === 'emmc') {
       add(b, 'firmware not written', { ...full, freshFirmware: false });
       add(b, 'settings reset', { ...full, freshKeepSettings: false });

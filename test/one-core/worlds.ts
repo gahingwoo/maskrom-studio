@@ -49,7 +49,7 @@ function releases(id: WorldId): Releases {
         optional: [{ dir: 'rkisp', what: 'Camera', boards: ['all'], builds: [22000, 99999] }], boards: ['all', 'tspi1m', 'tspi4m'] },
       { tag: '0.5.0', label: '0.5.0', kind: 'stable', commit: null, date: '2026-11-20', file: 'drivers-0.5.0.zip', size: 70000000, ranges: [], optional: [], boards: ['all'] }],
     boardUefi: missing || id === 'no-other' ? {} : { tspi1m: { project: 'quartz64_uefi', tag: 'v2.3-tspi1m.4', url: null, file: 'TAISHANPI-1M_EFI.img.gz', size: 1048576 },
-      tspi4m: { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, file: 'tspi-4m_UEFI_Release_v1.1.img', size: 9437184 } },
+      tspi4m: { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, file: 'tspi-4m_UEFI_Release_v1.1.img', size: 9437184, armbianOnce: id !== 'old-firmware' } },
     driversNeeded: true, problems: [],
     windowsGate: id === 'win-closed' ? { open: { ...BUILT_IN_GATE.open, 'windows-emmc': [] }, closed: [{ fn: 'windows-emmc', board: 'tspi3m', reason: { en: 'A fault.', 'zh-CN': '有问题。' } }] } : BUILT_IN_GATE,
     lists: { firmware: missing ? gone : fine, winpe: missing ? gone : fine, uefi: Object.fromEntries(others.map((b) => [b.id, missing ? gone : fine])) },
@@ -85,7 +85,7 @@ export function world(id: WorldId, board: BoardId | null): World {
     here: id.startsWith('here') && b?.firmwareStorage ? { rk3576: true, boardId: b.id, boardName: b.name, compatible: b.compatible, smbiosProduct: null,
       emmc: b.emmc ? { device: '/dev/mmcblk0', bytes: b.emmc.bytes, model: 'A3A561', mounts: [], id: null } : null,
       emmcRefusal: id === 'here-refused' ? 'The system runs from the eMMC.' : null, mtd: b.spi && id === 'here' ? [{ device: '/dev/mtd0', name: 'spi', bytes: b.spi.bytes }] : [], noMtdHelp: 'No MTD.' } : null,
-    settings: b?.firmwareStorage && id !== 'no-lists' ? { options: id === 'no-armbian-default' ? NO_ARMBIAN : OPTIONS, why: null, tag: '0.6.3', firmwareVersion: '0.6.3' }
+    settings: (b?.firmwareStorage || b?.id === 'tspi4m') && id !== 'no-lists' ? { options: id === 'no-armbian-default' ? NO_ARMBIAN : OPTIONS, why: null, tag: '0.6.3', firmwareVersion: '0.6.3' }
       : { options: null, why: settingOptions(undefined) as string, tag: null, firmwareVersion: null },
     offers: list, images: Object.fromEntries(list.map((o) => [o.id, image(o)])), drives: DRIVES,
   };

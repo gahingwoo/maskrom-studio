@@ -11,6 +11,11 @@ not the app): `docs/dev/img/hybrid/1-install-mode.png` to `6-confirm.png`.
   Armbian image's root partition at the end of the eMMC, its U-Boot FIT in
   the firmware slot at 0x10000, staging and Windows before it. The user
   picks the image (none preselected) and its size (slider, 24 GB default).
+- **Hybrid on one eMMC, JLCLab (LCKFB) TaishanPi 4M** (RK3588), both modes:
+  the same job behind another project's firmware, edk2-rk3588, which is on
+  the board already and is not written with it. Closed until the catalog
+  opens `windows-armbian` for `tspi4m`. See
+  [TaishanPi 4M](#taishanpi-4m) below.
 - **ROCK 4D: Windows on NVMe, Armbian on an SD card**, Advanced mode
   (`hybrid: 'nvme-and-sd'` in `src/woa/boards.ts`, `src/woa/armbian-once.ts`,
   `startHybridSd` in `use-run.ts`): one job, three steps. (1) Over MaskROM,
@@ -190,6 +195,73 @@ TaishanPi 3M eMMC, 62008590336 bytes (121110528 sectors):
 - CM5-IO eMMC (32 GB on the module tried) has no room for both: Armbian goes onto an SD card.
   Per board: `hybrid` in `src/woa/boards.ts` (`one-emmc`, `nvme-and-sd`,
   `windows-and-sd` or none).
+
+## TaishanPi 4M
+
+The facts are edk2-rk3588's at v1.1-tspi4m.3: `ArmbianOnce.h`,
+`ArmbianOnceLib.c`, `ArmbianPlan.h`, `ArmbianOnce.c`,
+`DefaultBoot.c`, `BootSettingsFormSet.h`, `RK3588Base.dsc.inc`.
+
+64 GB eMMC, 62008590336 bytes (121110528 sectors), Armbian with 24 GB:
+
+    0..33               GPT (written last)
+    64..2046            idblock (DDR init, SPL), not written
+    2047 (0x7FF)        ArmbianOnce request, not written
+    2048..131071        "uboot", entry 1, made longer (the whole image's ends at 18431):
+                          2048..           firmware FIT, not written
+                          15872..16255     UEFI settings: only the default system and the list
+                          65536..98303     place for Armbian's U-Boot (0x10000, 0x8000 sectors)
+    131072..70776831    Windows: ESP 260 MiB, MSR 16 MiB, NTFS (staging at its end during the install)
+    70776832..121108479 Armbian root file system, type B921B045, legacy BIOS bootable
+    121110495..         backup GPT
+
+- **Why "uboot" is made longer.** The firmware lists "Armbian (U-Boot)" and
+  copies a U-Boot only while no partition lies over 0x10000..0x17FFF but the
+  one that starts at 0x800 (`ArmbianOnceSlotIsFree`). Its own whole image has
+  "uboot" at 2048..18431, and Windows alone starts at 32768, over that place.
+  Longer, the place belongs to the firmware's entry, diskpart finds no free
+  space before Windows, and Windows starts at 131072 as on the TaishanPi 3M.
+  A "uboot" of 64 MiB (woa-rockchip's own deploy, to 133119) stays, and Windows
+  starts at 133120.
+- **What goes by the partition.** WinPE compares partition 1's start and size
+  with `fw_offset` and `fw_size`, which are the new table's. "Keep the
+  partition table" needs "uboot" at 2048 as entry 1. Its end only has to
+  lie past the image and the settings.
+- **Windows alone** keeps its layout, also on a board that is installed anew
+  from both: there "uboot" stays long.
+- **Room.** Without /Compact Windows needs 20 GiB while the image is staged. On
+  64 GB there are 57.7 GiB after the firmware. With 24 GiB for Armbian and an
+  install image of 5.5 GB about 28 GiB are left for it, with 25 GiB, the most
+  Armbian can have (Windows keeps 32 GiB), about 27. An image up to about 11 GB
+  fits the largest share. 32 GB is refused: 29 GiB are left after the firmware.
+- **Armbian's images** (26.11.0-trunk.181, vendor 6.1.172, all four): GPT with
+  one ext4 root partition from sector 32768, mainline U-Boot v2026.10, its FIT
+  at sector 16384, 1434872 bytes (2803 sectors), the same bytes in all four.
+  Root partitions: trixie minimal 2.08 GiB, resolute minimal 2.05, GNOME 5.49,
+  KDE Plasma 6.56. `/aliases` in its device tree: `mmc0` is the SD card
+  (fe2c0000), `mmc1` the eMMC (fe2e0000), as the firmware needs them.
+- **Default system.** `DefaultBootOs` and `OsPickerTimeout` (UINT8,
+  NV+BS+RT, `gRK3588DxeFormSetGuid` 10f41c33-a468-42cd-85ee-7043213f73a3) at
+  sector 15872, by the release's FEATURES.json (`src/woa/rk3588-boot.ts`). The
+  board has no build stamp to compare: the variables are made on the word of the
+  SPL's `ArmbianOnce/1`, since every release with it has them. With
+  `BootStyle` at Normal the list never shows, so a time asked for sets it
+  back. `DefaultArmbianDrive` (NV+BS, 6b57d6bf-5d25-4798-863a-86b9d464a5ba)
+  is set to 2, the eMMC, where it names another drive.
+- **Different from the RK3576**: FIT at 0x800 (0x4000 there), request at 0x7FF
+  (0x3FFF), settings at 15872 (43648) and past the image's end, the tag searched
+  in sectors 64..2047 (the first MiB from 64), an entry for every drive with an
+  Armbian, each with a command that looks at that drive only
+  (`ArmbianCommand/1`, from v1.1-tspi4m.3 on; before it one entry, and U-Boot
+  takes the eMMC first), menu Boot Settings > Default System. The same:
+  the place at 0x10000, the record's format, target 2.
+- **Healing itself**: when Armbian is started the firmware compares the place with
+  `/usr/lib/linux-u-boot-*/u-boot-rockchip.bin` in the root file system and
+  copies it when it differs; without that file it uses what is in the place.
+- **Not there**: Armbian alone with this firmware kept (`armbianSlot`) and adding
+  Armbian to an installed Windows. An installed Windows starts at 32768 and lies
+  over the place at 0x10000, so there is nowhere to put the U-Boot without
+  moving Windows.
 
 ## Decided, not built
 

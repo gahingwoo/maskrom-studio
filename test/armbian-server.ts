@@ -93,10 +93,10 @@ export async function signed(path: string): Promise<{ asc: string; key: { finger
 }
 
 /** Serves one offer, "Trixie_vendor_minimal". The first download breaks off in the middle. Every request is noted in `asked`. */
-export async function armbianServer(path: string, s: { asc: string; sha256: string }): Promise<{ base: string; asked: string[]; server: Server }> {
-  const board = ARMBIAN_RESTORE.tspi3m!;
+export async function armbianServer(path: string, s: { asc: string; sha256: string }, id: 'tspi3m' | 'tspi4m' = 'tspi3m'): Promise<{ base: string; asked: string[]; server: Server }> {
+  const board = ARMBIAN_RESTORE[id]!;
   const redirect = armbianRedirect(board, 'Trixie_vendor_minimal');
-  const file = 'Armbian_community_26.11.0-trunk.137_Lckfb-taishanpi-3m_trixie_vendor_6.1.172_minimal.img.xz';
+  const file = `Armbian_community_26.11.0-trunk.137_${board.slug.replace(/^l/, 'L')}_trixie_vendor_6.1.172_minimal.img.xz`;
   const size = statSync(path).size;
   const asked: string[] = [];
   let cut = false;

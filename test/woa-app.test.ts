@@ -70,7 +70,7 @@ describe('boards (edk2-webflash data)', () => {
     const b = woaBoard('tspi4m')!;
     expect(hasUefi(b)).toBe(false);
     expect(b.otherUefi).toEqual({ project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', asset: 'tspi-4m_UEFI_Release_*.img', layout: 'rk3588', assetExclude: ['-from-lba34'], device: 'tspi-4m' });
-    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.npu]).toEqual([null, null, null, false, false]);
+    expect([b.webflash, b.firmwareAsset, b.hybrid, b.armbianSlot, b.npu]).toEqual([null, null, 'one-emmc', false, false]);
     expect(maskromSteps(b).steps.join(' ')).toMatch(/OTG.*MSK.*RST/);
     // Never taken for the board the app runs on.
     expect(boardFromIds(['lckfb,tspi-4m', 'rockchip,rk3588'], 'TaishanPi 4M')).toBeNull();

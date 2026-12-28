@@ -13,3 +13,4 @@ build-res/
 shots/
 web-dist/
 .wrangler/
+e2e-shots/

@@ -55,6 +55,17 @@ was seen. Procedure: [hardware-test](hardware-test.md).
   (RKCP0D40 at 0xFE2E0000); wmic lists `uboot` as partition 1; the driver
   package installs rknpu below 26100 and rknpumcdm from 26100, wp-dwcmshc
   for the SD card; the firmware and its settings survive; OOBE reached.
+- **TaishanPi 4M, Windows and Armbian on one eMMC** (edk2-rk3588 v1.1-tspi4m.3,
+  an Armbian image of armbian/community with vendor 6.1, 64 GB), with the
+  feature switched on for the run: the check of the SPL passes; WinPE takes
+  partition 1 of 2048..131071 as the firmware's and puts the ESP at 131072;
+  Windows grows up to Armbian and not further; the list of systems shows Windows
+  and "Armbian (eMMC)", with the default and the time chosen in the app; Armbian
+  starts from the eMMC, its first start grows the root file system and leaves
+  the partition table alone; Windows starts again after it; Windows setup is not
+  interrupted by Armbian as the default; "keep the partition table" afterwards
+  keeps both; Windows alone over both makes Windows the default. CI: the pages
+  and every write in scripts/electron-tspi4m-dual-e2e.mjs.
 
 - **TaishanPi 1M Windows on the eMMC** (quartz64_uefi v2.3-tspi1m.4 and
   woa-rockchip 0.7.0 or later): the staged WinPE boots from the eMMC behind the

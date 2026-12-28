@@ -89,6 +89,12 @@ jobs:
       - uses: ./.github/actions/loaders
       - run: npm run build
       - run: xvfb-run -a node scripts/run-e2e.mjs --shard ${{ matrix.shard }}/6
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: e2e-shots-${{ matrix.shard }}
+          path: e2e-shots/
+          if-no-files-found: ignore
 
   screenshots:
     name: Screenshots

@@ -179,6 +179,8 @@ jobs:
       - name: Windows and Armbian on the eMMC of a TaishanPi 3M as from a Windows PC (Rockusb helper simulated), inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ROOT_MIB=512 xvfb-run -a node scripts/electron-windows-dual-boot-e2e.mjs
+      - name: Windows and Armbian on the TaishanPi 4M's eMMC, simulated board
+        run: SHOTS=shots/tspi4m-dual xvfb-run -a node scripts/electron-tspi4m-dual-e2e.mjs
       - name: Every job's script again through the Windows way (simulated driver, no WebUSB), inside Electron
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
