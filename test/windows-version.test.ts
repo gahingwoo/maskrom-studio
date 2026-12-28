@@ -1,10 +1,11 @@
+import { labelProblem } from '../src/woa/windows-layout';
 // Which Windows releases the app installs, what each lacks on these boards,
 // and how that decides the targets, the notes, the driver list and the
 // staging files (shared/windows-version.ts).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { familyOfBuild, NEWEST_BUILD, OLDEST_BUILD, versionIni, versionLabel, versionNotes, WINDOWS_VERSIONS, windowsVersion } from '../src/shared/windows-version';
+import { familyOfBuild, NEWEST_BUILD, OLDEST_BUILD, versionIni, versionLabel, versionNotes, WINDOWS_VERSIONS, windowsVersion, scriptEdition } from '../src/shared/windows-version';
 import { checkEdition } from '../src/woa/wim';
 import { boardDrivers, parseManifest } from '../src/woa/driver-package';
 import { woaBoard } from '../src/woa/boards';
@@ -109,4 +110,27 @@ describe('where to get Windows', () => {
 
 it('says what 24H2 needs also for a version that came through the main process', () => {
   for (const build of [26100, 26300]) expect(versionNotes(structuredClone(windowsVersion(build, 'RK3588')), ['emmc'])).toContain('ver.note.armv81');
+});
+
+describe('the edition in the installer on the board, whose console shows plain letters only', () => {
+  const of = (name: string, editionId = '', build: number | null = 22631) => scriptEdition({ name, editionId, build });
+  it('keeps an English name, and puts the English one in place of any other', () => {
+    expect(of('Windows 11 Pro', 'Professional')).toBe('Windows 11 Pro');
+    expect(of('Windows 11 专业版', 'Professional')).toBe('Windows 11 Pro');
+    expect(of('Windows 11 家庭中文版', 'CoreCountrySpecific')).toBe('Windows 11 Home China');
+    expect(of('Windows 11 专业版 N', 'ProfessionalN')).toBe('Windows 11 Pro N');
+    expect(of('Windows 11 企业版', 'Enterprise')).toBe('Windows 11 Enterprise');
+    expect(of('Windows 11 Entreprise LTSC évaluation', 'EnterpriseS')).toBe('Windows 11 Enterprise LTSC');
+    expect(of('Windows 10 專業版', 'Professional', 19045)).toBe('Windows 10 Pro');
+    // One this list does not have is named by its id; without an id Windows alone is named.
+    expect(of('Windows 11 某版', 'NewEdition')).toBe('Windows 11 NewEdition');
+    expect(of('Windows 11 某版')).toBe('Windows 11');
+  });
+  it('goes into every job that makes the script, and nothing else from the image or the person that is not plain', () => {
+    const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+    for (const f of ['main/main.ts', 'renderer/use-run.ts']) { expect(src(f)).toContain('edition: scriptEdition(ed),'); expect(src(f)).not.toContain('edition: ed.name,'); }
+    // The image's name in the script is one of these two, never the name of the file that was chosen.
+    expect(src('main/windows-image.ts').match(/imageName = [^;]+;/g)!.every((x) => !/path\)?;$|basename/.test(x))).toBe(true);
+    expect(labelProblem('数据')).not.toBeNull();
+  });
 });

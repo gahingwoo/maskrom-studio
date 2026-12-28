@@ -16,6 +16,7 @@ import type { Cause } from '../usbdisk/fallback';
 import { FALLBACK } from '../usbdisk/fallback';
 import type { BootChoice } from '../woa/boot-choice';
 import type { JobOutcome } from '../woa/before-write';
+import { scriptEdition } from '../shared/windows-version';
 import { driveBoard } from '../usbdisk/drive';
 import type { BoardId, DriveTarget, WoaBoard } from '../woa/boards';
 import type { InstallAudit } from '../woa/install-audit';
@@ -153,7 +154,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     if (r.ok) {
       let text: string | undefined;
       let few = false;
-      if ('usb' in r && r.usb && 'speed' in r.usb) text = t('skipped' in r.usb && r.usb.skipped ? 'usb.done.skipped' : 'usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
+      if ('usb' in r && r.usb && 'speed' in r.usb) text = t((r.usb as { skipped?: boolean }).skipped ? 'usb.done.skipped' : 'usb.done', { size: formatBytes(r.usb.bytes), speed: formatBytes(r.usb.speed) }) + (r.usb.restarts ? '' : ` ${t('usb.restart')}`);
       else if ('checks' in r && r.checks) {
         const c = r.checks, c_ = J.c;
         const head = c.headBytes ? `${t('result.samples.head', { size: formatBytes(c.headBytes) })} ` : '';
@@ -371,7 +372,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       kind: 'stage', boardId: b.id, appVersion: api.version, spotCheck: true, resetAfter: true, setup, extras,
       winpe: { url: s.winpe.url, size: s.winpe.size },
       image: { url: s.image.url, size: s.image.size, extents: windows!.extents, name: windows!.imageName, imageSize: windows!.imageSize,
-        sha256: hash.sha256, index: ed.index, edition: ed.name, build: ed.build ?? 0 },
+        sha256: hash.sha256, index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0 },
       ...(hybridEmmc && s.armbian ? { armbian: { url: s.armbian.url, size: s.armbian.size, partitionBytes: armbianBytes, label: hybridChoice?.file ?? s.armbian.name } } : {}),
       // With the firmware written here the default system goes into its settings; else the board's (hybridEmmc).
       // SDIO Wi-Fi is set the same way on every install of those boards.

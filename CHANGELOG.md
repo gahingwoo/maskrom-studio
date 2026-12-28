@@ -35,6 +35,8 @@ Fixed:
   languages one after the other.
 - Repair Windows on the board: the logs of the first start were missing from the
   saved file.
+- The installer on the board showed question marks in place of the edition's name
+  for a Windows file in Chinese and other languages. It now shows the English name.
 - An assistant and the command line said that Windows and Armbian together could
   be installed from a Windows PC where the app itself had it switched off.
 

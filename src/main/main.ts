@@ -77,7 +77,7 @@ import { driverStamp, DRIVERS_STAMP, type PackageSelection, type SelectOptions }
 import { mirrorUrl } from '../woa/driver-firmware';
 import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
 import type { InstallAudit } from '../woa/install-audit';
-import { type Soc } from '../shared/windows-version';
+import { scriptEdition, type Soc } from '../shared/windows-version';
 import { FEATURE_KEYS, parseFeatures } from '../woa/firmware-features';
 import { firmwareRelease, FIRMWARE_REPO, loadDriverReleases, loadFirmwareFeatures, noReleaseYet, otherUefiRelease, releaseAsset, releaseSums, tierRelease, TOOLS_REPO, toolsForEveryBoard, toolsRelease, WINPE_REPO, winpeRelease, type ReleaseAsset, type FirmwareRelease, type GithubRelease, type OtherUefiRelease, type WinpeRelease } from '../woa/releases';
 import { CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_PATH, charsiuFromRelease, chooseCharsiu, type CharsiuInstaller } from '../woa/charsiu-desktop';
@@ -1552,7 +1552,7 @@ ipcMain.handle('woa:host-build', (e, req: HostBuildRequest) => exclusive(async (
         target: req.target, mode: req.target === 'emmc' ? 'vhd' : 'disk',
         ...(req.target === 'emmc' ? { vhdPath, vhdBytes: board.emmc!.bytes } : { diskNumber, diskBytes, drive: req.drive! }),
         source: img.container === 'iso' ? { path: img.path, kind: 'iso', inner: `sources\\${img.imageName}` } : { path: img.path, kind: 'wim', inner: '' },
-        index: ed.index, edition: ed.name, build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
+        index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, winpe: winpeSrc, setup: req.setup, extras, appVersion: app.getVersion(),
         compact: !board.uncompressedWindows,
       });
     } finally {
@@ -1710,7 +1710,7 @@ async function writeBoard(wc: WebContents, signal: AbortSignal, req: BoardJobReq
       bj = { kind: 'stage-disk', target: req.target, device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: await packed(extras),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
+          index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else if (req.kind === 'stage') {
       const img = windowsImages.get(req.windowsToken);
@@ -1727,7 +1727,7 @@ async function writeBoard(wc: WebContents, signal: AbortSignal, req: BoardJobReq
       bj = { kind: 'stage', device: req.device, expect: req.drive, boardId: req.boardId, winpe: pe.path, appVersion: app.getVersion(),
         setup: req.setup, extras: await packed(extras),
         image: { path: img.path, extents: img.extents, name: img.imageName, size: img.imageSize, sha256: img.sha256,
-          index: ed.index, edition: ed.name, build: ed.build ?? 0, mark: img.mark } };
+          index: ed.index, edition: scriptEdition(ed), build: ed.build ?? 0, mark: img.mark } };
       total = img.imageSize + pe.size;
     } else {
       const path = await firmwareFile(wc, req.boardId, signal);
