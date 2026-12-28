@@ -1,9 +1,11 @@
 {
-  "open": { "windows-armbian": ["tspi3m"], "armbian": ["tspi4m"] },
+  "open": { "windows-armbian": ["tspi3m"], "armbian": ["tspi4m"], "windows-emmc": ["tspi4m"] },
   "closed": [
     { "function": "windows-armbian", "board": "tspi3m", "fixedIn": "0.5.1",
       "reason": { "en": "Windows and Armbian together need Maskrom Studio 0.5.1 or later.", "zh-CN": "同时安装 Windows 和 Armbian 需要 Maskrom Studio 0.5.1 或更新的版本。" } },
     { "function": "armbian", "board": "tspi4m", "fixedIn": "0.5.1",
-      "reason": { "en": "Armbian on this board from a Windows PC needs Maskrom Studio 0.5.1 or later.", "zh-CN": "在 Windows 电脑上给这块板写 Armbian 需要 Maskrom Studio 0.5.1 或更新的版本。" } }
+      "reason": { "en": "Armbian on this board from a Windows PC needs Maskrom Studio 0.5.1 or later.", "zh-CN": "在 Windows 电脑上给这块板写 Armbian 需要 Maskrom Studio 0.5.1 或更新的版本。" } },
+    { "function": "windows-emmc", "board": "tspi4m", "fixedIn": "0.5.1",
+      "reason": { "en": "Windows on this board from a Windows PC needs Maskrom Studio 0.5.1 or later.", "zh-CN": "在 Windows 电脑上给这块板装 Windows 需要 Maskrom Studio 0.5.1 或更新的版本。" } }
   ]
 }
