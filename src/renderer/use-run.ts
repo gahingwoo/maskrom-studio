@@ -16,6 +16,7 @@ import type { Cause } from '../usbdisk/fallback';
 import { FALLBACK } from '../usbdisk/fallback';
 import type { BootChoice } from '../woa/boot-choice';
 import type { JobOutcome } from '../woa/before-write';
+import { driveBoard } from '../usbdisk/drive';
 import type { BoardId, DriveTarget, WoaBoard } from '../woa/boards';
 import type { InstallAudit } from '../woa/install-audit';
 import type { RegionStage } from '../woa/maskrom-regions';
@@ -163,7 +164,9 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     if (r.ok) update((x) => ({ ...x, ...(r.audit ? { audit: r.audit } : {}), ...(r.missing ? { missing: r.missing } : {}) }));
   };
 
-  const STAGE_NEXT = ['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k));
+  // What helps when the first start hangs: the firmware's own switch, else the page for repairs where the board can show its storage.
+  const STUCK = board?.soc === 'RK3576' ? [t('next.stuck.rk3576')] : board && driveBoard(board.id) ? [t('next.stuck')] : [];
+  const STAGE_NEXT = [...['next.stage.1', 'next.stage.2', 'next.stage.3', 'next.stage.4'].map((k) => t(k)), ...STUCK];
 
   /** Ends the run when Stop was pressed; true then. */
   const stopHere = (): boolean => {
@@ -292,7 +295,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
           : job.kind === 'whole' ? t('result.restore.armbian') : job.kind === 'armbian-keep' ? t('result.armbianKeep')
           : job.kind === 'add-armbian' ? t('add.done') : job.kind === 'factory' ? t('result.restore.factory') : t('result.firmware'),
           wroteFresh ? [say(firmwareText(board!, { id: 'uefi' }, 'done')), t('s.fresh.next')]
-          : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT, ...(hybridEmmc && kernelNext.length ? [...kernelNext, keepNext(board!)] : [])] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc')]
+          : job.kind === 'stage' ? [...byHand, ...STAGE_NEXT, ...(hybridEmmc && kernelNext.length ? [...kernelNext, keepNext(board!)] : [])] : job.kind === 'vhd' ? [...byHand, t('next.hostEmmc'), ...STUCK]
           : job.kind === 'add-armbian' ? [t('add.next.1'), ...(kernelNext.length ? [...kernelNext, keepNext(board!)] : []), t('add.next.2')]
           : job.kind === 'armbian-keep' ? [t('next.armbianKeep.1'), t('next.armbianKeep.2'), ...kernelNext, t('next.armbianKeep.3')]
           : job.kind === 'whole' && kernelNext.length ? [t('s.after.armbian'), ...kernelNext] : undefined);
@@ -418,7 +421,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
         noteAudit(r);
         setStage('build', { percent: 100, note: t('run.written') });
-        if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot')] }); return; }
+        if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot'), ...STUCK] }); return; }
         servedTokens.current.push(r.vhd!.token);
         await startMaskrom((s) => ({ kind: 'vhd', boardId: board.id, vhd: { url: r.vhd!.url, size: r.vhd!.size }, spotCheck: true, resetAfter: true, ...(wifiValues && bootChoice ? { boot: bootChoice } : {}), ...freshJob(s) }), freshPrep(board), null);
         return;
@@ -427,7 +430,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       noteAudit(r);
       finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
-        ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name }))
+        ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name })).concat(STUCK)
         : [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
       return;
     }
@@ -613,7 +616,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     await stageWindows(b, async () => {
       if (stopHere()) return;
       const a = await writeArmbianSd(b);
-      finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), ...kernelNext, keepNext(b), t('next.stage.4')]));
+      finish(resultOf(a, t('result.hybridSd.emmc'), [t('next.stage.1'), t('next.stage.2'), t('next.stage.3'), t('next.hybridSd.card'), t('next.hybridSd.armbian'), ...kernelNext, keepNext(b), t('next.stage.4'), ...STUCK]));
     });
   };
 

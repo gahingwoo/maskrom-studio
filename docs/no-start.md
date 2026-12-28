@@ -9,7 +9,7 @@ Find the picture you see, then read that part.
 | Black screen, no text | Right after the app finished writing | 1 |
 | Black window with white text | The board installs Windows | 1 |
 | Black screen, or the picture is small or lies on its side | Any time, with two screens or a DSI screen | 2 |
-| White screen, or black with only the mouse pointer, and nothing moves | The first set-up of Windows | 3 |
+| "Just a moment" that never ends, a white screen, or black with only the mouse pointer | The first set-up of Windows | 3 |
 | The board switched off by itself | Windows, TaishanPi 3M | 4 |
 | Windows restarts by itself one minute after the desktop came | The first desktop | 5 |
 | No Wi-Fi in the list | The first set-up or the first desktop | 6 |
@@ -25,7 +25,7 @@ Leave the power on in all of these.
 | The app writes the board | Nothing. The app shows the progress | The progress bar shows the time left |
 | The board restarts | Black, then the first text | About 2 minutes |
 | The board installs Windows (WinPE) | A black window with white text, one line for each step | 20 to 40 minutes on eMMC |
-| Windows starts for the first time | A logo and a turning circle. The screen goes black for a moment when Windows restarts | Wait. Do not unplug |
+| Windows starts for the first time | A logo, a turning circle and "Just a moment". The screen goes black for a moment when Windows restarts, which it does a few times | Several minutes. Do not unplug |
 | The first desktop | A window that finishes the work, then one restart by itself | A few minutes |
 
 If the install stops, the log stays on the screen. Restart the board and it installs again.
@@ -40,13 +40,16 @@ If the install stops, the log stays on the screen. Restart the board and it inst
 
 More: [no picture](troubleshooting.md#no-picture).
 
-## 3. White or black screen in the first set-up
+## 3. The first set-up hangs
 
-The screen is white, or black with only the mouse pointer, and nothing changes for more than 10 minutes.
+"Just a moment" stays for more than 20 minutes, or the screen is white or black for more than 10 minutes.
 
 1. Unplug the power once and plug it in again.
-2. Still the same: open **Help**, **Repair Windows on the board** in the app and switch **Graphics** off. [How to do it](repair-windows.md). Your files stay.
-3. A board that also has Armbian can start Armbian from the list instead.
+2. Still the same: switch the graphics driver off until the set-up is done. Your files stay. One of these:
+   - TaishanPi 3M, CM5-IO and ROCK 4D with firmware 0.7.0 or later: press Esc or F2 at the logo. Open **RK3576 Platform Configuration**, **ACPI / Device Tree**, set **Windows graphics driver** to **Off**, press F10, then Y, and restart.
+   - In the app: **Help**, **Repair Windows on the board**, switch **Graphics** off. [How to do it](repair-windows.md).
+3. After the first desktop switch it on again in the same place.
+4. A board that also has Armbian can start Armbian from the list instead.
 
 ## 4. The board switched off
 

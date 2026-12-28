@@ -19,7 +19,7 @@ import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
 import type { ArmbianChoice, Releases, Served, WindowsChoice } from '../shared/ipc';
-import { feature, shown, type FeatureGate, type FeatureId, type FeatureState, type Here } from '../shared/features';
+import { feature, shown as isShown, type FeatureGate, type FeatureId, type FeatureState, type Here } from '../shared/features';
 import { offLine, offWords, say as sayText } from '../job';
 import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
@@ -142,7 +142,7 @@ const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', se
 /** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
 const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
 /** Windows and Armbian in one request: where both go to the board's own storage. With a card for Armbian the person chooses on the page. */
-export const bothByAssistant = (b: WoaBoard, here: Here): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b) && shown(feature('windows-armbian', b.id, here));
+export const bothByAssistant = (b: WoaBoard, here: Here): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b) && isShown(feature('windows-armbian', b.id, here));
 
 const hereNow = (r: { gate: FeatureGate } | null | undefined): Here => ({ platform: api.platform, rockusb: api.rockusb ?? null, gate: r?.gate });
 
@@ -677,8 +677,8 @@ export function useAssistant(host: Host) {
         const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b, here) ? [x, BOTH] : [x]))
-            .filter((x) => shown(taskState(b, taskFacts(b, pageTask(x), keeps.get(id))!, here, x === BOTH)));
+          const all: AssistantTask[] = simpleTasks(b).flatMap((x): AssistantTask[] => (x === 'windows' && bothByAssistant(b, here) ? [x, BOTH] : [x]))
+            .filter((x) => isShown(taskState(b, taskFacts(b, pageTask(x), keeps.get(id))!, here, x === BOTH)));
           return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: (HINTS.looks as Partial<Record<BoardId, string>>)[id], tasks: all.map((x) => {
             const f = taskFacts(b, pageTask(x), keeps.get(id))!;
             const w = x === BOTH ? { ...h.taskWords(b, 'windows'), name: tt('s.what.both'), what: HINTS.both } : h.taskWords(b, x, keeps.get(id));
