@@ -715,8 +715,8 @@ describe('texts and tables', () => {
     expect(taskFacts(b, 'upgrade')).toMatchObject({ fn: 'upgrade' });
     expect(taskFacts(b, 'uefi')).toBeNull();
     const rock = woaBoard('rock4d')!;
-    expect(taskFacts(rock, 'armbian')).toEqual({ fn: 'armbian-keep', storage: 'drive', needs: ['drive'] });
-    expect(taskFacts(rock, 'windows')).toEqual({ fn: null, storage: 'drive', needs: ['windows_file', 'drive'] });
+    expect(taskFacts(rock, 'armbian')).toEqual({ fn: 'armbian-keep', what: 'armbian-keep', storage: 'drive', needs: ['drive'] });
+    expect(taskFacts(rock, 'windows')).toEqual({ fn: null, what: 'windows-drive', storage: 'drive', needs: ['windows_file', 'drive'] });
     expect(taskState(b, taskFacts(b, 'windows')!, { platform: 'win32', rockusb: { test: null } }).state === 'open').toBe(true);
     expect(taskState(b, taskFacts(b, 'upgrade')!, { platform: 'win32', rockusb: { test: null } }).state === 'open').toBe(false);
     expect(taskState(b, taskFacts(b, 'windows')!, { platform: 'win32', rockusb: null }).state === 'open').toBe(false);

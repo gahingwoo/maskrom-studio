@@ -2,10 +2,36 @@
 
 ## 0.5.2
 
+New:
+
+- A feature can be switched on or off without a new version of the app
+  ([features](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/dev/features.md)).
+  The app reads this at every start.
+
+Changed:
+
+- When something is switched off, the app says what it is, why, what you can do
+  now, and which version has it. With "Windows and Armbian" off, for example,
+  it says that "Windows only" can be installed.
+- After writing Windows, the last page says that the board still installs
+  Windows by itself, that it restarts a few times, and that "Just a moment" can
+  take several minutes.
+- What to do when Windows stays on "Just a moment" or a black screen: on the last
+  page and in
+  [The board does not start](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/no-start.md#3-the-first-set-up-hangs).
+- **Repair Windows on the board**, Save the logs: also the start entries, the
+  monitors, the memory size, the logs of the graphics driver, of the install and
+  of the start repair, and small crash files of the graphics driver. The serial
+  numbers of the monitors are taken out.
+
 Fixed:
 
 - The page Updates shows what is new in the language of the app only, not both
   languages one after the other.
+- Repair Windows on the board: the logs of the first start were missing from the
+  saved file.
+- An assistant and the command line said that Windows and Armbian together could
+  be installed from a Windows PC where the app itself had it switched off.
 
 ## 0.5.1
 

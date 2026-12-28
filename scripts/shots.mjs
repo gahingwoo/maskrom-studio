@@ -406,6 +406,39 @@ for (const [w, h, tag] of [[1100, 780, 'parts-d'], [720, 640, 'parts-m']]) {
 }
 rmSync('build/renderer/fake-partition-worker.js', { force: true });
 
+// What the catalog switches off and on (src/shared/features.ts): Windows and Armbian on a Windows PC, the repair page, and
+// the boards that are not in the list.
+const reason = { en: 'Armbian does not start after this install.', 'zh-CN': '这样安装后 Armbian 不能启动。' };
+const gate = { WOA_IMAGER_FAKE_GATE: JSON.stringify({ open: {}, closed: [{ function: 'windows-armbian', board: 'tspi3m', fixedIn: '9.0.0', reason }] }), WOA_IMAGER_SHOW_PLATFORM: 'win32' };
+const features = { WOA_IMAGER_FAKE_FEATURES: JSON.stringify({ features: [{ feature: 'other-boards', boards: 'all', on: true }, { feature: 'repair-windows', boards: 'all', on: false, maxVersion: '9.0.0', reason: { en: 'It can stop halfway.', 'zh-CN': '可能中途停止。' } }] }) };
+for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) {
+  await session('features-d', 1100, 780, theme, { ...base, ...gate, WOA_IMAGER_UI_MODE: 'simple' }, async (page, shot) => {
+    await page.click('#s-board-tspi3m');
+    await next(page);
+    await page.click('label[for="s-task-windows"]');
+    await page.click('#s-win');
+    await page.waitForSelector('#s-win-ok');
+    await page.click('label[for="s-systems-both"]');
+    await page.locator('.maskrom-off').scrollIntoViewIfNeeded();
+    await shot('23-off-both');
+  }, lang);
+  await session('features-d', 1100, 780, theme, { ...base, ...features }, async (page, shot) => {
+    await page.locator('#board-other-rk356x').scrollIntoViewIfNeeded();
+    await shot('24-other-boards');
+    await page.click('label[for="board-other-rk3588"]');
+    await next(page);
+    await page.waitForSelector('#task-factory');
+    await shot('25-other-tasks');
+    await page.click('label[for="task-factory"]');
+    await next(page);
+    await shot('26-other-factory');
+    await page.click('#help-toggle');
+    await page.click('#help-repair');
+    await page.waitForSelector('.maskrom-off');
+    await shot('27-repair-off');
+  }, lang);
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);

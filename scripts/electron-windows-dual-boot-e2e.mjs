@@ -173,6 +173,7 @@ async function runIt(page, end) {
   if (await erase.count() === 1) { asked = await page.evaluate(() => document.getElementById('confirm-window').textContent); note('the board answered'); await page.click('label[for="confirm-tick"]'); await erase.click(); }
   await page.waitForSelector('button:has-text("Done"), button:has-text("完成"), button:has-text("Try again"), button:has-text("重试")', { timeout: end });
   note('the run ended');
+  if (evidence) await page.screenshot({ path: join(evidence, `last-page-${sessions}.png`) }).catch(() => {});
   await page.click('.log button').catch(() => {});
   const log = appLog = await page.evaluate(() => document.querySelector('.log')?.textContent ?? '');
   return { asked, log, text: await body(page), done: await page.locator('button:has-text("Done"), button:has-text("完成")').count() === 1 };
