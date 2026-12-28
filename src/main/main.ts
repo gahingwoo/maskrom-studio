@@ -301,9 +301,10 @@ if (FAKE_RELEASES) {
   winpe = { tag: '0.1.1', url: null, problems: [], image: a('woa-rk3576-winpe-0.1.1.img.xz', 352252908) };
   otherUefi = { tspi1m: { project: 'quartz64_uefi', tag: 'v2.3-tspi1m.1', url: null, asset: a('TAISHANPI-1M_EFI.img.gz', 1048576) } };
   // The TaishanPi 4M has none unless a run asks for one, by the FEATURES.json it is to have.
-  if (process.env.WOA_IMAGER_FAKE_RK3588) {
+  const rk3588 = !app.isPackaged ? process.env.WOA_IMAGER_FAKE_RK3588 : undefined;
+  if (rk3588) {
     otherUefi.tspi4m = { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, asset: a('tspi-4m_UEFI_Release_v1.1-tspi4m.3.img', 6986240),
-      features: parseFeatures(readFileSync(process.env.WOA_IMAGER_FAKE_RK3588, 'utf8')).tspi4m ?? 'failed' };
+      features: parseFeatures(readFileSync(rk3588, 'utf8')).tspi4m ?? 'failed' };
   }
   firmwareTier = { asked: 'stable', used: 'stable', label: '0.4.1', commit: null };
   winpeTier = { asked: 'stable', used: 'stable', label: '0.1.1', commit: null };
