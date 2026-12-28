@@ -19,7 +19,8 @@ import { boardNames } from '../shared/board-name';
 import type { Lang } from '../shared/i18n';
 import { formatBytes, sizeWords } from '../shared/format';
 import type { ArmbianChoice, Releases, Served, WindowsChoice } from '../shared/ipc';
-import { BUILT_IN_GATE } from '../shared/maskrom-host';
+import { dualBootOpen } from '../shared/dual-boot';
+import { BUILT_IN_GATE, type TestMode, type WindowsGate } from '../shared/maskrom-host';
 import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
@@ -141,7 +142,7 @@ const boardFault = (state: string): ErrorCode | null => (({ none: 'NO_BOARD', se
 /** "E:", as Windows shows it to the person; elsewhere a place in the file system would tell the user's name. */
 const lettersOf = (x: Target): string[] => x.mountpoints.flatMap((m) => /^([A-Za-z]:)\\?$/.exec(m)?.[1].toUpperCase() ?? []);
 /** Windows and Armbian in one request: where both go to the board's own storage. With a card for Armbian the person chooses on the page. */
-export const bothByAssistant = (b: WoaBoard): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b);
+export const bothByAssistant = (b: WoaBoard, at: { test: TestMode; gate: WindowsGate }): boolean => b.hybrid === 'one-emmc' && simpleHybrid(b) && dualBootOpen(b.id, at);
 
 /** What a client may take back: its own, and one command what another command asked for. An assistant's is the assistant's. */
 const ownOf = (of: Client, by: Client): boolean => of.id === by.id || (of.role === 'cli' && by.role === 'cli');
@@ -295,7 +296,7 @@ export function useAssistant(host: Host) {
     if (!b || !SIMPLE_BOARDS.includes(b.id)) return no('UNKNOWN_BOARD');
     const both = c.task === BOTH, task = pageTask(c.task);
     // Where the second system needs a card of its own, the person chooses both on the page.
-    if (both && !bothByAssistant(b)) return no('TASK_NOT_OFFERED', asData('app', 'Windows and Armbian together are not planned from here for this board.'));
+    if (both && !bothByAssistant(b, { test: api.test ?? null, gate: h().releases?.windowsGate ?? BUILT_IN_GATE })) return no('TASK_NOT_OFFERED', asData('app', 'Windows and Armbian together are not planned from here for this board.'));
     const facts = taskFacts(b, task, task === 'armbian' ? await h().keepsFirmware(b) : true);
     if (!facts) return no('TASK_NOT_OFFERED');
     if (!openHere(b, facts, api.platform, api.rockusb ?? null, h().releases?.windowsGate ?? BUILT_IN_GATE)) return no('OFF_HERE');
@@ -670,7 +671,7 @@ export function useAssistant(host: Host) {
         const keeps = new Map(await Promise.all(SIMPLE_BOARDS.map(async (id) => [id, await h.keepsFirmware(woaBoard(id)!)] as const)));
         return yes({ boards: SIMPLE_BOARDS.map((id) => {
           const b = woaBoard(id)!;
-          const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b) ? [x, BOTH] : [x]));
+          const all: AssistantTask[] = simpleTasks(b).flatMap((x) => (x === 'windows' && bothByAssistant(b, { test: api.test ?? null, gate }) ? [x, BOTH] : [x]));
           return { id, name: boardNames(b.name, words.current.lang), chip: b.soc, looks: (HINTS.looks as Partial<Record<BoardId, string>>)[id], tasks: all.map((x) => {
             const f = taskFacts(b, pageTask(x), keeps.get(id))!;
             const w = x === BOTH ? { ...h.taskWords(b, 'windows'), name: tt('s.what.both'), what: HINTS.both } : h.taskWords(b, x, keeps.get(id));

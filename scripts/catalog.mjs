@@ -67,9 +67,10 @@ async function make() {
   for (const b of app.WOA_BOARDS) {
     if (!b.otherUefi) continue;
     const list = await (await fetchFn(`https://api.github.com/repos/${b.otherUefi.repo}/releases?per_page=50`)).json();
-    const r = await app.otherUefiRelease(list, b.otherUefi, (rel) => app.releaseSums(rel, b.otherUefi.repo, fetchFn));
+    const r = await app.otherUefiRelease(list, b.otherUefi, (rel) => app.releaseSums(rel, b.otherUefi.repo, fetchFn), { board: b.id, fetch: fetchFn });
     if (b.otherUefi.fromFile && r === app.noReleaseYet(b.otherUefi)) { console.log(`${b.id}: no release yet, its firmware is chosen as a file`); continue; }
     if (typeof r === 'string') throw new Error(r);
+    if (r.features === 'failed') throw new Error(`${r.project} ${r.tag}: its FEATURES.json cannot be read`);
     console.log(`${b.id}: ${r.project} ${r.tag}`);
   }
   // Nothing in it that is not there.

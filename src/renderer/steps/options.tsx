@@ -57,12 +57,14 @@ function PartsProblem() {
 function DefaultSystem() {
   const { t } = useI18n();
   const { c, j: { facts: f }, change } = useJobView(), can = !!f.boot?.armbian, sd = f.hybridSd ? '.sd' : '';
+  // edk2-rk3588 has its default system on another page of its menu.
+  const menu = f.board?.otherUefi ? '.other' : '';
   return (
     <FormGroup role="radiogroup" fieldId="hybrid-default" label={t('hybrid.default')} isRequired isStack>
       <Radio id="hybrid-default-windows" name="hybrid-default" label="Windows" isChecked={c.hybridDefault === 'windows'} onChange={() => change({ hybridDefault: 'windows' })} description={t(`hybrid.default.windows${sd}`)} />
       <Radio id="hybrid-default-armbian" name="hybrid-default" label="Armbian" isChecked={c.hybridDefault === 'armbian'} isDisabled={!can} onChange={() => change({ hybridDefault: 'armbian' })}
         description={t(f.keepUnknown ? 'list.wait' : can ? `hybrid.default.armbian.on${sd}` : 'hybrid.default.armbian')} />
-      <Hint variant={c.hybridDefault ? 'default' : 'warning'}>{t(!c.hybridDefault ? 'why.hybrid.default' : f.boot ? 'hybrid.default.help' : f.keepUnknown ? 'list.wait' : 'hybrid.default.help.none')}</Hint>
+      <Hint variant={c.hybridDefault ? 'default' : 'warning'}>{t(!c.hybridDefault ? 'why.hybrid.default' : f.boot ? `hybrid.default.help${menu}` : f.keepUnknown ? 'list.wait' : `hybrid.default.help.none${menu}`)}</Hint>
     </FormGroup>
   );
 }
@@ -106,7 +108,7 @@ function BothShort() {
         <Radio id="s-systems-windows" name="s-systems" label={t('s.systems.windows')} isChecked={!c.withArmbian} onChange={() => both(false)} />
         <Radio id="s-systems-both" name="s-systems" label={t('s.systems.both')} isChecked={f.hybrid} isDisabled={!f.hybridPossible} onChange={() => both(true)}
           description={say({ spaced: m(f.onCard ? 's.systems.both.sd' : 's.systems.both.emmc', { board: b.name, where: m(`where.${simpleWindowsTarget(b, c.withArmbian && simpleHybrid(b)) ?? 'emmc'}`) }) })} />
-        {f.hybridNoFirmware && <Hint id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: b.name, tag: f.firmwareTag })}</Hint>}
+        {f.hybridNoFirmware && <Hint id="s-hybrid-no-firmware">{t('hybrid.noFirmware', { board: b.name, ...f.hybridNoFirmware })}</Hint>}
       </FormGroup>
       {f.hybrid && (
         <FormGroup fieldId="s-hybrid" role="radiogroup" label={t('s.armbian.label')}>

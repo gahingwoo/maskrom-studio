@@ -5,6 +5,7 @@
 
 import { defaultDriverRelease, optionalFor, releasesForBoard, win10Notice } from '../shared/driver-releases';
 import { BUILT_IN_GATE, maskromFunction, maskromOff } from '../shared/maskrom-host';
+import { dualBootOpen } from '../shared/dual-boot';
 import type { ListState } from '../shared/ipc';
 import { usbMayWrite } from '../usbdisk/contract';
 import { driveOffered } from '../usbdisk/drive';
@@ -59,6 +60,9 @@ export function facts(c: Choices, w: World) {
   const otherUnknown = !!board?.otherUefi && !other && !fileAsked && (!releases || !!releases.lists.uefi[board.id]?.failed);
   const otherMissing = !!board?.otherUefi && !!releases && !other && !otherUnknown && !fileAsked;
   const options = w.settings?.options ?? null;
+  const gate = releases?.windowsGate ?? BUILT_IN_GATE;
+  /** The firmware can start Armbian from the eMMC or a card: as its own release says. */
+  const startsArmbian = board?.otherUefi ? other?.armbianOnce ?? null : has('armbianOnce');
 
   // Where it goes.
   const armbianTo: ArmbianTarget = board ? (armbianTargets(board).includes(c.armbianTo) ? c.armbianTo : armbianTargets(board)[0] ?? c.armbianTo) : c.armbianTo;
@@ -84,12 +88,12 @@ export function facts(c: Choices, w: World) {
   // Armbian beside Windows.
   const kind = board?.hybrid ?? null;
   const onCard = hybridOnSd(kind);
-  const hybridAsked = !!board && !!kind && !!ARMBIAN_RESTORE[board.id] && task === 'windows' && !onBoard && (advanced || simpleHybrid(board));
+  const hybridAsked = !!board && !!kind && !!ARMBIAN_RESTORE[board.id] && dualBootOpen(board.id, { test: w.test, gate }) && task === 'windows' && !onBoard && (advanced || simpleHybrid(board));
   const hybridFits = kind === 'one-emmc' ? staged && dest === 'emmc'
     : kind === 'windows-and-sd' ? (staged && dest === 'emmc') || dest === 'nvme'
       // Simple mode on the ROCK 4D: choosing both moves Windows from the board's drive to one in an enclosure.
       : dest === 'nvme' || (!advanced && dest === 'board-nvme');
-  const hybridPossible = hybridAsked && has('armbianOnce') !== false && hybridFits;
+  const hybridPossible = hybridAsked && startsArmbian !== false && hybridFits;
   const hybrid = hybridPossible && c.withArmbian;
   const hybridEmmc = hybrid && kind === 'one-emmc';
   const hybridSd = hybrid && onCard;
@@ -100,7 +104,7 @@ export function facts(c: Choices, w: World) {
   const boot = bootSupport(options);
   const pickerTimeout = parseTimeout(c.pickerSecs, boot);
   const keepOffered = task === 'armbian' && !!board && armbianKeepOffered(board, armbianTo) && !onBoard;
-  const keepUnknown = firmwareUnknown || w.settings === null;
+  const keepUnknown = firmwareUnknown || !!other?.unread || w.settings === null;
   const keepPossible = keepUnknown || (has('armbianOnce') !== false && !!boot?.armbian);
   const keep = keepOffered && keepPossible && c.armbianBoot === 'keep';
   const keepSd = keep && armbianTo === 'drive';
@@ -161,7 +165,6 @@ export function facts(c: Choices, w: World) {
   // The board over MaskROM.
   const fn = board && task ? maskromFunction({ task, onBoard, toDrive: driveTask, windowsToDrive,
     boardFirst: (driveTask && keepSd) || (windowsToDrive && hybridSd), hybrid, built: method === 'host', keep }) : null;
-  const gate = releases?.windowsGate ?? BUILT_IN_GATE;
   const closed = gate.closed.find((x) => x.fn === fn && x.board === c.board) ?? null;
   const off = !!board && fn !== null && ((w.platform === 'win32' && !w.rockusb) || maskromOff(w.platform, fn, board.id, w.rockusb?.test, gate.open));
   const usbDisk = !!board && !onBoard && fn !== null && !off && !windowsToDrive && !driveTask && (task === 'windows' || task === 'armbian')
@@ -174,7 +177,7 @@ export function facts(c: Choices, w: World) {
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, adds, restoreTask, driveTask, windowsToDrive,
     lists, edition, win10, imageTooBig,
-    kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && has('armbianOnce') === false, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
+    kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && startsArmbian === false ? { project: other?.project ?? 'edk2-rk3576', tag: other?.tag ?? firmwareTag } : null, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
     boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig, localImage, armbianPartsProblem,
     bootValues, wifiValues, settingsWritten, flashPossible, flash, freshPossible, fresh, freshKeep, installsOrUpdates,
     oneDrive, windowsMax, customPossible, layout, diskBytes, freeBytes, layoutNaN, layoutPlan, layoutWrong, armbianMin, armbianBytes, armbianMax, armbianSizeWrong,

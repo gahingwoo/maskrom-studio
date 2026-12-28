@@ -48,6 +48,7 @@ import { addToClient, listClients } from './ai-clients';
 import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
+import { DUAL_BOOT_OFF, dualBootOpen } from '../shared/dual-boot';
 import { MASKROM_FUNCTIONS, MASKROM_OFF, maskromOff, windowsGate, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { boardShowsDisk, serveUsbDisk } from './usb-disk';
@@ -411,7 +412,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
       if (!o) continue;
       try {
         const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`);
-        const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn));
+        const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn), { board: b.id, fetch: fetchFn });
         // Such a board has its own words on the page, and no other board has to hear of it.
         if (typeof found === 'string') { if (!(o.fromFile && found === noReleaseYet(o))) otherUefiProblems.push(found); } else got[b.id] = found;
         lists.uefi[b.id] = loaded(o.repo);
@@ -451,7 +452,8 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
     driverReleases: driverRels?.map((x) => x.info) ?? [],
-    boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size }])),
+    boardUefi: Object.fromEntries(Object.entries(otherUefi ?? {}).map(([k, v]) => [k, { project: v!.project, tag: v!.tag, url: v!.url, file: v!.asset.file, size: v!.asset.size,
+      ...(v!.features === 'failed' ? { unread: true as const } : { armbianOnce: v!.features?.features.armbianOnce?.built ?? null }) }])),
     driversNeeded: !FAKE_RELEASES,
     problems: [...problems, ...otherUefiProblems, ...(firmware?.problems ?? []), ...(winpe?.problems ?? [])],
     windowsGate: gate,
@@ -752,8 +754,10 @@ ipcMain.handle('backup:save-before-write', (_e, board: BoardId, files: Array<{ n
 // --- UEFI settings ----------------------------------------------------------
 
 ipcMain.handle('settings:schema', (_e, board: BoardId): SettingsSchema => {
-  const f = firmware?.features.boards[board];
-  return { tag: firmware?.tag ?? null, firmwareVersion: f?.firmwareVersion ?? null, ...(f?.settings !== undefined ? { section: f.settings } : {}) };
+  // Of another project's firmware only the options of the default system are used (woa/rk3588-boot.ts).
+  const o = otherUefi?.[board];
+  const f = o ? (o.features === 'failed' ? undefined : o.features) : firmware?.features.boards[board];
+  return { tag: (o ? o.tag : firmware?.tag) ?? null, firmwareVersion: f?.firmwareVersion ?? null, ...(f?.settings !== undefined ? { section: f.settings } : {}) };
 });
 
 /** A settings copy to write back: a 192 KiB area (nvdata-*.bin), or a whole 16 MiB SPI NOR copy, whose area is taken. */
@@ -2106,6 +2110,9 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
   // No MaskROM job can start without the loader. The catalog may just be on its way.
   loaderGiven = false;
   if (shownPlatform() === 'win32') await loadingReleases?.done.catch(() => {});
+  const asked = job as { board?: unknown; fn?: unknown } | undefined;
+  const both = asked?.fn === 'windows-armbian' ? WOA_BOARDS.find((b) => b.id === asked.board) : undefined;
+  if (both && !dualBootOpen(both.id, { test: ROCKUSB_TEST, gate })) return { error: DUAL_BOOT_OFF };
   if (!jobOpen(name, job)) return { error: MASKROM_OFF };
   try {
     await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
@@ -2184,6 +2191,7 @@ ipcMain.on('app:info', (e) => {
     version: app.getVersion(), dataDir: shownPath(app.getPath('userData')),
     ...(ROCKUSB ? { rockusb: { test: ROCKUSB_TEST, blockSectors: ROCKUSB_BLOCK } } : {}),
     ...(USB_DISK_TEST ? { usbDiskTest: true } : {}),
+    ...(ROCKUSB_TEST !== null ? { test: ROCKUSB_TEST } : {}),
     // What the "skip setup" page preselects; tests set their own (unpackaged builds).
     systemLocale: (!app.isPackaged && process.env.WOA_IMAGER_TEST_LOCALE) || app.getSystemLocale(),
     timeZone: (!app.isPackaged && process.env.WOA_IMAGER_TEST_TZ) || Intl.DateTimeFormat().resolvedOptions().timeZone,

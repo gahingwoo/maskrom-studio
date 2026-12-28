@@ -101,6 +101,25 @@ export function rk356xParts(t: GptTable): GptPartition[] | string {
   return [loader, uboot];
 }
 
+/** With Armbian beside Windows the firmware's partition runs to here, as on the TaishanPi 3M: the first 64 MiB of the eMMC. */
+export const DUAL_FIRMWARE_LAST_LBA = 131071;
+
+/**
+ * The firmware's partition for a table with Armbian beside Windows, or a sentence saying why not. The firmware
+ * starts Armbian from a copy of its U-Boot at sectors 0x10000 to 0x17FFF, and only while no partition but its own
+ * lies there: the one that starts at sector 2048 (edk2-rk3588 ArmbianOnceLib.c ArmbianOnceSlotIsFree). The whole
+ * image's "uboot" ends at 18431, so it is made longer. Its start, number, name and GUID stay, and with them all
+ * that the firmware and "keep the partition table" look for.
+ */
+export function dualFirmwareParts(board: WoaBoard, parts: GptPartition[]): GptPartition[] | string {
+  if (board.otherUefi?.layout !== 'rk3588' || parts.length !== 1) return `The firmware of the ${board.name} has no place for Armbian's U-Boot on the eMMC.`;
+  const p = parts[0];
+  if (p.lastLba >= DUAL_FIRMWARE_LAST_LBA) return parts;
+  const raw = p.raw.slice();
+  new DataView(raw.buffer).setBigUint64(40, BigInt(DUAL_FIRMWARE_LAST_LBA), true);
+  return [{ ...p, lastLba: DUAL_FIRMWARE_LAST_LBA, raw }];
+}
+
 /** Where Windows starts behind the kept partitions: sector 32768, or the next MiB after a longer one. */
 export function otherUefiWindowsFirst(parts: GptPartition[]): number {
   const end = Math.max(0, ...parts.map((p) => p.lastLba + 1));

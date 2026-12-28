@@ -163,7 +163,7 @@ export interface WoaBoard {
    * "Armbian (U-Boot)" (edk2-rk3576 RK_ARMBIAN_ONCE_ENABLE,
    * docs/ARMBIAN-CHAINLOAD.md), or null when the board cannot have both:
    * - one-emmc: both on the eMMC; Armbian's U-Boot goes into the firmware's
-   *   slot at eMMC sector 0x10000 (TaishanPi 3M).
+   *   slot at eMMC sector 0x10000 (TaishanPi 3M; TaishanPi 4M with edk2-rk3588).
    * - nvme-and-sd: Windows on the NVMe drive, Armbian on the SD card (its
    *   U-Boot at sector 0x4000 of the card, the request at sector 0x3FFF of
    *   the card). The firmware's SPL must carry the one-shot
@@ -411,8 +411,10 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows and a 6 GB image with WinPE, leaves about 21.9 GB; after the install Windows takes the rest.
     uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
     // Armbian next to Windows: the firmware's slot at 0x10000 lies past the image's "uboot" partition
-    // (2048 to 18431) and inside the space Windows takes from 32768, so not yet.
-    hybrid: null,
+    // (2048 to 18431), so with both "uboot" is made longer and Windows starts behind it (other-uefi.ts
+    // dualFirmwareParts). Shown once it is open (shared/dual-boot.ts).
+    hybrid: 'one-emmc',
+    // Armbian alone with this firmware kept is not built: that table and that settings step are edk2-rk3576's.
     armbianSlot: false,
     maskromEntry: 'button',
     compatible: [],

@@ -24,10 +24,10 @@ describe('MaskROM by system', () => {
     }
     expect(maskromOff('win32', 'firmware', 'tspi3m', null, open)).toBe(true);
   });
-  it('a test build opens every board, the Orange Pi 5 Pro for firmware, Windows and Armbian, the TaishanPi 1M and 4M for firmware and Windows, the 4M for Armbian too, an update.img and the partitions on the TaishanPi boards only, Loader mode nowhere', () => {
+  it('a test build opens every board, the Orange Pi 5 Pro for firmware, Windows and Armbian, the TaishanPi 1M and 4M for firmware and Windows, the 4M for Armbian and for both too, an update.img and the partitions on the TaishanPi boards only, Loader mode nowhere', () => {
     for (const b of boards) {
       expect(MASKROM_FUNCTIONS.filter((f) => !maskromOff('win32', f, b, 'build')), b).toEqual(b === 'opi5pro' ? ['windows-emmc', 'firmware', 'firmware-keep', 'armbian'] : b === 'tspi1m' || b === 'tspi4m'
-        ? ['windows-emmc', 'windows-built', 'firmware', 'firmware-keep', ...(b === 'tspi4m' ? ['armbian'] : []), 'factory', 'partitions'] : MASKROM_FUNCTIONS.filter((f) => f !== 'loader-mode' && (b === 'tspi3m' || !['factory', 'partitions', 'add-armbian'].includes(f))));
+        ? ['windows-emmc', 'windows-built', ...(b === 'tspi4m' ? ['windows-armbian'] : []), 'firmware', 'firmware-keep', ...(b === 'tspi4m' ? ['armbian'] : []), 'factory', 'partitions'] : MASKROM_FUNCTIONS.filter((f) => f !== 'loader-mode' && (b === 'tspi3m' || !['factory', 'partitions', 'add-armbian'].includes(f))));
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });

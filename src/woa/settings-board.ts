@@ -6,17 +6,21 @@
 // - TaishanPi 3M, CM5-IO: the FIT image "nvdata" on the eMMC, found from the
 //   installed firmware's FIT (sector 43648, 384 sectors in every release so
 //   far), below 32 MiB, where reads over MaskROM are trusted.
+// - TaishanPi 4M (edk2-rk3588): eMMC sector 15872 (0x7C0000), 384 sectors, checked
+//   against the FIT on the board (rk3588-uefi.ts); only for the default system.
 // - ROCK 4D: SPI NOR from sector 32256 (0xFC0000) to the end of the 16 MiB.
 
 import { readFirmware, SECTOR } from './edk2-image';
 import { readSpiFirmware } from './spi-image';
+import { readRk3588Layout, rk3588DeviceProblem } from './rk3588-uefi';
+import { ARMBIAN_DRIVE, armbianOnEmmc, isRk3588, rk3588Edits } from './rk3588-boot';
 import { TRUSTED_READ_BYTES } from './maskrom-regions';
 import { bytesSource, patchedSource, type ByteSource } from './pieces';
 import { isErasedArea, NV_REGION_BYTES, parseVarStore, VarStoreError } from './uefi-vars';
 import { BootOrderError } from './boot-options';
 import { planSettings, sameFirmware, SettingsError, type SettingOption, type SettingsPlan, type SettingsRequest } from './uefi-settings';
 import type { Region } from './stage-layout';
-import type { BootChoice } from './boot-choice';
+import { DEFAULT_BOOT_ARMBIAN, DEFAULT_BOOT_OS, type BootChoice } from './boot-choice';
 import type { WoaBoard } from './boards';
 import type { WebflashTarget } from '../web/webflash/boards';
 
@@ -46,6 +50,15 @@ export async function readBoardArea(board: WoaBoard, read: Read): Promise<BoardA
     lba = board.spi.nvdataLba;
     stamp = fw.stampBoard && fw.version ? `rk3576-${fw.stampBoard}-${fw.version}` : null;
     dt = fw.dt;
+  } else if (isRk3588(board)) {
+    const l = await readRk3588Layout(read);
+    if (typeof l === 'string') return `The eMMC does not hold the ${board.otherUefi!.project} firmware (${l}), so there are no UEFI settings to read.`;
+    const wrong = rk3588DeviceProblem(board, l);
+    if (wrong) return `The eMMC holds another board's firmware: ${wrong}.`;
+    // Without a store of its own there (written, not started yet) the firmware formats the area at its first start, whatever is in it.
+    if (!l.store) return { lba: l.vars.lba, area: new Uint8Array(NV_REGION_BYTES).fill(0xff), stamp: null, dt: l.device, problem: 'erased' };
+    lba = l.vars.lba;
+    dt = l.device;
   } else {
     const fw = await readFirmware(async (o, n) => read(o / SECTOR, Math.ceil(n / SECTOR)));
     if (typeof fw === 'string') return `The eMMC does not hold edk2-rk3576 firmware (${fw}), so there are no UEFI settings to read.`;
@@ -132,7 +145,13 @@ export async function boardSettingsRegion(board: WoaBoard, read: Read | undefine
   const a = await readBoardArea(board, read);
   if (typeof a === 'string') return { skipped: a };
   if (a.problem && a.problem !== 'erased') return { skipped: `The UEFI settings on the board cannot be changed: ${a.problem}` };
-  const p = tryPlan(a.area, { kind: 'edit', edits: s.edits }, s.options, sameFirmware(a.stamp, s.firmwareVersion));
+  const rk3588 = isRk3588(board), erased = a.problem === 'erased';
+  // No build stamp to compare on the TaishanPi 4M: see rk3588-boot.ts for why its options can be made there.
+  const p = tryPlan(a.area, { kind: 'edit', edits: rk3588 && !erased ? rk3588Edits(a.area, s.edits) : s.edits }, s.options, rk3588 || sameFirmware(a.stamp, s.firmwareVersion));
+  if (!('stop' in p) && rk3588 && !erased && s.edits[DEFAULT_BOOT_OS] === DEFAULT_BOOT_ARMBIAN) {
+    const drive = armbianOnEmmc(p.bytes ?? a.area);
+    if (drive) { p.bytes = drive; p.variables.push(ARMBIAN_DRIVE); }
+  }
   if ('stop' in p) return { skipped: p.stop.replace(/ Nothing was written\.$/, '') };
   if (!p.bytes) { log(`The board's UEFI settings already have ${Object.keys(s.edits).join(', ')} as asked.`); return { region: null, variables: [] }; }
   log(`The board's UEFI settings are written with ${p.variables.join(', ')} set${p.reclaimed ? ' (the store was compacted to make room)' : ''}.`);

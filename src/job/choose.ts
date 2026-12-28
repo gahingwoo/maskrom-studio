@@ -4,6 +4,8 @@
 // not, and changing how much is shown changes nothing.
 
 import { isLocalImage, type WindowsChoice } from '../shared/ipc';
+import { dualBootOpen } from '../shared/dual-boot';
+import { BUILT_IN_GATE } from '../shared/maskrom-host';
 import { armbianTargets } from '../woa/armbian-alone';
 import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -36,7 +38,7 @@ const place = (b: WoaBoard, withArmbian: boolean): WindowsTarget => simpleWindow
 export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
   if (id === c.board) return c;
   const b = woaBoard(id)!;
-  const withArmbian = c.withArmbian && !!b.hybrid;
+  const withArmbian = c.withArmbian && !!b.hybrid && dualBootOpen(id, { test: w.test, gate: w.releases?.windowsGate ?? BUILT_IN_GATE });
   const fits = c.mode === 'advanced' && b.windowsTargets.includes(c.dest);
   // The editions were checked for the old board's chip: 24H2 and later run only on some.
   const windows = c.windows?.soc === b.soc ? c.windows : null;

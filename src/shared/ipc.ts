@@ -57,7 +57,11 @@ export interface Releases {
   /** The woa-rk3576 releases with a driver package, newest first (driver-releases.ts); empty when they could not be listed. */
   driverReleases?: DriverRelease[];
   /** UEFI firmware from other projects (WoaBoard.otherUefi), by board: the newest release with the board's image. */
-  boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number }>>;
+  boardUefi?: Partial<Record<BoardId, { project: string; tag: string; url: string | null; file: string; size: number;
+    /** It can start Armbian from the eMMC once (its FEATURES.json); null or left out: it does not say. */
+    armbianOnce?: boolean | null;
+    /** There is a FEATURES.json, and it could not be read. */
+    unread?: true }>>;
   /** A Windows install needs a driver package (always, but for the made-up releases of the tests). */
   driversNeeded?: boolean;
   problems: string[];
@@ -383,6 +387,8 @@ export interface ImagerApi {
   testWorker?: string;
   /** Windows x64: boards are reached through Rockchip's Rockusb driver (src/rockusb). `test`: the test mode (maskrom-host.ts), or null. */
   rockusb?: { test: TestMode; blockSectors: number };
+  /** The test mode on every system: a test build, a developer's run, or null (dual-boot.ts). */
+  test?: TestMode;
   /** Developers' test (MASKROM_STUDIO_USB_DISK_TEST=1): USB disk mode is offered on every board. */
   usbDiskTest?: boolean;
   releases(force?: boolean): Promise<Releases>;

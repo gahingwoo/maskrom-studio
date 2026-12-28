@@ -80,7 +80,7 @@ export function world(id: WorldId, board: BoardId | null): World {
   const list = offers(board);
   const win = id.startsWith('win');
   return {
-    platform: win ? 'win32' : 'linux', rockusb: win && id !== 'win-arm' ? { test: id === 'win32-build' ? 'build' : null } : null, usbDiskTest: id === 'usb-disk',
+    platform: win ? 'win32' : 'linux', rockusb: win && id !== 'win-arm' ? { test: id === 'win32-build' ? 'build' : null } : null, usbDiskTest: id === 'usb-disk', test: win && id === 'win32-build' ? 'build' : null,
     releases: releases(id),
     here: id.startsWith('here') && b?.firmwareStorage ? { rk3576: true, boardId: b.id, boardName: b.name, compatible: b.compatible, smbiosProduct: null,
       emmc: b.emmc ? { device: '/dev/mmcblk0', bytes: b.emmc.bytes, model: 'A3A561', mounts: [], id: null } : null,

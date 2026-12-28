@@ -9,7 +9,9 @@
 //                     both entries kept, Windows from sector 32768.
 //                     TaishanPi 4M: edk2-rk3588's idblock at 64 and "uboot"
 //                     from 2048, the UEFI settings at 15872..16255 inside it;
-//                     the entry kept, Windows from sector 32768 or after it)
+//                     the entry kept, Windows from sector 32768 or after it;
+//                     with Armbian "uboot" is made longer, to 131071, and
+//                     Windows starts at 131072 as on the TaishanPi 3M)
 //   131072..          free: Windows goes here (ESP, MSR, NTFS)
 //   bootFirst..       WOA-STAGE-BOOT: woa-rk3576's WinPE volume, copied with
 //                     its collect.cmd replaced by the launcher
@@ -31,7 +33,7 @@ import {
   buildGpt, findFirmwarePartition, parsePrimaryGpt, randomGuid, SECTOR, TYPE_BASIC_DATA,
   FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, type GptPartition, type GptTable,
 } from './gpt';
-import { OTHER_UEFI_WINDOWS_FIRST_LBA, otherUefiFirmwareParts, otherUefiWindowsFirst, rk356xParts } from './other-uefi';
+import { dualFirmwareParts, OTHER_UEFI_WINDOWS_FIRST_LBA, otherUefiFirmwareParts, otherUefiWindowsFirst, rk356xParts } from './other-uefi';
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
@@ -216,6 +218,11 @@ export function planStage(o: StageInput): StagePlan {
       if (typeof found === 'string') throw new StageError(`${found} Write the firmware with "UEFI firmware, whole image" first. Nothing was written.`);
       fw = found;
       removed = table.partitions.filter((p) => !found.includes(p));
+      if (o.armbian) {
+        const longer = dualFirmwareParts(o.board, found);
+        if (typeof longer === 'string') throw new StageError(`${longer} Nothing was written.`);
+        fw = longer;
+      }
     } else if (o.firmware) {
       fw = [o.firmware.partition];
       try { removed = parsePrimaryGpt(o.head).partitions.filter((p) => p.firstLba !== FIRMWARE_FIRST_LBA); } catch { /* no table: nothing to list */ }
@@ -390,7 +397,7 @@ export function planStage(o: StageInput): StagePlan {
     throw new StageError(`WinPE and the Windows image take ${Math.ceil(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB; the SD card is ${(o.diskBytes / 1e9).toFixed(1)} GB. Use a larger card. Nothing was written.`);
   }
   if (windowsBytes < minWindows) {
-    throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${(minWindows / 1e9).toFixed(1)} GB are needed. Use an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
+    throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${(minWindows / 1e9).toFixed(1)} GB are needed. ${o.armbian ? 'Give Armbian a smaller share of the eMMC, or use' : 'Use'} an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
   }
   const ini = iniFor(bootFirst, dataFirst);
   const data = buildExfat({ files: files(ini), label: 'WOASTAGE', partitionOffset: dataFirst, serial, when });

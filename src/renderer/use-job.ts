@@ -168,7 +168,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     setDrives(is);
   };
 
-  const world = useRef<World>({ platform: api.platform, rockusb: api.rockusb ?? null, usbDiskTest: api.usbDiskTest === true, releases: null, here: null, settings: null, offers: [], images: {}, drives: [] });
+  const world = useRef<World>({ platform: api.platform, rockusb: api.rockusb ?? null, usbDiskTest: api.usbDiskTest === true, test: api.test ?? null, releases: null, here: null, settings: null, offers: [], images: {}, drives: [] });
   const w = useMemo<World>(() => ({ ...world.current, releases, here, settings, offers: list,
     images: Object.fromEntries(Object.entries(images).flatMap(([k, v]) => { const x = got(v); return x ? [[k, x]] : []; })), drives: drives ?? [] }),
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -42,6 +42,7 @@ import type { Probe } from './maskrom-regions';
 import { boardSettingsRegion, readBoardArea, tryPlan, withFlashSettings, type BoardArea, type FlashSettings } from './settings-board';
 import { DEFAULT_BOOT_OS, type BootChoice } from './boot-choice';
 import { acpiForWindows } from './system-table';
+import { armbianReplaced, isRk3588 } from './rk3588-boot';
 import { sameFirmware, type SettingOption, type SettingsRequest } from './uefi-settings';
 import { bytesSource } from './pieces';
 import { readOtherUefiLayout } from './other-uefi';
@@ -175,7 +176,7 @@ async function bootRegion(board: WoaBoard, p: Probe, boot: BootChoice): Promise<
   const log = (line: string) => post({ type: 'log', line });
   const r = await boardSettingsRegion(board, p.read, boot, log);
   if ('skipped' in r) {
-    log(`The UEFI settings (${Object.keys(boot.edits).join(', ')}) were not written: ${r.skipped} Set them in the firmware's Setup (RK3576 Platform Configuration).`);
+    log(`The UEFI settings (${Object.keys(boot.edits).join(', ')}) were not written: ${r.skipped} Set them in the firmware's Setup (${isRk3588(board) ? 'Boot Settings' : 'RK3576 Platform Configuration'}).`);
     return { region: null, summary: { variables: [], skipped: r.skipped } };
   }
   return { region: r.region, summary: { variables: r.variables, skipped: null } };
@@ -411,7 +412,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
               : job.boot ? await bootRegion(board, p, job.boot) : undefined;
             // Before the two partition tables, which stay last.
             const acpi = await acpiForWindows(board, p.read, hooks.log);
-            const settings = [boot?.region, acpi?.region].filter((r) => !!r);
+            const replaced = armbian || boot ? null : await armbianReplaced(board, plan.removed, p.read, hooks.log);
+            const settings = [boot?.region, acpi?.region, replaced].filter((r) => !!r);
             const regions = [...plan.regions.slice(0, -2), ...settings, ...plan.regions.slice(-2)];
             return {
               regions,

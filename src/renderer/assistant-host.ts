@@ -41,7 +41,7 @@ export function assistantHost({ J, R, t, facts: said, tools, page, goTo, leave, 
     shows: (x) => c.board === x.board && c.task === pageTask(x.task) && c.withArmbian === (x.task === BOTH) && (x.task !== BOTH || x.image === undefined || x.image === c.hybridImage) && !(c.task === 'upgrade' && upgrade.error) && (x.task !== 'armbian' || (c.armbianBoot === 'keep' && (x.image === undefined || x.image === c.armbian))),
     choice: { board: c.board, task: c.task, both: c.withArmbian && c.task === 'windows', replace: c.armbianBoot === 'replace', image: c.armbian },
     // "Windows and Armbian", as the radio on the page chooses it; the system that starts first is chosen anew.
-    both: { possible: f.hybridPossible, on: f.hybrid, image: c.hybridImage, why: f.hybridNoFirmware && f.board ? t('hybrid.noFirmware', { board: f.board.name, tag: f.firmwareTag }) : null },
+    both: { possible: f.hybridPossible, on: f.hybrid, image: c.hybridImage, why: f.hybridNoFirmware && f.board ? t('hybrid.noFirmware', { board: f.board.name, ...f.hybridNoFirmware }) : null },
     pickBoth: (image) => {
       if (!f.board) return;
       const dest = simpleWindowsTarget(f.board, true) ?? 'emmc';

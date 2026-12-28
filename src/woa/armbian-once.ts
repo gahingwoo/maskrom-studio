@@ -21,8 +21,13 @@
 // (ArmbianOnceSplTakesRequests in ArmbianOnceLib.c). A Windows install keeps
 // the firmware partition, so the SPL on the board is the one that counts, not
 // the one in a release.
+//
+// TaishanPi 4M ('one-emmc', edk2-rk3588): the SPL is on the eMMC from sector 64
+// up to the firmware's FIT at 2048, where the firmware looks for the tag too
+// (ArmbianOnce.h ARMBIAN_ONCE_IDB_BYTES), and takes the request at sector 0x7FF.
 
 import { emmcSizeProblem, type WoaBoard } from './boards';
+import { RK3588_FIT_LBA } from './rk3588-uefi';
 
 export const ARMBIAN_ONCE_SPL_TAG = 'ArmbianOnce/1';
 /** Where the SPL starts, on the SPI NOR flash (0x8000) and on the eMMC. */
@@ -48,6 +53,7 @@ export function findTag(b: Uint8Array): number {
 export function splSectors(b: WoaBoard): { lba: number; sectors: number } | null {
   if (b.spi) return { lba: SPL_LBA, sectors: b.spi.fitLba - SPL_LBA };
   if (b.firmwareStorage === 'emmc' && b.emmc) return { lba: SPL_LBA, sectors: EMMC_SPL_SECTORS };
+  if (b.otherUefi?.layout === 'rk3588' && b.emmc) return { lba: SPL_LBA, sectors: RK3588_FIT_LBA - SPL_LBA };
   return null;
 }
 
@@ -67,6 +73,9 @@ export async function checkArmbianOnce(b: WoaBoard, read: (lba: number, sectors:
   const spl = await read(at.lba, at.sectors);
   if (!spl) return { ok: false, reason: `The SPL could not be read from the ${b.name}'s ${where}. Nothing was written.` };
   const off = findTag(spl);
+  if (off < 0 && b.otherUefi) {
+    return { ok: false, reason: `The firmware on this ${b.name} is too old to start Armbian next to Windows: its SPL (eMMC, sectors ${at.lba} to ${at.lba + at.sectors - 1}) has no "${ARMBIAN_ONCE_SPL_TAG}" in it. Write "UEFI firmware, keep the partition table" first, then run this install again. Nothing was written.` };
+  }
   if (off < 0) {
     if (from === 'slot') {
       return { ok: false, reason: `The firmware on this ${b.name} cannot start Armbian from the eMMC: its SPL (eMMC, sectors ${at.lba} to ${at.lba + at.sectors - 1}) has no "${ARMBIAN_ONCE_SPL_TAG}" in it, so the firmware has no "Armbian (U-Boot)" boot entry. Armbian with the UEFI firmware kept needs edk2-rk3576 0.5.0 or later on the eMMC: turn on "Erase the eMMC first" so the firmware is written too. Nothing was written.` };

@@ -9,7 +9,7 @@ import { WOA_BOARDS } from './boards';
 import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
 import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, tableBoards, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
-import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type ReleaseFeatures } from './firmware-features';
+import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type BoardFeatures, type ReleaseFeatures } from './firmware-features';
 
 export const FIRMWARE_REPO = 'gahingwoo/edk2-rk3576';
 export const WINPE_REPO = 'gahingwoo/woa-rockchip';
@@ -85,7 +85,9 @@ export function firmwareRelease(rel: GithubRelease, sums: Map<string, string>): 
 export const noReleaseYet = (o: { project: string; asset: string }): string => `${o.project} has no release with ${o.asset}`;
 
 /** A board's UEFI firmware from another project (WoaBoard.otherUefi): the newest release that has the asset. */
-export interface OtherUefiRelease { project: string; tag: string; url: string | null; asset: ReleaseAsset }
+export interface OtherUefiRelease { project: string; tag: string; url: string | null; asset: ReleaseAsset;
+  /** What its FEATURES.json says of the board; 'failed': there is one that could not be read. */
+  features?: BoardFeatures | 'failed' }
 
 /**
  * Whether a release asset's name is the board's (WoaBoard.otherUefi.asset): the same name, or with a
@@ -101,16 +103,29 @@ export function assetMatches(pattern: string, name: string, exclude: readonly st
 /**
  * The newest release of the list (GitHub's order, newest first) with the board's asset, not a draft; its
  * SHA-256 from SHA256SUMS.txt when the release has one (`sumsOf`), else GitHub's digest. A sentence when
- * there is none or it cannot be checked.
+ * there is none or it cannot be checked. `about`: read what its FEATURES.json says of this board too.
  */
 export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string; assetExclude?: string[] },
-  sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>): Promise<OtherUefiRelease | string> {
+  sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>, about?: { board: BoardId; fetch: Fetch }): Promise<OtherUefiRelease | string> {
   const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name, o.assetExclude)));
   if (!rel) return noReleaseYet(o);
   const name = rel.assets.find((a) => assetMatches(o.asset, a.name, o.assetExclude))!.name;
-  const a = releaseAsset(rel, await sumsOf(rel), name);
+  const sums = await sumsOf(rel);
+  const a = releaseAsset(rel, sums, name);
   if (typeof a === 'string') return `${o.project}: ${a}`;
-  return { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };
+  const found: OtherUefiRelease = { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };
+  if (!about || !rel.assets.some((x) => x.name === FEATURES_ASSET)) return found;
+  try {
+    const list = releaseAsset(rel, sums, FEATURES_ASSET);
+    if (typeof list === 'string') throw new Error(list);
+    const r = await about.fetch(list.url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const features = checkedFeatures(new Uint8Array(await r.arrayBuffer()), list.sha256)[about.board];
+    return { ...found, ...(features ? { features } : {}) };
+  } catch (e) {
+    console.log(`${o.project} ${rel.tag_name}: ${FEATURES_ASSET}: ${(e as Error).message}`);
+    return { ...found, features: 'failed' };
+  }
 }
 
 /**

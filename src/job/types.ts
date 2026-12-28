@@ -102,6 +102,8 @@ export interface World {
   /** Windows: the way to a board there; null where there is none (elsewhere, and on Windows on Arm). */
   rockusb: { test: TestMode } | null;
   usbDiskTest: boolean;
+  /** The test mode, on every system (shared/dual-boot.ts). */
+  test: TestMode;
   releases: Releases | null;
   here: BoardHereInfo | null;
   /** The release's settings list for the board; null until it was read. */
@@ -114,5 +116,5 @@ export interface World {
 
 /** Before any list was read. Where the MaskROM part works (Linux, macOS) says nothing about this computer. */
 export const NOTHING_KNOWN: World = {
-  platform: 'linux', rockusb: null, usbDiskTest: false, releases: null, here: null, settings: null, offers: [], images: {}, drives: [],
+  platform: 'linux', rockusb: null, usbDiskTest: false, test: null, releases: null, here: null, settings: null, offers: [], images: {}, drives: [],
 };
