@@ -419,7 +419,7 @@ for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) {
     await page.click('#s-win');
     await page.waitForSelector('#s-win-ok');
     await page.click('label[for="s-systems-both"]');
-    await page.locator('.maskrom-off').scrollIntoViewIfNeeded();
+    await page.locator('#s-systems-both').scrollIntoViewIfNeeded();
     await shot('23-off-both');
   }, lang);
   await session('features-d', 1100, 780, theme, { ...base, ...features }, async (page, shot) => {
@@ -436,6 +436,10 @@ for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) {
     await page.click('#help-repair');
     await page.waitForSelector('.maskrom-off');
     await shot('27-repair-off');
+    await page.click('#repair-close');
+    await page.click('.pf-v6-c-masthead button:has-text("Settings"), .pf-v6-c-masthead button:has-text("设置")');
+    await page.waitForSelector('#set-check');
+    await shot('28-settings-check');
   }, lang);
 }
 

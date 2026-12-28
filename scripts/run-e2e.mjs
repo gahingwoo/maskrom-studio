@@ -21,7 +21,7 @@ export const SECONDS = {
   'usb-disk': 29, 'windows-emmc': 20, 'maskrom-off': 80, drivers: 7, scroll: 19, 'setup-pickers': 6, layout: 190, home: 40, motion: 15, 'motion-choices': 400, 'step-numbers': 40, drop: 40,
 };
 /** What one needs besides: Armbian's pretend image unpacks to 4.5 GiB by itself, 512 MiB do here. */
-const ENV = { 'windows-dual-boot': { ROOT_MIB: '512' }, 'tspi4m-dual': { SHOTS: 'e2e-shots' } };
+const ENV = { 'windows-dual-boot': { ROOT_MIB: '512' } };
 /** Run again through the Windows way to a board (simulated driver, no WebUSB). */
 export const AGAIN_VIA_ROCKUSB = ['woa', 'rock4d', 'rock4d-hybrid', 'rock4d-armbian', 'cm5io-hybrid', 'tspi1m-armbian', 'tspi1m-windows', 'partitions'];
 

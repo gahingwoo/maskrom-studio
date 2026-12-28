@@ -130,7 +130,7 @@ export function TaskStep({ amount }: StepProps) {
       )}
       <TierNote />
       {!hasUefi(b) && (b.otherUefi ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: b.name, soc: b.soc, project: b.otherUefi.project })}</Content>
-        : <Content component="p" id="task-linux-only">{t('task.linuxOnly', { board: b.name, soc: b.soc })}</Content>)}
+        : <Content component="p" id="task-linux-only">{t(b.other ? 'task.other' : 'task.linuxOnly', { board: b.name, soc: b.soc })}</Content>)}
       <Form onSubmit={(e) => e.preventDefault()}>
         {GROUPS.map((g) => {
           const own = g.tasks.flatMap((id) => tasks.filter((x) => x.task === id));

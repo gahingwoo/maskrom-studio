@@ -15,5 +15,6 @@ const each: Dict = {
 export const OTHER_BOARD_MESSAGES: Dict = {
   'board.other': d('Boards that are not in the list', '列表里没有的板子'),
   'board.desc.other': d('Read, back up and write its partitions or your own image, or write the maker\'s update.img. The app does not know the board, only its chip.', '读取、备份和写入分区或自己的映像，或刷入厂商的 update.img。应用不认识这块板子，只认芯片。'),
+  'task.other': d('The app knows only the chip, {soc}, not the board. Connect only the one you want to write, and back up what you need first.', '应用只认芯片（{soc}），不认是哪块板子。请只连接要写入的那一块，并先备份需要的内容。'),
   ...Object.fromEntries(['other-rk3576', 'other-rk3588', 'other-rk356x'].flatMap((id) => Object.entries(each).map(([k, v]) => [k.replace('ID', id), v]))),
 };

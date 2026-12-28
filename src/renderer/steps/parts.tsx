@@ -43,8 +43,9 @@ export function ListState() {
 }
 
 /** The job is switched off on this computer (shared/features.ts). */
-export function OffHere() {
+export function OffHere({ beside }: { /** 'both': beside the choice of both systems, for that job alone; 'rest': on such a page, for every other job; left out: whatever it is. */ beside?: 'both' | 'rest' }) {
   const { j: { facts: f }, w } = useJobView();
+  if (beside && (f.what === 'windows-armbian') !== (beside === 'both')) return null;
   return f.off && f.what && f.may ? <MaskromOffNote words={offWords(f.what, f.board, f.may, here(w), f)} /> : null;
 }
 

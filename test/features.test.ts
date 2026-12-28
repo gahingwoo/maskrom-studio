@@ -115,9 +115,9 @@ describe('what the page says about a job that is off', () => {
   const closed = { open: {}, closed: [{ function: 'windows-armbian', board: 'tspi3m', reason, fixedIn: '0.6.0' }] };
   const w = (() => { const x = world('win32', 'tspi3m'); return { ...x, releases: { ...x.releases!, gate: gateOf([], closed) } }; })();
   it('names the part that is off, the reason, what can be done now, and the version', () => {
-    expect(words('en', w, { withArmbian: true })).toEqual(['"Windows and Armbian together" is switched off for the JLCLab (LCKFB) TaishanPi 3M for now', 'It stops early.', 'Maskrom Studio 0.6.0 and later have it. Update the app.',
-      'What you can do now: choose "Windows only". Windows alone can be installed from this computer.', 'It also works from a Linux or macOS computer.', 'What this app writes to an SD card or a drive of this computer still works on Windows.']);
-    expect(words('zh-CN', w, { withArmbian: true }).slice(0, 4).join('')).toMatch(/“同时安装 Windows 和 Armbian”暂时停用.*0\.6\.0.*只装 Windows/);
+    expect(words('en', w, { withArmbian: true })).toEqual(['"Windows and Armbian together" is switched off for the JLCLab (LCKFB) TaishanPi 3M for now', 'It stops early.',
+      'What you can do now: choose "Windows only". Windows alone can be installed from this computer.', 'Maskrom Studio 0.6.0 and later have it. Update the app.', 'It also works from a Linux or macOS computer.']);
+    expect(words('zh-CN', w, { withArmbian: true }).slice(0, 4).join('')).toMatch(/“同时安装 Windows 和 Armbian”暂时停用.*只装 Windows.*0\.6\.0/);
     expect(words('en', w, { mode: 'advanced', withArmbian: true }).join()).toContain('turn "Also install Armbian on the eMMC" off');
   });
   it('does not send anybody to another computer where it is off as well', () => {

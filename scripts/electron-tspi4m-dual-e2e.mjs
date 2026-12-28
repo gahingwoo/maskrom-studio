@@ -10,7 +10,7 @@
 // Armbian. Then what must be refused: 32 GB, and a firmware without the
 // one-shot start. No driver and no board take part.
 //   npm run build && node scripts/electron-tspi4m-dual-e2e.mjs
-// SHOTS: a folder for the pictures.
+// EVIDENCE: a folder for the pictures.
 import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
 import lzma from 'lzma-native';
@@ -31,7 +31,7 @@ const lib = await import(pathToFileURL(join(tmp, 'lib.mjs')).href);
 
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) failures++; };
-const shots = process.env.SHOTS ? resolve(process.env.SHOTS) : null;
+const shots = process.env.EVIDENCE ? resolve(process.env.EVIDENCE) : null;
 if (shots) mkdirSync(shots, { recursive: true });
 
 /** The start of the eMMC: the firmware with its table for this eMMC and the settings of a board that has started. */
@@ -83,7 +83,7 @@ async function session(o, run) {
     await run(page);
   } catch (e) {
     console.log(await body(page).catch(() => ''));
-    if (shots) await page.screenshot({ path: join(shots, `broke-off-${n}.png`), fullPage: true }).catch(() => {});
+    if (shots) await page.screenshot({ path: join(shots, `tspi4m-dual-broke-off-${n}.png`), fullPage: true }).catch(() => {});
     throw e;
   } finally {
     const g = await boardGone(log, saved);
@@ -92,7 +92,7 @@ async function session(o, run) {
   }
   return saved;
 }
-const picture = async (page, name) => { if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); } };
+const picture = async (page, name) => { if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: join(shots, `tspi4m-dual-${name}.png`), fullPage: true }); } };
 
 /** Advanced mode up to its setup page. */
 async function toSetup(page) {
