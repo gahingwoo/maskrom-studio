@@ -3,7 +3,9 @@ import type { Lang } from './i18n';
 
 /** In Chinese "TaishanPi 3M" becomes "泰山派 3M (TaishanPi 3M)" where a text names it first, then "泰山派 3M". Said twice, it changes nothing. */
 export function boardNames(text: string, lang: Lang): string {
-  if (lang !== 'zh-CN' || !text.includes('TaishanPi ')) return text;
+  if (lang !== 'zh-CN') return text;
+  if (text.includes('Other RK')) return boardNames(text.replace(/Other (RK\d+)(?: or (RK\d+))? board/g, (_a, x: string, y?: string) => `其他 ${x}${y ? ` / ${y}` : ''} 板子`), lang);
+  if (!text.includes('TaishanPi ')) return text;
   const named = new Set<string>();
   return text.replace(/泰山派 (\d[A-Z]) \(TaishanPi \1\)|TaishanPi (\d[A-Z])/g, (_all, a?: string, b?: string) => {
     const model = (a ?? b)!;

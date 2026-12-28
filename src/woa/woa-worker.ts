@@ -16,7 +16,7 @@ import { createRockusbRunner } from '../rockusb/runner';
 import { HelperTransport, portExchange } from '../rockusb/transport';
 import { xhrSource } from '../maskrom/worker';
 import { isChangedText } from '../shared/file-changed';
-import { woaBoard, firmwareTargets, type WoaBoard } from './boards';
+import { otherStorageProblem, woaBoard, firmwareTargets, type WoaBoard } from './boards';
 import { firmwareRegions } from './firmware-plan';
 import { writeRegions, type RegionJob, type RegionStage } from './maskrom-regions';
 import { planStage, StageError, type Region } from './stage-layout';
@@ -629,6 +629,8 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
         loader, readHead: false, spotCheck: true, resetAfter: job.resetAfter, checkHeadBytes: TRUSTED_READ_BYTES, before,
         ...(m.reconnectTimeout ? { reconnectTimeout: m.reconnectTimeout } : {}),
         plan: keepFirst(async (p) => {
+          const none = otherStorageProblem(board, p.capacity);
+          if (none) return { stop: none };
           const r = planFactoryRegions(file, pkg, p.capacity, board.soc);
           if ('stop' in r) return r;
           // The partition table from parameter.txt, then the partitions, then the boot loader (restore-plan.ts), compared like them.

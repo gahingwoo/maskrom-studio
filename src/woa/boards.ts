@@ -202,6 +202,8 @@ export interface WoaBoard {
   compatible: string[];
   /** SMBIOS product names edk2-rk3576 reports (PcdPlatformName). */
   smbios: string[];
+  /** Not a board but any board with this chip (OTHER_BOARDS): it has only what needs nothing else. */
+  other?: true;
 }
 
 const wf = (id: BoardId): WebflashBoard => {
@@ -467,6 +469,36 @@ export const WOA_BOARDS: WoaBoard[] = [
   },
 ];
 
+/**
+ * Any board with a chip whose loader the app has, for what needs to know no more than that: the Partitions page and an
+ * update.img (shared/features.ts). Not in WOA_BOARDS, so nothing else meets them; woaBoard() finds them by their id.
+ * The id is no BoardId in the lists by board: those have nothing for them, which is what every reader takes for "no".
+ */
+const anyBoard = (id: string, name: string, soc: WoaBoard['soc'], maskromPid: number, loader: string): WoaBoard => ({
+  id: id as BoardId, name, soc, maskromPid, loader, other: true, npu: false, webflash: null, firmwareStorage: null, firmwareAsset: null,
+  maskrom: {
+    steps: [
+      'With the power off, connect the USB port the board is flashed through to this computer. The maker\'s page says which one it is.',
+      'Hold the MaskROM button, or short the board\'s MaskROM pads, and power it on. Let go after about three seconds.',
+    ],
+    note: 'The app knows the chip only, not which board it is. Connect only the one you want to write. If the board does not answer, unplug the power and try again: nothing has been written at that point.',
+  },
+  // Only for what is shown before the board is read; the size the board reports counts.
+  emmc: { bytes: 64 * GB, sizesGB: [16, 32, 64, 128, 256, 512], minBytes: 1 * GB },
+  windowsTargets: [], sdBoot: null, hybrid: null, armbianSlot: false, maskromEntry: 'button', compatible: [], smbios: [],
+});
+export const OTHER_BOARDS: WoaBoard[] = [
+  anyBoard('other-rk3576', 'Other RK3576 board', 'RK3576', RK3576_MASKROM_PID, RK3576_LOADER),
+  anyBoard('other-rk3588', 'Other RK3588 board', 'RK3588', 0x350b, 'rk3588_spl_loader.bin'),
+  anyBoard('other-rk356x', 'Other RK3566 or RK3568 board', 'RK3566', 0x350a, 'rk356x_spl_loader.bin'),
+];
+
+/** A board nobody knows may have no eMMC at all: then the loader selects a small SPI flash, or nothing. */
+export function otherStorageProblem(b: WoaBoard, bytes: number | null): string | null {
+  if (!b.other || (bytes !== null && bytes >= b.emmc!.minBytes)) return null;
+  return `The board has no eMMC the loader can use${bytes === null ? '' : ` (it reports a storage of ${bytes} bytes)`}. Nothing was written.`;
+}
+
 /** The MaskROM steps of a board: edk2-webflash's, or the board's own. */
 export function maskromSteps(b: WoaBoard): { steps: string[]; note?: string } {
   if (b.maskrom) return b.maskrom;
@@ -490,7 +522,7 @@ export function writesUefi(b: WoaBoard): boolean {
 }
 
 export function woaBoard(id: string): WoaBoard | undefined {
-  return WOA_BOARDS.find((b) => b.id === id);
+  return WOA_BOARDS.find((b) => b.id === id) ?? OTHER_BOARDS.find((b) => b.id === id);
 }
 
 /**

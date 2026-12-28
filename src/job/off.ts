@@ -16,10 +16,10 @@ export interface OffWords { title: Msg; /** Under the title, one paragraph each.
 
 /** The catalog's reason and the version that has it, without saying a version twice. */
 export function whyClosed(s: FeatureState): Text[] {
-  const version = s.works ? ('from' in s.works ? s.works.from : s.works.after) : null;
+  const w = s.works, version = w ? w.version : null;
   return [
     ...(s.reason ? [{ name: { en: s.reason.en, zh: s.reason['zh-CN'] } }] : []),
-    ...(s.works && version && !s.reason?.en.includes(version) ? [m('from' in s.works ? 'off.from' : 'off.after', { version })] : []),
+    ...(w && version && !s.reason?.en.includes(version) ? [w.already ? m('off.from', { version }) : m('off.after', { version })] : []),
   ];
 }
 
@@ -37,6 +37,7 @@ export function offWords(id: FeatureId, b: WoaBoard | null, s: FeatureState, h: 
         : id === 'armbian' && f?.keepPossible && f.keepOffered && is('armbian-keep') ? m('off.now.keep')
           : null;
   const title = f?.keepSd && !catalog ? m('maskrom.off.card', vars)
+    : !b ? m('off.app', { what: vars.what })
     : catalog ? m('maskrom.closed', vars)
       : id === 'windows-built' && is('windows-emmc') ? m('maskrom.off.built', vars) : m('maskrom.off', vars);
   return { title, lines: [

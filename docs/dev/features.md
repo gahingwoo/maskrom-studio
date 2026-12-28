@@ -60,8 +60,12 @@ entry with a field, feature or value the app does not know counts for nothing.
 
 ## Try a feature that is hidden
 
-`MASKROM_STUDIO_FEATURES=/path/to/file.json maskrom-studio` reads a file of the
-same format in place of the published one.
+- From the source: `MASKROM_STUDIO_FEATURES=/path/to/file.json npm start` reads a
+  file of the same format in place of the published one. An installed app takes
+  no such variable.
+- In an installed app: release a beta and open the feature for it alone, with
+  `"minVersion": "0.6.0-beta.1", "maxVersion": "0.6.0-beta.9"`. 0.6.0 itself is
+  later than its betas.
 
 ## Add a feature
 
@@ -70,6 +74,13 @@ has to meet, taken from its entry in `src/woa/boards.ts`. Not for everybody
 yet: `unreleased`. Ask `feature()` where it is offered, and again where it
 starts. Then write the table anew:
 `UPDATE_DOCS=1 npx vitest run test/features.test.ts`.
+
+## Boards that are not in the list
+
+`other-boards` adds three entries at the end of Advanced mode's list of boards,
+one for each chip whose loader the app has (`OTHER_BOARDS` in
+`src/woa/boards.ts`). They have `partitions` and `factory` and nothing else. A
+board without an eMMC is refused before anything is written.
 
 ## Boards and features
 

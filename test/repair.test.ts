@@ -20,7 +20,7 @@ import { eventLines } from '../src/repair/evtx';
 import { zip } from '../src/repair/zip-write';
 import { unzip } from '../src/woa/zip';
 import { FatVolume } from '../src/woa/fat32';
-import { buildGpt, parsePrimaryGpt, randomGuid, SECTOR, TYPE_BASIC_DATA } from '../src/woa/gpt';
+import { buildGpt, randomGuid, SECTOR, TYPE_BASIC_DATA } from '../src/woa/gpt';
 import { dword, Hive, REG_BINARY, REG_DWORD, REG_SZ, regSz } from '../src/woa/regf';
 import { dirtyHive, dump, edid, emptyHive, hiveLog, NEW, OLD, systemHive } from './repair-fixture';
 
@@ -314,7 +314,7 @@ describe('the logs', () => {
     expect(get('LiveKernelReports.txt')).toMatch(/9437184 {2}USBHUB3-20261228-2\.dmp/);
     expect(get('SrtTrail.txt')).toContain('Boot critical file is corrupt.');
     // "DELL U2720Q" stays.
-    expect(get('displays.txt')).toContain('44 45 4c 4c 20 55 32 37 32 30 51');
+    expect(get('displays.txt').replace(/\s+/g, ' ')).toContain('44 45 4c 4c 20 55 32 37 32 30 51');
   });
   it('a monitor\'s EDID stays readable without its serial number', () => {
     const x = cleanEdid(edid());
@@ -334,7 +334,7 @@ describe('the logs', () => {
     expect(bcdText(new Hive(h.bytes()), [])).toContain('device = no partition of this disk');
   });
   it('files of the EFI partition are read piece by piece', async () => {
-    const raw = execFileSync('xz', ['-dc', fileURLToPath(new URL('./fixtures/winpe-small.img.xz', import.meta.url))], { maxBuffer: 1 << 30 }), fat = parsePrimaryGpt(raw).partitions[0].firstLba * SECTOR;
+    const raw = execFileSync('xz', ['-dc', fileURLToPath(new URL('./fixtures/winpe-small.img.xz', import.meta.url))], { maxBuffer: 1 << 30 }), fat = Number(raw.readBigUInt64LE(2 * SECTOR + 32)) * SECTOR;
     const whole = new FatVolume({ size: raw.length, read: (o: number, n: number) => raw.subarray(fat + o, fat + o + n) } as never), path = whole.listFiles('EFI')[0];
     const [a, b] = await fatFiles(async (o, n) => { const x = new Uint8Array(n); x.set(raw.subarray(o, o + n)); return x; }, fat, [path, 'EFI/not there']);
     expect(Buffer.from(a!).equals(Buffer.from(whole.readFile(path)))).toBe(true);

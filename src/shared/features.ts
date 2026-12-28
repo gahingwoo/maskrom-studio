@@ -48,7 +48,7 @@ export const FEATURES = {
   armbian: def('Armbian over the whole eMMC', '用 Armbian 覆盖整个 eMMC', (b) => armbianTargets(b).includes('emmc')),
   'armbian-keep': def('Armbian with the UEFI firmware kept', '安装 Armbian 并保留 UEFI 固件', keepsArmbian),
   'armbian-card': def('Armbian on a card or drive', '把 Armbian 写到卡或硬盘', (b) => armbianTargets(b).includes('drive')),
-  factory: def('Write an update.img', '刷入 update.img', (b) => !!b.emmc && !!b.factoryPage),
+  factory: def('Write an update.img', '刷入 update.img', (b) => !!b.emmc && (!!b.factoryPage || !!b.other)),
   'factory-card': def('Factory system on an SD card', '把出厂系统写到 SD 卡', (b) => armbianTargets(b).length > 0 && !!b.factoryCard),
   partitions: def('Partitions', '分区', () => true),
   'usb-drive': def('Use the board as a USB drive', '把开发板当 U 盘用', (b) => driveBoard(b.id)),
@@ -57,6 +57,7 @@ export const FEATURES = {
   /** Not a job but a state: maskrom-host.ts. */
   'loader-mode': def('Loader mode', 'Loader 模式', () => true),
   'repair-windows': def('Repair Windows on the board', '修复板子上的 Windows', 'app'),
+  /** What the entries of woa/boards.ts OTHER_BOARDS have: `partitions` and `factory`. */
   'other-boards': def('Other Rockchip boards', '其他瑞芯微板子', 'app', 'all'),
 } satisfies Record<MaskromFunction, Definition> & Record<string, Definition>;
 
@@ -108,8 +109,8 @@ export interface FeatureState {
   /** Why it is closed: the catalog said so, it was never opened on Windows, or Windows on Arm, which cannot reach a board. */
   by: 'catalog' | 'windows' | 'arm' | null;
   reason: { en: string; 'zh-CN': string } | null;
-  /** The version that has it: from this one on, or every one after it. */
-  works: { from: string } | { after: string } | null;
+  /** What has it: this version and later ones (`already`), or only the ones after it. */
+  works: { version: string; already: boolean } | null;
 }
 const state = (s: FeatureState['state'], more: Partial<FeatureState> = {}): FeatureState => ({ state: s, by: null, reason: null, works: null, ...more });
 
@@ -117,6 +118,7 @@ const state = (s: FeatureState['state'], more: Partial<FeatureState> = {}): Feat
 export function feature(id: FeatureId, board: BoardId | null, here: Here): FeatureState {
   const d = DEFINITIONS[id], b = board ? woaBoard(board) : undefined;
   if (d.wired !== 'app' && (!b || !d.wired(b))) return state('none');
+  if (b?.other && feature('other-boards', null, here).state !== 'open') return state('hidden');
   const gate = here.gate ?? BUILT_IN_FEATURES, on = platformOf(here.platform), test = here.rockusb?.test ?? null;
   const maskrom = MASKROM.includes(id) && b ? id as MaskromFunction : null;
   if (maskrom && on === 'windows' && !here.rockusb) return state('closed', { by: 'arm' });
@@ -125,11 +127,11 @@ export function feature(id: FeatureId, board: BoardId | null, here: Here): Featu
   const secret = d.unreleased === 'all' || (!!b && !!d.unreleased?.includes(b.id));
   const mine = gate.rules.filter((r) => r.feature === id && (r.boards === null || (!!b && r.boards.includes(b.id))) && (r.platforms === null || r.platforms.includes(on)));
   const off = mine.find((r) => !r.on);
-  if (off) return secret ? state('hidden') : state('closed', { by: 'catalog', reason: off.reason, works: off.max ? { after: off.max } : null });
+  if (off) return secret ? state('hidden') : state('closed', { by: 'catalog', reason: off.reason, works: off.max ? { version: off.max, already: false } : null });
   if (mine.some((r) => !r.saved)) return state('open');
   if (maskrom && on === 'windows') {
     const closed = mine.length ? undefined : gate.windows.closed.find((x) => x.fn === maskrom && x.board === b!.id);
-    if (closed) return secret ? state('hidden') : state('closed', { by: 'catalog', reason: closed.reason, works: closed.fixedIn ? { from: closed.fixedIn } : null });
+    if (closed) return secret ? state('hidden') : state('closed', { by: 'catalog', reason: closed.reason, works: closed.fixedIn ? { version: closed.fixedIn, already: true } : null });
     if ((mine.length ? WINDOWS_OPEN : gate.windows.open)[maskrom].includes(b!.id)) return state('open');
     return secret ? state('hidden') : state('closed', { by: 'windows' });
   }
@@ -141,7 +143,7 @@ export const shown = (s: FeatureState): boolean => s.state === 'open' || s.state
 // --- the catalog -----------------------------------------------------------------------
 
 const isFeature = (x: unknown): x is FeatureId => typeof x === 'string' && Object.hasOwn(FEATURES, x);
-const isBoard = (x: unknown): x is BoardId => WOA_BOARDS.some((b) => b.id === x);
+const isBoard = (x: unknown): x is BoardId => typeof x === 'string' && !!woaBoard(x);
 const isPlatform = (x: unknown): x is Platform => (PLATFORMS as readonly unknown[]).includes(x);
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;

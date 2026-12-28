@@ -4,7 +4,8 @@
 // what they decide in src/job.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, AlertActionCloseButton, AlertActionLink, Button, Modal, ModalBody, ModalFooter, ModalHeader, PageSection } from '@patternfly/react-core';
-import { facts, question } from '../job';
+import { facts, here, offWords, question } from '../job';
+import { feature, shown } from '../shared/features';
 import type { BoardId, WoaBoard } from '../woa/boards';
 import { useAssistant } from './assistant';
 import { dialogOpen } from './assistant-guide';
@@ -148,7 +149,8 @@ export function App() {
   };
 
   const mode = live.ready ? live.c.mode : null;
-  const openRepair = work || updates.busy ? null : () => { setTool(NO_TOOL); setRepair({ board: j.facts.board?.id ?? null, ssh: c.mode === 'advanced' }); };
+  const mayRepair = feature('repair-windows', null, here(live.w));
+  const openRepair = work || updates.busy || !shown(mayRepair) ? null : () => { setTool(NO_TOOL); setRepair({ board: j.facts.board?.id ?? null, ssh: c.mode === 'advanced' }); };
   useEnterView(front ? (front === 'serial' ? front : 'settings') : work && !out ? (run?.result ? 'ended' : work) : `steps ${mode} ${at.key}`);
   return (
     <AssistantPageContext.Provider value={api.ai ? openAssistantPage : null}>
@@ -185,7 +187,7 @@ export function App() {
             {work && (
               <div className={out ? 'page-away' : 'page-here'} aria-hidden={out || undefined}>
                 <PageSection key={work} isFilled isWidthLimited isCenterAligned aria-label={work === 'run' ? run!.title : t(work === 'tools' ? 'parts.title' : 'repair.title')}>
-                  {work === 'repair' && <RepairView board={repair!.board} ssh={repair!.ssh} version={api.version} onNow={setTool} onClose={() => setRepair(null)} />}
+                  {work === 'repair' && <RepairView off={mayRepair.state === 'closed' ? offWords('repair-windows', null, mayRepair, here(live.w), null) : null} board={repair!.board} ssh={repair!.ssh} version={api.version} onNow={setTool} onClose={() => setRepair(null)} />}
                   {work === 'tools' && <PartitionsView board={tools!.board} mode={tools!.mode} onNow={setTool} onClose={() => { setTools(null); openAt(live.j.pages.length); }} />}
                   {work === 'run' && <JobContext.Provider value={J}><ProgressStep R={R} onStop={() => setStopAsk(true)} onLeave={leave} /></JobContext.Provider>}
                 </PageSection>

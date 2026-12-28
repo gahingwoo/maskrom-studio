@@ -50,7 +50,7 @@ const ERRORS: Record<CliCode, { say?: Two; hint: Two }> = {
   ADVANCED_MODE: { say: ['The app is in Advanced mode; the command line works in Simple mode.', '应用处于高级模式，命令行在简单模式下工作。'], hint: ['Click Simple at the top of the window.', '点窗口顶部的“简单”。'] },
   UNKNOWN_BOARD: { hint: ['List the boards: maskrom-studio boards.', '列出开发板：maskrom-studio boards。'] },
   TASK_NOT_OFFERED: { hint: ['List its tasks: maskrom-studio boards BOARD.', '列出它的任务：maskrom-studio boards 开发板。'] },
-  OFF_HERE: { hint: ['The details say what works instead.', '详情里写了现在可以怎么做。'] },
+  OFF_HERE: { say: ['This cannot be done for this board on this computer now.', '这台电脑现在不能对这块开发板做这件事。'], hint: ['Do what the line above names instead, or use another computer.', '按上面一行说的办法做，或者换一台电脑。'] },
   UNKNOWN_IMAGE: { hint: ['List the images: maskrom-studio images BOARD.', '列出映像：maskrom-studio images 开发板。'] },
   DRIVE_NEEDED: { hint: ['Plug it in, find its id with "maskrom-studio devices" and add --drive ID.', '插好后，用“maskrom-studio devices”找到它的编号，再加上 --drive 编号。'] },
   DRIVE_GONE: { hint: ['Look again: maskrom-studio devices.', '重新查看：maskrom-studio devices。'] },

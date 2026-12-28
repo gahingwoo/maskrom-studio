@@ -313,8 +313,8 @@ let gate = (() => {
   } catch { /* as if there were none */ }
   return featureGate(raw, app.getVersion(), true);
 })();
-/** For developers and testers: a file as catalog/features.json, used in place of the published one (docs/dev/features.md). */
-const FEATURES_FILE = process.env.MASKROM_STUDIO_FEATURES;
+/** For developers: a file as catalog/features.json, used in place of the published one (docs/dev/features.md). */
+const FEATURES_FILE = !app.isPackaged && process.env.MASKROM_STUDIO_FEATURES;
 async function readGate(source: ReleaseSource): Promise<void> {
   let raw: RawGate = FAKE_RELEASES ? { windowsMaskrom: JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null'), features: JSON.parse(process.env.WOA_IMAGER_FAKE_FEATURES ?? 'null') } : await source.gate();
   if (!FAKE_RELEASES && (raw.windowsMaskrom || raw.features)) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
@@ -2110,7 +2110,7 @@ function jobOpen(name: string, job: unknown): boolean {
   if (shownPlatform() === 'win32' && !ROCKUSB) return false;
   if (ROCKUSB_TEST === 'dev') return true;
   const j = job as { board?: unknown; fn?: unknown } | undefined;
-  const board = WOA_BOARDS.find((b) => b.id === j?.board);
+  const board = woaBoard(String(j?.board));
   const fn = FEATURE_IDS.find((f) => f === j?.fn), s = board && fn ? feature(fn, board.id, hereNow()).state : null;
   return shownPlatform() === 'win32' ? s === 'open' && board!.loader === name : s !== 'closed' && s !== 'hidden';
 }
@@ -2124,7 +2124,7 @@ ipcMain.handle('maskrom:loader', async (_e, name: string, job: unknown) => {
     await ensureLoader(loaderDir(), name, (url) => fetchHttps(url));
     loaderGiven = true;
     // jobOpen has found the board on Windows; elsewhere Loader mode is open for all.
-    const board = WOA_BOARDS.find((b) => b.id === (job as { board?: unknown } | undefined)?.board);
+    const board = woaBoard(String((job as { board?: unknown } | undefined)?.board));
     const loaderMode = shownPlatform() !== 'win32' || (board ? feature('loader-mode', board.id, hereNow()).state === 'open' : ROCKUSB_TEST === 'dev');
     return { url: `${ORIGIN}/loader/${encodeURIComponent(name)}`, loaderMode };
   } catch (err) {

@@ -2,6 +2,7 @@
 // Product names and technical tokens stay in Latin script in both: eMMC,
 // SPI NOR, MaskROM, WinPE, OOBE, SSH, UEFI, GPT. Chinese follows the terms
 // edk2-rk3576's own menus use where they meet: 固件, 启动管理器, 平台配置.
+import { OTHER_BOARD_MESSAGES } from './messages-other-boards';
 import type { Dict, Lang } from '../shared/i18n';
 import { FAULT_PATTERNS } from './messages-faults';
 import { JOB_MESSAGES } from './messages-job';
@@ -21,6 +22,7 @@ export const MESSAGES: Dict = {
   ...JOB_MESSAGES, ...FLOW_MESSAGES,
   ...USB_DRIVE_MESSAGES,
   ...SERIAL_MESSAGES,
+  ...OTHER_BOARD_MESSAGES,
   // simple and advanced modes
   'mode.label': d('Mode', '模式'),
   'mode.simple': d('Simple', '简单'),
@@ -2181,5 +2183,6 @@ export const MESSAGE_PATTERNS: Array<[RegExp, Record<Lang, string>]> = [
   [/^This is one part of a split image/, d('', '这是拆分映像（.swm）的一部分，请使用完整的 install.wim 或 install.esd。')],
   [/^GitHub answered (\d+)/, d('', 'GitHub 返回 $1。')],
   [/^Download failed: HTTP (\d+)/, d('', '下载失败：HTTP $1。')],
+  [/^The board has no eMMC the loader can use(?: \(it reports a storage of (\d+) bytes\))?\. Nothing was written\./, d('', '这块板子没有加载器能用的 eMMC。没有写入任何内容。')],
   [/^The download does not match the release/, d('', '下载的文件与发布不一致。')],
 ];

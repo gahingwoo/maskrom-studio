@@ -139,10 +139,10 @@
    ]
   },
   "OFF_HERE": {
-   "meaning": "This computer cannot do this for this board yet. A Mac or a Linux computer with this app can.",
+   "meaning": "This computer cannot do this for this board now. The reason, and what works instead, are in details.",
    "next_steps": [
-    "Say both in one message, before the person downloads or connects anything: not on this computer, but on a Mac or a Linux computer it works.",
-    "There is no trick around it. Do not say that they have to wait for a new version."
+    "Say it in one message, before the person downloads or connects anything: what does not work, and what details names instead.",
+    "There is no trick around it."
    ]
   },
   "BAD_ARGUMENTS": {
@@ -552,7 +552,7 @@
    "cm5io": "ArmSoM CM5-IO: a small module on a larger board, chip RK3576, a button MASKROM.",
    "rock4d": "Radxa ROCK 4D, chip RK3576. For Windows or Linux it does not have to be connected to the computer at all: the computer writes an SD card, which then goes into the board. Windows also needs an NVMe SSD in the board, because Windows is installed onto that; without one it is not possible. Ask for it first."
   },
-  "boards": "open_on_this_computer false means: not on this computer, but on a Mac or a Linux computer with this app it works. 泰山派 (TaishanPi) alone can be the 1M, 3M or 4M: ask. Raspberry Pi and other boards are not supported. Windows AND Linux on one board, chosen when it starts: the task windows-armbian where a board lists it; its open_on_this_computer says whether this computer can do it. On the ROCK 4D Armbian goes to an SD card, and the person chooses both in the app (安装 Windows 和 Armbian, Install Windows and Armbian). Both are installed together: adding the second one later erases the first.",
+  "boards": "open_on_this_computer false means: not on this computer; why_not says why and what works instead. 泰山派 (TaishanPi) alone can be the 1M, 3M or 4M: ask. Raspberry Pi and other boards are not supported. Windows AND Linux on one board, chosen when it starts: the task windows-armbian where a board lists it; its open_on_this_computer says whether this computer can do it. On the ROCK 4D Armbian goes to an SD card, and the person chooses both in the app (安装 Windows 和 Armbian, Install Windows and Armbian). Both are installed together: adding the second one later erases the first.",
   "windows_file": "Needed: a Windows file (ISO) whose name has ARM64 in it, best Windows 11 23H2, about 5 GB. Not one for normal PCs (x64). For boards with the chip RK3576 also not 24H2 or newer; Microsoft's own page has only those. Address to give: https://ntriver.org/download-windows-11 (choose the name with 23H2 and Arm64). In the app the person then clicks 选择 Windows 文件 (Choose the Windows file).",
   "erase": "Say in one sentence that everything stored in the board is erased, and that the computer's own disks are not touched. Then ask whether that is all right.",
   "stop": "Only the person can stop it: 取消 (Cancel) in the app, then 停止 (Stop). What was on the board is lost already, stopping does not bring it back. The board is not broken: it can always be written again in flashing mode.",

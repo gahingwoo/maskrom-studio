@@ -2,14 +2,17 @@
 // choice to write the board the app runs on.
 import { Alert, Card, CardBody, CardHeader, CardTitle, Form, FormGroup, Gallery, Radio } from '@patternfly/react-core';
 import { boardNames } from '../../shared/board-name';
+import { here as hereOf } from '../../job';
 import { either, m, type Msg } from '../../job/say';
-import { hasUefi, WOA_BOARDS, woaBoard, type WoaBoard } from '../../woa/boards';
+import { feature } from '../../shared/features';
+import { hasUefi, OTHER_BOARDS, WOA_BOARDS, woaBoard, type WoaBoard } from '../../woa/boards';
 import { simpleBoards } from '../../woa/simple-mode';
 import { useI18n } from '../i18n';
 import { useJobView } from '../use-job';
 import type { StepProps } from './parts';
 
 function about(b: WoaBoard): Msg {
+  if (b.other) return m('board.desc.other');
   if (b.otherUefi) return m('board.desc.otherUefi', { soc: b.soc, project: b.otherUefi.project, maskrom: m(`board.maskrom.${b.id}`) });
   if (!hasUefi(b)) return m('board.desc.linux', { soc: b.soc, maskrom: m(`board.maskrom.${b.id}`) });
   return m('board.desc', { firmware: m(`board.fw.${b.firmwareStorage}`), where: either(b.windowsTargets.map((x) => m(`where.${x}`))), maskrom: m(`board.maskrom.${b.maskromEntry}`) });
@@ -17,7 +20,7 @@ function about(b: WoaBoard): Msg {
 
 export function BoardStep({ amount }: StepProps) {
   const { t, lang } = useI18n();
-  const { c, w: { here, releases }, pickBoard, change, say } = useJobView();
+  const { c, w, pickBoard, change, say } = useJobView(), { here, releases } = w;
   if (amount === 'basic') {
     return (
       <Gallery hasGutter minWidths={{ default: '13rem' }} id="s-boards">
@@ -33,6 +36,7 @@ export function BoardStep({ amount }: StepProps) {
       </Gallery>
     );
   }
+  const choice = (b: WoaBoard) => <Radio key={b.id} id={`board-${b.id}`} name="board" label={boardNames(b.name, lang)} isChecked={c.board === b.id} description={say(about(b))} onChange={() => pickBoard(b.id)} />;
   return (
     <>
       {here?.rk3576 && (
@@ -42,8 +46,9 @@ export function BoardStep({ amount }: StepProps) {
       )}
       <Form onSubmit={(e) => e.preventDefault()}>
         <FormGroup role="radiogroup" fieldId="board" aria-label={t('board.label')} isStack>
-          {WOA_BOARDS.map((b) => <Radio key={b.id} id={`board-${b.id}`} name="board" label={boardNames(b.name, lang)} isChecked={c.board === b.id} description={say(about(b))} onChange={() => pickBoard(b.id)} />)}
+          {WOA_BOARDS.map(choice)}
         </FormGroup>
+        {feature('other-boards', null, hereOf(w)).state === 'open' && <FormGroup role="radiogroup" fieldId="board-other" label={t('board.other')} isStack>{OTHER_BOARDS.map(choice)}</FormGroup>}
         {c.board && here?.boardId === c.board && (
           <FormGroup role="radiogroup" fieldId="via" label={t('via.label')} isStack>
             <Radio id="via-here" name="via" label={t('via.here')} isChecked={c.via === 'here'} onChange={() => change({ via: 'here' })} description={t('via.here.desc')} />

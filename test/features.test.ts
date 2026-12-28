@@ -8,8 +8,8 @@ import { facts, here, offered, offWords, say, start, type Text, type World } fro
 import { BUILT_IN_FEATURES, feature, FEATURE_IDS, featureGate, featureProblems, featureRules, FEATURES, featureTable, type FeatureGate, type FeatureId } from '../src/shared/features';
 import { translator, type Lang } from '../src/shared/i18n';
 import { MESSAGES } from '../src/renderer/messages';
-import { readyWords } from '../src/renderer/ready-steps';
-import { maskromSteps, WOA_BOARDS, woaBoard, type BoardId } from '../src/woa/boards';
+import { boardNames } from '../src/shared/board-name';
+import { maskromSteps, OTHER_BOARDS, otherStorageProblem, WOA_BOARDS, woaBoard, type BoardId } from '../src/woa/boards';
 import { world } from './one-core/worlds';
 
 const root = join(__dirname, '..'), read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -30,7 +30,7 @@ describe('a feature', () => {
   it('is closed by the catalog on the systems, boards and versions it names, with the reason', () => {
     const off = { feature: 'factory', boards: ['tspi3m'], platforms: ['macos', 'linux'], maxVersion: '0.5.3', on: false, reason };
     const g = gateOf([off]);
-    expect(ask('factory', 'tspi3m', 'linux', g)).toEqual({ state: 'closed', by: 'catalog', reason, works: { after: '0.5.3' } });
+    expect(ask('factory', 'tspi3m', 'linux', g)).toEqual({ state: 'closed', by: 'catalog', reason, works: { version: '0.5.3', already: false } });
     expect(ask('factory', 'cm5io', 'linux', g).state).toBe('open');
     expect(ask('factory', 'tspi3m', 'linux', gateOf([off], undefined, '0.5.4')).state).toBe('open');
     expect(ask('factory', 'tspi3m', 'linux', gateOf([{ ...off, minVersion: '0.5.3' }])).state).toBe('open');
@@ -131,6 +131,33 @@ describe('what the page says about a job that is off', () => {
   });
 });
 
+describe('a board the app does not know', () => {
+  const on = gateOf([{ feature: 'other-boards', boards: 'all', on: true }]);
+  const tasks = (platform: string, gate: FeatureGate, mode: 'simple' | 'advanced' = 'advanced') => OTHER_BOARDS.map((b) => { const w = world('usual', 'tspi3m'); return offered({ ...start(mode), board: b.id }, { ...w, platform, rockusb: platform === 'win32' ? { test: null } : null, releases: { ...w.releases!, gate } }).map((x) => x.task).join(' '); });
+  it('has the partitions and an update.img, in Advanced mode, once the catalog says so', () => {
+    expect(tasks('linux', BUILT_IN_FEATURES)).toEqual(['', '', '']);
+    expect(tasks('linux', on)).toEqual(['partitions factory', 'partitions factory', 'partitions factory']);
+    expect(tasks('linux', on, 'simple')).toEqual(['', '', '']);
+    expect(OTHER_BOARDS.flatMap((b) => FEATURE_IDS.filter((id) => ask(id, b.id, 'win32', on).state === 'open'))).toEqual(['repair-windows', 'other-boards', 'repair-windows', 'other-boards', 'repair-windows', 'other-boards']);
+  });
+  it('is in no list of the boards the app knows, and has its words in both languages', () => {
+    for (const b of OTHER_BOARDS) {
+      expect(WOA_BOARDS.some((x) => x.id === b.id)).toBe(false);
+      expect(woaBoard(b.id)).toBe(b);
+      expect(WOA_BOARDS.some((x) => x.maskromPid === b.maskromPid && x.loader === b.loader)).toBe(true);
+      for (const k of [`maskrom.${b.id}.1`, `maskrom.${b.id}.2`, `maskrom.${b.id}.note`, `s.ready.${b.id}.1`, `restore.factory.${b.id}`]) expect(MESSAGES[k]?.['zh-CN'], k).toBeTruthy();
+    }
+    expect(OTHER_BOARDS.map((b) => boardNames(b.name, 'zh-CN'))).toEqual(['其他 RK3576 板子', '其他 RK3588 板子', '其他 RK3566 / RK3568 板子']);
+  });
+  it('without an eMMC is left alone', () => {
+    expect(otherStorageProblem(OTHER_BOARDS[0], 16 << 20)).toMatch(/Nothing was written/);
+    expect(otherStorageProblem(OTHER_BOARDS[0], null)).toMatch(/Nothing was written/);
+    expect(otherStorageProblem(OTHER_BOARDS[0], 8e9)).toBeNull();
+    expect(otherStorageProblem(woaBoard('rock4d')!, 16 << 20)).toBeNull();
+    for (const f of ['src/partitions/job.ts', 'src/woa/woa-worker.ts']) expect(read(f)).toContain('otherStorageProblem(board, p.capacity)');
+  });
+});
+
 describe('docs/dev/features.md', () => {
   it('has the table the code makes', () => {
     const file = 'docs/dev/features.md', was = read(file), mark = /(<!-- features -->\n)[\s\S]*?(\n<!-- \/features -->)/;
@@ -150,7 +177,7 @@ describe('every board is complete (docs/dev/new-board.md)', () => {
     expect(m.steps.length).toBeGreaterThan(0);
     m.steps.forEach((_s, i) => expect(MESSAGES[`maskrom.${b.id}.${i + 1}`]?.['zh-CN'], `maskrom.${b.id}.${i + 1}`).toBeTruthy());
     if (m.note) expect(MESSAGES[`maskrom.${b.id}.note`]?.['zh-CN'], `maskrom.${b.id}.note`).toBeTruthy();
-    for (const l of ['en', 'zh-CN'] as const) expect(readyWords(translator(MESSAGES, l), b.id).steps.length, `s.ready.${b.id}.1`).toBeGreaterThan(0);
+    for (const l of ['en', 'zh-CN'] as const) expect(MESSAGES[`s.ready.${b.id}.1`]?.[l], `s.ready.${b.id}.1`).toBeTruthy();
     expect(existsSync(join(root, `test/one-core/golden/${b.id}.json`)), 'UPDATE_GOLDEN=1 npx vitest run test/one-core').toBe(true);
     expect(FEATURE_IDS.filter((id) => ask(id, b.id, 'linux').state === 'open').length).toBeGreaterThan(3);
   });

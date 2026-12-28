@@ -711,7 +711,7 @@ describe('texts and tables', () => {
   it('knows each task as the pages do, and what is closed on Windows stays closed', () => {
     for (const id of SIMPLE_BOARDS) for (const x of simpleTasks(woaBoard(id)!)) expect(taskFacts(woaBoard(id)!, x), `${id} ${x}`).toBeTruthy();
     const b = woaBoard('tspi3m')!;
-    expect(taskFacts(b, 'windows')).toEqual({ fn: 'windows-emmc', storage: 'emmc', needs: ['windows_file'] });
+    expect(taskFacts(b, 'windows')).toEqual({ fn: 'windows-emmc', what: 'windows-emmc', storage: 'emmc', needs: ['windows_file'] });
     expect(taskFacts(b, 'upgrade')).toMatchObject({ fn: 'upgrade' });
     expect(taskFacts(b, 'uefi')).toBeNull();
     const rock = woaBoard('rock4d')!;
