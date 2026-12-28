@@ -101,6 +101,7 @@ describe('catalog/features.json', () => {
   });
   it('goes into the catalog, and a change to it makes the catalog anew', () => {
     expect(read('scripts/catalog.mjs')).toContain('app.featureProblems(features)');
+    expect(read('scripts/catalog.mjs')).toContain("export { featureProblems } from './src/shared/features'");
     expect(read('.github/workflows/catalog.yml')).toContain('- catalog/features.json');
   });
 });

@@ -97,7 +97,7 @@ function JobSteps({ stages, over, failed, detailed, onSkip }: { stages: Stage[];
                 <Progress size={ProgressSize.sm} value={s.percent ?? 0} measureLocation={ProgressMeasureLocation.none} aria-label={s.label} valueText={s.note ?? `${s.percent ?? 0}%`} {...(s.eta && s.percent !== null ? { 'aria-describedby': `eta-${s.id}` } : {})} />
                 <span className="job-note">{s.note ?? (s.percent === null ? t('run.starting') : `${s.percent}%`)}</span>
                 {s.eta && s.percent !== null && <span className="job-eta" id={`eta-${s.id}`}>{s.eta}</span>}
-                {s.skippable && onSkip !== undefined && <Button id="skip-check" className="job-skip" variant="link" isInline isDisabled={onSkip === null} onClick={() => onSkip?.()}>{t('run.skip')}</Button>}
+                {s.skippable && onSkip !== undefined && <Button id="skip-check" className="job-skip" variant="secondary" size="sm" isDisabled={onSkip === null} onClick={() => onSkip?.()}>{t('run.skip')}</Button>}
               </div>
             ) : (done && detailed) || (here && failed) ? s.note : undefined}>
             {s.label}

@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-'));
 const lib = join(tmp, 'lib.mjs');
-await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { askPrereleases } from './src/woa/armbian-prerelease'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host';", resolveDir: process.cwd(), loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { askPrereleases } from './src/woa/armbian-prerelease'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host'; export { featureProblems } from './src/shared/features';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: lib, logLevel: 'warning' });
 const app = await import(pathToFileURL(lib).href);
 rmSync(tmp, { recursive: true, force: true });
