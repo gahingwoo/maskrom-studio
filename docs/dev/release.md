@@ -56,7 +56,14 @@ release of armbian/community with images for our boards, those files only (`src/
 does not give them, the catalog is made without that part and the app asks
 GitHub itself. 0.5.0 does not read it.
 
+### Switch a feature on or off
+
+`catalog/features.json`, for 0.5.2 and later, on every system:
+[features](features.md).
+
 ### Open or close a MaskROM job on Windows
+
+For 0.4.1 to 0.5.1; later versions read this file too, after the one above.
 
 `catalog/windows-maskrom.json` goes into the catalog as it is, and the app
 (0.4.1 or later) follows it at its next start: a push to main that changes it

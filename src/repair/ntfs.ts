@@ -38,7 +38,7 @@ export function fixup(b: Uint8Array): boolean {
 }
 
 interface Attr { type: number; name: string; flags: number; /** The first cluster of this piece. */ first: number; data: Uint8Array | null; runs: Run[]; size: number; written: number }
-export interface Entry { name: string; ref: number; folder: boolean; size: number }
+export interface Entry { name: string; ref: number; folder: boolean; size: number; /** Last written, in ms since 1970. */ time: number }
 
 export interface File {
   name: string;
@@ -219,7 +219,7 @@ export class Ntfs {
         const k = at + 16;
         if (b[k + 65] !== 2) {
           out.push({ name: wide(b, k + 66, b[k + 64]), ref: v.getUint32(at, true) + v.getUint16(at + 4, true) * 2 ** 32,
-            folder: (v.getUint32(k + 56, true) & 0x10000000) !== 0, size: big(v, k + 48) });
+            folder: (v.getUint32(k + 56, true) & 0x10000000) !== 0, size: big(v, k + 48), time: big(v, k + 16) / 10000 - 11644473600000 });
         }
         at += size;
       }
@@ -244,7 +244,7 @@ export class Ntfs {
   }
 
   private async find(path: string): Promise<Entry | null> {
-    let at: Entry = { name: '', ref: ROOT, folder: true, size: 0 };
+    let at: Entry = { name: '', ref: ROOT, folder: true, size: 0, time: 0 };
     for (const p of path.split('\\').filter(Boolean)) {
       if (!at.folder) return null;
       const next = (await this.entries(at.ref)).find((e) => e.name.toLowerCase() === p.toLowerCase());

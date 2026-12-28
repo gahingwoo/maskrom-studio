@@ -9,7 +9,7 @@
 // that may have moved the file (ntfs-journal.ts).
 
 import { dword, Hive, NoRoom, REG_DWORD, REG_EXPAND_SZ, REG_SZ, regSz } from '../woa/regf';
-import { parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA } from '../woa/gpt';
+import { parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA, TYPE_ESP, type GptPartition } from '../woa/gpt';
 import type { ZipEntry } from '../woa/zip';
 import { addKey, goBack, goForward, removeKey, TASK_FOLDER, TASK_SERVICE, type SshKey } from './boot-task';
 import { driverVer, newer, OFF, ON, OUR_DRIVERS, REPORT_SERVICES, type DriverId, type DriverVersion } from './drivers';
@@ -18,6 +18,7 @@ import { Ntfs, volumeKind, type File } from './ntfs';
 import { newerChanges, readJournal, type Journal } from './ntfs-journal';
 import { apply, plan, type DiskIo, type Piece } from './patch';
 import { cleanDump, cleanText, privateNames, readText } from './private';
+import { displayText, memoryMb, readBcd } from './report-parts';
 import { HiveRefused, recoverHive } from './regf-log';
 
 /** Why nothing is done: repair.no.<reason> on the page. */
@@ -67,6 +68,7 @@ interface Loaded { file: File; raw: Uint8Array; hive: Hive; replayed: number; lo
 export class BoardWindows {
   private system: Loaded | null = null;
   private set = 'ControlSet001';
+  private partitions: GptPartition[] = [];
   private constructor(private io: DiskIo, readonly vol: Ntfs, private journal: Journal | null, private log: (l: string) => void, private why: Reason | null) {}
 
   /** Looks at the disk. Throws Refused when there is no Windows here that may be touched. */
@@ -96,6 +98,7 @@ export class BoardWindows {
     const journal = jf.size <= 256 << 20 ? readJournal(await v.read(jf), v.cluster, v.start) : null;
     log(`Journal: ${journal ? (journal.clean ? 'finished' : `not finished, ${journal.changes.length} places in it`) : 'not known'}.`);
     const w = new BoardWindows(io, v, journal, log, null);
+    w.partitions = table.partitions;
     try {
       w.system = await w.hive('SYSTEM');
       const now = num(w.system.hive.value('Select', 'Current'));
@@ -324,12 +327,19 @@ export class BoardWindows {
     const log = (path: string, as: string, max = 8 << 20) => jobs.push({ path, as, kind: 'text', max });
     log('Windows\\inf\\setupapi.dev.log', 'setupapi.dev.log');
     log('Windows\\inf\\setupapi.setup.log', 'setupapi.setup.log');
-    for (const [dir, as] of [['Windows\\Panther', 'Panther'], ['Windows\\Panther\\UnattendGC', 'Panther/UnattendGC'], ['Windows\\System32\\Sysprep\\Panther', 'Sysprep'], ['ProgramData\\MaskromStudio', 'MaskromStudio'], ['Windows\\Setup\\Scripts', 'Scripts']]) {
+    for (const [dir, as] of [['Windows\\Panther', 'Panther'], ['Windows\\Panther\\UnattendGC', 'Panther/UnattendGC'], ['Windows\\System32\\Sysprep\\Panther', 'Sysprep'], ['ProgramData\\Maskrom Studio', 'MaskromStudio'], ['Windows\\Setup\\Scripts', 'Scripts'], ['Windows\\Logs', 'Logs'], ['Windows\\Logs\\DISM', 'Logs/DISM']]) {
       // Only logs: unattend.xml has accounts and passwords.
       for (const f of await this.vol.list(dir) ?? []) if (!f.folder && /\.log$/i.test(f.name)) log(`${dir}\\${f.name}`, `${as}/${plain(f.name)}`);
     }
+    log('Windows\\System32\\LogFiles\\Srt\\SrtTrail.txt', 'SrtTrail.txt');
+    log('ProgramData\\Maskrom Studio\\install-left-out.txt', 'MaskromStudio/install-left-out.txt');
+    // What the graphics driver and the tools of the drivers write: a file for each program, so only the newest.
+    for (const f of newest(await this.vol.list('mali\\log') ?? [], 20)) jobs.push({ path: `mali\\log\\${f.name}`, as: `mali-log/${plain(f.name)}`, kind: 'text', max: 1 << 20 });
     const events = 'Windows\\System32\\winevt\\Logs';
     for (const f of await this.vol.list(events) ?? []) if (EVENT_LOGS.test(f.name)) jobs.push({ path: `${events}\\${f.name}`, as: `events/${plain(f.name.replace(/%4/g, '-').replace(/\.evtx$/i, '.txt'))}`, kind: 'events', max: 64 << 20 });
+    const live = await this.under('Windows\\LiveKernelReports', 3);
+    if (live.length) add('LiveKernelReports.txt', live.map((f) => `${day(f.time)}  ${String(f.size).padStart(12)}  ${f.name}`).join('\r\n'));
+    for (const f of newest(live.filter((x) => /\.dmp$/i.test(x.name) && x.size > 0 && x.size < SMALL_DUMP), 5)) jobs.push({ path: `Windows\\LiveKernelReports\\${f.name}`, as: `LiveKernelReports/${plain(f.name)}`, kind: 'dump', max: SMALL_DUMP });
     const dumps = (await this.vol.list('Windows\\Minidump') ?? []).filter((f) => /\.dmp$/i.test(f.name)).sort((a, b) => (a.name < b.name ? 1 : -1)).slice(0, 5);
     for (const f of dumps) jobs.push({ path: `Windows\\Minidump\\${f.name}`, as: `Minidump/${plain(f.name)}`, kind: 'dump', max: 8 << 20 });
 
@@ -354,9 +364,34 @@ export class BoardWindows {
       '', ...(await this.vol.list(STORE) ?? []).filter((f) => REPORT_SERVICES.some((s) => f.name.toLowerCase().startsWith(`${s.toLowerCase()}.inf_`)) || /^(bcmwl|dwc|rk|mali)/i.test(f.name)).map((f) => f.name),
     ].join('\r\n'));
     if (system) add('registry.txt', this.registryText(system));
+    const displays = system ? displayText(system, this.set) : '';
+    if (displays) add('displays.txt', displays);
+    for (const p of this.partitions.filter((x) => x.type === TYPE_ESP)) {
+      try { const b = await readBcd(this.io.read, p.firstLba * SECTOR, this.partitions); if (b) { add('bcd.txt', b); break; } } catch (e) { notes.push(`bcd.txt: ${(e as Error).message}`); }
+    }
+    add('memory.txt', await this.memoryText());
     add('about.txt', [`Maskrom Studio ${app}`, `Windows ${state.build || '?'}`, `Registry: ${state.registry ?? 'can be changed'}`, `Journal: ${this.journal ? (this.journal.clean ? 'finished' : 'not finished') : 'not known'}`,
       'User, computer and network names, addresses, serial numbers and keys were taken out.', ...notes].join('\r\n'));
     return out;
+  }
+
+  /** The files in a folder and the ones below it, by their path from there. */
+  private async under(folder: string, deep: number): Promise<Array<{ name: string; size: number; time: number }>> {
+    const out: Array<{ name: string; size: number; time: number }> = [];
+    for (const e of await this.vol.list(folder) ?? []) {
+      if (!e.folder) out.push({ name: e.name, size: e.size, time: e.time });
+      else if (deep) for (const x of await this.under(`${folder}\\${e.name}`, deep - 1)) out.push({ ...x, name: `${e.name}\\${x.name}` });
+    }
+    return out;
+  }
+
+  /** The memory is in no file of Windows: the installer of this app writes it down, and the page file has a size. */
+  private async memoryText(): Promise<string> {
+    const f = await this.vol.file('Windows\\Logs\\woa-stage.log').catch(() => null);
+    const mb = f && f.size < 32 << 20 ? memoryMb(readText(await this.vol.read(f))) : null;
+    const root = await this.vol.list('') ?? [];
+    return [`Memory: ${mb ? `${mb} MB` : 'not known: this install did not write it down'}`,
+      ...['pagefile.sys', 'swapfile.sys', 'hiberfil.sys'].map((n) => { const e = root.find((x) => x.name.toLowerCase() === n); return `${n}: ${e ? `${Math.round(e.size / 1048576)} MB` : 'not there'}`; })].join('\r\n');
   }
 
   private async wifiNames(): Promise<string[]> {
@@ -391,6 +426,10 @@ export class BoardWindows {
     return out.join('\r\n');
   }
 }
+
+const SMALL_DUMP = 8 << 20;
+const newest = <T extends { time: number; folder?: boolean }>(all: T[], n: number): T[] => all.filter((x) => !x.folder).sort((a, b) => b.time - a.time).slice(0, n);
+const day = (ms: number) => (Number.isFinite(ms) && Math.abs(ms) < 8.64e15 ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : '?');
 
 /** What helps with a driver or a start that fails. Not: Security, WLAN, PowerShell, network profiles, accounts, OpenSSH. */
 const EVENT_LOGS = /^(System|Application|Setup|HardwareEvents|Microsoft-Windows-(Kernel-(PnP|Boot|Dump|WHEA|Power|ShimEngine)|UserPnp|DeviceSetupManager|DriverFrameworks|Dxg|Display|Ntfs|Partition|Storage|Storport|CodeIntegrity|Audio|Diagnosis-DPS|Resource-Exhaustion|AppReadiness|Winlogon|User Profile Service|ModernDeployment|Provisioning-Diagnostics|WindowsUpdateClient)[^\\]*)\.evtx$/i;

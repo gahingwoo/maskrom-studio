@@ -385,6 +385,8 @@ set STAGE=%~2
 set LOG=X:\woa-stage\woa-stage.log
 set INI=X:\woa-stage\woa-stage.ini
 echo Maskrom Studio staged install, %DATE% %TIME% > "%LOG%"
+rem The board's memory, for the logs "Repair Windows on the board" collects (src/repair/report-parts.ts).
+reg query "HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory" /v .Translated >> "%LOG%" 2>&1
 
 for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%INI%") do set "W_%%a=%%b"
 rem What the target is called on the screen.

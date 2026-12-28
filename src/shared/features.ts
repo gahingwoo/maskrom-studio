@@ -216,7 +216,7 @@ export function featureProblems(raw: unknown): string[] {
 
 // --- the table for people ----------------------------------------------------------------
 
-/** Boards by features, for docs/dev/features.md (scripts/gen-docs.mjs): the built-in state on Linux and macOS, and on Windows. */
+/** Boards by features, for docs/dev/features.md (test/features.test.ts): the built-in state on Linux and macOS, and on Windows. */
 export function featureTable(): string {
   const cell = (id: FeatureId, b: BoardId) => {
     const s = (platform: string) => feature(id, b, { platform, rockusb: { test: null } }).state, unix = s('linux'), win = s('win32');

@@ -1,6 +1,6 @@
 // Made-up registry hives, their logs and a small Windows for the repair
 // tests. Nothing in them comes from a real computer.
-import { Hive, dword, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_SZ, regSz } from '../src/woa/regf';
+import { Hive, dword, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_SZ, regSz } from '../src/woa/regf';
 import { headerSum, marvin32 } from '../src/repair/regf-log';
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -55,6 +55,7 @@ export function systemHive(bytes = 256 * 1024): Uint8Array {
   service('dwcsdhc', 0, 'System32\\DriverStore\\FileRepository\\dwcsdhc.inf_arm64_2222222222222222\\dwcsdhc.sys', 'oem5.inf');
   service('sshd', 2, '"C:\\Program Files\\OpenSSH\\sshd.exe"');
   h.setValue(`${set}Control\\ComputerName\\ComputerName`, 'ComputerName', REG_SZ, regSz('ANNS-BOARD'));
+  h.setValue(`${set}Enum\\DISPLAY\\DELA0EC\\7&36e02851&0&UID256\\Device Parameters`, 'EDID', REG_BINARY, edid());
   return padded(h.bytes(), bytes);
 }
 
@@ -126,6 +127,24 @@ export function dump(): Uint8Array {
   return b;
 }
 
+const utf16le = (s: string) => { const b = new Uint8Array(2 + s.length * 2); b.set([0xff, 0xfe]); for (let i = 0; i < s.length; i++) { b[2 + i * 2] = s.charCodeAt(i) & 255; b[3 + i * 2] = s.charCodeAt(i) >> 8; } return b; };
+/** HARDWARE\RESOURCEMAP of a board with 4 GB: one range of 3 GiB as "large", one of 1 GiB less 64 MiB. */
+export const MEMORY = (() => {
+  const b = new Uint8Array(4 + 16 + 40), v = view(b);
+  v.setUint32(0, 1, true); v.setUint32(16, 2, true);
+  b[20] = 7; v.setUint16(22, 0x200, true); v.setUint32(32, (3 * 2 ** 30) / 256, true);
+  b[40] = 3; v.setUint32(52, 2 ** 30 - (64 << 20), true);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+})();
+/** A monitor's EDID with a serial number in the header, as text, and in an extension. */
+export function edid(): Uint8Array {
+  const b = new Uint8Array(384);
+  b.set([0, 255, 255, 255, 255, 255, 255, 0, 0x10, 0xac, 1, 2, 0x12, 0x34, 0x56, 0x78]);
+  b.set([0, 0, 0, 0xfc, 0, ...utf8('DELL U2720Q\n ')], 72); b.set([0, 0, 0, 0xff, 0, ...utf8('EDIDSER-4711\n')], 90);
+  b[126] = 2; b[128] = 2; b[130] = 4; b.set([0, 0, 0, 0xff, 0, ...utf8('EDIDSER-4712\n')], 132); b[256] = 0x70; b.set(utf8('EDIDSER-4713'), 270);
+  return b;
+}
+
 /** The files of the pretend Windows (test/fixtures/ntfs/make.sh puts them on a volume). */
 export function tree(): Record<string, Uint8Array> {
   const config = 'Windows/System32/config/', store = 'Windows/System32/DriverStore/FileRepository/';
@@ -141,5 +160,12 @@ export function tree(): Record<string, Uint8Array> {
     'ProgramData/Microsoft/Wlansvc/Profiles/Interfaces/{1}/{2}.xml': utf8('<WLANProfile><name>Caf&amp;e Net</name><keyMaterial>topsecret</keyMaterial></WLANProfile>'),
     'Windows/Panther/setuperr.log': utf8('Error: Caf&e Net not reachable\r\n'),
     'hiberfil.sys': new Uint8Array(8192),
+    'pagefile.sys': new Uint8Array(1 << 20),
+    'Windows/LiveKernelReports/WATCHDOG/WATCHDOG-20261228-1.dmp': dump(),
+    'Windows/LiveKernelReports/USBHUB3-20261228-2.dmp': new Uint8Array(9 << 20),
+    'Windows/System32/LogFiles/Srt/SrtTrail.txt': utf16le('Boot critical file is corrupt.\r\nC:\\Users\\annie\r\n'),
+    'Windows/Logs/woa-stage.log': utf8(`Maskrom Studio staged install\r\n    .Translated    REG_RESOURCE_LIST    ${MEMORY}\r\n`),
+    'ProgramData/Maskrom Studio/firstboot.log': utf8('first start on ANNS-BOARD\r\n'),
+    ...Object.fromEntries(Array.from({ length: 22 }, (_x, i) => [`mali/log/app${String(i).padStart(2, '0')}.log`, utf8(`present ${i}, C:\\Users\\annie\r\n`)])),
   };
 }
