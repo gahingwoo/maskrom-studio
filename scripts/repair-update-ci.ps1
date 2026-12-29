@@ -33,7 +33,7 @@ Part "create vdisk file=$vhd maximum=2200 type=fixed`nselect vdisk file=$vhd`nat
 New-Item -ItemType Directory -Force 'S:\EFI\Microsoft' | Out-Null
 Copy-Item "$env:SystemRoot\Boot\EFI" 'S:\EFI\Microsoft\Boot' -Recurse
 Run bcdedit /createstore 'S:\EFI\Microsoft\Boot\BCD' | Out-Null
-$before = Get-ChildItem S:\ -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+$before = Get-ChildItem S:\ -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring(2)) $((Get-FileHash $_.FullName).Hash)" }
 $config = 'W:\Windows\System32\config'
 New-Item -ItemType Directory -Force $config, 'W:\ProgramData\Maskrom Studio' | Out-Null
 Set-Content 'W:\ProgramData\Maskrom Studio\rk3576-drivers-VERSION.txt' "release=woa-rockchip 0.9.2`npackage=0.9.2`nboard=tspi3m"
@@ -49,10 +49,14 @@ $r.SetValue('Junk', (New-Object byte[] 60000), 'Binary'); $r.Flush(); $r.DeleteV
 [GC]::Collect(); Start-Sleep 1
 Run reg unload HKLM\T | Out-Null
 function Detach { Part "select vdisk file=$vhd`ndetach vdisk" }
+# Windows keeps the letter of an EFI partition that is gone: a new one each time.
+$letters = [Collections.Queue]::new([string[]]('T', 'U', 'V', 'X', 'Y'))
 function Attach {
   Part "select vdisk file=$vhd`nattach vdisk"; Start-Sleep 3
   $p = Get-Partition -DiskNumber (Get-DiskImage $vhd).Number
-  foreach ($x in @('System', 'S'), @('Basic', 'W')) { $y = $p | Where-Object Type -eq $x[0]; if (![IO.Directory]::Exists("$($x[1]):\")) { Part "select vdisk file=$vhd`nselect partition $($y.PartitionNumber)`nassign letter=$($x[1]) noerr" }; if (![IO.Directory]::Exists("$($x[1]):\")) { mountvol | Out-Host; throw "no $($x[1]):" } }
+  $script:esp = "$($letters.Dequeue()):"
+  Part "select vdisk file=$vhd`nselect partition $(($p | Where-Object Type -eq System).PartitionNumber)`nassign letter=$($esp[0])"
+  if (![IO.Directory]::Exists('W:\')) { Part "select vdisk file=$vhd`nselect partition $(($p | Where-Object Type -eq Basic).PartitionNumber)`nassign letter=W" }
 }
 
 # --- what the app writes. A fixed virtual disk is the raw disk, with a few bytes behind it.
@@ -64,12 +68,12 @@ function Put($zip, $label, $plain) {
 $c = Put "$t\package.zip" '9.9.9' $true
 Check ($c.state.waiting) 'the update waits for the next start'
 Check ($c.state.package.version -eq '0.9.2') 'and the version in use is known'
-chkdsk S: | Out-Host
+chkdsk $esp | Out-Host
 Check ($LASTEXITCODE -eq 0) 'chkdsk finds nothing on the EFI partition'
 chkdsk W: | Out-Host
 Check ($LASTEXITCODE -eq 0) 'nor on the Windows partition'
-Check ((Get-FileHash S:\MSDRV.ZIP).Hash -eq (Get-FileHash "$t\package.zip").Hash) 'Windows reads the package from the EFI partition'
-$after = Get-ChildItem S:\ -Recurse -File | Where-Object Name -notlike 'MSDRV.*' | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+Check ((Get-FileHash "$esp\MSDRV.ZIP").Hash -eq (Get-FileHash "$t\package.zip").Hash) 'Windows reads the package from the EFI partition'
+$after = Get-ChildItem "$esp\" -Recurse -File | Where-Object Name -notlike 'MSDRV.*' | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring(2)) $((Get-FileHash $_.FullName).Hash)" }
 Check (($before -join "`n") -eq ($after -join "`n")) "and the $(@($before).Count) files that were there are the same"
 Run reg load HKLM\T "$config\SYSTEM" | Out-Null
 $v = Get-ItemProperty "Registry::HKEY_LOCAL_MACHINE\T\$set\Services\MaskromStudioRepair"
@@ -107,12 +111,12 @@ function Start-Work([int]$tries, [string]$until, [int]$minutes = 3) {
 }
 function Gone { !(Get-Service MaskromStudioRepair -ErrorAction SilentlyContinue) }
 Set-ItemProperty $graphics Start 4 -Type DWord
-Copy-Item S:\MSDRV.* $t
+Copy-Item "$esp\MSDRV.*" $t
 
 Set-Content "$t\fail" 'x'
 Check (Start-Work 0 'It is tried again at the next start') 'an install.cmd that fails'
 Check (!(Gone) -and (Get-ItemProperty $service).Tries -eq 1) 'leaves the service for the next start, and one try is counted'
-Check ((Test-Path S:\MSDRV.ZIP) -and (Get-ItemProperty $graphics).Start -eq 4) 'the package stays, and the graphics driver is still off'
+Check ((Test-Path "$esp\MSDRV.ZIP") -and (Get-ItemProperty $graphics).Start -eq 4) 'the package stays, and the graphics driver is still off'
 Remove-Item "$t\fail"
 
 Check (Start-Work 1 'Windows restarts once') 'the next try'
@@ -120,7 +124,7 @@ Check (Gone) 'the service is gone before the restart'
 Check ((Get-Content "$t\asked" -Raw).Trim() -eq '/online tspi3m') 'install.cmd was asked for /online tspi3m'
 Check ((Get-Content $log -Raw) -match "asked: /online tspi3m, $env:COMPUTERNAME\`$") 'as SYSTEM'
 Check ((Get-ItemProperty $graphics).Start -eq 3) 'the graphics driver is on again'
-Check (!(Test-Path S:\MSDRV.ZIP) -and !(Test-Path S:\MSDRV.PS1)) 'the EFI partition is as before'
+Check (!(Test-Path "$esp\MSDRV.ZIP") -and !(Test-Path "$esp\MSDRV.PS1")) 'the EFI partition is as before'
 Check ((Get-Content $version -Raw) -match 'package=9\.9\.9' -and (Get-Content $version -Raw) -match 'board=tspi3m') 'the new version is written down'
 Check ((Get-FileHash "$place\drivers\x\x.sys").Hash -eq (Get-FileHash "$pk\drivers\x\x.sys").Hash) 'the package lies where Rockchip Tools looks for it'
 $owners = @((Split-Path $place), $place) + @(Get-ChildItem $place -Recurse | ForEach-Object FullName) | ForEach-Object { (Get-Acl $_).GetOwner([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique
@@ -130,14 +134,14 @@ Check (!($writers | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544' })) "and
 Check (!(Test-Path "$env:SystemRoot\MaskromStudio\drivers.zip")) 'nothing large is left behind'
 
 # --- too many tries, and a script that is not the one of the registry
-Copy-Item "$t\MSDRV.*" S:\; Set-ItemProperty $graphics Start 4 -Type DWord; Remove-Item "$t\asked"
+Copy-Item "$t\MSDRV.*" "$esp\"; Set-ItemProperty $graphics Start 4 -Type DWord; Remove-Item "$t\asked"
 Check (Start-Work 3 'Given up after 3 tries') 'after three tries it gives up'
-Check ((Gone) -and !(Test-Path "$t\asked") -and !(Test-Path S:\MSDRV.ZIP) -and (Get-ItemProperty $graphics).Start -eq 4) 'the service and the package are gone, and the graphics driver stays off'
-Copy-Item "$t\MSDRV.*" S:\; Add-Content S:\MSDRV.PS1 "`r`n# changed"
+Check ((Gone) -and !(Test-Path "$t\asked") -and !(Test-Path "$esp\MSDRV.ZIP") -and (Get-ItemProperty $graphics).Start -eq 4) 'the service and the package are gone, and the graphics driver stays off'
+Copy-Item "$t\MSDRV.*" "$esp\"; Add-Content "$esp\MSDRV.PS1" "`r`n# changed"
 Check (Start-Work 0 'The package is not on the EFI partition') 'a changed script'
 for ($i = 0; $i -lt 20 -and !(Gone); $i++) { Start-Sleep 1 }
 Check ((Gone) -and !(Test-Path "$t\asked")) 'is not run, and the service goes'
-Remove-Item S:\MSDRV.*
+Remove-Item "$esp\MSDRV.*"
 
 # --- the real package on an ARM64 Windows. It has none of the devices, so nothing is marked and nothing restarts.
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
