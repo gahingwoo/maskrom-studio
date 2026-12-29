@@ -466,15 +466,18 @@ describe.skipIf(process.platform === 'win32')('the program that reads', () => {
   beforeAll(() => { execFileSync('cc', ['-O2', '-Wall', '-Wextra', '-Werror', '-o', exe, join(root, 'src/helper/serial/serial-read.c')]); });
   afterEach(async () => { for (const p of ptys.splice(0)) await p.unplug(); });
 
-  it('passes every byte on at 1500000, sends none, and keeps others out', async () => {
+  // Five times: with a pretend board that waited in its write, macOS hung in most runs, but not in all.
+  it('passes every byte on at 1500000, sends none, and keeps others out', { repeats: 4 }, async () => {
     const p = await pty();
     const r = startReader({ command: exe }, p.path, 1500000, false);
     await r.opened;
     let got = Buffer.alloc(0);
     r.onText((b) => { got = Buffer.concat([got, b]); });
     const text = Array.from({ length: 20000 }, (_x, i) => `line ${i} 启动\r\n`).join('');
-    await p.say(text);
-    await until(() => got.length >= Buffer.byteLength(text), 'all of it');
+    const size = Buffer.byteLength(text);
+    let said = false;
+    void p.say(text).then(() => { said = true; });
+    await until(() => got.length >= size).catch(() => { throw new Error(`${got.length} of ${size} bytes came through; the board ${said ? 'has sent all' : 'is still sending'}`); });
     expect(got.toString()).toBe(text);
     // A second one is kept out by the system. The pseudo terminals of macOS do not do that (its CI, 2026-12-24); for real
     // ports Apple's SerialPortSample describes TIOCEXCL as here.
