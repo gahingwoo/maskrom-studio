@@ -150,11 +150,17 @@ Copy-Item "$t\MSDRV.*" "$esp\"; Add-Content "$esp\MSDRV.PS1" "`r`n# changed"
 Check (Start-Work 0 'The package is not on the EFI partition') 'a changed script'
 for ($i = 0; $i -lt 20 -and !(Gone); $i++) { Start-Sleep 1 }
 Check ((Gone) -and !(Test-Path "$t\asked")) 'is not run, and the service goes'
-Remove-Item "$esp\MSDRV.*"
+Copy-Item "$t\MSDRV.*" "$esp\"
 
 # --- the real package on an ARM64 Windows. It has none of the devices, so nothing is marked and nothing restarts.
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
   Run gh release download 0.9.3 -R gahingwoo/woa-rockchip -p 'rockchip-drivers-arm64-0.9.3.zip' -D $t --clobber
+  Detach
+  $c = Tool change $vhd (Action @{ do = 'forget-task' }) | ConvertFrom-Json
+  Check (!$c.state.waiting) 'the first one, which this disk still waits for, can be called off'
+  Tool change $vhd (Action @{ do = 'driver'; service = 'maliwddm'; on = $true }) | Out-Null
+  Attach
+  Check (!(Test-Path "$esp\MSDRV.ZIP")) 'and its package goes with it'
   $c = Put "$t\rockchip-drivers-arm64-0.9.3.zip" '0.9.3' $false
   Check ($c.state.waiting) 'the released package fits'
   Check (Start-Work 0 'Done\.|Given up|tried again' 15) 'its own install.cmd ran'
