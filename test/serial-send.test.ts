@@ -187,10 +187,10 @@ describe('who may send', () => {
   });
   it('ends when the port is closed, the adapter goes, the assistant leaves, reading is stopped, or nobody uses it', async () => {
     for (const end of ['close', 'lost', 'gone', 'read', 'off', 'idle'] as const) {
-      const { b, log, call, may, state } = await rig(end === 'idle' ? { idleMs: 60 } : {});
+      const { b, log, call, may, state } = await rig(end === 'idle' ? { idleMs: 800 } : {});
       await may(true);
       expect(state().sender, end).not.toBeNull();
-      if (end === 'close') await log.close(); else if (end === 'lost') b.end(); else if (end === 'gone') log.clientGone(claude); else if (end === 'read') log.allowRead(state().readers[0].key, false); else if (end === 'off') log.forget(); else await wait(120);
+      if (end === 'close') await log.close(); else if (end === 'lost') b.end(); else if (end === 'gone') log.clientGone(claude); else if (end === 'read') log.allowRead(state().readers[0].key, false); else if (end === 'off') log.forget();
       await until(() => !state().sender, end);
       const n = b.sent.length;
       await call({ text: 'help' });
