@@ -328,6 +328,15 @@ export class Ntfs {
   }
 
   journal(): Promise<File> { return this.fileOf(2, '$LogFile'); }
+
+  /** Bytes that no file has. After a power cut the journal may know better, by a little. */
+  async free(): Promise<number> {
+    const map = await this.read(await this.fileOf(6, '$Bitmap'));
+    const clusters = Math.min(map.length * 8, Math.floor(this.bytes / this.cluster));
+    let used = 0;
+    for (let c = 0; c < clusters; c++) if (map[c >> 3] & (1 << (c & 7))) used++;
+    return (clusters - used) * this.cluster;
+  }
 }
 
 /** An attribute that is spread over several records, as one. */

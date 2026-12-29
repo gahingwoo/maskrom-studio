@@ -438,6 +438,10 @@ export interface ImagerApi {
   /** "Repair Windows": keeps the originals of a change on the computer; the folder, or why not. */
   repairKeep(board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]): Promise<{ path: string } | { error: string }>;
   /** A kept copy (change.undo) or a public SSH key the person picks; null when the dialog was closed. */
+  /** "Update drivers": the package an install would take for this board and Windows build. */
+  repairNewest(board: BoardId, build?: number): Promise<{ label: string; size: number } | { error: string }>;
+  /** That package, or one chosen from this computer, checked whole. Null: nothing was chosen, or it was cancelled. */
+  repairPackage(from: 'release' | 'file', board: BoardId, build?: number): Promise<{ label: string; zip: Uint8Array } | { error: string } | null>;
   repairPick(what: 'copy' | 'key'): Promise<{ data: Uint8Array } | { error: string } | null>;
   pickPartitionFile(file?: File): Promise<PartitionFile | { error: string } | null>;
   /** Several files at once, each checked as a single one is; null when the dialog was closed. */

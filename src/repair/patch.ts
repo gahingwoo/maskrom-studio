@@ -9,6 +9,8 @@ export type Write = (offset: number, data: Uint8Array) => Promise<void>;
 export interface DiskIo { read: Read; write: Write; flush(): Promise<void> }
 
 export interface Piece { at: number; old: Uint8Array; new: Uint8Array }
+/** Goes where nothing is: into clusters that no file has. */
+export interface Fresh { at: number; data: Uint8Array }
 
 const SECTOR = 512;
 /** Written in one go: a page of a registry hive. */
@@ -81,4 +83,22 @@ export async function apply(io: DiskIo, all: Piece[], partly = false): Promise<v
     } catch { restored = false; }
     throw new PatchFailed((e as Error).message, restored);
   }
+}
+
+/** Writes into free places and reads them back. Whatever goes wrong here, no file has changed. */
+export async function fill(io: DiskIo, all: Fresh[], progress: (done: number, total: number) => void = () => {}): Promise<void> {
+  const BLOCK = 1 << 20, total = all.reduce((n, f) => n + f.data.length, 0) * 2;
+  let done = 0;
+  const each = async (what: (at: number, data: Uint8Array) => Promise<void>) => {
+    for (const f of all) for (let i = 0; i < f.data.length; i += BLOCK) {
+      const data = f.data.subarray(i, i + BLOCK);
+      await what(f.at + i, data);
+      progress(done += data.length, total);
+    }
+  };
+  try {
+    await each((at, data) => io.write(at, data));
+    await io.flush();
+    await each(async (at, data) => { if (!same(await io.read(at, data.length), data)) throw new Error('What was written does not read back.'); });
+  } catch (e) { throw new PatchFailed((e as Error).message, true); }
 }

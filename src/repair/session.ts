@@ -15,7 +15,8 @@ import { apply, PatchFailed, type DiskIo } from './patch';
 import { BoardWindows, Refused, type Action, type Change, type Reason, type WindowsState } from './windows';
 import { zip } from './zip-write';
 
-export type RepairAsk = Action | { do: 'logs'; app: string } | { do: 'undo' } | { do: 'undo-file'; file: Uint8Array } | { do: 'end' };
+/** `update`: this session knows the board, the firmware said which it is. */
+export type RepairAsk = Exclude<Action, { do: 'update' }> | Omit<Extract<Action, { do: 'update' }>, 'board'> | { do: 'logs'; app: string } | { do: 'undo' } | { do: 'undo-file'; file: Uint8Array } | { do: 'end' };
 
 /** repair.no.<reason> on the page; the rest is English and goes below it. */
 export type Fault = Reason | 'read-only' | 'other-board' | 'usb' | 'not-kept' | 'not-a-copy' | 'other-disk' | 'failed-restored' | 'failed-partly' | 'failed';
@@ -75,13 +76,13 @@ export class RepairSession {
         this.last = null;
         return await this.now();
       }
-      const c = await this.windows.change(a);
+      const c = await this.windows.change(a.do === 'update' ? { ...a, board: this.board } : a);
       const notes = [`Before a change to Windows on the board (${this.board}), ${new Date().toISOString()}`, ...c.what.map((w) => `Change: ${w}`),
         'change.undo puts it back: "Repair Windows on the board", "Use a kept copy". The other files are the originals, whole.'];
       const no = await this.h.keep([{ name: 'change.undo', data: encodeKept({ disk: this.disk, what: c.what, pieces: c.pieces }) }, ...c.originals], notes);
       if (no !== null) return { ok: false, fault: 'not-kept', detail: no };
-      this.windows = await this.windows.write(c);
-      this.last = c;
+      this.windows = await this.windows.write(c, (done, total) => this.h.progress(Math.round(done / 1e6), Math.round(total / 1e6)));
+      this.last = { ...c, fresh: undefined };
       return await this.now();
     } catch (e) { return this.fault(e); }
   }

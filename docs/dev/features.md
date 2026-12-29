@@ -63,6 +63,12 @@ entry with a field, feature or value the app does not know counts for nothing.
 - From the source: `MASKROM_STUDIO_FEATURES=/path/to/file.json npm start` reads a
   file of the same format in place of the published one. An installed app takes
   no such variable.
+- In a test build: `.github/workflows/test-build.yml` packs the app (Linux arm64
+  and x86_64 AppImage, Windows x64) with a file `TEST-FEATURES.json` that opens
+  what the workflow names, beside the published file. The window says "TEST". The
+  packages are artifacts of the run, never a release. In a package that is
+  already there, put the file into the folder `writer` of its `resources`; an
+  AppImage has to be unpacked for it (`--appimage-extract`, then start `AppRun`).
 - In an installed app: release a beta and open the feature for it alone, with
   `"minVersion": "0.6.0-beta.1", "maxVersion": "0.6.0-beta.9"`. 0.6.0 itself is
   later than its betas.
@@ -109,6 +115,7 @@ Without the catalog. "on, not Windows": Linux and macOS computers only.
 | `usb-drive` | on, not Windows | on, not Windows |  | on, not Windows | on, not Windows |  |
 | `usb-write` | on |  |  |  |  |  |
 | `loader-mode` | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows | on, not Windows |
+| `repair-update-drivers` | off | off | off | off | off |  |
 
 | Feature of the app | Built in |
 |---|---|

@@ -40,6 +40,8 @@ const api: ImagerApi = {
   settingsSchema: (board) => ipcRenderer.invoke('settings:schema', board),
   pickSettingsBackup: () => ipcRenderer.invoke('settings:pick-backup'),
   repairKeep: (board, files, notes) => ipcRenderer.invoke('repair:keep', board, files, notes),
+  repairNewest: (board, build) => ipcRenderer.invoke('repair:newest', board, build),
+  repairPackage: (from, board, build) => ipcRenderer.invoke('repair:package', from, board, build),
   repairPick: (what) => ipcRenderer.invoke('repair:pick', what),
   pickPartitionFile: (file) => ipcRenderer.invoke('parts:pick-file', at(file)),
   pickPartitionFiles: (files) => ipcRenderer.invoke('parts:pick-files', files?.map((f) => at(f))),

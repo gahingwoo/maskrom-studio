@@ -1,8 +1,9 @@
 // "Repair Windows": finds the Windows on the board's storage, says what can
 // be done with it, and does one thing at a time. The storage is a raw disk
 // here (the board shows it over USB), on every system the same way: nothing
-// is mounted. What is written is only ever the contents of files that are
-// there, in their place (patch.ts).
+// is mounted. On the Windows partition only the contents of files that are
+// there are written over, in their place (patch.ts). New files, the driver
+// package, go onto the EFI partition (esp.ts).
 //
 // Refused: BitLocker, a sleeping Windows, a volume Windows wants to check, a
 // registry that cannot be brought to one certain state, and a journal entry
@@ -11,18 +12,23 @@
 import { dword, Hive, NoRoom, REG_DWORD, REG_EXPAND_SZ, REG_SZ, regSz } from '../woa/regf';
 import { parsePrimaryGpt, SECTOR, TYPE_BASIC_DATA, TYPE_ESP, type GptPartition } from '../woa/gpt';
 import type { ZipEntry } from '../woa/zip';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { compareVersions } from '../shared/update';
 import { addKey, goBack, goForward, removeKey, TASK_FOLDER, TASK_SERVICE, type SshKey } from './boot-task';
 import { driverVer, newer, OFF, ON, OUR_DRIVERS, REPORT_SERVICES, type DriverId, type DriverVersion } from './drivers';
 import { eventLines } from './evtx';
 import { Ntfs, volumeKind, type File } from './ntfs';
 import { newerChanges, readJournal, type Journal } from './ntfs-journal';
-import { apply, plan, type DiskIo, type Piece } from './patch';
+import { Esp, EspError } from './esp';
+import { apply, fill, plan, type DiskIo, type Fresh, type Piece } from './patch';
 import { cleanDump, cleanText, privateNames, readText } from './private';
 import { displayText, memoryMb, readBcd } from './report-parts';
 import { HiveRefused, recoverHive } from './regf-log';
+import { ESP_SCRIPT, ESP_ZIP, readVersion, TOOLS_PACKAGE, updateCommand, UPDATE_ROOM, updateScript, VERSION_FILE } from './update-task';
 
 /** Why nothing is done: repair.no.<reason> on the page. */
-export type Reason = 'no-table' | 'no-windows' | 'several' | 'bitlocker' | 'sleeping' | 'check' | 'journal' | 'registry' | 'moved' | 'no-room' | 'task-waits' | 'no-sshd' | 'odd-file' | 'started-since';
+export type Reason = 'no-table' | 'no-windows' | 'several' | 'bitlocker' | 'sleeping' | 'check' | 'journal' | 'registry' | 'moved' | 'no-room' | 'no-esp' | 'esp-odd' | 'esp-full' | 'disk-full' | 'task-waits' | 'no-sshd' | 'odd-file' | 'started-since';
 export class Refused extends Error { constructor(readonly reason: Reason, detail = '') { super(detail || reason); } }
 
 export interface DriverState {
@@ -46,6 +52,8 @@ export interface WindowsState {
   sshd: boolean;
   /** A repair that Windows has not done yet. */
   waiting: boolean;
+  /** The driver package in use, when something wrote it down: `release` is what the release was called. */
+  package: { version: string; release: string | null } | null;
 }
 
 export type Action =
@@ -53,10 +61,13 @@ export type Action =
   | { do: 'back'; service: string }
   | { do: 'forward'; service: string }
   | { do: 'key-in' | 'key-out'; key: SshKey }
+  /** The driver package for Windows' next start. `noGraphics`: without the graphics driver for that start. */
+  | { do: 'update'; board: string; label: string; zip: Uint8Array; noGraphics: boolean }
   | { do: 'forget-task' };
 
 /** What a change replaces, to keep on the computer before anything is written. */
-export interface Change { pieces: Piece[]; originals: Array<{ name: string; data: Uint8Array }>; what: string[] }
+/** `fresh`: written before the rest, into places that no file has. */
+export interface Change { fresh?: Fresh[]; pieces: Piece[]; originals: Array<{ name: string; data: Uint8Array }>; what: string[] }
 
 const CONFIG = 'Windows\\System32\\config\\';
 const STORE = 'Windows\\System32\\DriverStore\\FileRepository';
@@ -176,7 +187,32 @@ export class BoardWindows {
       const ubr = num(v.value('Microsoft\\Windows NT\\CurrentVersion', 'UBR'));
       if (build && ubr !== null) build += `.${ubr}`;
     } catch (e) { this.log(`SOFTWARE: ${(e as Error).message}`); }
-    return { build, registry: this.why, drivers, sshd: !!h?.has(this.service('sshd')), waiting: !!h && this.taskWaits(h) };
+    return { build, registry: this.why, drivers, sshd: !!h?.has(this.service('sshd')), waiting: !!h && this.taskWaits(h), package: await this.package() };
+  }
+
+  /** What an install or an update of ours wrote down, or a later update of Rockchip Tools. */
+  private async package(): Promise<WindowsState['package']> {
+    const found = [];
+    for (const path of [VERSION_FILE, TOOLS_PACKAGE]) {
+      try {
+        const f = await this.vol.file(path), v = f && f.size < 1 << 16 ? readVersion(readText(await this.vol.read(f))) : null;
+        if (v) found.push({ version: v.version, release: v.release });
+      } catch (e) { this.log(`${path}: ${(e as Error).message}`); }
+    }
+    const plain = (v: string) => /^\d+(\.\d+)+/.test(v);
+    return found.reduce<WindowsState['package']>((a, b) => (!a || (plain(a.version) && plain(b.version) && compareVersions(b.version, a.version) > 0) ? b : a), null);
+  }
+
+  /** The EFI partition this Windows starts from. */
+  private async esp(): Promise<Esp> {
+    let why = '';
+    for (const p of this.partitions.filter((x) => x.type === TYPE_ESP)) {
+      try {
+        const e = await Esp.open(this.io.read, p.firstLba * SECTOR, (p.lastLba - p.firstLba + 1) * SECTOR);
+        if (e.has('EFI/Microsoft/Boot/BCD')) return e;
+      } catch (e) { if (!(e instanceof EspError)) throw e; why = e.message; this.log(`Partition ${p.index}: ${why}`); }
+    }
+    throw why ? new Refused('esp-odd', why) : new Refused('no-esp');
   }
 
   private async versions(service: string, store: Array<{ name: string; folder: boolean }>): Promise<DriverVersion[]> {
@@ -247,6 +283,7 @@ export class BoardWindows {
     const { file, raw, logs } = this.system;
     const h = (await this.hive('SYSTEM')).hive;
     const what: string[] = [];
+    let esp: { fresh: Fresh[]; pieces: Piece[] } | null = null;
     const start = (service: string, n: number) => {
       const now = num(h.value(this.service(service), 'Start'));
       if (now !== ON && now !== OFF) throw new Error(`${service} has another start type.`);
@@ -280,12 +317,27 @@ export class BoardWindows {
         if (!s?.kept) throw new Error('No newer version is kept on the board.');
         task(goForward(a.service, s.kept));
       }
+    } else if (a.do === 'update') {
+      // Before anything else: the one repair at a time.
+      if (this.taskWaits(h)) throw new Refused('task-waits');
+      if (await this.vol.free() < UPDATE_ROOM) throw new Refused('disk-full');
+      const graphics = OUR_DRIVERS.find((x) => x.id === 'graphics')!.services[0], now = num(h.value(this.service(graphics), 'Start'));
+      if (a.noGraphics && now === ON) start(graphics, OFF);
+      const script = new TextEncoder().encode(updateScript({ board: a.board, label: a.label, sha256: bytesToHex(sha256(a.zip)), graphics: now === OFF || (a.noGraphics && now === ON) }));
+      esp = await (await this.esp()).put([{ name: ESP_SCRIPT, data: script }, { name: ESP_ZIP, data: a.zip }]);
+      if (!esp) throw new Refused('esp-full');
+      task(updateCommand(bytesToHex(sha256(script))));
+      // Its count of tries, from one before that was called off.
+      h.setValue(this.service(TASK_SERVICE), 'Tries', REG_DWORD, dword(0));
+      what.push(`EFI partition: ${ESP_SCRIPT}, ${ESP_ZIP} (driver package ${a.label}, ${a.zip.length} bytes)`);
     } else if (a.do === 'forget-task') {
       const k = this.service(TASK_SERVICE);
       if (!this.taskWaits(h)) throw new Error('No repair is waiting.');
       // A service that is off is never looked at; the key itself is harmless and is used again.
       h.setValue(k, 'Start', REG_DWORD, dword(OFF));
       what.push(`HKLM\\SYSTEM\\${k}: Start -> ${OFF}`);
+      // The package goes with it. If that cannot be done it only takes room.
+      esp = await this.esp().then((e) => e.put([], [ESP_SCRIPT, ESP_ZIP])).catch((e: unknown) => { this.log((e as Error).message); return null; });
     }
     const made = h.bytes();
     provePages(made);
@@ -294,11 +346,13 @@ export class BoardWindows {
     this.certain(file);
     const pieces = plan(this.vol, file, raw, next);
     proveRuns(file, raw, made, pieces);
-    return { pieces, originals: [{ name: 'SYSTEM', data: raw }, ...logs], what };
+    // The registry comes last: it is what makes Windows look for the package.
+    return { ...(esp?.fresh.length ? { fresh: esp.fresh } : {}), pieces: [...esp?.pieces ?? [], ...pieces], originals: [{ name: 'SYSTEM', data: raw }, ...logs], what };
   }
 
   /** Writes a change and looks at the Windows again from the disk. */
-  async write(c: Change): Promise<BoardWindows> {
+  async write(c: Change, progress?: (done: number, total: number) => void): Promise<BoardWindows> {
+    if (c.fresh) await fill(this.io, c.fresh, progress);
     await apply(this.io, c.pieces);
     this.log(`Written and read back: ${c.pieces.length} places, ${c.pieces.reduce((n, p) => n + p.new.length, 0)} bytes. ${c.what.join('; ')}`);
     return BoardWindows.open(this.io, this.log);
@@ -327,7 +381,7 @@ export class BoardWindows {
     const log = (path: string, as: string, max = 8 << 20) => jobs.push({ path, as, kind: 'text', max });
     log('Windows\\inf\\setupapi.dev.log', 'setupapi.dev.log');
     log('Windows\\inf\\setupapi.setup.log', 'setupapi.setup.log');
-    for (const [dir, as] of [['Windows\\Panther', 'Panther'], ['Windows\\Panther\\UnattendGC', 'Panther/UnattendGC'], ['Windows\\System32\\Sysprep\\Panther', 'Sysprep'], ['ProgramData\\Maskrom Studio', 'MaskromStudio'], ['Windows\\Setup\\Scripts', 'Scripts'], ['Windows\\Logs', 'Logs'], ['Windows\\Logs\\DISM', 'Logs/DISM']]) {
+    for (const [dir, as] of [['Windows\\Panther', 'Panther'], ['Windows\\Panther\\UnattendGC', 'Panther/UnattendGC'], ['Windows\\System32\\Sysprep\\Panther', 'Sysprep'], ['ProgramData\\Maskrom Studio', 'MaskromStudio'], [TASK_FOLDER, 'Repair'], ['Windows\\Setup\\Scripts', 'Scripts'], ['Windows\\Logs', 'Logs'], ['Windows\\Logs\\DISM', 'Logs/DISM']]) {
       // Only logs: unattend.xml has accounts and passwords.
       for (const f of await this.vol.list(dir) ?? []) if (!f.folder && /\.log$/i.test(f.name)) log(`${dir}\\${f.name}`, `${as}/${plain(f.name)}`);
     }

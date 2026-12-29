@@ -3,7 +3,7 @@
 // explained before it is made, and its originals are kept on the computer.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption,
+  ActionList, ActionListGroup, ActionListItem, Alert, Button, Card, CardBody, CardTitle, Checkbox, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption,
   HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader, OrderType, Spinner, Stack, StackItem, TextArea, Title,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
@@ -11,6 +11,7 @@ import { parseKey } from '../repair/boot-task';
 import type { RepairEvent, RepairRequest } from '../repair/repair-worker';
 import type { Answer, RepairAsk } from '../repair/session';
 import type { DriverState, WindowsState } from '../repair/windows';
+import { formatBytes } from '../shared/format';
 import { WOA_BOARDS, woaBoard, type BoardId } from '../woa/boards';
 import type { OffWords } from '../job';
 import { api, MaskromOffNote } from './common';
@@ -26,8 +27,8 @@ type Phase = 'start' | 'connecting' | 'open' | 'ended';
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
-export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }: {
-  board: BoardId | null; /** Switched off (shared/features.ts): why, in place of the steps. */ off: OffWords | null; /** Advanced mode. */ ssh: boolean; version: string; onNow: (x: ToolNow) => void; onClose: () => void;
+export function RepairView({ board: chosen, off, mayUpdate, ssh, version, onNow, onClose }: {
+  board: BoardId | null; /** Switched off (shared/features.ts): why, in place of the steps. */ off: OffWords | null; /** "Update drivers" is there for this board. */ mayUpdate: (board: BoardId) => boolean; /** Advanced mode. */ ssh: boolean; version: string; onNow: (x: ToolNow) => void; onClose: () => void;
 }) {
   const { t, msg } = useI18n();
   const [board, setBoard] = useState<BoardId>(WOA_BOARDS.find((b) => b.id === chosen)?.id ?? 'tspi3m');
@@ -40,6 +41,11 @@ export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }:
   const [ask, setAsk] = useState<DriverState | null>(null);
   const [key, setKey] = useState('');
   const [log, setLog] = useState<string[]>([]);
+  /** The newest driver package, or why it is not known. */
+  const [newest, setNewest] = useState<{ label: string; size: number } | { error: string } | null>(null);
+  const [noGraphics, setNoGraphics] = useState(false);
+  /** The package is on its way to this computer: that can be stopped. */
+  const [getting, setGetting] = useState(false);
   const worker = useRef<Worker | null>(null);
   const answer = useRef<((a: Answer) => void) | null>(null);
   const kept = useRef<string | null>(null);
@@ -121,6 +127,23 @@ export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }:
     if ('error' in f) { setNote({ ok: false, title: f.error, lines: [] }); return; }
     await change({ do: 'undo-file', file: f.data }, t('repair.done.undo'));
   };
+  const build = Number.parseInt(state?.build ?? '', 10) || undefined, updates = phase === 'open' && !!state && !state.registry && mayUpdate(board);
+  useEffect(() => {
+    if (!updates) return undefined;
+    let live = true;
+    setNewest(null);
+    void api.repairNewest(board, build).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) })).then((r) => { if (live) setNewest(r); });
+    return () => { live = false; };
+  }, [updates, board, build]);
+  const update = async (from: 'release' | 'file') => {
+    setNote(null); setGetting(true); setBusy(t('repair.update.check'));
+    const quiet = api.onProgress((p) => { if (p.stage === 'download') setBusy(t('repair.update.get', { done: formatBytes(p.bytes), total: formatBytes(p.total) })); else setBusy(t('repair.update.check')); });
+    const r = await api.repairPackage(from, board, build).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+    quiet(); setGetting(false); setBusy(null);
+    if (!r) return;
+    if ('error' in r) { setNote({ ok: false, title: t('repair.no.title'), lines: [msg(r.error)] }); return; }
+    await change({ do: 'update', label: r.label, zip: r.zip, noGraphics }, t('repair.update.done', { version: r.label }));
+  };
   const pickKey = async () => {
     const f = await api.repairPick('key');
     if (f && 'data' in f) setKey(new TextDecoder().decode(f.data).trim());
@@ -136,6 +159,9 @@ export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }:
   const taken = state?.drivers.filter((x) => x.kept) ?? [];
   const good = parseKey(key);
   const free = !!state && !state.registry && !state.waiting;
+  const graphics = state?.drivers.find((x) => x.id === 'graphics');
+  const latest = newest && 'label' in newest ? newest : null, has = state?.package ?? null;
+  const same = !!latest && !!has && [has.release, has.version].includes(latest.label);
   const button = (id: string, text: string, go: () => void, variant: 'primary' | 'secondary' | 'link' = 'secondary', off = false) => (
     <ActionListItem key={id}><Button id={id} variant={variant} isDisabled={off} onClick={go}>{text}</Button></ActionListItem>
   );
@@ -168,6 +194,7 @@ export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }:
       )}
       {busy && !code && <StackItem id="repair-busy" className="busy-line" aria-live="polite"><Spinner size="md" aria-label={t('repair.working')} /><span>{busy}</span></StackItem>}
       {phase === 'connecting' && !code && <ActionList><ActionListGroup>{button('repair-cancel', t('cancel'), () => { stop(); setBusy(null); setPhase('start'); })}</ActionListGroup></ActionList>}
+      {getting && <ActionList><ActionListGroup>{button('repair-update-stop', t('cancel'), () => { void api.cancel(); })}</ActionListGroup></ActionList>}
       {phase === 'start' && off && <><MaskromOffNote words={off} /><ActionList><ActionListGroup>{button('repair-close', t('repair.back'), onClose, 'link')}</ActionListGroup></ActionList></>}
       {phase === 'start' && !off && (
         <>
@@ -215,6 +242,25 @@ export function RepairView({ board: chosen, off, ssh, version, onNow, onClose }:
               </Stack>
             </CardBody>
           </Card>
+          {updates && (
+            <Card id="repair-update">
+              <CardTitle>{t('repair.update')}</CardTitle>
+              <CardBody>
+                <Stack hasGutter>
+                  <Content component="p">{t('repair.update.text')}</Content>
+                  <Content component="p" id="repair-update-versions">{t('repair.update.versions', { now: has?.version ?? t('repair.driver.unknown'), newest: latest ? `${latest.label} (${formatBytes(latest.size)})` : t(newest ? 'repair.driver.unknown' : 'repair.update.asking') })}{same && ` ${t('repair.update.same')}`}</Content>
+                  {newest && 'error' in newest && <Content component="p" className="muted">{msg(newest.error)}</Content>}
+                  {graphics && (graphics.on
+                    ? <Checkbox id="repair-update-plain" label={t('repair.update.plain')} description={t('repair.update.plain.text')} isChecked={noGraphics} isDisabled={!free} onChange={(_e, v) => setNoGraphics(v)} />
+                    : <Content component="p">{t('repair.update.off')}</Content>)}
+                  <ActionList><ActionListGroup>
+                    {button('repair-update-go', t(same ? 'repair.update.again' : 'repair.update.go'), () => { void update('release'); }, 'secondary', !free || !latest)}
+                    {button('repair-update-file', t('repair.update.file'), () => { void update('file'); }, 'link', !free)}
+                  </ActionListGroup></ActionList>
+                </Stack>
+              </CardBody>
+            </Card>
+          )}
           {state.drivers.length > 0 && (
             <Card id="repair-drivers">
               <CardTitle>{t('repair.drivers')}</CardTitle>

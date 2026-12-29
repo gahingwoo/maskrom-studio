@@ -60,7 +60,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 8
+$FbVersion = 9
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -375,6 +375,7 @@ function Test-UninstallEntry([string]$Pattern) {
 # step with no end state to look at (Check $null).
 # ---------------------------------------------------------------------------
 
+$PackageZip = Join-Path $DataDir 'driver-package.zip'
 $CharsiuSetup = Join-Path $DataDir 'charsiu-desktop-setup.exe'
 $CharsiuAct = {
     $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Scripts 'woa-charsiu.ps1')`"" 900
@@ -471,6 +472,31 @@ $MachineSteps = [ordered]@{
             $script:ActOk = ($res.Count -gt 0) -and -not ($res -match 'exit -?[1-9]')
             if ($new -and -not (New-VolatileKey $PendingKey)) { Log "  $PendingKey not created: no restart for the firmware" }
             "firmware scripts: $($res -join '; ')$(if ($new) { '; the drivers load the files after one restart of Windows' })"
+        }
+    }
+    # The whole driver package, for "Reinstall" in Rockchip Tools without a network. Rockchip Tools takes it
+    # only when nobody but administrators and the system own it, so it is unpacked here and not by a person.
+    'driver-package' = @{
+        Timeout = 300
+        Always = $true
+        Needs = { Test-Path -LiteralPath $PackageZip }
+        Check = { -not (Test-Path -LiteralPath $PackageZip) }
+        Act = {
+            $to = Join-Path $env:ProgramData 'Rockchip Tools\drivers'
+            $new = Join-Path $env:WINDIR 'Temp\woa-driver-package'
+            try {
+                foreach ($d in $new, $to) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [IO.Compression.ZipFile]::ExtractToDirectory($PackageZip, $new)
+                $top = @(Get-ChildItem -LiteralPath $new -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'install.cmd') })
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+                Move-Item -LiteralPath $top[0].FullName -Destination $to
+                # Moved files keep the rights of the folder they came from.
+                [void](Invoke-Bounded (Join-Path $Sys 'icacls.exe') "`"$to`" /reset /T /C /Q" 120)
+                Remove-Item -LiteralPath $PackageZip, $new -Recurse -Force
+                $script:ActOk = $true
+                "the driver package is in $to"
+            } catch { $script:ActOk = $false; "$_" }
         }
     }
     'setup-pending' = @{

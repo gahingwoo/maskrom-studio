@@ -187,7 +187,7 @@ export function App() {
             {work && (
               <div className={out ? 'page-away' : 'page-here'} aria-hidden={out || undefined}>
                 <PageSection key={work} isFilled isWidthLimited isCenterAligned aria-label={work === 'run' ? run!.title : t(work === 'tools' ? 'parts.title' : 'repair.title')}>
-                  {work === 'repair' && <RepairView off={mayRepair.state === 'closed' ? offWords('repair-windows', null, mayRepair, here(live.w), null) : null} board={repair!.board} ssh={repair!.ssh} version={api.version} onNow={setTool} onClose={() => setRepair(null)} />}
+                  {work === 'repair' && <RepairView off={mayRepair.state === 'closed' ? offWords('repair-windows', null, mayRepair, here(live.w), null) : null} mayUpdate={(b) => feature('repair-update-drivers', b, here(live.w)).state === 'open'} board={repair!.board} ssh={repair!.ssh} version={api.version} onNow={setTool} onClose={() => setRepair(null)} />}
                   {work === 'tools' && <PartitionsView board={tools!.board} mode={tools!.mode} onNow={setTool} onClose={() => { setTools(null); openAt(live.j.pages.length); }} />}
                   {work === 'run' && <JobContext.Provider value={J}><ProgressStep R={R} onStop={() => setStopAsk(true)} onLeave={leave} /></JobContext.Provider>}
                 </PageSection>

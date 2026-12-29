@@ -351,6 +351,32 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
 }
 
 /**
+ * The whole package, for its own "install.cmd /online <board>" on the board (src/repair/update-task.ts): it has drivers
+ * for this board and Windows, and every file is in its SHA256SUMS.txt and as listed there. Its version.
+ */
+export function checkWholePackage(entries: Array<{ path: string; data: Uint8Array }>, board: BoardId, build?: number): string {
+  const { version } = selectPackage(entries, board, build);
+  const root = entries.find((e) => /(^|\/)manifest\.json$/.test(e.path))!.path.slice(0, -'manifest.json'.length);
+  const listed = new Map<string, string>();
+  for (const l of new TextDecoder().decode(entries.find((e) => e.path === `${root}SHA256SUMS.txt`)?.data).split(/\r?\n/)) {
+    const m = /^([0-9a-f]{64}) [ *](.+)$/i.exec(l);
+    if (m) listed.set(m[2].trim(), m[1].toLowerCase());
+  }
+  const there = new Set<string>();
+  for (const e of entries) {
+    const name = e.path.slice(root.length);
+    if (!e.path.startsWith(root) || name.split('/').some((p) => p === '' || p === '..' || /[\\:*?"<>|]/.test(p))) throw new Error(`The driver package has a file in a place that is not its own: ${e.path}`);
+    if (name === 'SHA256SUMS.txt') continue;
+    if (listed.get(name) !== bytesToHex(sha256(e.data))) throw new Error(`${name} in the driver package does not match its SHA-256. Nothing was written.`);
+    there.add(name);
+  }
+  for (const name of ['install.cmd', 'install-online.ps1', 'VERSION.txt', `boards/${board}.txt`, ...listed.keys()]) {
+    if (!there.has(name)) throw new Error(`The driver package ${version} has no ${name}. Nothing was written.`);
+  }
+  return version;
+}
+
+/**
  * What the setup page lists for a board: the drivers every board of its SoC gets (BOARD_BASE_KIND, a
  * message key) and what it gets beyond them (BOARD_EXTRA_KINDS, message keys, drivers.kind.*), as the
  * woa-rockchip package of 2026-12-13 (main 1836212, drivers.tsv) gives them over Windows 10, 11 and 24H2.
@@ -380,6 +406,8 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */
 export const DRIVERS_STAMP = `${DRIVERS_STAGE_DIR}/VERSION.txt`;
+/** The package as it was downloaded, to stay on the board for Rockchip Tools (features.ts repair-update-drivers). */
+export const DRIVERS_WHOLE = `${DRIVERS_STAGE_DIR}/package.zip`;
 
 /** The stamp's text: which release and package, the board, the build and the drivers staged. */
 export function driverStamp(o: { release: string; commit: string | null; file: string; sha256: string; selection: PackageSelection; board: BoardId; build?: number }): string {

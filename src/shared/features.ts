@@ -59,6 +59,8 @@ export const FEATURES = {
   /** Skip the check of what was written, but for the first 32 MiB (shared/verify.ts). */
   'skip-check': def('Skip the check after writing', '跳过写入后的校验', 'app'),
   'repair-windows': def('Repair Windows on the board', '修复板子上的 Windows', 'app'),
+  /** On the page of `repair-windows`; and an install leaves the package on the board. Boards that take another board's drivers have none of their own to update. */
+  'repair-update-drivers': def('Update the drivers of the Windows on the board', '更新板子上 Windows 的驱动', (b) => !b.other && !b.driversFrom && b.windowsTargets.length > 0, 'all'),
   /** What the entries of woa/boards.ts OTHER_BOARDS have: `partitions` and `factory`. */
   'other-boards': def('Other Rockchip boards', '其他瑞芯微板子', 'app', 'all'),
 } satisfies Record<MaskromFunction, Definition> & Record<string, Definition>;

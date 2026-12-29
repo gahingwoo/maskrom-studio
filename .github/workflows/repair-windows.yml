@@ -1,10 +1,11 @@
 name: Repair Windows, on Windows
 
 # Windows itself opens the disk and the registry that "Repair Windows on the
-# board" changed, and does the work of the next start (scripts/repair-windows-ci.ps1).
+# board" changed, and does the work of the next start (scripts/repair-windows-ci.ps1,
+# and scripts/repair-update-ci.ps1 for "Update drivers").
 on:
   push:
-    branches: [repair-windows]
+    branches: [repair-windows, repair-update-drivers]
     paths:
       - src/repair/**
       - src/woa/regf.ts
@@ -34,7 +35,7 @@ jobs:
         # windows-11-arm: the same Windows as on the boards.
         os: [windows-11-arm, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
@@ -45,6 +46,10 @@ jobs:
       - shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
         run: ./scripts/repair-windows-ci.ps1
+      - if: ${{ !cancelled() }}
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: ./scripts/repair-update-ci.ps1
   tests:
     name: Types and tests
     runs-on: ubuntu-24.04

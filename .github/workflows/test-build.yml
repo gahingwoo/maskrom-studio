@@ -1,0 +1,83 @@
+name: Test build
+
+# The app as release.yml packs it, with features opened that are not for
+# everybody yet, for a test on a real board (docs/dev/features.md). Its window
+# says "TEST". The packages are artifacts of this run and nothing else: no
+# release, no tag.
+on:
+  push:
+    branches: [repair-update-drivers]
+    paths: ["src/**", "package*.json", "resources/**", .github/workflows/test-build.yml]
+  workflow_dispatch:
+    inputs:
+      features:
+        description: What to open, as in catalog/features.json
+        type: string
+        default: '{"features":[{"feature":"repair-update-drivers","boards":"all","on":true}]}'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    uses: ./.github/workflows/wasm.yml
+
+  app:
+    name: ${{ matrix.name }}
+    needs: wasm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-arm64, runner: ubuntu-22.04-arm, eb: arm64, target: "--linux AppImage", out: "dist/*.AppImage" }
+          - { name: linux-x86_64, runner: ubuntu-22.04, eb: x64, target: "--linux AppImage", out: "dist/*.AppImage" }
+          - { name: windows-x64, runner: windows-2022, eb: x64, target: "--win nsis", out: "dist/*-setup.exe" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run writer
+      - if: runner.os == 'Windows'
+        run: npm run rockusb
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rkdeveloptool-wasm
+          path: vendor/rkdeveloptool-wasm
+      - run: npm run build
+        env:
+          NODE_ENV: production
+      - run: npm run icons
+      - run: node scripts/native-for-target.mjs ${{ matrix.eb }}
+      # This file opens the features in the packaged app (src/main/main.ts).
+      - env:
+          FEATURES: ${{ inputs.features || '{"features":[{"feature":"repair-update-drivers","boards":"all","on":true}]}' }}
+        run: |
+          printf '%s\n' "$FEATURES" > build-res/writer/TEST-FEATURES.json
+          node -e 'JSON.parse(require("fs").readFileSync("build-res/writer/TEST-FEATURES.json", "utf8"))'
+      - run: npx electron-builder ${{ matrix.target }} --${{ matrix.eb }} --publish never
+      - name: The packaged app starts
+        if: runner.os == 'Linux'
+        run: |
+          set +e
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 40 xvfb-run -a dist/*.AppImage > app.log 2>&1
+          rc=$?
+          cat app.log
+          [ "$rc" = 124 ] || { echo "FAIL: it exited with $rc"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: maskrom-studio-test-${{ matrix.name }}
+          path: ${{ matrix.out }}
+          if-no-files-found: error

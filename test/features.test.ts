@@ -127,7 +127,7 @@ describe('what the page says about a job that is off', () => {
   });
   it('and a hidden one is not there at all', () => {
     const l = world('usual', 'tspi3m'), secret = FEATURE_IDS.filter((id) => FEATURES[id].wired !== 'app' && ask(id, 'tspi3m', 'linux').state === 'hidden');
-    expect(secret).toEqual([]);
+    expect(secret).toEqual(['repair-update-drivers']);
     expect(offered({ ...start('advanced'), board: 'tspi4m' }, { ...l, ...world('usual', 'tspi4m') }).map((x) => x.task)).not.toContain('add-armbian');
   });
 });

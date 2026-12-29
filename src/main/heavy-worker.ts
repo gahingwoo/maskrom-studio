@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 import { inflateRawSync } from 'node:zlib';
-import { selectPackage, type PackageSelection, type SelectOptions } from '../woa/driver-package';
+import { checkWholePackage, selectPackage, type PackageSelection, type SelectOptions } from '../woa/driver-package';
 import type { BoardId } from '../woa/boards';
 import { unzip, type ZipEntry } from '../woa/zip';
 import type { Soc } from '../shared/windows-version';
@@ -14,11 +14,14 @@ const open = (zip: string) => unzip(new Uint8Array(readFileSync(zip)), (d) => ne
 export interface Heavy {
   inspect: { in: { path: string; soc: Soc }; out: WindowsImage };
   unzip: { in: { zip: string }; out: ZipEntry[] };
+  /** The driver package as it is, looked through. */
+  wholePackage: { in: { zip: string; board: BoardId; build?: number }; out: { data: Uint8Array; version: string } };
   drivers: { in: { zip: string; board: BoardId; build?: number; opts: SelectOptions }; out: PackageSelection };
 }
 const RUN: { [K in keyof Heavy]: (a: Heavy[K]['in']) => Heavy[K]['out'] } = {
   inspect: (a) => inspectWindowsImage(a.path, a.soc),
   unzip: (a) => open(a.zip),
+  wholePackage: (a) => ({ version: checkWholePackage(open(a.zip), a.board, a.build), data: new Uint8Array(readFileSync(a.zip)) }),
   drivers: (a) => selectPackage(open(a.zip), a.board, a.build, a.opts),
 };
 

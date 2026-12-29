@@ -49,6 +49,7 @@ import type { AiInfo, ComputerFacts } from '../shared/ipc';
 import { pickLang } from '../shared/i18n';
 import { afterUpdateCleanup, cancelUpdate, checkForUpdate, installUpdate, installedKind, restartApp } from './updater';
 import { feature, featureGate, featureProblems, FEATURE_IDS, type Here, type RawGate } from '../shared/features';
+import { defaultDriverRelease } from '../shared/driver-releases';
 import { MASKROM_OFF, type TestMode } from '../shared/maskrom-host';
 import { runHelper as runRockusbHelper, type HelperCommand, type HelperRun } from './rockusb-helper';
 import { boardShowsDisk, serveUsbDisk } from './usb-disk';
@@ -73,7 +74,7 @@ import { canBe } from './named-file';
 import { inspectLocalArmbian, localArmbianGone, type LocalArmbian } from './local-armbian';
 import { clientName } from '../ai/protocol';
 import { rockchipPnp } from './pnp-rockchip';
-import { driverStamp, DRIVERS_STAMP, type PackageSelection, type SelectOptions } from '../woa/driver-package';
+import { driverStamp, DRIVERS_STAMP, DRIVERS_WHOLE, type PackageSelection, type SelectOptions } from '../woa/driver-package';
 import { mirrorUrl } from '../woa/driver-firmware';
 import { finishExtras, stagedFirmware, wantedFirmware, type StagedFile } from '../woa/install-extras';
 import type { InstallAudit } from '../woa/install-audit';
@@ -139,8 +140,10 @@ const ROCKUSB_TEST: TestMode = !app.isPackaged && process.env.MASKROM_STUDIO_ROC
   : app.isPackaged && process.platform === 'win32' && existsSync(join(process.resourcesPath, 'rockusb', 'TEST-BUILD')) ? 'build' : null;
 /** Rockchip has no arm64 driver (DriverAssistant 5.14 holds x86 and x64 only), so x64 Windows alone. */
 const ROCKUSB = shownPlatform() === 'win32' && ((process.arch === 'x64' && !app.runningUnderARM64Translation) || process.platform !== 'win32');
+/** Features opened in a test build: test-build.yml puts this file into its packages, release.yml never does (docs/dev/features.md). */
+const TEST_FEATURES = app.isPackaged && existsSync(join(process.resourcesPath, 'writer', 'TEST-FEATURES.json')) ? join(process.resourcesPath, 'writer', 'TEST-FEATURES.json') : null;
 /** A test build must not be taken for the released app. */
-const TITLE = ROCKUSB && ROCKUSB_TEST !== null ? 'Maskrom Studio TEST' : 'Maskrom Studio';
+const TITLE = (ROCKUSB && ROCKUSB_TEST !== null) || TEST_FEATURES ? 'Maskrom Studio TEST' : 'Maskrom Studio';
 /** Sectors per command; the test mode can try others. */
 const ROCKUSB_BLOCK = Math.min(MAX_BLOCK_SECTORS, Math.max(1, Math.floor(Number((ROCKUSB_TEST !== null && process.env.MASKROM_STUDIO_ROCKUSB_BLOCK) || DEFAULT_BLOCK)) || DEFAULT_BLOCK));
 
@@ -323,7 +326,7 @@ let gate = (() => {
   return featureGate(raw, app.getVersion(), true);
 })();
 /** For developers: a file as catalog/features.json, used in place of the published one (docs/dev/features.md). */
-const FEATURES_FILE = !app.isPackaged && process.env.MASKROM_STUDIO_FEATURES;
+const FEATURES_FILE = TEST_FEATURES ?? (!app.isPackaged && process.env.MASKROM_STUDIO_FEATURES);
 async function readGate(source: ReleaseSource): Promise<void> {
   let raw: RawGate = FAKE_RELEASES ? { windowsMaskrom: JSON.parse(process.env.WOA_IMAGER_FAKE_GATE ?? 'null'), features: JSON.parse(process.env.WOA_IMAGER_FAKE_FEATURES ?? 'null') } : await source.gate();
   if (!FAKE_RELEASES && (raw.windowsMaskrom || raw.features)) releaseStoreFile.set(GATE_KEY, { text: JSON.stringify(raw), time: new Date().toISOString() });
@@ -331,7 +334,9 @@ async function readGate(source: ReleaseSource): Promise<void> {
     try {
       const features = JSON.parse(readFileSync(FEATURES_FILE, 'utf8')) as unknown;
       for (const x of featureProblems(features)) console.log(`MASKROM_STUDIO_FEATURES: ${x}`);
-      raw = { ...raw, features };
+      // A test build opens its features beside the published ones; a developer's file stands in their place.
+      const more = TEST_FEATURES ? (raw.features as { features?: unknown[] } | null)?.features : null;
+      raw = { ...raw, features: Array.isArray(more) ? { features: [...(features as { features: unknown[] }).features, ...more] } : features };
     } catch (e) { console.log(`MASKROM_STUDIO_FEATURES: ${(e as Error).message}`); }
   }
   if (raw.windowsMaskrom || raw.features) gate = featureGate(raw, app.getVersion());
@@ -815,6 +820,40 @@ ipcMain.handle('repair:keep', (_e, board: BoardId, files: Array<{ name: string; 
     return { path: shownPath(dir) };
   } catch (err) { return { error: String((err as Error).message ?? err) }; }
 });
+const mayUpdate = (board: BoardId) => feature('repair-update-drivers', board, hereNow()).state === 'open';
+/** What an install of this Windows on this board would take (shared/driver-releases.ts). */
+const updateAsset = async (board: BoardId, build?: number) => {
+  await readReleases(false);
+  return packageAsset(defaultDriverRelease(driverRels?.map((x) => x.info) ?? [], winpe?.tag ?? null, build, board).tag ?? undefined);
+};
+const buildOf = (x: unknown) => (typeof x === 'number' && x > 10000 && x < 100000 ? Math.floor(x) : undefined);
+ipcMain.handle('repair:newest', async (_e, board: BoardId, build: unknown) => {
+  try {
+    if (!mayUpdate(board)) return { error: 'Not for this board.' };
+    const a = FAKE_RELEASES ? null : await updateAsset(board, buildOf(build));
+    return a ? { label: a.label, size: a.asset.size } : { error: 'The woa-rockchip release has no driver package, or it could not be read.' };
+  } catch (err) { return { error: String((err as Error).message ?? err) }; }
+});
+ipcMain.handle('repair:package', (e, from: unknown, board: BoardId, build: unknown) => exclusive(async (signal) => {
+  try {
+    if (!mayUpdate(board)) return { error: 'Not for this board.' };
+    const windows = buildOf(build);
+    let zip: string, label: string | null = null;
+    if (from === 'file') {
+      const r = await dialog.showOpenDialog(win!, { title: 'Choose the driver package (rockchip-drivers-arm64-*.zip)', properties: ['openFile'], filters: [{ name: 'Driver packages', extensions: ['zip'] }] });
+      if (r.canceled || !r.filePaths.length) return null;
+      zip = r.filePaths[0];
+      if (statSync(zip).size > MAX_DRIVER_BYTES) return { error: 'This file is too large.' };
+    } else {
+      const a = await updateAsset(board, windows);
+      if (!a) return { error: 'The woa-rockchip release has no driver package, or it could not be read.' };
+      label = a.label;
+      zip = await fetchListed(async () => (await updateAsset(board, windows))?.asset, 'The woa-rockchip release could not be read again.', (x) => sendProgress(e.sender, x), signal);
+    }
+    const p = await heavy('wholePackage', { zip, board, build: windows });
+    return signal.aborted ? null : { label: label ?? p.version, zip: p.data };
+  } catch (err) { return signal.aborted ? null : { error: String((err as Error).message ?? err) }; }
+}, { error: 'Another job is running.' }));
 ipcMain.handle('repair:pick', async (_e, what: unknown) => {
   try {
     const key = what === 'key';
@@ -1379,7 +1418,9 @@ async function packageDriverFiles(wc: WebContents, signal: AbortSignal, board: B
   const zip = await fetchListed(async () => (await packageAsset(tag))?.asset, 'The woa-rockchip release could not be read again.', (x) => sendProgress(wc, x), signal);
   const selection = await heavy('drivers', { zip, board, build, opts });
   const stamp = driverStamp({ release: p.label, commit: p.commit, file: p.asset.file, sha256: p.asset.sha256, selection, board, build });
-  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }, ...await firmwareFor(wc, signal, board, selection)];
+  // The package itself, for Rockchip Tools on the board (firstboot step driver-package): "Reinstall" then needs no network.
+  const whole = mayUpdate(board) ? [{ path: DRIVERS_WHOLE, data: new Uint8Array(await readFile(zip)) }] : [];
+  return [...selection.files, { path: DRIVERS_STAMP, data: new TextEncoder().encode(stamp) }, ...whole, ...await firmwareFor(wc, signal, board, selection)];
 }
 
 /**

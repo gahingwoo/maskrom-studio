@@ -713,3 +713,35 @@ is written MaskROM; "Maskrom" only in the product name and code identifiers.
 - A USB stick holding the Windows image (the stick is WinPE only).
 - Downloading Windows from Microsoft (UUP): shelved.
 - A web build: flash.gahingwoo.com is the browser flasher.
+
+## Repair Windows: update drivers
+
+The feature `repair-update-drivers` ([features](features.md)). The same on
+Windows, macOS and Linux: the board shows its storage as a USB disk, and
+nothing of it is mounted.
+
+- **Where the package goes.** The zip of the release and a script go into the
+  first folder of the EFI partition (`src/repair/esp.ts`), as `MSDRV.ZIP` and
+  `MSDRV.PS1`. Not onto the Windows partition: the repair page writes over the
+  contents of files there and never makes one, for a new file means new entries
+  in NTFS' own tables, and after a power cut its journal may still change them.
+  The partition is 260 MiB when this app made it; the zip has 73 MB. A partition
+  of 100 MB, as Windows Setup makes it, has no room, and the page says so.
+- **The order.** Contents into free clusters, compared; then the list of
+  clusters and the names; the registry last. The last two are what
+  `change.undo` puts back. Cut off before them, nothing has changed.
+- **The next start.** The one-time service of the other repairs, which here
+  stays until the work is done (`src/repair/update-task.ts`). It runs without a
+  sign-in, as SYSTEM, takes only the script whose SHA-256 is in the registry,
+  and that script only the zip whose SHA-256 it has. Then each file against
+  `SHA256SUMS.txt`, `install.cmd /online <board>`, and the package goes to
+  `ProgramData\Rockchip Tools\drivers`, owned by administrators. The service is
+  deleted before the restart. During the setup of Windows it waits.
+- **Tries.** Three, counted in the registry before each. After the third the
+  service and the package go, and the log says so:
+  `ProgramData\MaskromStudio\update-drivers.log`, which Save the logs takes in.
+- **Without the graphics driver.** Its service is off (Start 4) for that start
+  and on again when `install.cmd` has ended well. If it never does, it stays
+  off, so that there is a desktop.
+- **After an install.** While the feature is open, an install stages the zip
+  too, and the first start unpacks it to the same folder.

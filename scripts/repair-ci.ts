@@ -1,5 +1,5 @@
 // "Repair Windows" on a disk image instead of a board, for the test on
-// Windows (repair-windows-ci.ps1): the same code as the app's page.
+// Windows (repair-windows-ci.ps1, repair-update-ci.ps1): the same code as the app's page.
 //   node repair-ci.cjs state|logs|events|change IMAGE [ZIP or file with the action] [OUT]
 import { closeSync, fsyncSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
 import { eventLines } from '../src/repair/evtx';
@@ -21,7 +21,8 @@ const main = async () => {
   if (what === 'state') console.log(JSON.stringify(await w.state()));
   else if (what === 'logs') writeFileSync(more, await zip(await w.collect('ci', () => {})));
   else if (what === 'change') {
-    const c = await w.change(JSON.parse(readFileSync(more, 'utf8').replace(/^\ufeff/, '')) as Action);
+    const a = JSON.parse(readFileSync(more, 'utf8').replace(/^\ufeff/, '')) as Action & { zipFile?: string };
+    const c = await w.change(a.do === 'update' ? { ...a, zip: new Uint8Array(readFileSync(a.zipFile!)) } : a);
     const now = await w.write(c);
     // The command line of a task, for running it on this very Windows.
     if (out) writeFileSync(out, c.what.map((x) => / \(new\): (.*)$/.exec(x)?.[1]).find(Boolean) ?? '');
