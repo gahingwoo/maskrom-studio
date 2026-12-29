@@ -1,3 +1,5 @@
 {
-  "features": []
+  "features": [
+    { "feature": "windows-armbian", "boards": ["tspi4m"], "minVersion": "0.5.2", "on": true }
+  ]
 }

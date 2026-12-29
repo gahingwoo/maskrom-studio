@@ -4,6 +4,8 @@
 
 New:
 
+- **Windows and Armbian on the TaishanPi 4M**, together on one eMMC. The start list
+  of the UEFI firmware has both.
 - **Skip** the check after writing: a button beside the progress, once the first
   32 MiB (partition table and boot loader) have been checked. The job then ends
   as always, and the last page says that only this part was checked. For cards,
