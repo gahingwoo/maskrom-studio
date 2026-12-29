@@ -47,6 +47,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: ./scripts/repair-windows-ci.ps1
       - if: ${{ !cancelled() }}
+        timeout-minutes: 25
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
         run: ./scripts/repair-update-ci.ps1

@@ -84,6 +84,14 @@ Check ((Get-ItemProperty "Registry::HKEY_LOCAL_MACHINE\T\$set\Services\maliwddm"
 Run reg unload HKLM\T | Out-Null
 
 # --- the next start, on this very Windows
+# The restart at the end is not for this runner: whoever starts shutdown.exe gets a note of it instead.
+[IO.File]::WriteAllText("$t\note.cmd", "@echo %*>> `"$t\restarts`"`r`n")
+$instead = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\shutdown.exe'
+New-Item -Force $instead | Out-Null
+Set-ItemProperty $instead Debugger "$env:SystemRoot\System32\cmd.exe /c $t\note.cmd"
+shutdown.exe /test | Out-Null
+if (!(Test-Path "$t\restarts")) { throw 'shutdown.exe is not held back' }
+Remove-Item "$t\restarts"
 function Start-Work([int]$tries, [string]$until, [int]$minutes = 3) {
   Remove-Item $log, "$env:ProgramData\MaskromStudio\repair.log" -Force -ErrorAction SilentlyContinue
   $line = [IO.File]::ReadAllText("$t\update.txt")
@@ -102,12 +110,8 @@ function Start-Work([int]$tries, [string]$until, [int]$minutes = 3) {
     $said = @(Get-Content $log, "$env:ProgramData\MaskromStudio\repair.log" -ErrorAction SilentlyContinue) -join "`n"
     $hit = $said -match $until
   }
-  # The restart at the end is not for this runner.
-  $script:restarts = $false
-  for ($i = 0; $i -lt 120 -and $said -match 'Windows restarts once' -and !$restarts; $i++) {
-    shutdown.exe /a 2>$null
-    if ($LASTEXITCODE) { Start-Sleep -Milliseconds 250 } else { $script:restarts = $true }
-  }
+  # Not before the script has ended.
+  for ($i = 0; $i -lt 60 -and (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -match 'run\.ps1'); $i++) { Start-Sleep 1 }
   $global:LASTEXITCODE = 0
   Write-Host "--- update-drivers.log"; Get-Content $log -ErrorAction SilentlyContinue | Out-Host
   Write-Host "--- repair.log"; Get-Content "$env:ProgramData\MaskromStudio\repair.log" -ErrorAction SilentlyContinue | Out-Host
@@ -124,7 +128,7 @@ Check ((Test-Path "$esp\MSDRV.ZIP") -and (Get-ItemProperty $graphics).Start -eq 
 Remove-Item "$t\fail"
 
 Check (Start-Work 1 'Windows restarts once') 'the next try'
-Check $restarts 'Windows was asked to restart'
+Check (@(Get-Content "$t\restarts" -ErrorAction SilentlyContinue).Count -eq 1 -and (Get-Content "$t\restarts") -match '/r /t \d+ /c') "Windows is asked to restart once: $(Get-Content "$t\restarts" -ErrorAction SilentlyContinue)"
 Check (Gone) 'and the service is gone before that'
 Check ((Get-Content "$t\asked" -Raw).Trim() -eq '/online tspi3m') 'install.cmd was asked for /online tspi3m'
 Check ((Get-Content $log -Raw) -match "asked: /online tspi3m, $env:COMPUTERNAME\`$") 'as SYSTEM'
@@ -162,5 +166,6 @@ if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
   Check (@(Get-ChildItem $place -Recurse -File).Count -gt 150) 'the whole package is kept'
 }
 Detach
+Remove-Item $instead
 if ($failed) { throw "$failed checks failed" }
 Write-Host 'Everything is as it should be.'
