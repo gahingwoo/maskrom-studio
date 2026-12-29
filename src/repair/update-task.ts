@@ -229,7 +229,7 @@ try {
         if ((Get-UICulture).Name -like 'zh*') { $text = [regex]::Unescape('\u65b0\u9a71\u52a8\u5df2\u5b89\u88c5\uff0cWindows \u5c06\u91cd\u542f\u4e00\u6b21\u3002') }
         $ErrorActionPreference = 'Continue'
         & (Join-Path $Sys 'shutdown.exe') /r /t $wait /c $text
-    } else { Log 'Done. Everything was up to date, no restart.' }
+    } else { Log 'Done. No device waits for a restart.' }
 } catch {
     Log "Stopped: $_"
     if ($tries -ge $MaxTries) {
