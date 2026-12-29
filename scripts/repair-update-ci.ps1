@@ -52,7 +52,7 @@ function Detach { Part "select vdisk file=$vhd`ndetach vdisk" }
 function Attach {
   Part "select vdisk file=$vhd`nattach vdisk"; Start-Sleep 3
   $p = Get-Partition -DiskNumber (Get-DiskImage $vhd).Number
-  foreach ($x in @('System', 'S'), @('Basic', 'W')) { $y = $p | Where-Object Type -eq $x[0]; if ("$($y.DriveLetter)".Trim([char]0) -ne $x[1]) { Part "select vdisk file=$vhd`nselect partition $($y.PartitionNumber)`nassign letter=$($x[1])" } }
+  foreach ($x in @('System', 'S'), @('Basic', 'W')) { $y = $p | Where-Object Type -eq $x[0]; if (!(Test-Path "$($x[1]):\")) { Part "select vdisk file=$vhd`nselect partition $($y.PartitionNumber)`nassign letter=$($x[1])" } }
 }
 
 # --- what the app writes. A fixed virtual disk is the raw disk, with a few bytes behind it.
