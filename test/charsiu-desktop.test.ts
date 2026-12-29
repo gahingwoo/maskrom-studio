@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { CHARSIU_DESKTOP, CHARSIU_FILE, CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_ASSET, CHARSIU_SETUP_PATH, charsiuFromRelease, charsiuGenerated, charsiuScript, chooseCharsiu } from '../src/woa/charsiu-desktop';
+import { CHARSIU_DESKTOP, CHARSIU_FILE, CHARSIU_PINNED, CHARSIU_REPO, CHARSIU_SETUP_ASSET, CHARSIU_SETUP_PATH, charsiuFromRelease, charsiuGenerated, charsiuPerMachine, charsiuScript, chooseCharsiu } from '../src/woa/charsiu-desktop';
 import { parseSums, releaseAsset, type GithubRelease } from '../src/woa/releases';
 import { pickRelease } from '../src/shared/channel';
 import { DEFAULT_SETUP, setupComplete } from '../src/woa/setup-files';
@@ -85,8 +85,8 @@ describe('Charsiu Desktop', () => {
       url: `https://github.com/${CHARSIU_REPO}/releases/download/v0.3.1/charsiu-desktop_0.3.1_arm64-setup.exe` });
   });
 
-  it('runs at the first sign-in, not in SetupComplete.cmd: it installs per user', () => {
-    // woa-firstboot.ps1's per-user step runs it; SetupComplete.cmd (SYSTEM) never does.
+  it('runs at the first sign-in, not in SetupComplete.cmd', () => {
+    // woa-firstboot.ps1 runs it; SetupComplete.cmd has no section for it.
     const sc = setupComplete({ skipSetup: null, ssh: false, sshKey: '', charsiuDesktop: true });
     expect(sc).not.toMatch(/charsiu/i);
     expect(sc).not.toMatch(/RunOnce/);
@@ -125,5 +125,22 @@ describe('Charsiu Desktop', () => {
     const g = charsiuGenerated([{ path: 'openssh/sshd.exe', data: new Uint8Array(1) }, { path: CHARSIU_SETUP_PATH, data }]);
     expect(g.map((f) => f.name)).toEqual([CHARSIU_FILE]);
     expect(g[0].text).toContain(bytesToHex(sha256(data)));
+  });
+
+  it('knows from the setup\'s manifest whether it is for one account or for the whole computer', () => {
+    // As NSIS writes it into the file; the released 0.4.0 has asInvoker.
+    const setup = (level: string) => {
+      const m = new TextEncoder().encode(`<requestedPrivileges><requestedExecutionLevel level="${level}" uiAccess="false"/>`);
+      const d = new Uint8Array(4096).fill(0xff);
+      d.set(m, 1000);
+      return d;
+    };
+    expect(charsiuPerMachine(setup('asInvoker'))).toBe(false);
+    expect(charsiuPerMachine(setup('requireAdministrator'))).toBe(true);
+    const text = (level: string) => charsiuGenerated([{ path: CHARSIU_SETUP_PATH, data: setup(level) }])[0].text;
+    // The line woa-firstboot.ps1 looks for.
+    const mark = /-Pattern '(# For the whole computer)' -SimpleMatch/.exec(firstBootScript())![1];
+    expect(text('asInvoker')).not.toContain(mark);
+    expect(text('requireAdministrator')).toContain(mark);
   });
 });

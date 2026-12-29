@@ -527,6 +527,17 @@ jobs:
             $p.Refresh(); if ($p.HasExited) { throw 'the window with a failure did not stay' }
             Stop-Process $p.Id
           }
+          # A Charsiu Desktop setup for the whole computer: the machine's step, once Windows setup is over.
+          $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Charsiu Desktop'
+          Set-Content C:\Windows\Setup\Scripts\woa-charsiu.ps1 '# For the whole computer', "New-Item '$entry' -Force | Set-ItemProperty -Name DisplayName -Value 'Charsiu Desktop'", 'exit 0'
+          if (& $UserSteps['charsiu-desktop'].Needs) { throw 'the user would install it too' }
+          $From = 'SetupComplete'
+          if (Invoke-Steps $MachineSteps $MachineKey @(Get-MachineStepNames)) { throw 'it did not wait for Windows setup' }
+          if ((Get-StepState $MachineKey 'charsiu-desktop').State -ne 'waiting') { throw 'not waiting' }
+          if ((Get-StepView $false 40).Over -or -not (Get-StepView $false 200).Over) { throw 'the window does not wait for it 3 minutes' }
+          $From = 'task'
+          [void](Invoke-Steps $MachineSteps $MachineKey @('charsiu-desktop'))
+          if ((Get-StepState $MachineKey 'charsiu-desktop').State -ne 'done' -or -not (Test-Path $entry)) { throw 'SYSTEM did not install it' }
           Get-Content $MainLog -Tail 5
           $global:LASTEXITCODE = 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

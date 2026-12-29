@@ -327,7 +327,7 @@ if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
 )
 if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (
   echo Charsiu Desktop: its installer, for the first sign-in.
-  rem charsiu-desktop.ts: it installs per user, so SetupComplete.cmd leaves it to the first sign-in.
+  rem charsiu-desktop.ts: woa-firstboot.ps1 runs it once Windows setup is over.
   mkdir "W:\ProgramData\Maskrom Studio" 2>nul
   copy /y "%STAGE%\charsiu\charsiu-desktop-setup.exe" "W:\ProgramData\Maskrom Studio\charsiu-desktop-setup.exe" >> "%LOG%" 2>&1
   if exist "%STAGE%\woa-charsiu.ps1" copy /y "%STAGE%\woa-charsiu.ps1" W:\Windows\Setup\Scripts\woa-charsiu.ps1 >nul

@@ -19,7 +19,8 @@
 #   -Phase Machine  the machine steps, as SYSTEM (SetupComplete.cmd, and the
 #                   scheduled task "Maskrom Studio first boot" at every start
 #                   and sign-in until everything is finished)
-#   -Phase User     the per-user steps (Charsiu Desktop, the self-test) for
+#   -Phase User     the per-user steps (a Charsiu Desktop whose setup is for
+#                   one account, the self-test) for
 #                   the first user who signs in, from the HKLM Run value
 #                   "Maskrom Studio first boot"; needs no administrator
 #   -Phase Kick     the answer file's FirstLogonCommands, or an administrator
@@ -59,7 +60,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 7
+$FbVersion = 8
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -302,8 +303,13 @@ function Get-DriverFirmware {
 # The machine steps of this install: SetupComplete.cmd's sections, and the steps that decide for themselves.
 function Get-MachineStepNames {
     $sec = Get-MachineSections
-    return @($MachineSteps.Keys | Where-Object { $sec -contains $_ -or $MachineSteps[$_].Always })
+    return @($MachineSteps.Keys | Where-Object { ($sec -contains $_ -or $MachineSteps[$_].Always) -and ($_ -ne 'charsiu-desktop' -or (Test-CharsiuMachine)) })
 }
+
+# Charsiu Desktop's setup is for the whole computer, and needs an administrator: a machine step. Up to
+# 0.4.0 it was for one account: a step of the first user. charsiu-desktop.ts read it in the setup and
+# wrote this line.
+function Test-CharsiuMachine { return [bool](Select-String -LiteralPath (Join-Path $Scripts 'woa-charsiu.ps1') -Pattern '# For the whole computer' -SimpleMatch -Quiet -ErrorAction SilentlyContinue) }
 
 function Test-UserSignedIn { return [bool](Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction SilentlyContinue) }
 
@@ -368,6 +374,13 @@ function Test-UninstallEntry([string]$Pattern) {
 # counted as an attempt). Act: run it; Check decides, or $script:ActOk for a
 # step with no end state to look at (Check $null).
 # ---------------------------------------------------------------------------
+
+$CharsiuSetup = Join-Path $DataDir 'charsiu-desktop-setup.exe'
+$CharsiuAct = {
+    $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Scripts 'woa-charsiu.ps1')`"" 900
+    $script:ActOk = ($rc -eq 0)
+    "woa-charsiu.ps1 exit $rc"
+}
 
 $MachineSteps = [ordered]@{
     # Windows setup did not look for updates (oobe-updates.ts); on the desktop Windows Update has its own
@@ -479,6 +492,20 @@ $MachineSteps = [ordered]@{
                 [bool](Get-ScheduledTask -TaskPath '\Rockchip Tools\', '\RK3576\' -ErrorAction SilentlyContinue)
         }
     }
+    # As SYSTEM, so nobody is asked; never while Windows setup runs, which it could only hold up. Its
+    # setup downloads WebView2 where Windows does not have it (Windows 10).
+    'charsiu-desktop' = @{
+        Timeout = 900
+        Always = $true
+        Needs = { Test-Path $CharsiuSetup }
+        Ready = {
+            if ($From -eq 'SetupComplete' -or (Test-SetupRunning)) { 'once Windows setup has finished' }
+            elseif (Get-RegValue 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' 'pv') { $null }
+            else { Test-FirmwareSource @('go.microsoft.com') '' @() }
+        }
+        Check = { Test-UninstallEntry 'Charsiu' }
+        Act = $CharsiuAct
+    }
     'browser-gpu' = @{
         Timeout = 300
         # The section deletes the script once it ran without an error.
@@ -511,13 +538,9 @@ $MachineSteps = [ordered]@{
 $UserSteps = [ordered]@{
     'charsiu-desktop' = @{
         Timeout = 900
-        Needs = { (Test-Path (Join-Path $Scripts 'woa-charsiu.ps1')) -and (Test-Path (Join-Path $DataDir 'charsiu-desktop-setup.exe')) }
+        Needs = { (Test-Path (Join-Path $Scripts 'woa-charsiu.ps1')) -and (Test-Path $CharsiuSetup) -and -not (Test-CharsiuMachine) }
         Check = { Test-UninstallEntry 'Charsiu' }
-        Act = {
-            $rc = Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Scripts 'woa-charsiu.ps1')`"" 900
-            $script:ActOk = ($rc -eq 0)
-            "woa-charsiu.ps1 exit $rc"
-        }
+        Act = $CharsiuAct
     }
     'selftest' = @{
         Timeout = 30
@@ -746,15 +769,16 @@ function Get-StepWord([string]$Name) { if ($StepWords[$Name]) { [regex]::Unescap
 function Get-StepPlace([string]$Name) { if ($StepPlaces[$Name]) { [regex]::Unescape($StepPlaces[$Name][$Lang]) } }
 
 # What the window says now, from the steps' states. $UserRuns: the per-user steps are not through yet.
-# A machine step that waits is not waited for; one nobody has started is, for 3 minutes.
+# A machine step that waits is not waited for; one nobody has started is, for 3 minutes, and so is
+# Charsiu Desktop, which waited for Windows setup to finish.
 function Get-StepView([bool]$UserRuns, [int]$Seconds) {
     $steps = @()
     foreach ($n in @($UserSteps.Keys)) { if (& $UserSteps[$n].Needs) { $steps += @{ Name = $n; State = (Get-StepState $UserKey $n).State; User = $true } } }
     foreach ($n in @(Get-MachineStepNames)) { $steps += @{ Name = $n; State = (Get-StepState $MachineKey $n).State; User = $false } }
     $running = @(@((Get-RegValue $UserKey 'Running'), (Get-RegValue $MachineKey 'Running')) | Where-Object { $_ })
-    $open = @($steps | Where-Object { $running -notcontains $_.Name -and $(if ($_.User) { $UserRuns -and -not (Test-Final $_.State) } else { -not $_.State -and $Seconds -lt 180 }) })
+    $open = @($steps | Where-Object { $running -notcontains $_.Name -and $(if ($_.User) { $UserRuns -and -not (Test-Final $_.State) } else { (-not $_.State -or ($_.State -eq 'waiting' -and $_.Name -eq 'charsiu-desktop')) -and $Seconds -lt 180 }) })
     $names = { param($l) (@($l | ForEach-Object { Get-StepWord $_ } | Select-Object -Unique)) -join (Say 'sep') }
-    $net = @($steps | Where-Object { $_.State -eq 'waiting' -and $_.Name -like '*-firmware' } | ForEach-Object { $_.Name })
+    $net = @($steps | Where-Object { $_.State -eq 'waiting' -and $_.Name -match '-firmware$|^charsiu' } | ForEach-Object { $_.Name })
     $bad = @($steps | Where-Object { $_.State -in 'failed', 'gave-up' -and $running -notcontains $_.Name } | ForEach-Object { $_.Name })
     $over = -not $UserRuns -and $running.Count -eq 0 -and $open.Count -eq 0
     $lines = @()
@@ -778,7 +802,8 @@ function Get-StepView([bool]$UserRuns, [int]$Seconds) {
 }
 
 function Start-StepWindow {
-    if (-not (@($UserSteps.Keys) | Where-Object { (& $UserSteps[$_].Needs) -and -not (Test-Final (Get-StepState $UserKey $_).State) })) { return }
+    $left = @($UserSteps.Keys | Where-Object { (& $UserSteps[$_].Needs) -and -not (Test-Final (Get-StepState $UserKey $_).State) })
+    if (-not $left -and -not ((Test-CharsiuMachine) -and -not (Test-Final (Get-StepState $MachineKey 'charsiu-desktop').State))) { return }
     try {
         Start-Process -FilePath $Native.ps -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Phase Window -From $PID" -WindowStyle Hidden -ErrorAction Stop
     } catch { Log "window not shown: $($_.Exception.Message)" }
@@ -855,7 +880,7 @@ function Show-StepWindow {
 # setup pages run (their account is defaultuser0), and at most 12 minutes.
 function Wait-Desktop {
     if ($From -eq 'SetupComplete') { return $false }
-    if ((Get-StepState $MachineKey 'oobe-updates').State -ne 'waiting') { return $false }
+    if (-not (@('oobe-updates', 'charsiu-desktop') | Where-Object { (Get-StepState $MachineKey $_).State -eq 'waiting' })) { return $false }
     for ($i = 0; $i -lt 72; $i++) {
         $u = [string](Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
         if (-not $u -or $u -like '*\defaultuser*') { return $false }
@@ -877,7 +902,7 @@ function Invoke-Machine {
         $done = Invoke-Steps $MachineSteps $MachineKey (Get-MachineStepNames)
         if (-not $done -and (Wait-Desktop)) {
             # Only what waited for the desktop: a step that failed has its next try at the next start.
-            [void](Invoke-Steps $MachineSteps $MachineKey @(Get-MachineStepNames | Where-Object { $_ -in 'oobe-updates', 'autologon' }))
+            [void](Invoke-Steps $MachineSteps $MachineKey @(Get-MachineStepNames | Where-Object { $_ -in 'oobe-updates', 'autologon', 'charsiu-desktop' -and (Get-StepState $MachineKey $_).State -eq 'waiting' }))
             $done = @(Get-MachineStepNames | Where-Object { -not (Test-Final (Get-StepState $MachineKey $_).State) }).Count -eq 0
         }
         Invoke-FirmwareRestart
@@ -887,8 +912,8 @@ function Invoke-Machine {
         if ($done -and $users) {
             Log 'every step is finished'
             Remove-Leftovers
-            # The user steps' installer copy, once nobody needs it.
-            Remove-Item -LiteralPath (Join-Path $DataDir 'charsiu-desktop-setup.exe') -Force -ErrorAction SilentlyContinue
+            # Charsiu Desktop's setup, once nobody needs it.
+            Remove-Item -LiteralPath $CharsiuSetup -Force -ErrorAction SilentlyContinue
         } else {
             if (-not $users) { Set-RunValue }
             [void](Register-FirstBootTask)

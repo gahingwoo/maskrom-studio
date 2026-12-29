@@ -337,9 +337,12 @@ Chosen on the Windows setup page:
   release, checked against SHA256SUMS.txt and GitHub's digest like the other
   downloads; while the stable release is v0.3.0 (stale SHA256SUMS.txt, other
   file names) the pinned v0.3.0 setup.exe (URL, size, SHA-256) is used
-  instead. It goes to `\ProgramData\Maskrom Studio`. It installs per user,
-  so SetupComplete.cmd only adds an HKLM RunOnce value: at the first sign-in
-  `woa-charsiu.ps1` checks the SHA-256, runs it with `/S` and deletes both.
+  instead. It goes to `\ProgramData\Maskrom Studio`. At the first
+  sign-in `woa-firstboot.ps1` runs `woa-charsiu.ps1`, which checks the SHA-256
+  and runs it with `/S`. A setup for the whole computer (its manifest has
+  `requireAdministrator`) is a machine step: SYSTEM runs it, so nobody is
+  asked, and never while Windows setup runs. A setup for one account (0.4.0
+  and older) is a step of the first user who signs in.
   No model. The charsiu command line and engine come with the Rockchip Tools
   (`%ProgramFiles%\Rockchip Tools\npu`); Charsiu Desktop 0.3.1 and later find it.
 

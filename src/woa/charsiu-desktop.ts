@@ -16,19 +16,21 @@
 // recorded releases. Once a release with matching checksums is out, the pin
 // can go.
 //
-// It is a Tauri NSIS installer with installMode "currentUser": run as SYSTEM
-// from SetupComplete.cmd it would install into the system profile, so it
-// runs at the first sign-in instead, as that user:
+// It is a Tauri NSIS installer. Up to 0.4.0 it installs for one account
+// (installMode "currentUser"), and as SYSTEM it would install into the system
+// profile; later ones install for the whole computer ("perMachine") and need
+// an administrator. The setup says which in its manifest (charsiuPerMachine):
 //   - the install script copies it to \ProgramData\Maskrom Studio and
 //     woa-charsiu.ps1 to \Windows\Setup\Scripts;
-//   - woa-firstboot.ps1's per-user step (firstboot.ts) runs the script for
-//     the first user who signs in, until Charsiu Desktop is installed (an
-//     uninstall entry), at most 3 times;
+//   - woa-firstboot.ps1 (firstboot.ts) runs the script at the first sign-in,
+//     until Charsiu Desktop is installed (an uninstall entry), at most 3
+//     times: as SYSTEM, without a prompt, when the setup is for the whole
+//     computer, else as the first user who signs in;
 //   - the script checks the installer's SHA-256 again, runs it silently
 //     (/S), logs to \ProgramData\Maskrom Studio\charsiu-desktop.log and
 //     exits with the installer's exit code; the first-boot script deletes
 //     the installer when everything is finished.
-// Later users install it themselves from the release page.
+// With 0.4.0 and older, later users install it themselves from the release page.
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -80,10 +82,16 @@ export const CHARSIU_FILE = 'woa-charsiu.ps1';
 
 const psString = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-/** \Windows\Setup\Scripts\woa-charsiu.ps1 for an installer with this SHA-256. */
-export function charsiuScript(sha: string): string {
+/** The setup installs for the whole computer: its manifest asks Windows for an administrator. */
+export function charsiuPerMachine(setup: Uint8Array): boolean {
+  return new TextDecoder('latin1').decode(setup).includes('level="requireAdministrator"');
+}
+
+/** \Windows\Setup\Scripts\woa-charsiu.ps1 for an installer with this SHA-256; woa-firstboot.ps1 looks for the "whole computer" line. */
+export function charsiuScript(sha: string, perMachine = false): string {
   return `# Written by Maskrom Studio (src/woa/charsiu-desktop.ts). Run at the first
-# sign-in by woa-firstboot.ps1, as that user: Charsiu Desktop installs per user.
+# sign-in by woa-firstboot.ps1.
+# For ${perMachine ? 'the whole computer: run as SYSTEM' : 'one account: run as the first user who signs in'}.
 # Exits with the installer's exit code (1 when it did not run), so a failed
 # install is tried again at the next sign-in.
 $ErrorActionPreference = 'Continue'
@@ -116,5 +124,5 @@ exit $rc
 /** The script for the installer among the staged files, or nothing when there is none. */
 export function charsiuGenerated(extras: Array<{ path: string; data: Uint8Array }>): Array<{ name: string; text: string }> {
   const setup = extras.find((e) => e.path === CHARSIU_SETUP_PATH && e.data.length > 0);
-  return setup ? [{ name: CHARSIU_FILE, text: charsiuScript(bytesToHex(sha256(setup.data))) }] : [];
+  return setup ? [{ name: CHARSIU_FILE, text: charsiuScript(bytesToHex(sha256(setup.data)), charsiuPerMachine(setup.data)) }] : [];
 }

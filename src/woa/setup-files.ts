@@ -92,7 +92,7 @@ export interface SetupOptions {
   trim?: TrimOptions;
   /** Install the Rockchip Tools bundle (rk-monitor, NPU tools) from the woa-rk3576 release. */
   rkTools?: boolean;
-  /** Install Charsiu Desktop (charsiu-desktop.ts) for the first user who signs in; no model. */
+  /** Install Charsiu Desktop (charsiu-desktop.ts) at the first sign-in; no model. */
   charsiuDesktop?: boolean;
   /** Windows' first setup does not look for updates (oobe-updates.ts): on unless false. */
   skipOobeUpdates?: boolean;

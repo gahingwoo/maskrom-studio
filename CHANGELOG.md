@@ -29,6 +29,10 @@ Changed:
   of the start repair, and small crash files of the graphics driver. The serial
   numbers of the monitors are taken out.
 
+- Charsiu Desktop is installed for all accounts of the board's Windows, without
+  a question, when its release has a setup for the whole computer. With 0.4.0 it
+  is installed for the first user who signs in, as before.
+
 Fixed:
 
 - The page Updates shows what is new in the language of the app only, not both

@@ -166,6 +166,25 @@ describe('Wi-Fi firmware and Bluetooth patchram', () => {
   });
 });
 
+describe('Charsiu Desktop', () => {
+  const step = (from: string) => { const s = ps1.slice(ps1.indexOf(from)); const i = s.indexOf("    'charsiu-desktop' = @{"); return s.slice(i, s.indexOf('\n    }', i)); };
+  const machine = step('$MachineSteps = [ordered]@{');
+  const user = step('$UserSteps = [ordered]@{');
+  it('is a step of SYSTEM when its setup is for the whole computer, else one of the first user, never both', () => {
+    expect(ps1).toContain("($_ -ne 'charsiu-desktop' -or (Test-CharsiuMachine))");
+    expect(user).toContain('-and -not (Test-CharsiuMachine) }');
+    for (const s of [machine, user]) {
+      expect(s).toContain("Check = { Test-UninstallEntry 'Charsiu' }");
+      expect(s).toContain('Act = $CharsiuAct');
+    }
+  });
+  it('never holds up Windows setup, and waits for a network only where WebView2 is missing', () => {
+    expect(machine).toContain("if ($From -eq 'SetupComplete' -or (Test-SetupRunning)) { 'once Windows setup has finished' }");
+    expect(machine).toContain("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' 'pv') { $null }");
+    expect(machine).toContain("else { Test-FirmwareSource @('go.microsoft.com') '' @() }");
+  });
+});
+
 describe('the one restart for the firmware', () => {
   const fn = ps1.slice(ps1.indexOf('function Invoke-FirmwareRestart'), ps1.indexOf('# Phases'));
   const at = (s: string, i = fn) => { const n = i.indexOf(s); expect(n).toBeGreaterThanOrEqual(0); return n; };
