@@ -193,9 +193,12 @@ describe.skipIf(!tools)('update drivers', () => {
 
 describe('what Windows runs', () => {
   it('the service: no quotation mark inside, no variable behind the first %v, and only this script', () => {
-    const c = updateCommand('a'.repeat(64)), inner = /^%SystemRoot%\\System32\\cmd\.exe \/d \/c start "" \/b cmd\.exe \/d \/c "([^"]+)"$/.exec(c)?.[1];
+    const c = updateCommand('a'.repeat(64)), inner = /^%SystemRoot%\\System32\\cmd\.exe \/d \/c start "" \/b cmd\.exe \/d \/q \/c "([^"]+)"$/.exec(c)?.[1];
     expect(inner).toBeTruthy();
     expect(inner!.slice(inner!.indexOf('%v')).match(/%\w+%/g)).toBeNull();
+    // Else what follows the loop is a part of it.
+    expect(inner).toContain('(for /f %v in (');
+    expect(inner).toContain('run.ps1 %v)) & if not exist');
     expect(c.length).toBeLessThan(2000);
     expect(() => updateCommand('x')).toThrow();
   });

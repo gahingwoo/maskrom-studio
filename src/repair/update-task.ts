@@ -37,14 +37,15 @@ export function updateCommand(scriptSha: string): string {
   const each = `copy /y %v${ESP_SCRIPT} new.ps1 && certutil -hashfile new.ps1 SHA256 | findstr /i /x ${scriptSha} && move /y new.ps1 run.ps1`
     + ' && ..\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File run.ps1 %v';
   const steps = [
-    'del /q run.ps1',
+    'del /q run.ps1 2>nul',
     // The first seconds of a start belong to Windows.
     'ping -n 16 127.0.0.1 >nul',
-    `for /f %v in ('mountvol ^| findstr Volume{') do (${each})`,
+    // In brackets of its own: without them everything behind it is done once for each volume.
+    `(for /f %v in ('mountvol ^| findstr Volume{') do (${each}))`,
     // The script takes the service away itself. It never ran: nothing to wait for.
     `if not exist run.ps1 (echo The package is not on the EFI partition. & sc delete ${TASK_SERVICE})`,
   ];
-  return `%SystemRoot%\\System32\\cmd.exe /d /c start "" /b cmd.exe /d /c "mkdir ${logs} & icacls ${logs} ${ONLY_ADMINS} & mkdir ${work} & icacls ${work} ${ONLY_ADMINS}`
+  return `%SystemRoot%\\System32\\cmd.exe /d /c start "" /b cmd.exe /d /q /c "mkdir ${logs} & icacls ${logs} ${ONLY_ADMINS} & mkdir ${work} & icacls ${work} ${ONLY_ADMINS}`
     + ` & cd /d ${work} && (${steps.join(' & ')}) >>..\\..\\ProgramData\\MaskromStudio\\repair.log 2>&1"`;
 }
 
@@ -114,7 +115,16 @@ function Remove-Folder([string]$dir) {
 function Complete-Update {
     Set-Number $Service 'Start' 4
     Run "sc.exe delete $Service"
-    foreach ($n in $ZipName, $ScriptName) { Run "del /f /q $From$n" }
+    # "del" does not take the name of a volume, so the partition gets a place below the folder of this work.
+    $esp = Join-Path $Work 'esp'
+    try {
+        New-Item -ItemType Directory -Force -Path $esp | Out-Null
+        Run "mountvol $esp\ $From"
+        foreach ($n in $ZipName, $ScriptName) { $f = Join-Path $esp $n; if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
+        Run "mountvol $esp\ /D"
+        # Never with what is in it.
+        [IO.Directory]::Delete($esp)
+    } catch { Log "The package stays on the EFI partition: $_" }
     try { Remove-Folder $Package; Remove-Item -LiteralPath (Join-Path $Work 'drivers.zip') -Force -ErrorAction SilentlyContinue } catch { Log "$_" }
 }
 # Each file of the package's own list, and none beside it.
