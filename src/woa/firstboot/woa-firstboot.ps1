@@ -819,6 +819,8 @@ function Show-StepWindow {
             Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition 'public class WoaQuietForm : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } }'
             $kind = 'WoaQuietForm'
         } catch { }
+        # Drawn at the size of the screen's scaling, not stretched as a picture above 100%: before the first window.
+        try { (Add-Type -Name Dpi -Namespace Woa -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();')::SetProcessDPIAware() | Out-Null } catch { }
         [System.Windows.Forms.Application]::EnableVisualStyles()
         $f = New-Object $kind
         $g = $f.CreateGraphics(); $z = $g.DpiX / 96; $g.Dispose()
