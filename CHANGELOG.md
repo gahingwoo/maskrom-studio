@@ -28,13 +28,14 @@ Changed:
   monitors, the memory size, the logs of the graphics driver, of the install and
   of the start repair, and small crash files of the graphics driver. The serial
   numbers of the monitors are taken out.
-
 - Charsiu Desktop is installed for all accounts of the board's Windows, without
   a question, when its release has a setup for the whole computer. With 0.4.0 it
   is installed for the first user who signs in, as before.
 
 Fixed:
 
+- The window with the last settings, at the first sign-in on the board, was blurred
+  on screens with scaling above 100%.
 - The page Updates shows what is new in the language of the app only, not both
   languages one after the other.
 - Repair Windows on the board: the logs of the first start were missing from the
