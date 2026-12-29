@@ -68,7 +68,7 @@ function Put($zip, $label, $plain) {
 $c = Put "$t\package.zip" '9.9.9' $true
 Check ($c.state.waiting) 'the update waits for the next start'
 Check ($c.state.package.version -eq '0.9.2') 'and the version in use is known'
-chkdsk $esp | Out-Host
+cmd /c "chkdsk $esp <nul" | Out-Host
 Check ($LASTEXITCODE -eq 0) 'chkdsk finds nothing on the EFI partition'
 chkdsk W: | Out-Host
 Check ($LASTEXITCODE -eq 0) 'nor on the Windows partition'
@@ -103,7 +103,11 @@ function Start-Work([int]$tries, [string]$until, [int]$minutes = 3) {
     $hit = $said -match $until
   }
   # The restart at the end is not for this runner.
-  1..12 | ForEach-Object { shutdown.exe /a 2>$null; Start-Sleep -Milliseconds 250 }
+  $script:restarts = $false
+  for ($i = 0; $i -lt 120 -and $said -match 'Windows restarts once' -and !$restarts; $i++) {
+    shutdown.exe /a 2>$null
+    if ($LASTEXITCODE) { Start-Sleep -Milliseconds 250 } else { $script:restarts = $true }
+  }
   $global:LASTEXITCODE = 0
   Write-Host "--- update-drivers.log"; Get-Content $log -ErrorAction SilentlyContinue | Out-Host
   Write-Host "--- repair.log"; Get-Content "$env:ProgramData\MaskromStudio\repair.log" -ErrorAction SilentlyContinue | Out-Host
@@ -120,7 +124,8 @@ Check ((Test-Path "$esp\MSDRV.ZIP") -and (Get-ItemProperty $graphics).Start -eq 
 Remove-Item "$t\fail"
 
 Check (Start-Work 1 'Windows restarts once') 'the next try'
-Check (Gone) 'the service is gone before the restart'
+Check $restarts 'Windows was asked to restart'
+Check (Gone) 'and the service is gone before that'
 Check ((Get-Content "$t\asked" -Raw).Trim() -eq '/online tspi3m') 'install.cmd was asked for /online tspi3m'
 Check ((Get-Content $log -Raw) -match "asked: /online tspi3m, $env:COMPUTERNAME\`$") 'as SYSTEM'
 Check ((Get-ItemProperty $graphics).Start -eq 3) 'the graphics driver is on again'
