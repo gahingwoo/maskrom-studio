@@ -171,6 +171,30 @@ if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
   Check ((Get-Content $version -Raw) -match 'package=0\.9\.3') 'the version is written down'
   Check (@(Get-ChildItem $place -Recurse -File).Count -gt 150) 'the whole package is kept'
 }
+# --- the package that an install leaves: the step driver-package of the first start, taken out of woa-firstboot.ps1
+$step = @'
+param($From, $Zip)
+$ErrorActionPreference = 'Stop'
+$tree = [Management.Automation.Language.Parser]::ParseFile($From, [ref]$null, [ref]$null)
+$pairs = $tree.FindAll({ $args[0] -is [Management.Automation.Language.HashtableAst] }, $true) | ForEach-Object KeyValuePairs
+$one = ($pairs | Where-Object { $_.Item1.Extent.Text -eq "'driver-package'" -and $_.Item2.Extent.Text -match 'Timeout' }).Item2.Extent.Text
+$bounded = $tree.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-Bounded' }, $true).Extent.Text
+function Log($m) { $m }
+. ([scriptblock]::Create($bounded))
+$Sys = "$env:WINDIR\System32"; $PackageZip = $Zip
+$st = & ([scriptblock]::Create($one))
+if (!(& $st.Needs) -or (& $st.Check)) { throw 'nothing to do' }
+& $st.Act
+if (!$script:ActOk -or !(& $st.Check)) { throw 'not done' }
+'@
+Set-Content "$t\step.ps1" $step -Encoding ascii
+Copy-Item "$t\package.zip" "$t\driver-package.zip"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$t\step.ps1" (Resolve-Path src\woa\firstboot\woa-firstboot.ps1) "$t\driver-package.zip" | Out-Host
+Check ($LASTEXITCODE -eq 0 -and !(Test-Path "$t\driver-package.zip")) 'the step of the first start'
+Check ((Get-Content "$place\VERSION.txt") -eq '9.9.9' -and (Test-Path "$place\drivers\x\x.sys")) 'puts the package in the same place'
+$rights = (Get-Acl "$place\install.cmd").Access | Where-Object { !$_.IsInherited }
+Check (!$rights) 'with the rights of that place'
+
 Detach
 Remove-Item $instead
 if ($failed) { throw "$failed checks failed" }
