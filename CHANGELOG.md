@@ -11,14 +11,12 @@ New:
   problems in
   [woa-rockchip](https://github.com/gahingwoo/woa-rockchip/issues).
 - **More boards**: the UEFI firmware for 23 more boards with an RK3588 or
-  RK3588S, onto the eMMC, the SPI flash or an SD card, and Windows with the
-  drivers for the parts inside the chip. We do not have these boards: tell us how
-  it goes.
+  RK3588S, onto the eMMC, the SPI flash or an SD card. On most of them Windows can
+  go onto an NVMe drive, with the drivers for the parts inside the chip. We do
+  not have these boards: tell us how it goes.
 - **A board with two Windows** finishes the new one's setup by itself: it starts
   the new one at every restart until it is set up, then its default system
   again. The last window on the board says which one that is.
-- **Update the drivers from outside**: Repair Windows on the board can put a new
-  driver package into a Windows that does not start any more.
 - **Loader mode on Windows**: a board in Loader mode is taken along to MaskROM
   mode, without pressing its button.
 - The page Settings shows onto which drive Windows goes.
@@ -44,7 +42,6 @@ Fixed:
 - Linux: an NVMe drive in a USB enclosure was missing from the list on ports that
   do not say they can be unplugged.
 - Linux: GNOME opened the board's partitions while Repair Windows was at work.
-- Repair Windows said "unknown" for the version of some drivers.
 
 ## 0.5.2
 

@@ -44,7 +44,8 @@ stays.
 ## More boards
 
 These boards have the same chips as ours and take the same drivers. We do not
-have them. The app writes their UEFI firmware and nothing else.
+have them. The app writes their UEFI firmware, and on most of them it can put
+Windows onto an NVMe drive in the board.
 
 1. On the first page open **More boards** and choose yours. The wrong firmware
    can damage a board: compare the name with what is printed on it.
@@ -58,7 +59,8 @@ have them. The app writes their UEFI firmware and nothing else.
      on its eMMC or in its SPI flash.
 3. For the eMMC, put the board in MaskROM mode. The maker's page shows the button
    or the pads, and the USB port.
-4. Then [install Windows and the drivers](https://github.com/gahingwoo/woa-rockchip/blob/main/README.md#which-boards)
+4. For Windows on an NVMe drive choose **Windows** as the task, on the boards that
+   offer it. For another place [install Windows and the drivers yourself](https://github.com/gahingwoo/woa-rockchip/blob/main/README.md#which-boards)
    and [tell us how it went](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml).
 
 The app takes a file only when its name, the release's list and the image itself

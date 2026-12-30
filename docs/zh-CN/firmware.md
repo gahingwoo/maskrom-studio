@@ -35,7 +35,7 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
 
 ## 更多开发板
 
-这些开发板的芯片与我们的相同，可以用同样的驱动，但我们手上没有这些板子。应用只写入它们的 UEFI 固件。
+这些开发板的芯片与我们的相同，可以用同样的驱动，但我们手上没有这些板子。应用可以写入它们的 UEFI 固件，其中大多数还可以把 Windows 装到板子上的 NVMe 硬盘。
 
 1. 在第一页展开**更多开发板**，选择你的板子。写错固件可能损坏板子，请与板上印的型号核对。
 2. 选择固件写到哪里：
@@ -43,7 +43,7 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
    - **UEFI 固件，保留分区表**：更新固件，系统保留。
    - **UEFI 固件写到 SD 卡**：在这台电脑上写卡，不改动板子。只有 eMMC 和 SPI 闪存里都没有引导程序时，板子才会从卡启动。
 3. 写 eMMC 时，让开发板进入 MaskROM 模式。按键或焊盘的位置和 USB 口见板子厂商的说明。
-4. 之后[安装 Windows 和驱动](https://github.com/gahingwoo/woa-rockchip/blob/main/README.zh-CN.md#支持哪些板子)，并[告诉我们结果](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml)。
+4. 要把 Windows 装到 NVMe 硬盘，在提供这一项的板子上选择 **Windows** 任务。装到别处请[自己安装 Windows 和驱动](https://github.com/gahingwoo/woa-rockchip/blob/main/README.zh-CN.md#支持哪些板子)，并[告诉我们结果](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml)。
 
 只有文件名、发布版本的清单和映像本身都写着你的板子，应用才会使用这个文件。
 
