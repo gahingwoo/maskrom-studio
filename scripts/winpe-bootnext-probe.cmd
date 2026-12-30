@@ -31,6 +31,10 @@ xcopy X:\Windows\System32\Boot W:\Windows\System32\Boot\ /e /i /h /k /q /y >nul 
 mkdir W:\Windows\System32\config
 copy X:\Windows\System32\config\BCD-Template W:\Windows\System32\config\ >> %LOG% 2>&1
 copy X:\Windows\System32\winload.efi W:\Windows\System32\ >> %LOG% 2>&1
+mkdir W:\Windows\System32\en-US
+copy X:\Windows\System32\bootstr.dll W:\Windows\System32\ >> %LOG% 2>&1
+copy X:\Windows\System32\en-US\bootstr.dll.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
+copy X:\Windows\System32\en-US\winload.efi.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 call :look at the start
 rem As step 5 does it.
 bcdboot W:\Windows /s %STAGE% /f UEFI >> %LOG% 2>&1
@@ -45,12 +49,19 @@ set STEPS=1
 set OTHER=1
 set W_target=nvme
 set W_build=26100
-@@NEXT_START@@
-echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
-call :look after step 5b
+call :five as the install does it
 if not defined NEXT (
+  reg load HKLM\BCD00000000 S:\EFI\Microsoft\Boot\BCD >> %LOG% 2>&1
+  call :five with the store loaded by hand
+)
+if not defined NEXT (
+  reg unload HKLM\BCD00000000 >> %LOG% 2>&1
   bcdboot W:\Windows /s S: /f UEFI /v >> %LOG% 2>&1
-  call :look after bcdboot straight onto the ESP
+  call :five after bcdboot straight onto the ESP
+)
+if not defined NEXT (
+  reg load HKLM\BCD00000000 S:\EFI\Microsoft\Boot\BCD >> %LOG% 2>&1
+  call :five after bcdboot, loaded by hand
 )
 type "%FW%" >> %LOG%
 copy /y %LOG% S:\probe.txt
@@ -64,4 +75,10 @@ echo ===== %*>> %LOG%
 reg query HKLM >> %LOG% 2>&1
 reg query HKLM\SYSTEM\Setup /v SystemPartition >> %LOG% 2>&1
 bcdedit /enum firmware >> %LOG% 2>&1
+exit /b 0
+:five
+echo ##### step 5b, %*>> %LOG%
+@@NEXT_START@@
+echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
+call :look after it
 exit /b 0
