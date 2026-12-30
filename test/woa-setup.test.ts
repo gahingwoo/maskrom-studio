@@ -40,7 +40,8 @@ describe('the answer file', () => {
     const x = unattendXml(a);
     expect(x).not.toContain('pässword');
     expect(x).toContain(encodePassword(a.password));
-    expect(x.match(/processorArchitecture="arm64"/g)!.length).toBe(3);
+    // The one of the specialize pass (boot-next.ts), and three of oobeSystem's.
+    expect(x.match(/processorArchitecture="arm64"/g)!.length).toBe(4);
     expect(x).toMatch(/<LogonCount>1<\/LogonCount>/);
     expect(x).not.toMatch(/SkipMachineOOBE|SkipUserOOBE|<PlainText>true/);
     for (const h of ['HideEULAPage', 'HideLocalAccountScreen', 'HideOnlineAccountScreens', 'HideWirelessSetupInOOBE', 'HideOEMRegistrationScreen']) expect(x).toContain(`<${h}>true</${h}>`);

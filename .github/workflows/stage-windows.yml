@@ -13,6 +13,8 @@ on:
       - src/woa/trim.ts
       - src/woa/winpe-image.ts
       - src/woa/firstboot/**
+      - src/woa/boot-next.ts
+      - src/woa/selftest.ts
       - scripts/stage-*
       - .github/workflows/stage-windows.yml
   workflow_dispatch:
@@ -43,6 +45,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
+      - name: The scripts of the first start, in Windows PowerShell
+        run: npx vitest run test/boot-next.test.ts test/selftest.test.ts test/firstboot.test.ts
       - name: The packages and the WinPE image
         id: get
         env: { GH_TOKEN: '${{ github.token }}', GITHUB_TOKEN: '${{ github.token }}' }

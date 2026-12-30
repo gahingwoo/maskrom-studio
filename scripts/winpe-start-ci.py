@@ -22,7 +22,9 @@ s = socket.socket(socket.AF_UNIX); s.connect(sock); f = s.makefile("rw")
 def cmd(name, **a):
     f.write(json.dumps({"execute": name, **({"arguments": a} if a else {})}) + "\n"); f.flush()
     while True:
-        r = json.loads(f.readline())
+        line = f.readline()
+        if not line: return {}  # QEMU has ended
+        r = json.loads(line)
         if "return" in r or "error" in r: return r
 json.loads(f.readline()); cmd("qmp_capabilities")
 def notes():

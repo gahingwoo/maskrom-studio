@@ -19,7 +19,7 @@ describe('first-desktop self-test', () => {
   it('checks what was decided', () => {
     // The GPU's driver model and clock, a sound output and a network are for the report only: no number to be wrong about.
     expect(ps).toContain('GpuClkHz');
-    expect(ps).not.toMatch(/expected WDDM|594|Finding \(T 'GPU|Finding \(T 'Network|Finding \(T 'Sound/);
+    expect(ps).not.toMatch(/expected WDDM|594000000|at least 594|Finding \(T 'GPU|Finding \(T 'Network|Finding \(T 'Sound/);
     expect(ps).toContain('-Class AudioEndpoint');
     expect(ps).toContain('Resolve-DnsName');
     expect(ps).toContain('WriteThrough');
@@ -104,7 +104,7 @@ describe('first-desktop self-test', () => {
     expect(ps).toContain('"Fix Wi-Fi" in "Rockchip Tools" on the desktop');
     expect(ps).toContain('“Rockchip 工具”里的“修复 Wi-Fi”');
     expect(ps).toContain('restarts once.$fixWifi"');
-    expect(ps).toContain("if ($id -match '^(SD\\\\VID_02D0|PCI\\\\VEN_10EC&DEV_B852)') { $wifiBad = $true }");
+    expect(ps).toContain("if ($id -match '^(SD\\\\VID_02D0|PCI\\\\VEN_10EC&DEV_B852)') { $wifiBad = $true;");
   });
 
   it('names a missing firmware file and what the install left out, and has a console mode', () => {

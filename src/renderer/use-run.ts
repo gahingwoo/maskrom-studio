@@ -429,6 +429,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
     }
     if (task === 'windows' && hybridSd) { await startHybridSd(board); return; }
     if (task === 'windows' && (dest !== 'emmc' || method === 'host')) {
+      // As the firmware's list names it (boot-next.ts).
+      const two = (key: string) => t(key, { name: `Windows ${(edition?.build ?? 22000) < 22000 ? 10 : 11} (${dest === 'sd' ? 'SD' : 'NVMe'})` });
       const req = { target: dest, boardId: board.id, windowsToken: windows!.token, index: index!, setup, drivers: drivers?.token ?? null, ...(driverRel ? { driverTag: driverRel.tag } : {}) };
       if (method === 'host') {
         setRun({ title: t('run.host'), log: driversLog(), confirm: null, result: null, stages: [
@@ -441,7 +443,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
         if (!r.ok) { finish({ ok: false, title: errorText(r.reason), ...(r.detail ? { detail: r.detail } : {}) }); return; }
         noteAudit(r);
         setStage('build', { percent: 100, note: t('run.written') });
-        if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot'), ...STUCK] }); return; }
+        if (dest !== 'emmc') { finish({ ok: true, title: t('result.hostDisk'), next: [t(`next.disk.${dest}`), t('next.disk.boot'), two('next.two.host'), ...STUCK] }); return; }
         servedTokens.current.push(r.vhd!.token);
         await startMaskrom((s) => ({ kind: 'vhd', boardId: board.id, vhd: { url: r.vhd!.url, size: r.vhd!.size }, spotCheck: true, resetAfter: true, ...(wifiValues && bootChoice ? { boot: bootChoice } : {}), ...freshJob(s) }), freshPrep(board), null);
         return;
@@ -450,8 +452,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       noteAudit(r);
       finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
-        ? ['next.boardNvme.1', board.otherUefi ? 'next.boardNvme.2.list' : 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name })).concat(STUCK)
-        : [t(`next.disk.${dest}`), t(board.otherUefi ? 'next.disk.boot.list' : 'next.disk.boot'), ...STAGE_NEXT.slice(1)]));
+        ? ['next.boardNvme.1', board.otherUefi ? 'next.boardNvme.2.list' : 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name })).concat(two('next.two'), STUCK)
+        : [t(`next.disk.${dest}`), t(board.otherUefi ? 'next.disk.boot.list' : 'next.disk.boot'), ...STAGE_NEXT.slice(1, 3), two('next.two'), ...STAGE_NEXT.slice(3)]));
       return;
     }
     if (task === 'usb-drive') {
