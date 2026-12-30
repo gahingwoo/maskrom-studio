@@ -589,7 +589,8 @@ $MachineSteps = [ordered]@{
     }
     'desktop-tools' = @{
         Timeout = 120
-        Needs = { Test-Path (Join-Path $Scripts 'woa-desktop-tools.ps1') }
+        # The program Rockchip Tools has all of it, so the script makes no folder beside it (desktop-tools.ts).
+        Needs = { (Test-Path (Join-Path $Scripts 'woa-desktop-tools.ps1')) -and -not (Test-Path (Join-Path $env:ProgramFiles 'Rockchip Tools\app.json')) }
         Check = { [bool](Get-ChildItem -LiteralPath (Join-Path $env:PUBLIC 'Desktop') -Directory -Filter 'Rockchip *' -ErrorAction SilentlyContinue) }
     }
     'autologon' = @{

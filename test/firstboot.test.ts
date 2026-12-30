@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { FIRSTBOOT_FILE, FIRSTBOOT_RUN_VALUE, FIRSTBOOT_TASK, MACHINE_STEPS, SCRIPT_STEPS, WIFI_FIRMWARE_FILE, firstBootRunLine, firstBootScript, firstLogonCommand } from '../src/woa/firstboot';
 import { FIRSTBOOT_PS1, FIRSTBOOT_VERSION } from '../src/woa/firstboot-script';
 import { answerFile, firstLogonUnattendXml, setupComplete, unattendXml, type Account, type SetupOptions } from '../src/woa/setup-files';
+import { desktopToolsScript } from '../src/woa/desktop-tools';
 import { CONFIGURE } from '../src/woa/stage-scripts';
 import { RECOMMENDED_TRIM } from '../src/woa/trim';
 import { tempDir } from './temp';
@@ -122,6 +123,17 @@ describe('SetupComplete.cmd as the step library', () => {
     const sec = sc.slice(sc.indexOf(':step_chrome'), sc.indexOf(':step_rk3576-tools'));
     expect(sec).toContain('if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" del /f /q "%CHROME%"');
     expect(sec).not.toMatch(/^ {2}del /m);
+  });
+});
+
+describe('the desktop folder', () => {
+  // The script made none beside the program Rockchip Tools and ended with 0; the step wanted the folder and used up its attempts.
+  it('is not asked for where the script does not make it', () => {
+    const step = ps1.slice(ps1.indexOf("    'desktop-tools' = @{"), ps1.indexOf("    'autologon' = @{"));
+    expect(step).toMatch(/Needs = \{ .*woa-desktop-tools\.ps1'\)\) -and -not \(Test-Path \(Join-Path \$env:ProgramFiles 'Rockchip Tools\\app\.json'\)\) \}/);
+    const script = desktopToolsScript();
+    expect(script).toContain("$Rk = Join-Path $env:ProgramFiles 'Rockchip Tools'");
+    expect(script).toMatch(/if \(Test-Path \(Join-Path \$Rk 'app\.json'\)\) \{ [^}]*exit 0 \}/);
   });
 });
 
