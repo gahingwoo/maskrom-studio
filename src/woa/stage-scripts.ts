@@ -839,7 +839,8 @@ rem DISKS: the numbers of the disks.
 set DISKS=
 if defined WMIC (
   for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do for %%b in (%%a) do set "DISKS=!DISKS! %%b"
-  exit /b 0
+  if defined DISKS exit /b 0
+  set WMIC=
 )
 > X:\woa-stage\dl.txt echo list disk
 diskpart /s X:\woa-stage\dl.txt > X:\woa-stage\dlout.txt 2>&1

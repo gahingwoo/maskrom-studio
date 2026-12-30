@@ -18,7 +18,7 @@ $f = $matches[2]; $names = $matches[3] -split ','
 $got = if ($f) { Get-CimInstance $class -Filter $f } else { Get-CimInstance $class }
 foreach ($o in $got) { foreach ($n in $names) { "$n=$($o.$n)" } }
 '@
-if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { Set-Content -Encoding ascii C:\stub\wmic.cmd '@exit /b 1' }
+if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { Remove-Item C:\stub\wmic.* }
 subst X: C:\x
 if (-not (Test-Path X:\woa-stage)) { throw 'no X:' }
 

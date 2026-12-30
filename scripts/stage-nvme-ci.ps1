@@ -6,7 +6,8 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force C:\stage, C:\x\woa-stage, C:\stub, C:\pe | Out-Null
 if (-not (Test-Path X:\)) { subst X: C:\x }
 Set-Content -Encoding ascii C:\stub\wpeutil.cmd '@echo wpeutil %* >> C:\stage\wpeutil.txt'
-Set-Content -Encoding ascii C:\stub\wmic.cmd '@exit /b 1'
+# No wmic, as in that WinPE.
+Remove-Item C:\stub\wmic.* -ErrorAction SilentlyContinue
 Set-Content -Encoding ascii C:\stage\diskpart.cs @"
 using System; using System.Diagnostics; using System.IO; using System.Text.RegularExpressions;
 class P { static int Main(string[] a) {
