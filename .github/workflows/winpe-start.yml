@@ -9,7 +9,7 @@ on:
       - src/woa/stage-scripts.ts
       - src/woa/stage-layout.ts
       - src/woa/winpe-image.ts
-      - scripts/winpe-start-ci*
+      - scripts/winpe-*
       - .github/workflows/winpe-start.yml
   workflow_dispatch:
 
