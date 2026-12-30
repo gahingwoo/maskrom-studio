@@ -66,7 +66,7 @@ self.addEventListener('message', async (ev: MessageEvent<PartsRequest>) => {
     const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     // A board in Loader mode is asked first which chip and storage it has, as for every other job.
     const ready = await prepareLoaderMode(runner, {
-      ...loaderModeJob(board, m.job.kind, !!m.rockusb && m.loaderMode !== true),
+      ...loaderModeJob(board, m.job.kind, !!m.rockusb && m.loaderMode !== true, !!m.rockusb),
       ...(m.reconnectTimeout ? { returnTimeout: m.reconnectTimeout } : {}),
     }, { stage: (stage) => post({ type: 'stage', stage }), log, sleep });
     if ('stop' in ready) { post({ type: 'result', result: { ok: false, written: 0, reason: ready.stop, ...(ready.detail ? { detail: ready.detail } : {}) } }); return; }

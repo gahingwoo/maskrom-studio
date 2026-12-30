@@ -6,7 +6,7 @@
 // navigator.usb is replaced (test/fake-rockchip.ts). A fresh install: the
 // pretend eMMC has a partition table but no firmware, and the job writes the
 // edk2-rk3576 image (test/edk2-fixture.ts) first.
-// With LOADER_MODE=1 the pretend board is in Rockchip's Loader mode: the same install, and no loader sent.
+// With LOADER_MODE=1 the pretend board is in Rockchip's Loader mode: the same install, and no loader sent; on Windows' way (VIA_ROCKUSB=1) over MaskROM mode.
 //   node scripts/electron-woa-e2e.mjs      (needs mkfs.vfat, mtools, sgdisk, xz)
 import { electron } from './lib/electron.mjs';
 import { build } from 'esbuild';
@@ -98,7 +98,7 @@ try {
     && oem(res.dump.dataSector) === 'EXFAT   ' && res.dump.bootSector[510] === 0x55
     && res.dump.backupSig === 'EFI PART' && res.dump.resets === 1 && res.planned?.removed?.[0]?.name === 'data'
     && res.backup?.files?.[0] === 'gpt-sectors-0-33.bin:17408' && res.backup.notes.includes('board: tspi3m')
-    && (res.dump.loaderBytes > 0) !== LOADER_MODE && res.dump.toMaskromResets === 0
+    && (res.dump.loaderBytes > 0) === (!LOADER_MODE || process.env.VIA_ROCKUSB === '1') && res.dump.toMaskromResets === (LOADER_MODE && process.env.VIA_ROCKUSB === '1' ? 1 : 0)
     && res.dump.spl === 'RKNS' && res.dump.fit === 'd00dfeed'
     && res.planned?.firmware?.mode === 'fresh' && res.planned.firmware.next === '0.5.0' && res.planned.firmware.settings === 'default';
 } finally {

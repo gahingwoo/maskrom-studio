@@ -1008,6 +1008,8 @@ export const MESSAGES: Dict = {
   'live.loader': d('Found: an {soc} board in Loader mode', '已找到：一块处于 Loader 模式的 {soc} 开发板'),
   'live.loader.text': d('You can go on. Before anything is written the app asks the board for its chip and storage, and switches it to MaskROM mode by itself when that is needed.',
     '可以继续。写入之前，应用会先向开发板查询芯片和存储；需要时会自动让它切换到 MaskROM 模式。'),
+  'live.loader.switch': d('You can go on. The app asks the board for its chip and then switches it to MaskROM mode by itself, which takes up to a minute. Leave the cable connected.',
+    '可以继续。应用会先向开发板查询芯片，然后自动让它切换到 MaskROM 模式，最多需要一分钟。请不要拔线。'),
   'live.loader.off': d('On Windows Loader mode is not available for the {board} yet. Put the board into MaskROM mode.', '在 Windows 上，{board} 暂时不能使用 Loader 模式。请让开发板进入 MaskROM 模式。'),
   'live.none': d('No board in flashing mode yet', '还没有检测到刷机模式的开发板'),
   'live.disk': d('The board still shows its storage as a USB disk', '开发板还在把存储显示为 U 盘'),

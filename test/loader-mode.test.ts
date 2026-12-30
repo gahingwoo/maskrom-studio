@@ -37,8 +37,8 @@ async function run(way: 'webusb' | 'rockusb', id: BoardId, o: Options, more: { k
   const log: string[] = [];
   const hooks: RegionHooks = { stage: () => {}, progress: () => {}, log: (l) => log.push(l), sleep: (ms) => (way === 'webusb' ? new Promise((r) => setTimeout(r, Math.min(ms, 100))) : Promise.resolve()), cancelled: () => false };
   const go = async (runner: ReturnType<typeof checkedRunner>) => {
-    const job = loaderModeJob(b, more.kind ?? 'whole', !!more.closed);
-    const ready = await prepareLoaderMode(runner, { ...job, returnTimeout: 5000 }, hooks);
+    const job = loaderModeJob(b, more.kind ?? 'whole', !!more.closed, way === 'rockusb');
+    const ready = await prepareLoaderMode(runner, way === 'rockusb' ? job : { ...job, returnTimeout: 5000 }, hooks);
     const r = 'stop' in ready ? { ok: false as const, written: 0, reason: ready.stop, ...(ready.detail ? { detail: ready.detail } : {}) } : await writeRegions(runner, {
       loader: syntheticLoader(), readHead: true, spotCheck: true, resetAfter: true, reconnectTimeout: 5000, checkHeadBytes: 32 * MiB, afterLoaderMs: 100,
       ...(b.spi ? { storage: { code: 9, label: 'SPI NOR flash' } } : {}),
@@ -76,7 +76,7 @@ for (const way of ['webusb', 'rockusb'] as const) {
       expect([s.commands.includes(0x1b), s.commands.includes(0xaa), s.toMaskrom]).toEqual([false, false, 0]);
     });
 
-    it('in Loader mode no loader is sent; chip, capability and storage are asked before the first write', async () => {
+    it.runIf(way === 'webusb')('in Loader mode no loader is sent; chip, capability and storage are asked before the first write', async () => {
       for (const id of ['tspi3m', 'tspi4m', 'tspi1m'] as const) {
         const size = id === 'tspi1m' ? 30535680 * 512 : EMMC;
         // The running U-Boot writes the SPI NOR flash until it is told otherwise.
@@ -93,7 +93,7 @@ for (const way of ['webusb', 'rockusb'] as const) {
     it('a ROCK 4D is asked for its SPI NOR flash', async () => {
       const s = await run(way, 'rock4d', { mode: 'loader', storages: { 1: 128 * MiB, 9: 16 * MiB } });
       expect(s.result, s.log).toMatchObject({ ok: true, capacity: 16 * MiB });
-      expect([written(s, 9), written(s, 1), s.loaderBytes]).toEqual([true, false, 0]);
+      expect([written(s, 9), written(s, 1), s.loaderBytes > 0]).toEqual([true, false, way === 'rockusb']);
     });
 
     it('another chip is refused, and not restarted either, also for a job that needs MaskROM mode', async () => {
@@ -105,14 +105,14 @@ for (const way of ['webusb', 'rockusb'] as const) {
       }
     });
 
-    it('a storage that is not the board\'s is refused', async () => {
+    it.runIf(way === 'webusb')('a storage that is not the board\'s is refused', async () => {
       const s = await run(way, 'tspi3m', { mode: 'loader', storages: { 1: 256 * MiB } });
       untouched(s);
       expect(s.result).toMatchObject({ reason: expect.stringMatching(/^The loader selected a storage of 268435456 bytes, not the size of the .*TaishanPi 3M's eMMC/) });
       expect([s.toMaskrom, s.resets]).toEqual([0, 0]);
     });
 
-    it('a loader that lacks a command, or cannot do the job, is left for MaskROM mode and this app\'s own loader', async () => {
+    it.runIf(way === 'webusb')('a loader that lacks a command, or cannot do the job, is left for MaskROM mode and this app\'s own loader', async () => {
       const cases: Array<[Partial<Options>, RegExp]> = [
         [{ lacks: [0x1b] }, /does not name its chip/], [{ chip: '' }, /does not name its chip/],
         [{ lacks: [0xaa] }, /does not say what it can do/], [{ capability: [0x14, 0x07] }, /does not write by sector/],
@@ -138,7 +138,7 @@ for (const way of ['webusb', 'rockusb'] as const) {
     });
 
     it('a board that does not come back in MaskROM mode ends the job with nothing written', async () => {
-      for (const [resetTo, words] of [['away', /no longer connected as a Rockchip device.*says? what it can do/], ['loader', /still in Loader mode/]] as const) {
+      for (const [resetTo, words] of [['away', way === 'webusb' ? /no longer connected as a Rockchip device.*says? what it can do/ : /Windows has listed no board with the Rockusb driver since.*own loader/], ['loader', /still in Loader mode/]] as const) {
         const s = await run(way, 'tspi3m', { mode: 'loader', lacks: [0xaa], resetTo });
         untouched(s);
         expect(s.result).toMatchObject({ reason: `${NOT_SWITCHED} Put it into MaskROM mode yourself and try again. Nothing was written.`, detail: expect.stringMatching(words) });
@@ -154,6 +154,30 @@ for (const way of ['webusb', 'rockusb'] as const) {
     });
   });
 }
+
+describe('Windows sends every board in Loader mode to MaskROM mode first', () => {
+  /** What was sent: chip info, and the reset with subcode 3, before the app's own loader. */
+  const over = (s: Seen) => { expect(s.result, s.log).toMatchObject({ ok: true, written: MiB, capacity: EMMC }); expect([written(s), s.toMaskrom, s.loaderBytes > 0]).toEqual([true, 1, true]); expect(s.commands.slice(0, 2)).toEqual([0x1b, 0xff]); };
+  it('whatever the loader answers', async () => {
+    for (const o of [{}, { lacks: [0x1b] }, { chip: '' }, { lacks: [0xaa] }] as Array<Partial<Options>>) over(await run('rockusb', 'tspi3m', { mode: 'loader', ...o }));
+  });
+  it('a board that comes back on another USB path', async () => { over(await run('rockusb', 'tspi3m', { mode: 'loader' }, { windows: { comesBack: { port: 7 } } })); });
+  it('a board that comes back late, gets its driver later, and opens later still', async () => {
+    over(await run('rockusb', 'tspi3m', { mode: 'loader' }, { windows: { comesBack: { after: 60 } } }));
+    over(await run('rockusb', 'tspi3m', { mode: 'loader' }, { windows: { comesBack: { after: 4, noDriver: 40, noOpen: 1 } } }));
+  });
+  it('a board that comes back too late gets nothing', async () => {
+    const s = await run('rockusb', 'tspi3m', { mode: 'loader' }, { windows: { comesBack: { after: 500 } } });
+    untouched(s);
+    expect(s.result).toMatchObject({ reason: expect.stringMatching(/^The board did not switch from Loader mode/) });
+  });
+  it('a board that refuses the command is not waited for a minute', async () => {
+    const s = await run('rockusb', 'tspi3m', { mode: 'loader', lacks: [0xff] });
+    untouched(s);
+    expect(s.result).toMatchObject({ reason: `${NOT_SWITCHED} Put it into MaskROM mode yourself and try again. Nothing was written.`, detail: expect.stringMatching(/still in Loader mode/) });
+    expect(s.toMaskrom).toBe(0);
+  });
+});
 
 describe('Loader mode as Windows shows it', () => {
   const device = (instance: string, details: string) => parseDevices(`\\\\?\\usb#vid_2207&pid_350e#x\tRockusb\t${instance}\tPort_#0004.Hub_#0002\t${details}\n`)[0];

@@ -31,7 +31,7 @@ describe('MaskROM by system', () => {
       for (const f of MASKROM_FUNCTIONS) expect(maskromOff('win32', f, b, 'dev'), `${f} ${b}`).toBe(false);
     }
   });
-  it('Loader mode is closed on Windows for every board, also where a job is open, and opened per board like a job', () => {
+  it('Loader mode is closed on Windows for every board without the catalog, also where a job is open, and opened per board like a job', () => {
     for (const b of boards) for (const test of [null, 'build'] as const) expect(maskromOff('win32', 'loader-mode', b, test), b).toBe(true);
     const open = { ...WINDOWS_OPEN, 'loader-mode': ['tspi3m'] as const };
     expect(boards.filter((b) => !maskromOff('win32', 'loader-mode', b, null, open))).toEqual(['tspi3m']);

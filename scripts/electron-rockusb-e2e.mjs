@@ -7,7 +7,7 @@
 //   3. a factory update.img and the UEFI settings, checked on the storage;
 //   4. Stop in the middle of a write, and a helper that crashes;
 //   5. the driver line: Rockusb, WinUSB, none;
-//   6. a board in Loader mode: written without a loader, sent to MaskROM mode for a
+//   6. a board in Loader mode: sent to MaskROM mode for an upgrade and for a
 //      factory image, and refused where Loader mode is closed.
 // This is not a test on Windows: no driver and no board take part.
 //   npm run build && node scripts/electron-rockusb-e2e.mjs
@@ -190,7 +190,7 @@ try {
     await page.click('#confirm-go');
     await page.waitForSelector('button:has-text("Done")', { timeout: 120000 });
     const l = await log(page);
-    check(/Loader mode: chip RK3576/.test(l) && /all equal/.test(l) && !/loader request 0x47/.test(l), 'Loader mode: asked, upgraded and read back, no loader sent');
+    check(/back in MaskROM mode/.test(l) && /all equal/.test(l) && /loader request 0x472/.test(l), 'Loader mode: sent to MaskROM mode, upgraded and read back');
     check(await allEnded(), 'the helper ended');
   });
   await app({ ...inLoader, saveTo: saved }, ROCKUSB, async (page) => {

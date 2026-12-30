@@ -62,6 +62,8 @@ export interface FakeRockusbOptions {
   lacks?: number[];
   /** What reset with subcode 3 brings: MaskROM mode unless given; the same Loader again; or no Rockchip device. */
   resetTo?: 'maskrom' | 'loader' | 'away';
+  /** After that reset: on another USB port, away for this many lists, and then listed this many times before it has its driver and before it opens. */
+  comesBack?: { port?: number; after?: number; noDriver?: number; noOpen?: number };
   /** The serial number says loader, but nothing answers rfi, and a new loader does not help. */
   dead?: boolean;
   /** rfi fails this many times after the loader. */
@@ -113,6 +115,8 @@ export class FakeRockusb {
   port = 4;
   private away = 0;
   private slow = 0;
+  private bare = 0;
+  private shut = 0;
   private parts: Uint8Array[] = [];
 
   constructor(public opts: FakeRockusbOptions = {}) {
@@ -138,12 +142,14 @@ export class FakeRockusb {
         this.requests.push('list');
         if (this.away > 0) { this.away--; return ok(); }
         if (!this.present) return ok();
+        const bare = this.bare > 0;
+        if (bare) this.bare--; else if (this.shut > 0) this.shut--;
         const pid = (this.opts.pid ?? 0x350e).toString(16);
         const inst = this.loaderMode && !this.opts.noSerial ? 'C3D9B8674F4B94F6' : (this.loader && !this.loaderMode) || this.opts.dead ? 'ROCKCHIP' : '5&1A60D403&0&1';
         const descriptor = this.opts.noDescriptor ? '' : `, descriptor bcdUSB ${this.loaderMode ? '0201' : '0200'} bcdDevice 0100`;
-        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\tdriver Fuzhou Rockchip 5.14.0.0${descriptor}\n`));
+        return ok(enc.encode(`\\\\?\\usb#vid_2207&pid_${pid}#${inst.toLowerCase()}#{a5dcbf10}\t${bare ? '' : this.opts.service ?? 'Rockusb'}\tUSB\\VID_2207&PID_${pid.toUpperCase()}\\${inst}\tPort_#000${this.port}.Hub_#0002\tdriver Fuzhou Rockchip 5.14.0.0${descriptor}\n`));
       }
-      case OP.open: this.requests.push('open'); if (!this.present) return fail('open the device', 2); this.open = true; this.stale = false; return ok();
+      case OP.open: this.requests.push('open'); if (!this.present || this.bare > 0 || this.shut > 0) return fail('open the device', 2); this.open = true; this.stale = false; return ok();
       case OP.close: this.requests.push('close'); this.open = false; return ok();
       case OP.vendor: this.requests.push('vendor'); return this.open ? this.vendor(v.getUint16(5, true), r.slice(7)) : fail('loader request: no board is open', 6);
       case OP.bulk: this.requests.push('bulk'); return this.open ? this.bulk(r.subarray(9, 40), r.subarray(40), v.getUint32(5, true)) : fail('command: no board is open', 6);
@@ -239,9 +245,12 @@ export class FakeRockusb {
         if (cbw[16] === 3) {
           this.toMaskromResets++;
           this.stale = true;
-          this.away = 2;
+          this.away = this.opts.comesBack?.after ?? 2;
+          this.port = this.opts.comesBack?.port ?? this.port;
+          this.bare = this.opts.comesBack?.noDriver ?? 0;
+          this.shut = this.opts.comesBack?.noOpen ?? 0;
           if (this.opts.resetTo === 'away') this.present = false;
-          if ((this.opts.resetTo ?? 'maskrom') === 'maskrom') { this.loaderMode = false; this.loader = false; }
+          if ((this.opts.resetTo ?? 'maskrom') === 'maskrom') { this.loaderMode = false; this.loader = false; this.current = Number([...this.stores.keys()][0]); } // the app's loader starts on the eMMC
           return done();
         }
         this.resets++; this.loader = false; return done();

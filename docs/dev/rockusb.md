@@ -58,9 +58,14 @@ writing is not used: its Windows build gets sizes above 2 GB wrong.
   descriptor a serial number other than `ROCKCHIP` counts as Loader mode. A
   command the loader lacks sends the board to MaskROM mode (reset with subcode
   3), and so does a factory image. This runs the same way on Linux and macOS.
-  On Windows it is the function `loader-mode` in the lists of
-  `src/shared/maskrom-host.ts`, closed for every board; closed, the board is
-  not even opened.
+- On Windows only the chip is asked, and every job sends the board to MaskROM
+  mode: the maker's U-Boot writes nothing. The board has a minute to come back,
+  because Windows may install the driver for it first, and has to be listed
+  twice, two seconds apart, before the loader is sent. 0.5.0 to 0.5.2 write in
+  Loader mode when the loader answers everything.
+- `loader-mode` in the lists of `src/shared/maskrom-host.ts` is closed for every
+  board and opened by `catalog/windows-maskrom.json`; closed, the board is not
+  even opened.
 - The helper reads the descriptor again for every list: a board back in
   MaskROM mode may have the path it had in Loader mode.
 - One block per command, 128 sectors (64 KiB) as in rkflash, one at a time.

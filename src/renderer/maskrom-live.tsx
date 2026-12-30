@@ -33,8 +33,8 @@ export function useBoardDisk(on: boolean): boolean {
   return shown;
 }
 
-/** `soc` and `pid`: the chosen board's SoC ("RK3576") and its MaskROM product ID; `loaderModeOff`: Loader mode is closed for it (Windows). */
-export function MaskromLive({ board, soc, pid, loaderModeOff, onStatus }: { board: string; soc: string; pid: number; loaderModeOff?: boolean; onStatus?: (s: MaskromStatus) => void }) {
+/** `soc` and `pid`: the chosen board's SoC ("RK3576") and its MaskROM product ID; `loaderModeOff`: Loader mode is closed for it (Windows); `switches`: a board in it is always sent to MaskROM mode (Windows). */
+export function MaskromLive({ board, soc, pid, loaderModeOff, switches, onStatus }: { board: string; soc: string; pid: number; loaderModeOff?: boolean; switches?: boolean; onStatus?: (s: MaskromStatus) => void }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<MaskromStatus | null>(null);
   useEffect(() => {
@@ -69,7 +69,7 @@ export function MaskromLive({ board, soc, pid, loaderModeOff, onStatus }: { boar
         : s.kind === 'other-soc' ? t('live.other', { pid: s.pid, soc })
         : s.kind === 'several' ? t('live.several', { n: s.count })
         : t(disk ? 'live.disk' : 'live.none')}>
-      {inLoader ? t(loaderModeOff ? 'live.loader.off' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'other-soc' ? t('live.other.text') : s.kind === 'none' ? t(disk ? 'live.disk.text' : 'live.none.text') : null}
+      {inLoader ? t(loaderModeOff ? 'live.loader.off' : switches ? 'live.loader.switch' : 'live.loader.text', { board, soc }) : s.kind === 'ready' ? t('live.ready.text', { board, soc }) : s.kind === 'no-driver' ? t('live.win.noDriver.text') : s.kind === 'wrong-driver' ? t('live.win.wrongDriver.text') : s.kind === 'other-soc' ? t('live.other.text') : s.kind === 'none' ? t(disk ? 'live.disk.text' : 'live.none.text') : null}
     </Alert>
   );
 }

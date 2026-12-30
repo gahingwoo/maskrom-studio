@@ -16,13 +16,15 @@ import { PRIMARY_SECTORS, SECTOR } from './gpt';
 import { tableOn } from './install-or-update';
 import { readPreWriteBackup, type PreWriteBackup } from './pre-write-backup';
 
-/** What a board in Loader mode is asked for before the job (maskrom/loader-mode.ts). `kind`: the job's (woa-worker.ts). */
-export function loaderModeJob(board: WoaBoard, kind: string, closed: boolean): LoaderModeJob {
+/** What a board in Loader mode is asked for before the job (maskrom/loader-mode.ts). `kind`: the job's (woa-worker.ts); `windows`: over the Rockusb driver. */
+export function loaderModeJob(board: WoaBoard, kind: string, closed: boolean, windows = false): LoaderModeJob {
   return {
     board: board.name, soc: board.soc, storage: board.spi ? STORAGES.spinor : STORAGES.emmc, closed,
     storageProblem: (bytes) => spiStorageProblem(board, bytes) ?? emmcStorageProblem(board, bytes),
     // rkdeveloptool writes a partition table (gpt) in MaskROM mode only; the same on every system.
-    needsMaskrom: kind === 'factory' ? 'an update.img brings its own partition table and boot loader' : null,
+    needsMaskrom: kind === 'factory' ? 'an update.img brings its own partition table and boot loader' : windows ? 'on Windows every job is written with the app\'s own loader' : null,
+    // Windows may install the driver for the board in its other mode first.
+    ...(windows ? { returnTimeout: 60000, settleMs: 2000 } : {}),
   };
 }
 

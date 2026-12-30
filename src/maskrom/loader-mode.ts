@@ -8,6 +8,9 @@
 // which storage it writes and how large that is. A wrong answer ends the job.
 // No answer, or a job that needs MaskROM mode, sends the board there with one
 // command (reset with subcode 3), and the flow goes on with its own loader.
+// On Windows that is every job (woa/before-write.ts loaderModeJob): only the
+// chip is asked, and nothing is written by the maker's U-Boot. Versions 0.5.0
+// to 0.5.2 write there in Loader mode under the same function name.
 //
 // What the commands answer: Rockchip's U-Boot (github.com/rockchip-linux/u-boot,
 // next-dev), drivers/usb/gadget/f_rockusb.c and
@@ -31,6 +34,11 @@ export interface LoaderModeJob {
   closed: boolean;
   /** How long the board may take to come back in MaskROM mode, in ms. */
   returnTimeout?: number;
+  /**
+   * Windows: the board comes back as another USB device, and its driver may be bound a moment after it is listed. It has
+   * to be there twice with this much time between (ms), or the loader could be sent to a device that does not open yet.
+   */
+  settleMs?: number;
 }
 
 export interface LoaderModeHooks {
@@ -114,19 +122,26 @@ export async function prepareLoaderMode(r: Runner, job: LoaderModeJob, hooks: Lo
     hooks.log(`The board is sent to MaskROM mode: ${found.switch}.`);
     hooks.stage('reconnect');
     // Its answer does not count: the board may be gone before it is read. Whether it comes back in MaskROM mode does.
-    await ask(['rd', '3']);
-    const deadline = job.returnTimeout ?? 20000;
+    const sent = await ask(['rd', '3']);
+    const deadline = job.returnTimeout ?? 20000, settle = job.settleMs ?? 0;
     let last = 'loader';
     for (let waited = 0; waited < deadline; waited += 500) {
       await hooks.sleep(500);
       last = parseList((await r.run(['ld'])).lines);
+      if (last === 'maskrom' && settle > 0) {
+        await hooks.sleep(settle);
+        waited += settle;
+        last = parseList((await r.run(['ld'])).lines);
+      }
       if (last === 'maskrom') {
         hooks.log('The board is back in MaskROM mode.');
         return { mode: 'maskrom' };
       }
+      // The command failed and the board has not moved: it will not.
+      if (settle > 0 && sent === null && last === 'loader' && waited >= 5000) break;
     }
     return { stop: `${NOT_SWITCHED} Put it into MaskROM mode yourself and try again. Nothing was written.`,
-      detail: `${last === 'loader' ? 'It is still in Loader mode' : last === 'several' ? 'Several Rockchip devices are connected' : 'It restarted and is no longer connected as a Rockchip device'}. MaskROM mode was needed because ${found.switch}.` };
+      detail: `${last === 'loader' ? 'It is still in Loader mode' : last === 'several' ? 'Several Rockchip devices are connected' : settle > 0 ? 'It restarted, and Windows has listed no board with the Rockusb driver since; the log says what it lists' : 'It restarted and is no longer connected as a Rockchip device'}. MaskROM mode was needed because ${found.switch}.` };
   } catch (e) {
     // A wrong or changed board, or no helper any more: the Runner says why (fault).
     return { stop: 'The board could not be asked in Loader mode. Nothing was written.', detail: String((e as Error)?.message ?? e) };

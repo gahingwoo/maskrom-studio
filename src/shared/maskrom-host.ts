@@ -33,7 +33,7 @@ export const MASKROM_FUNCTIONS = [
   /** An update.img over the whole eMMC. */
   'factory',
   /**
-   * Not a job but a state: a board in Rockchip's Loader mode is used for a job that is open, or sent to MaskROM mode
+   * Not a job but a state: a board in Rockchip's Loader mode is sent to MaskROM mode for a job that is open
    * (maskrom/loader-mode.ts). Where it is closed the board has to be put into MaskROM mode by hand.
    */
   'loader-mode',
@@ -59,7 +59,7 @@ export const WINDOWS_OPEN: Open = {
 
 const RK3576_BOARDS: readonly BoardId[] = ['tspi3m', 'cm5io', 'rock4d'];
 const LCKFB_BOARDS: readonly BoardId[] = ['tspi3m', 'tspi4m', 'tspi1m'];
-/** What a test build opens. Writing an update.img and the Partitions page are for the TaishanPi boards, whose maker tries them; Loader mode is open nowhere. */
+/** What a test build opens. Writing an update.img and the Partitions page are for the TaishanPi boards, whose maker tries them; Loader mode is opened by the catalog alone. */
 export const TEST_BUILD_OPEN: Open = {
   'windows-emmc': [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'], 'windows-built': [...RK3576_BOARDS, 'tspi1m', 'tspi4m'], 'windows-armbian': [...RK3576_BOARDS, 'tspi4m'],
   firmware: [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'], 'firmware-keep': [...RK3576_BOARDS, 'tspi1m', 'tspi4m', 'opi5pro'],

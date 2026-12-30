@@ -19,7 +19,7 @@ const maskromSteps = (b: WoaBoard, t: T, lang: string): string[] => boardMaskrom
 /** Whether the board is there now. */
 export function Live() {
   const { j: { facts: f }, w } = useJobView(), b = f.board!;
-  return <MaskromLive board={b.name} soc={b.soc} pid={b.maskromPid} loaderModeOff={feature('loader-mode', b.id, here(w)).state !== 'open'} />;
+  return <MaskromLive board={b.name} soc={b.soc} pid={b.maskromPid} loaderModeOff={feature('loader-mode', b.id, here(w)).state !== 'open'} switches={w.platform === 'win32'} />;
 }
 
 export function ConnectStep({ amount }: StepProps) {

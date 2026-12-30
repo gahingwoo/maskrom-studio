@@ -334,7 +334,7 @@ self.addEventListener('message', async (ev: MessageEvent<WoaWorkerRequest>) => {
     // A board in Loader mode is asked first, and sent to MaskROM mode when the job or its loader needs that. One that
     // shows its storage as a USB disk already is in neither mode.
     const ready = usb?.shown ? { mode: 'other' as const } : await prepareLoaderMode(runner, {
-      ...loaderModeJob(board, job.kind, !!rockusb && m.loaderMode !== true),
+      ...loaderModeJob(board, job.kind, !!rockusb && m.loaderMode !== true, !!rockusb),
       ...(m.reconnectTimeout ? { returnTimeout: m.reconnectTimeout } : {}),
     }, hooks);
     if ('stop' in ready) {
