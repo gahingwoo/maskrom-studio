@@ -91,6 +91,13 @@ describe.skipIf(!xz)('an image with gigabytes of nothing in it', () => {
   }, 60000);
 });
 
+it('a partition table is read from a Node Buffer inside another one, and left as it is', () => {
+  const { head, end } = installer(64), all = Buffer.concat([Buffer.from(rand(1000)), head.subarray(0, 34 * SECTOR)]), at = all.subarray(1000), was = Buffer.from(all);
+  expect(winpeEnd(at)).toBe(end);
+  expect(winpeEnd(at)).toBe(end);
+  expect(Buffer.compare(all, was)).toBe(0);
+});
+
 it('what a killed run left behind is not taken for the image', async () => {
   const dir = join(work, 'winpe'), keep = join(dir, 'rk3588-installer.img'), sum = 'a'.repeat(64);
   mkdirSync(dir, { recursive: true });

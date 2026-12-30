@@ -104,7 +104,8 @@ export function parsePrimaryGpt(head: Uint8Array): GptTable {
   }
   const hdrSize = u32(hdr, 12);
   if (hdrSize < 92 || hdrSize > SECTOR) throw new Error('The partition table header has an impossible size.');
-  const copy = hdr.slice(0, hdrSize);
+  // Copies made by hand: slice() of a Node Buffer is a view, and the zero below would go into somebody else's bytes.
+  const copy = new Uint8Array(hdr.subarray(0, hdrSize));
   new DataView(copy.buffer).setUint32(16, 0, true);
   if (crc32(copy) !== u32(hdr, 16)) throw new Error('The partition table header is damaged (CRC mismatch).');
   const entriesLba = u64(hdr, 72);
@@ -132,12 +133,12 @@ export function parsePrimaryGpt(head: Uint8Array): GptTable {
       index: i + 1, type: guidToString(e.subarray(0, 16)), guid: guidToString(e.subarray(16, 32)),
       firstLba: u64(e, 32), lastLba: u64(e, 40),
       attributes: new DataView(e.buffer, e.byteOffset, e.byteLength).getBigUint64(48, true),
-      name, raw: e.slice(),
+      name, raw: new Uint8Array(e),
     });
   }
   return {
     diskGuid: guidToString(hdr.subarray(56, 72)), firstUsable: u64(hdr, 40), lastUsable: u64(hdr, 48),
-    backupLba: u64(hdr, 32), partitions, mbr: head.slice(0, SECTOR),
+    backupLba: u64(hdr, 32), partitions, mbr: new Uint8Array(head.subarray(0, SECTOR)),
   };
 }
 
