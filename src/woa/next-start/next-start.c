@@ -243,9 +243,11 @@ back:
   return 1;
 }
 
-/* Windows for ARM64 starts no program without a relocation table (0xC000007B): a pointer in the data makes one. */
+/* Windows for ARM64 starts no program without these (0xC000007B): a load configuration, here with nothing in it but
+   its size and the place of a cookie, and with that pointer a relocation table. */
 #ifndef HOST_TEST
-__attribute__ ((used)) static void *volatile Relocated = &Out;
+u64 __security_cookie = 0x2B992DDFA232ull;
+__attribute__ ((used)) const struct { u32 Size; u8 A[84]; u64 *Cookie; u8 B[224]; } _load_config_used = { 320, { 0 }, &__security_cookie, { 0 } };
 #endif
 
 void Start (void) {
