@@ -16,6 +16,7 @@
 | 选了 Armbian，黑屏一阵后进了 Windows | 泰山派 3M 接着 DSI 屏 | 7 |
 | 在旧的 Armbian 上装了 Windows 之后黑屏 | 每次开机 | 8 |
 | Windows 能用，但没有 Chrome 或 Rockchip 工具，资源管理器里还有 **WINPE** 和 **WOASTAGE** | 安装之后 | 9 |
+| 选择新的 Windows 后，页面显示 **0xc0000098** | 板子上有两个 Windows | 10 |
 
 ## 1. 哪些是正常的，各要多久
 

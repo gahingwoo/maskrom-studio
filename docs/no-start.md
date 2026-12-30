@@ -16,6 +16,7 @@ Find the picture you see, then read that part.
 | You chose Armbian, the screen went black, then Windows came | TaishanPi 3M with its DSI screen | 7 |
 | Black screen after Windows was installed over an old Armbian | Every start | 8 |
 | Windows works, but Chrome or Rockchip Tools are missing and **WINPE** and **WOASTAGE** are in the Explorer | After the install | 9 |
+| Blue or black page with **0xc0000098** when you choose the new Windows | A board with two Windows | 10 |
 
 ## 1. What is normal, and how long it takes
 

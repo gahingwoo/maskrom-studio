@@ -93,6 +93,22 @@ public static class WoaVars {
     Array.Resize(ref b, (int)n);
     return b;
   }
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec, uint how, uint flags, IntPtr t);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, IntPtr a, uint b, byte[] data, uint size, out uint n, IntPtr o);
+  // The ids of the partitions on the GPT disks that are here (IOCTL_DISK_GET_DRIVE_LAYOUT_EX), one in a line.
+  public static string Partitions() {
+    string all = "";
+    for (int d = 0; d < 32; d++) {
+      IntPtr h = CreateFileW("\\\\.\\PhysicalDrive" + d, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+      if (h == new IntPtr(-1)) continue;
+      byte[] b = new byte[48 + 144 * 256]; uint n;
+      if (DeviceIoControl(h, 0x70050, IntPtr.Zero, 0, b, (uint)b.Length, out n, IntPtr.Zero) && BitConverter.ToUInt32(b, 0) == 1) {
+        for (int i = 0; i < Math.Min(256, (int)BitConverter.ToUInt32(b, 4)); i++) { byte[] g = new byte[16]; Array.Copy(b, 48 + 144 * i + 48, g, 0, 16); all += new Guid(g).ToString() + "\n"; }
+      }
+      CloseHandle(h);
+    }
+    return all;
+  }
   // Non-volatile, for boot and runtime; null deletes it.
   public static void Set(string name, byte[] data) {
     if (!SetFirmwareEnvironmentVariableExW(name, Global, data, data == null ? 0 : (uint)data.Length, 7)) throw new Win32Exception();
@@ -127,6 +143,13 @@ function Read-Entry([int]$Number) {
     return $e
 }
 
+# An entry stays when its partition is gone, an earlier install on the same drive, say: that is no other Windows.
+# When no disk can be asked, every entry counts.
+function Test-Here([string]$Partition) {
+    if ($null -eq $script:Here) { $script:Here = @([WoaVars]::Partitions() -split '\s+' | Where-Object { $_ }) }
+    return ($script:Here.Count -eq 0 -or $script:Here -contains $Partition)
+}
+
 function Read-Order {
     $b = [WoaVars]::Get('BootOrder')
     if (-not $b) { return @() }
@@ -153,6 +176,7 @@ function Get-OwnPartition {
 # What the firmware has: the entry to start this Windows with, and the entries of other Windows. Of several
 # entries for this one the firmware keeps the first that Windows wrote itself, else the first (WbpMerge).
 function Get-Systems {
+    $script:Here = $null
     $own = Get-OwnPartition
     if (-not $own) { throw 'the partition this Windows starts from is not known' }
     $win = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Partition -and $_.File -like '*\EFI\Microsoft\Boot\bootmgfw.efi' })
@@ -164,7 +188,7 @@ function Get-Systems {
         Log ('Boot{0:X4} "{1}" named an object that is not in this BCD: written without it' -f $e.Number, $e.Name)
     }
     $pick = @($mine | Where-Object { $_.Tagged }) + $mine | Select-Object -First 1
-    return [pscustomobject]@{ Own = $pick; Others = @($win | Where-Object { $_.Partition -ne $own -and $_.Active }) }
+    return [pscustomobject]@{ Own = $pick; Others = @($win | Where-Object { $_.Partition -ne $own -and $_.Active -and (Test-Here $_.Partition) }) }
 }
 
 $script:Said = ''
@@ -194,7 +218,7 @@ function Save-Names {
     }
     $def = ''
     if ($other.Count -eq 1 -and $other[0] -match $kind -and $other[0] -ne $own) {
-        $else = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Active -and ($_.Name -match 'Armbian' -or ($_.Partition -and $_.File -notlike '*\EFI\Microsoft\Boot\bootmgfw.efi')) })
+        $else = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Active -and ($_.Name -match 'Armbian' -or ($_.Partition -and $_.File -notlike '*\EFI\Microsoft\Boot\bootmgfw.efi' -and (Test-Here $_.Partition))) })
         if ($else.Count -eq 0) { $def = $other[0] }
     }
     Set-Value 'Others' ($other -join ', ')

@@ -50,6 +50,8 @@ using System.Collections.Generic;
 public static class WoaVars {
   public static Dictionary<string, byte[]> V = new Dictionary<string, byte[]>();
   public static byte[] Get(string n) { byte[] b; return V.TryGetValue(n, out b) ? b : null; }
+  public static string Here = "11111111-2222-3333-4444-555555555555\\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\\n22222222-2222-3333-4444-555555555555\\n";
+  public static string Partitions() { return Here; }
   public static void Set(string n, byte[] d) { if (d == null) V.Remove(n); else V[n] = d; }
 }
 '@
@@ -92,6 +94,16 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
   }, 60_000);
   it('does nothing with one Windows on the board, whatever else is there', () => {
     expect(run("Entry 4 'Windows 11' $Nvme $Mgr $true; Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 4, 2", 'Set-Next; Next')).toEqual(['False', 'none']);
+  }, 60_000);
+  it('does not count a Windows whose partition is gone, but counts all when no disk can be asked', () => {
+    const twice = "Entry 4 'Windows 11' $Nvme $Mgr $true; Entry 10 'Windows 11 (NVMe)' '157dca85-a757-44e9-a45f-435d8ab1baaa' $Mgr $false; Order 4, 10";
+    expect(run(twice, 'Set-Next; Next')).toEqual(['False', 'none']);
+    expect(run(`${twice}; [WoaVars]::Here = ''`, 'Set-Next; Next')).toEqual(['True', '4']);
+  }, 60_000);
+  it('the disks of this computer give their partitions', () => {
+    const a = ps.indexOf('Add-Type -TypeDefinition'), f = join(tempDir('bootnext-'), 'p.ps1');
+    writeFileSync(f, `${ps.slice(a, ps.indexOf("'@", a) + 2)}\n$p = [WoaVars]::Partitions() -split '\\s+' | Where-Object { $_ }\n$c = (Get-Partition -DriveLetter C).Guid\nif (-not $c) { 'mbr' } else { $p -contains $c.Trim('{}') }\n`);
+    expect(spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' }).stdout.trim()).toMatch(/^(True|mbr)$/);
   }, 60_000);
   it('takes back only its own at the end', () => {
     expect(run(board, "[void](Set-Next); Stop-Watching 'x'; Next; [WoaVars]::Set('BootNext', [byte[]](2, 0)); Stop-Watching 'x'; Next")).toEqual(['none', '2']);
