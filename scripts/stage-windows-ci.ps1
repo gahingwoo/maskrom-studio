@@ -1,0 +1,163 @@
+# CI only (.github/workflows/stage-windows.yml): the staged install of a board, woa-stage.cmd as it is, on a virtual
+# disk of a Windows runner, cut off at one step after the other. After each cut the question is the firmware's: what
+# is there to start? It must be WinPE, which starts the install again, or a finished Windows.
+# WinPE's X: is a folder here, wmic and wpeutil are small stand-ins, and Ctrl+C is a killed process.
+$ErrorActionPreference = 'Stop'
+$Bytes = 34GB
+$Vhd = 'C:\stage\emmc.vhdx'
+New-Item -ItemType Directory -Force C:\stage, C:\x\woa-stage, C:\stub | Out-Null
+$env:PATH = "C:\stub;$env:PATH"
+Set-Content -Encoding ascii C:\stub\wpeutil.cmd '@echo wpeutil %* >> C:\stage\wpeutil.txt'
+Set-Content -Encoding ascii C:\stub\wmic.cmd "@echo off`r`nset ASK=%*`r`npowershell -NoProfile -ExecutionPolicy Bypass -File C:\stub\wmic.ps1"
+Set-Content -Encoding ascii C:\stub\wmic.ps1 @'
+$a = $env:ASK
+if ($a -notmatch '^(diskdrive|partition)\s+(?:where\s+"([^"]*)"\s+)?get\s+([\w,]+)\s+/value') { exit 1 }
+$class = @{ diskdrive = 'Win32_DiskDrive'; partition = 'Win32_DiskPartition' }[$matches[1]]
+$f = $matches[2]; $names = $matches[3] -split ','
+$got = if ($f) { Get-CimInstance $class -Filter $f } else { Get-CimInstance $class }
+foreach ($o in $got) { foreach ($n in $names) { "$n=$($o.$n)" } }
+'@
+subst X: C:\x
+if (-not (Test-Path X:\woa-stage)) { throw 'no X:' }
+
+function Disk { (Get-DiskImage -ImagePath $Vhd | Get-Disk).Number }
+function Volumes { Get-Partition -DiskNumber (Disk) | ForEach-Object { $v = $_ | Get-Volume -ErrorAction SilentlyContinue; [pscustomobject]@{ Partition = $_; Path = $v.Path; Label = $v.FileSystemLabel; Esp = "$($_.GptType)" -match 'c12a7328' } } }
+function Has($volume, [string]$file) { [bool]$volume -and [IO.File]::Exists("$($volume.Path)$file") }
+# Letters for the staging volumes, as WinPE gives them; none for the others, as after a start.
+function Letters {
+  foreach ($v in Volumes) {
+    $want = @{ WINPE = 'P'; WOASTAGE = 'Q' }[[string]$v.Label]
+    $now = "$($v.Partition.DriveLetter)".Trim([char]0)
+    if ($now -and $now -ne $want) { $v.Partition | Remove-PartitionAccessPath -AccessPath "${now}:\" }
+    if ($want -and $now -ne $want) { $v.Partition | Set-Partition -NewDriveLetter $want }
+  }
+}
+# The power goes and comes back. What the killed script had open is let go first.
+function PowerCut {
+  foreach ($h in 'WOASYS', 'WOAOFF', 'WOATRIMSW', 'WOATRIMSYS', 'WOATRIMDEF', 'WOATRIMCLS', 'RKTOOLSOFF', 'WOANVDB') { cmd /c "reg unload HKLM\$h >nul 2>&1" }
+  Dismount-DiskImage -ImagePath $Vhd | Out-Null
+  Start-Sleep 2
+  Mount-DiskImage -ImagePath $Vhd | Out-Null
+  Start-Sleep 5
+  Letters
+}
+# edk2-rk3576 and edk2-rk3588 (WindowsBoot.c): an ESP with bootmgfw.efi first, then the first FAT volume with the
+# removable loader. Both answers when a firmware that knows only the second rule could see another.
+function Starts {
+  $all = @(Volumes)
+  $windows = @($all | Where-Object { $_.Esp -and (Has $_ 'EFI\Microsoft\Boot\bootmgfw.efi') })
+  $loaders = @($all | Where-Object { Has $_ 'EFI\Boot\bootaa64.efi' } | ForEach-Object { if ($_.Label -eq 'WINPE') { 'winpe' } else { 'windows' } })
+  [pscustomobject]@{ First = $(if ($windows.Count) { 'windows' } elseif ($loaders.Count) { $loaders[0] } else { 'nothing' }); Loaders = ($loaders -join ',') }
+}
+function Kill-Tree($p) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Get-Process dism, dismhost, diskpart, xcopy, reg -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
+# Runs the launcher as startnet.cmd does; stops everything as soon as the log has $At. Nothing: to the end.
+function Install([string]$At) {
+  Remove-Item C:\x\woa-stage\*, C:\stage\wpeutil.txt -Force -ErrorAction SilentlyContinue
+  $p = Start-Process cmd -ArgumentList '/c P:\woa-debug\collect.cmd P: > C:\stage\screen.txt 2>&1' -PassThru -WindowStyle Hidden
+  $null = $p.Handle
+  $end = (Get-Date).AddMinutes(25)
+  while (-not $p.HasExited) {
+    if ((Get-Date) -gt $end) { Kill-Tree $p; Report; throw 'the install did not end in 25 minutes' }
+    if ($At) {
+      $t = try { $s = [IO.File]::Open('C:\x\woa-stage\woa-stage.log', 'Open', 'Read', 'ReadWrite'); $r = New-Object IO.StreamReader($s); $r.ReadToEnd() } catch { '' } finally { if ($s) { $s.Close(); $s = $null } }
+      if ($t.Contains($At)) { Kill-Tree $p; return $true }
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  return $false
+}
+function Report {
+  Write-Host '--- the screen'; Get-Content C:\stage\screen.txt -Tail 60 -ErrorAction SilentlyContinue | Out-Host
+  Write-Host '--- the log'; Get-Content C:\x\woa-stage\woa-stage.log -Tail 120 -ErrorAction SilentlyContinue | Out-Host
+  Get-Partition -DiskNumber (Disk) | Format-Table PartitionNumber, Offset, Size, GptType, DriveLetter | Out-Host
+}
+function Check([bool]$ok, [string]$what) { if (-not $ok) { Report; throw "FAIL: $what" }; Write-Host "ok: $what" }
+function Stage {
+  if (Test-Path $Vhd) { Dismount-DiskImage -ImagePath $Vhd -ErrorAction SilentlyContinue | Out-Null; Remove-Item $Vhd -Force }
+  Set-Content -Encoding ascii C:\stage\dp.txt "create vdisk file=`"$Vhd`" maximum=$($Bytes / 1MB) type=expandable", "select vdisk file=`"$Vhd`"", 'attach vdisk'
+  diskpart /s C:\stage\dp.txt | Out-Host
+  Start-Sleep 3
+  if ((Get-Disk -Number (Disk)).IsOffline) { Set-Disk -Number (Disk) -IsOffline $false }
+  Set-Disk -Number (Disk) -IsReadOnly $false
+  node C:\stage\stage.cjs tspi3m C:\p ci C:\w\winpe.img C:\w\wim\boot.wim $env:TOOLS_ZIP (Disk) $Bytes | Out-Host
+  if ($LASTEXITCODE) { throw 'staging' }
+  PowerCut
+}
+# A Windows letter for the volume that is Windows, to look into it.
+function WindowsAt {
+  $v = Volumes | Where-Object { $_.Label -eq 'Windows' } | Select-Object -First 1
+  if (-not $v) { return }
+  if (-not (Test-Path W:\)) { $v.Partition | Set-Partition -NewDriveLetter W; Start-Sleep 1 }
+}
+function Finished {
+  WindowsAt
+  $esp = Volumes | Where-Object Esp | Select-Object -First 1
+  Copy-Item "$($esp.Path)EFI\Microsoft\Boot\BCD" C:\stage\BCD -Force
+  $bcd = (bcdedit /store C:\stage\BCD /enum all) -join "`n"
+  Write-Host $bcd
+  Check ($bcd -match 'testsigning\s+Yes') 'the BCD has testsigning'
+  Check ($bcd -notmatch 'device\s+unknown') 'the BCD knows its partitions'
+  Check (Has $esp 'EFI\Boot\bootaa64.efi') 'the removable loader is there'
+  Check (Has $esp 'EFI\Rockchip\os-setup-pending') 'the note that Windows setup runs is there'
+  Check (-not (Has $esp 'EFI.new\Microsoft\Boot\BCD')) 'no EFI.new is left'
+  Check (-not (Test-Path W:\EFI)) 'no EFI is left on C:'
+  Check (Test-Path 'W:\Program Files\Rockchip Tools\RockchipTools.exe') 'the Rockchip Tools are there'
+  Check (Test-Path 'W:\Windows\Logs\woa-stage.log') 'the log is there'
+  $x = [IO.File]::ReadAllText('W:\Windows\Panther\unattend.xml')
+  Check ($x.Contains('<unattend') -and -not $x.Contains([char]0)) 'the answer file is whole'
+}
+function Left { if (Test-Path 'W:\ProgramData\Maskrom Studio\install-left-out.txt') { Get-Content 'W:\ProgramData\Maskrom Studio\install-left-out.txt' } }
+
+Stage
+Check ((Starts).First -eq 'winpe') 'before: WinPE starts'
+# Twice in the same optional step, then in the step of the boot files.
+foreach ($step in 'step 3 begins', 'step 4a begins', 'step 4d-trim begins', 'step 4d-trim begins', 'step 5 begins') {
+  Check (Install $step) "cut off when: $step"
+  if ($step -notmatch 'step 3') {
+    WindowsAt
+    if (Test-Path W:\Windows\Logs\woa-stage.log) { Write-Host "    on the new Windows: $(@(Get-Content W:\Windows\Logs\woa-stage.log | Select-String '^step .* begins')[-1])" }
+  }
+  PowerCut
+  $s = Starts
+  Check ($s.First -eq 'winpe' -and $s.Loaders -eq 'winpe') "then WinPE starts, and nothing else can ($($s.First); $($s.Loaders))"
+}
+Check (Install 'Windows is finished and can be started') 'cut off right after the boot files'
+Check ([bool](Select-String -Path C:\x\woa-stage\woa-stage.log -Pattern 'step 4d-trim begins' -SimpleMatch)) 'the attempts before are in the log'
+PowerCut
+Check ((Starts).First -eq 'windows') 'then Windows starts'
+Finished
+Check ([bool]((Left) -match '^Trimming Windows')) 'trimming, cut off twice, is named as left out'
+
+# Its first start: the step of woa-firstboot.ps1, with this Windows in the place of C:.
+Write-Host (Get-Content 'W:\ProgramData\Maskrom Studio\staging.ini' | Select-String 'offset|guid|extend' | Out-String)
+$was = (Get-Partition -DriveLetter W).Size
+$step = @'
+$env:SystemDrive = 'W:'; $env:ProgramData = 'W:\ProgramData'
+. W:\Windows\Setup\Scripts\woa-firstboot.ps1 -Phase Status | Out-Null
+if (-not (& $MachineSteps['staging-partitions'].Needs)) { 'NOT NEEDED'; exit 1 }
+& $MachineSteps['staging-partitions'].Act
+if (-not $script:ActOk -or -not (& $MachineSteps['staging-partitions'].Check)) { exit 1 }
+'@
+Set-Content -Encoding ascii C:\stage\step.ps1 $step
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\stage\step.ps1 | Out-Host
+Check ($LASTEXITCODE -eq 0) 'the first start takes the staging partitions away'
+Check (-not (Volumes | Where-Object { $_.Label -in 'WINPE', 'WOASTAGE' })) 'they are gone'
+Check ((Get-Partition -DriveLetter W).Size -gt $was) 'and C: has their space'
+Check ((Get-Partition -DiskNumber (Disk) | Sort-Object Offset | Select-Object -First 1).Offset -eq 32768) 'the firmware partition is where it was'
+
+# WinPE gone, the image still there: the cut in the middle of step 6.
+Stage
+Check (-not (Install '')) 'the whole install, without a cut'
+Check (Test-Path C:\stage\wpeutil.txt) 'it restarts the board at the end'
+PowerCut
+$s = Starts
+Check ($s.First -eq 'windows' -and $s.Loaders -eq 'windows') 'Windows starts, and nothing else can'
+Finished
+Check (-not (Volumes | Where-Object { $_.Label -in 'WINPE', 'WOASTAGE' })) 'the staging partitions are gone'
+Check (-not (Test-Path 'W:\ProgramData\Maskrom Studio\staging.ini')) 'and nothing is left for the first start'
+$left = Left
+Check (-not $left) "nothing was left out ($left)"
+Check (Test-Path 'W:\ProgramData\Maskrom Studio\chrome.msi') 'Chrome waits for the first start'
+Get-Content W:\Windows\Logs\woa-stage.log | Select-String '^step .* begins' | Out-Host
+Dismount-DiskImage -ImagePath $Vhd | Out-Null
+'PASS'

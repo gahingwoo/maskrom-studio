@@ -1,0 +1,78 @@
+name: The install on the board, cut off at every step
+
+# woa-stage.cmd, the script WinPE runs on the board, as it is: real DISM, diskpart
+# and bcdboot, the real WinPE image, driver package and Rockchip Tools, on a
+# virtual disk. It is killed in one step after the other, and what is on the disk
+# then has to start WinPE again or a finished Windows (scripts/stage-windows-ci.ps1).
+on:
+  push:
+    branches: [main, more-rk3588]
+    paths:
+      - src/woa/stage-scripts.ts
+      - src/woa/stage-layout.ts
+      - src/woa/trim.ts
+      - src/woa/firstboot/**
+      - scripts/stage-*
+      - .github/workflows/stage-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-11-arm: DISM and bcdboot as on the boards.
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: The packages and the WinPE image
+        env: { GH_TOKEN: '${{ github.token }}', GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          Get-PSDrive C | Format-Table Used, Free
+          node scripts/fetch-driver-packages.mjs C:\p ci
+          if ($LASTEXITCODE) { throw 'packages' }
+          gh release download ci -R gahingwoo/woa-rockchip -p 'woa-*-winpe-*.img.xz' -D C:\w
+          if ($LASTEXITCODE) { throw 'WinPE' }
+          gh release download -R gahingwoo/rockchip-tools -p 'rockchip-tools-*-windows-arm64.zip' -D C:\tools
+          if ($LASTEXITCODE) { throw 'tools' }
+          "TOOLS_ZIP=$((Get-ChildItem C:\tools\*.zip | Select-Object -First 1).FullName)" >> $env:GITHUB_ENV
+          7z x (Get-ChildItem C:\w\*.img.xz | Select-Object -First 1).FullName -oC:\w | Out-Null
+          $img = (Get-ChildItem C:\w\*.img).FullName
+          7z x $img -oC:\w\gpt | Out-Null
+          New-Item -ItemType Directory -Force C:\w\wim, C:\m, C:\stage | Out-Null
+          Move-Item C:\w\gpt\sources\boot.wim C:\w\wim\boot.wim
+          Remove-Item C:\w\gpt -Recurse -Force
+          Remove-Item C:\w\*.xz
+          Move-Item $img C:\w\winpe.img
+          # As in ci.yml install-windows: what a Windows has and WinPE lacks, from the runner. Here also the default user.
+          dism /English /Mount-Image /ImageFile:C:\w\wim\boot.wim /Index:1 /MountDir:C:\m | Select-Object -Last 2
+          $oem = @(dism /English /Image:C:\m /Get-Drivers | Select-String 'Published Name : (oem\d+\.inf)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+          foreach ($o in $oem) { dism /English /Image:C:\m /Remove-Driver /Driver:$o | Out-Null; if ($LASTEXITCODE) { throw "$o not removed" } }
+          Copy-Item C:\Windows\System32\config\BCD-Template C:\m\Windows\System32\config\ -Force
+          robocopy C:\Windows\Boot C:\m\Windows\Boot /e /xc /xn /xo /r:0 /w:0 /b /njh /nfl /ndl | Out-Null
+          New-Item -ItemType Directory -Force C:\m\Users\Default | Out-Null
+          Copy-Item C:\Users\Default\NTUSER.DAT C:\m\Users\Default\ -Force
+          dism /English /Unmount-Image /MountDir:C:\m /Commit | Select-Object -Last 2
+          if ($LASTEXITCODE) { throw 'boot.wim' }
+          npx esbuild --bundle --platform=node --format=cjs scripts/stage-ci.ts --outfile=C:\stage\stage.cjs
+          if ($LASTEXITCODE) { throw 'esbuild' }
+          exit 0
+      - name: The install
+        run: ./scripts/stage-windows-ci.ps1
