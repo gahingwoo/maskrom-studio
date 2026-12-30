@@ -104,8 +104,9 @@ function Install([string]$answer) {
     }
     Start-Sleep -Milliseconds 300
   }
+  $p.WaitForExit(); Start-Sleep 3
 }
-$screen = { [IO.File]::ReadAllText('C:\stage\screen.txt') }
+$screen = { $f = [IO.File]::Open('C:\stage\screen.txt', 'Open', 'Read', 'ReadWrite, Delete'); try { (New-Object IO.StreamReader($f)).ReadToEnd() } finally { $f.Close() } }
 
 Install 'no'
 Check ((& $screen) -match 'about to ERASE the NVMe drive') 'it shows the drive before anything is written'

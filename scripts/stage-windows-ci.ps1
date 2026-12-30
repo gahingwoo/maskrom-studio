@@ -57,7 +57,13 @@ function Starts {
   $loaders = @($all | Where-Object { Has $_ 'EFI\Boot\bootaa64.efi' } | ForEach-Object { if ($_.Label -eq 'WINPE') { 'winpe' } else { 'windows' } })
   [pscustomobject]@{ First = $(if ($windows.Count) { 'windows' } elseif ($loaders.Count) { $loaders[0] } else { 'nothing' }); Loaders = ($loaders -join ',') }
 }
-function Kill-Tree($p) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Get-Process dism, dismhost, diskpart, xcopy, reg -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
+function Kill-Tree($p) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Get-Process dism, dismhost, diskpart, xcopy, robocopy, reg, bcdboot, bcdedit -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  # Until nobody holds what the next run writes.
+  for ($i = 0; $i -lt 60; $i++) {
+    Start-Sleep 1
+    try { foreach ($f in 'C:\stage\screen.txt', 'C:\x\woa-stage\woa-stage.log') { if (Test-Path $f) { [IO.File]::Open($f, 'Open', 'ReadWrite', 'None').Close() } }; return } catch { }
+  }
+}
 # Runs the launcher as startnet.cmd does; stops everything as soon as the log has $At. Nothing: to the end.
 function Install([string]$At) {
   Remove-Item C:\x\woa-stage\*, C:\stage\wpeutil.txt -Force -ErrorAction SilentlyContinue
