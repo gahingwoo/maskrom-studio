@@ -6,7 +6,7 @@ name: The install on the board, cut off at every step
 # then has to start WinPE again or a finished Windows (scripts/stage-windows-ci.ps1).
 on:
   push:
-    branches: [main, more-rk3588]
+    branches: [main, next-start-direct]
     paths:
       - src/woa/stage-scripts.ts
       - src/woa/stage-layout.ts

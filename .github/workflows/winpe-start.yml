@@ -4,10 +4,12 @@ name: The RK3588 WinPE starts the install
 # as its NVMe drive and the installer's own WinPE and NVMe driver (scripts/winpe-start-ci.*).
 on:
   push:
-    branches: [main, more-rk3588]
+    branches: [main, next-start-direct]
     paths:
       - src/woa/stage-scripts.ts
       - src/woa/stage-layout.ts
+      - src/woa/next-start/**
+      - scripts/build-next-start.sh
       - src/woa/winpe-image.ts
       - scripts/winpe-*
       - .github/workflows/winpe-start.yml
@@ -26,6 +28,15 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  program:
+    name: woa-next.exe is its source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 lld-18 llvm-18 >/dev/null
+      - run: sh scripts/build-next-start.sh --check
+
   scripts:
     name: The scripts, as files
     runs-on: ubuntu-24.04
@@ -87,6 +98,11 @@ jobs:
             set -- $x; truncate -s $2 $1.img && mkfs.vfat -F 32 -n $3 $1.img && echo x > $4 && mcopy -i $1.img $4 ::/$4
             dd if=$1.img of=$6.img bs=1M seek=$5 conv=notrunc status=none
           done
+      - if: matrix.which == 'next-start'
+        run: |
+          old=$(sgdisk -i 1 third.img | sed -n 's/^Partition unique GUID: //p' | tr A-F a-f)
+          python3 scripts/winpe-next-vars.py before.json "$old"
+          pipx run --spec virt-firmware virt-fw-vars -i /usr/share/AAVMF/AAVMF_VARS.fd --set-json before.json -o out/vars.fd
       - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'next-start' && 'second.img third.img' || '' }}
       - if: always() && matrix.which == 'next-start'
         run: |
@@ -95,7 +111,8 @@ jobs:
           # The firmware's next start is an entry for bootmgfw.efi on the second drive's partition.
           guid=$(sgdisk -i 1 second.img | sed -n 's/^Partition unique GUID: //p' | tr A-F a-f)
           pipx run --spec virt-firmware virt-fw-vars -i out/vars.fd --output-json out/vars.json
-          python3 scripts/winpe-next-check.py out/vars.json "$guid"
+          python3 scripts/winpe-next-check.py out/vars.json "$guid" before.json
+          ! grep WRONG out/probe.txt
       - if: always()
         run: rm -f out/nvme.img out/now.ppm
       - if: always()

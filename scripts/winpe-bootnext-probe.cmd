@@ -57,6 +57,13 @@ rd /s /q %STAGE%\EFI
 fsutil volume dismount S: >> %LOG% 2>&1
 ren S:\EFI.new EFI >> %LOG% 2>&1
 call :look after the boot files
+rem What bcdedit makes of it, and a partition that is none of a Windows.
+echo ===== bcdedit>> %LOG%
+bcdedit /sysstore S: >> %LOG% 2>&1
+call :look with bcdedit after /sysstore
+echo ===== not an EFI partition>> %LOG%
+%STAGE%\woa-next.exe W: >> %LOG% 2>&1 && echo WRONG: it said yes>> %LOG%
+echo ===== step 5b>> %LOG%
 @@NEXT_START@@
 echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
 copy /y %LOG% S:\probe.txt

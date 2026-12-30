@@ -100,29 +100,23 @@ if %TRIES% GEQ 2 (
 )`;
 
 /**
- * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). With two EFI
- * partitions bcdedit does not know which one is the system's ("multiple indistinguishable devices"), so it is told:
- * /sysstore, which lasts until WinPE ends. The new Windows takes an entry of its own, first in
- * the order: of several for one Windows the firmware keeps the first and deletes the others, and BootNext must not
- * name one that is gone. The default system is another matter, which the firmware remembers by itself. NEXT is
- * empty when it did not work, and !NAME! is what the firmware calls the new one. No findstr, no pipes: the 24H2
- * WinPE has little.
+ * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). woa-next.exe
+ * (next-start/next-start.c) writes that into the firmware's variables and says each step; it changes no entry of
+ * another system and takes back what it wrote when a step fails. Not bcdedit: with two EFI partitions it takes the
+ * one the firmware starts a Windows from for the system's, which is the other one, and refuses S:.
+ * NEXT is empty when it did not work, and !NAME! is what the firmware calls the new one.
  */
 export const NEXT_START = String.raw`rem --- 5b. the next start is the new Windows, on a board that has another one (boot-next.ts) --------------------
 set NEXT=
 set NAME=
 if not defined STEPS goto :nextdone
 if not defined OTHER goto :nextdone
-bcdedit /sysstore S: >> "%LOG%" 2>&1
-for /f "tokens=2 delims={}" %%g in ('bcdedit /copy {bootmgr} /d "Windows Boot Manager" 2^>^&1') do set "NEXT={%%g}"
-set "MADE=%NEXT%"
-if defined NEXT bcdedit /set %NEXT% device partition=S: >> "%LOG%" 2>&1 || set NEXT=
-if defined NEXT bcdedit /set %NEXT% path \EFI\Microsoft\Boot\bootmgfw.efi >> "%LOG%" 2>&1 || set NEXT=
-if defined NEXT bcdedit /set {fwbootmgr} displayorder %NEXT% /addfirst >> "%LOG%" 2>&1 || set NEXT=
-if defined NEXT bcdedit /set {fwbootmgr} bootsequence %NEXT% >> "%LOG%" 2>&1 || set NEXT=
-if not defined NEXT if defined MADE bcdedit /delete %MADE% >> "%LOG%" 2>&1
-bcdedit /enum firmware >> "%LOG%" 2>&1
-echo the next start: %NEXT% >> "%LOG%"
+for %%t in (1 2) do if not defined NEXT (
+  if "%%t"=="2" ping -n 4 127.0.0.1 >nul
+  echo the next start, try %%t: >> "%LOG%"
+  "%STAGE%\woa-next.exe" S: >> "%LOG%" 2>&1 && set NEXT=1
+)
+if defined NEXT (echo the board starts the new Windows next >> "%LOG%") else echo the new Windows has to be chosen in the firmware's list >> "%LOG%"
 set "NAME=Windows 11 (NVMe)"
 if /i "%W_target%"=="emmc" set "NAME=Windows 11 (eMMC)"
 if /i "%W_target%"=="sd" set "NAME=Windows 11 (SD)"

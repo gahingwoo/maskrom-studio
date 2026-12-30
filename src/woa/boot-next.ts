@@ -9,7 +9,8 @@
 // shows no list then (OsPicker.c). It holds for one start, so it is set again
 // in every start of the new Windows until the first setup is done:
 //
-//   - WinPE sets it at the end of the install (stage-scripts.ts, step 5b);
+//   - WinPE sets it at the end of the install (stage-scripts.ts, step 5b) with a small program,
+//     woa-next.exe (next-start/): WinPE has no PowerShell, and bcdedit does not do it there;
 //   - the answer file's specialize pass runs woa-bootnext.ps1 -Phase Arm, before
 //     the first restart Windows does by itself. It sets BootNext, registers the
 //     startup task and leaves a process that looks at it every few seconds: Windows
@@ -22,6 +23,12 @@
 // window (woa-firstboot.ps1) says which one that is and how to choose the other.
 //
 // With one Windows on the board the script finds no other entry and does nothing.
+
+import { NEXT_START_EXE } from './next-start/next-start-exe';
+
+/** The program for WinPE, on the staging volume. */
+export const NEXT_START_FILE = 'woa-next.exe';
+export const nextStartExe = (): Uint8Array => Uint8Array.from(atob(NEXT_START_EXE), (c) => c.charCodeAt(0));
 
 export const BOOTNEXT_FILE = 'woa-bootnext.ps1';
 export const BOOTNEXT_TASK = 'Maskrom Studio next start';

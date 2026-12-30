@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """CI only (.github/workflows/winpe-start.yml): the firmware's variables after the install set the next start.
 
-  winpe-next-check.py <vars.json of virt-fw-vars> <partition GUID of the new Windows' ESP>
+  winpe-next-check.py <vars.json of virt-fw-vars> <partition GUID of the new Windows' ESP> <vars.json of before>
 
 BootNext has to be an entry for bootmgfw.efi on that partition, and the one the firmware keeps when it has several for
 it: the first in BootOrder that Windows wrote itself, else the first (edk2-rk3588 WindowsBootPlan.h, WbpMerge).
+The entries that were there before are as they were, and so is their order.
 """
 import json, struct, sys, uuid
 
@@ -29,4 +30,9 @@ mine = [n for n in order if entry(n)[1] == new and (entry(n)[2] or "").lower().e
 kept = next((n for n in mine if entry(n)[3]), mine[0] if mine else None)
 others = [n for n in order if entry(n)[1] not in (None, new)]
 print("for the new Windows", mine, "kept", kept, "for another one", others)
+before = {x["name"]: bytes.fromhex(x["data"]) for x in json.load(open(sys.argv[3]))["variables"]}
+for n, d in before.items():
+    if n != "BootOrder" and v.get(n) != d: sys.exit(f"{n} was changed: {d.hex()} is {v.get(n, b'').hex()}")
+was = [x[0] for x in struct.iter_unpack("<H", before["BootOrder"])]
+if [n for n in order if n in was] != was: sys.exit(f"the order of the entries before, {was}, is {order}")
 sys.exit(0 if following == kept else "the next start is not the new Windows")

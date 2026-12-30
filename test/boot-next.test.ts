@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BOOTNEXT_FILE, bootNextCommand, bootNextScript } from '../src/woa/boot-next';
+import { createHash } from 'node:crypto';
+import { BOOTNEXT_FILE, bootNextCommand, bootNextScript, nextStartExe } from '../src/woa/boot-next';
+import { NEXT_START_SHA256 } from '../src/woa/next-start/next-start-exe';
 import { INSTALL, NEXT_START } from '../src/woa/stage-scripts';
 import { answerFile, DEFAULT_SETUP } from '../src/woa/setup-files';
 import { firstBootScript } from '../src/woa/firstboot';
@@ -101,12 +103,47 @@ describe('the install sets it, too', () => {
   it('after the boot files, for its own entry, and says the name either way', () => {
     const step = INSTALL.indexOf(NEXT_START);
     expect(step).toBeGreaterThan(INSTALL.indexOf('ren S:\\EFI.new EFI'));
-    expect(NEXT_START).toContain('bcdedit /set %NEXT% device partition=S:');
-    expect(NEXT_START).toContain('bcdedit /set {fwbootmgr} bootsequence %NEXT%');
+    expect(NEXT_START).toContain('"%STAGE%\\woa-next.exe" S: >> "%LOG%" 2>&1 && set NEXT=1');
+    // bcdedit takes the other Windows' EFI partition for the system's.
+    expect(NEXT_START).not.toMatch(/bcdedit|goto :faillog|exit/);
     // One Windows: nothing of it.
-    expect(NEXT_START).toMatch(/if not defined OTHER goto :nextdone\n[\s\S]*bcdedit/);
+    expect(NEXT_START).toMatch(/if not defined OTHER goto :nextdone\n[\s\S]*woa-next/);
     expect(INSTALL.split('This board has another Windows too.')).toHaveLength(4);
     expect(INSTALL.split('  echo   !NAME!')).toHaveLength(3);
     expect(INSTALL).toContain(`copy /y "%STAGE%\\${BOOTNEXT_FILE}" W:\\Windows\\Setup\\Scripts\\${BOOTNEXT_FILE}`);
+  });
+});
+
+describe('woa-next.exe', () => {
+  it('is on the staging volume, an ARM64 program', () => {
+    const exe = nextStartExe(), at = exe[60] | (exe[61] << 8);
+    expect(createHash('sha256').update(exe).digest('hex')).toBe(NEXT_START_SHA256);
+    expect([exe[0], exe[1], exe[at], exe[at + 1], exe[at + 4], exe[at + 5]]).toEqual([0x4d, 0x5a, 0x50, 0x45, 0x64, 0xaa]);
+  });
+  const dir = tempDir('next-'), host = join(dir, 'host');
+  const built = process.platform !== 'win32' && spawnSync('gcc', ['-fshort-wchar', '-Wall', '-Wno-pointer-sign', '-o', host, join(__dirname, 'next-start-host.c')], { encoding: 'utf8' });
+  const run = (failAt: number, scene: string) => {
+    const r = spawnSync(host, [String(failAt), scene], { encoding: 'utf8' });
+    const [before, after] = r.stdout.split('--\n'), [code, ...rest] = after.split('\n');
+    return { before, after: rest.join('\n'), code, said: r.stderr };
+  };
+  describe.skipIf(!built || !!built.error)('with a firmware in memory', () => {
+    it('is built', () => expect(built && built.stderr).toBe(''));
+    it('writes an entry of its own, last in the order, and starts it next; the others stay as they were', () => {
+      const r = run(0, 'plain'), lines = (s: string) => s.trim().split('\n');
+      expect(r.code).toBe('exit 0');
+      expect(lines(r.after)).toEqual(expect.arrayContaining(lines(r.before).filter((x) => /^\d/.test(x))));
+      expect(r.after).toMatch(/^0003:\d+:01000000.*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0202/m);
+      expect(r.after).toMatch(/order 0004 0001 0002 0003\nnext 0003/);
+    });
+    it('takes the entry the firmware keeps when there are several', () => expect(run(0, 'twice').after).toMatch(/order 0004 0001 0005 0006 0002\nnext 0006/));
+    for (const at of [1, 2, 3]) it(`leaves the variables as they were when write ${at} fails`, () => {
+      for (const scene of ['plain', 'next']) {
+        const r = run(at, scene);
+        expect(r.code).toBe('exit 1');
+        expect(r.after).toBe(r.before);
+        expect(r.said).toMatch(/failed, error 1117/);
+      }
+    });
   });
 });
