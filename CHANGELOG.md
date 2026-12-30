@@ -6,12 +6,14 @@ New:
 
 - **Windows on an NVMe drive in the TaishanPi 4M.** Put the drive into a USB
   enclosure and write it from the computer, or write an SD card and let the
-  board install Windows onto the drive in it. The NVMe driver is our own, as
-  Microsoft's stops an RK3588; the page says so, with the place to report a
-  problem.
+  board install Windows onto the drive in it. The NVMe driver is a community
+  driver, as Microsoft's stops an RK3588. It comes without a guarantee: report
+  problems in
+  [woa-rockchip](https://github.com/gahingwoo/woa-rockchip/issues).
 - **More boards**: the UEFI firmware for 23 more boards with an RK3588 or
   RK3588S, onto the eMMC, the SPI flash or an SD card, and Windows with the
-  drivers for the parts inside the chip.
+  drivers for the parts inside the chip. We do not have these boards: tell us how
+  it goes.
 - **A board with two Windows** finishes the new one's setup by itself: it starts
   the new one at every restart until it is set up, then its default system
   again. The last window on the board says which one that is.
