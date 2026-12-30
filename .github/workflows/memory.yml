@@ -1,0 +1,40 @@
+name: Writing a drive in 2 GB of memory
+
+# The RK3588 installer's image is 9 GB unpacked and nearly empty. Unpacked and
+# written the way the app does it, under a memory limit (scripts/drive-memory-ci.ts).
+on:
+  push:
+    branches: [main, more-rk3588]
+    paths:
+      - src/main/image-source.ts
+      - src/main/images.ts
+      - src/main/files.ts
+      - src/helper/**
+      - src/woa/gpt.ts
+      - src/woa/stage-layout.ts
+      - src/woa/winpe-image.ts
+      - scripts/drive-memory-*
+      - package-lock.json
+      - .github/workflows/memory.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drive:
+    name: Windows onto an NVMe drive, and the SD card for the one in the board
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mtools dosfstools gdisk
+      - run: ./scripts/drive-memory-ci.sh
