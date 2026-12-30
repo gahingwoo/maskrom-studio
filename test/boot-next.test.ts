@@ -54,13 +54,13 @@ public static class WoaVars {
 }
 '@
 ${functions.replace('RegistryHive]::LocalMachine', 'RegistryHive]::CurrentUser').replace("'SOFTWARE\\Maskrom Studio\\BootNext'", "'SOFTWARE\\Maskrom Studio Test\\BootNext'").replace("Join-Path $env:WINDIR 'Logs\\woa-bootnext.log'", `'${join(dir, 'log')}'`)}
-function Entry([int]$n, [string]$name, [string]$guid, [string]$file, [bool]$tag) {
+function Entry([int]$n, [string]$name, [string]$guid, [string]$file, [bool]$tag, [string]$object = '9dea862c-5cdd-4e70-acc1-f32b344d4795') {
   $u = [Text.Encoding]::Unicode; $path = $u.GetBytes($file + [char]0)
   $hd = [byte[]](4, 1, 42, 0) + [BitConverter]::GetBytes([uint32]1) + (New-Object byte[] 16) + ([guid]$guid).ToByteArray() + [byte[]](2, 2)
   $fp = [byte[]](4, 4) + [BitConverter]::GetBytes([uint16]($path.Length + 4)) + $path
   $dp = $hd + $fp + [byte[]](0x7f, 0xff, 4, 0)
   $b = [BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint16]$dp.Length) + $u.GetBytes($name + [char]0) + $dp
-  if ($tag) { $b += [Text.Encoding]::ASCII.GetBytes('WINDOWS' + [char]0 + 'BCDOBJECT={9dea862c-5cdd-4e70-acc1-f32b344d4795}') }
+  if ($tag) { $b += [Text.Encoding]::ASCII.GetBytes('WINDOWS' + [char]0) + (New-Object byte[] 12) + $u.GetBytes("BCDOBJECT={$object}" + [char]0) }
   [WoaVars]::Set(('Boot{0:X4}' -f $n), [byte[]]$b)
 }
 function Order([int[]]$n) { [WoaVars]::Set('BootOrder', [byte[]]($n | ForEach-Object { [BitConverter]::GetBytes([uint16]$_) })) }
@@ -85,6 +85,11 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
   it('follows Windows, which writes its entry anew under another number', () => {
     expect(run(board, "Set-Next; Entry 7 'Windows Boot Manager' $Nvme $Mgr $true; Order 7, 1, 2, 4; Set-Next; Next; [WoaVars]::Set('Boot0004', $null); Order 7, 1, 2; Set-Next; Next")).toEqual(['True', 'True', '7', 'True', '7']);
   }, 60_000);
+  it('takes the tag off an entry of its own that names an object of another BCD, and leaves other entries alone', () => {
+    const foreign = "'82ad03c5-f8af-11f1-ae4a-ea898f53fd6a'";
+    expect(run(`${board}; Entry 13 'Windows 11 (NVMe)' $Nvme $Mgr $true ${foreign}; Entry 9 'Windows 11 (SD)' '22222222-2222-3333-4444-555555555555' $Mgr $true ${foreign}; Order 13, 9, 1, 2`,
+      '$was = [WoaVars]::Get(\'Boot0009\').Length; Set-Next; Next; $e = Read-Entry 13; "$($e.Foreign) $($e.Tagged) $($e.Partition -eq $Nvme) $($e.File -eq $Mgr)"; [WoaVars]::Get(\'Boot0009\').Length -eq $was')).toEqual(['True', '13', 'False False True True', 'True']);
+  }, 60_000);
   it('does nothing with one Windows on the board, whatever else is there', () => {
     expect(run("Entry 4 'Windows 11' $Nvme $Mgr $true; Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 4, 2", 'Set-Next; Next')).toEqual(['False', 'none']);
   }, 60_000);
@@ -106,6 +111,8 @@ describe('the install sets it, too', () => {
     expect(NEXT_START).toContain('"%STAGE%\\woa-next.exe" S: >> "%LOG%" 2>&1 && set NEXT=1');
     // bcdedit takes the other Windows' EFI partition for the system's.
     expect(NEXT_START).not.toMatch(/bcdedit|goto :faillog|exit/);
+    // Nowhere in the install: bcdedit without a store of its own writes into whatever it takes for the system's.
+    expect([...INSTALL.matchAll(/^.*\bbcdedit\b.*$/gm)].map((x) => x[0]).filter((x) => !/^\s*rem /.test(x) && !/bcdedit \/store /.test(x))).toEqual([]);
     // One Windows: nothing of it.
     expect(NEXT_START).toMatch(/if not defined OTHER goto :nextdone\n[\s\S]*woa-next/);
     expect(INSTALL.split('This board has another Windows too.')).toHaveLength(4);
@@ -134,11 +141,20 @@ describe('woa-next.exe', () => {
       expect(r.code).toBe('exit 0');
       expect(lines(r.after)).toEqual(expect.arrayContaining(lines(r.before).filter((x) => /^\d/.test(x))));
       expect(r.after).toMatch(/^0003:\d+:01000000.*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0202/m);
+      // No optional data: nothing that names an object of a BCD.
+      expect(r.after).toMatch(/^0003:.*7fff0400$/m);
       expect(r.after).toMatch(/order 0004 0001 0002 0003\nnext 0003/);
+    });
+    it('writes an entry of its own partition without a tag that names an object of another BCD', () => {
+      const r = run(0, 'foreign');
+      expect(r.before).toMatch(/^0005:.*57494e444f5753/m);
+      expect(r.after).toMatch(/^0005:164:01000000.*7fff0400$/m);
+      expect(r.after).toMatch(/order 0004 0001 0005 0002\nnext 0005/);
+      expect(r.after.split('\n').filter((x) => /^000[0124]/.test(x))).toEqual(r.before.split('\n').filter((x) => /^000[0124]/.test(x)));
     });
     it('takes the entry the firmware keeps when there are several', () => expect(run(0, 'twice').after).toMatch(/order 0004 0001 0005 0006 0002\nnext 0006/));
     for (const at of [1, 2, 3]) it(`leaves the variables as they were when write ${at} fails`, () => {
-      for (const scene of ['plain', 'next']) {
+      for (const scene of at < 3 ? ['plain', 'next', 'foreign'] : ['plain', 'next']) {
         const r = run(at, scene);
         expect(r.code).toBe('exit 1');
         expect(r.after).toBe(r.before);

@@ -100,11 +100,12 @@ public static class WoaVars {
 }
 '@
 
-# Boot#### as an object: which partition (GUID) and file it starts, or $null.
+# Boot#### as an object: which partition (GUID) and file it starts, or $null. Tagged: with Windows' tag for {bootmgr}.
+# Foreign: with a tag for anything else, an object this Windows' BCD does not have (0xc0000098 at the start).
 function Read-Entry([int]$Number) {
     $b = [WoaVars]::Get(('Boot{0:X4}' -f $Number))
     if (-not $b -or $b.Length -lt 8) { return $null }
-    $e = [pscustomobject]@{ Number = $Number; Active = [bool]($b[0] -band 1); Name = ''; Partition = ''; File = ''; Tagged = $false }
+    $e = [pscustomobject]@{ Number = $Number; Active = [bool]($b[0] -band 1); Name = ''; Partition = ''; File = ''; Tagged = $false; Foreign = $false; Plain = $null }
     $at = 6
     while ($at + 1 -lt $b.Length -and ($b[$at] -or $b[$at + 1])) { $e.Name += [char][BitConverter]::ToUInt16($b, $at); $at += 2 }
     $at += 2
@@ -117,7 +118,12 @@ function Read-Entry([int]$Number) {
         if ($b[$at] -eq 4 -and $b[$at + 1] -eq 4) { $e.File += [Text.Encoding]::Unicode.GetString($b, $at + 4, $len - 4).TrimEnd([char]0) }
         $at += $len
     }
-    if ($end + 8 -le $b.Length) { $e.Tagged = ([Text.Encoding]::ASCII.GetString($b, $end, 7) -eq 'WINDOWS') }
+    if ($end + 8 -le $b.Length -and [Text.Encoding]::ASCII.GetString($b, $end, 7) -eq 'WINDOWS') {
+        $e.Tagged = [Text.Encoding]::Unicode.GetString($b, $end + 20, [Math]::Max(0, [Math]::Min(96, $b.Length - $end - 20))) -eq 'BCDOBJECT={9dea862c-5cdd-4e70-acc1-f32b344d4795}'
+        $e.Foreign = -not $e.Tagged
+        # The entry as it is without that tag.
+        $e.Plain = [byte[]]$b[0..($end - 1)]
+    }
     return $e
 }
 
@@ -151,6 +157,12 @@ function Get-Systems {
     if (-not $own) { throw 'the partition this Windows starts from is not known' }
     $win = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Partition -and $_.File -like '*\EFI\Microsoft\Boot\bootmgfw.efi' })
     $mine = @($win | Where-Object { $_.Partition -eq $own })
+    # Left by the install of Maskrom Studio 0.5.3: only entries of this Windows' own partition, never another one's.
+    foreach ($e in @($mine | Where-Object { $_.Foreign })) {
+        [WoaVars]::Set(('Boot{0:X4}' -f $e.Number), $e.Plain)
+        $e.Foreign = $false
+        Log ('Boot{0:X4} "{1}" named an object that is not in this BCD: written without it' -f $e.Number, $e.Name)
+    }
     $pick = @($mine | Where-Object { $_.Tagged }) + $mine | Select-Object -First 1
     return [pscustomobject]@{ Own = $pick; Others = @($win | Where-Object { $_.Partition -ne $own -and $_.Active }) }
 }

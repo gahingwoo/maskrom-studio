@@ -55,10 +55,11 @@ static void Dump (void) {
   printf ("\nnext %s", ""); if (x >= 0) { printf ("%04X", V[x].Data[0] | V[x].Data[1] << 8); } printf ("\n");
 }
 /* An entry for bootmgfw.efi on the partition with this byte as its id. */
+/* tagged 1: Windows' tag for {bootmgr}; 2: for an object of another BCD. */
 static void Windows (u32 number, u8 id, int tagged) {
   u16 name[9]; u32 size;
   DeviceIoControl (0, 0x70048, 0, 0, &Part, sizeof (Part), &size, 0); DeviceIoControl (0, 0x70000, 0, 0, &Disk, sizeof (Disk), &size, 0);
-  memset (Part.Id, id, 16); size = MakeEntry (); if (tagged) { memcpy (Entry + size, "WINDOWS", 8); size += 8; }
+  memset (Part.Id, id, 16); size = MakeEntry (); if (tagged) { memcpy (Entry + size, "WINDOWS\0\1\0\0\0\x88\0\0\0\x78\0\0\0", 20); memcpy (Entry + size + 20, tagged == 1 ? L"BCDOBJECT={9dea862c-5cdd-4e70-acc1-f32b344d4795}" : L"BCDOBJECT={82ad03c5-f8af-11f1-ae4a-ea898f53fd6a}", 98); size += 118; }
   BootName (name, number); Store (name, Entry, size);
 }
 void ExitProcess (u32 code) { printf ("exit %u\n", code); Dump (); exit (0); }
@@ -72,6 +73,7 @@ int main (int c, char **v) {
   Store (L"BootOrder", order, 6);
   if (strstr (scene, "next")) { Store (L"BootNext", &old, 2); }
   if (strstr (scene, "twice")) { static const u16 more[5] = { 4, 1, 5, 6, 2 }; Windows (5, 0xAA, 0); Windows (6, 0xAA, 1); Store (L"BootOrder", more, 10); }
+  if (strstr (scene, "foreign")) { static const u16 more[4] = { 4, 1, 5, 2 }; Windows (5, 0xAA, 2); Store (L"BootOrder", more, 8); }
   Dump (); printf ("--\n");
   Start ();
   return 0;

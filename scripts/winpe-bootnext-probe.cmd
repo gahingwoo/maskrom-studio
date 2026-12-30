@@ -41,6 +41,7 @@ copy X:\Windows\System32\en-US\bootstr.dll.mui W:\Windows\System32\en-US\ >> %LO
 copy X:\Windows\System32\en-US\winload.efi.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 rem The board's other Windows: its boot files and its entry in the firmware.
 bcdboot W:\Windows /s O: /f UEFI >> %LOG% 2>&1
+copy /y O:\EFI\Microsoft\Boot\BCD O:\bcd.was >> %LOG% 2>&1
 > X:\dp.txt echo select volume O
 >> X:\dp.txt echo remove letter=O
 diskpart /s X:\dp.txt

@@ -132,6 +132,8 @@ jobs:
           pipx run --spec virt-firmware virt-fw-vars -i out/vars.fd --output-json out/vars.json
           python3 scripts/winpe-next-check.py out/vars.json "$guid" before.json
           ! grep WRONG out/probe.txt
+          # The other Windows' BCD, byte for byte.
+          mcopy -i third.img@@1048576 ::/EFI/Microsoft/Boot/BCD other.bcd && mcopy -i third.img@@1048576 ::/bcd.was other.was && cmp other.bcd other.was
       - if: always()
         run: rm -f out/nvme.img out/now.ppm
       - if: always()

@@ -94,3 +94,17 @@ To keep this Windows, save what is important to you and then, in Windows:
 4. Install [Rockchip Tools](https://github.com/gahingwoo/rockchip-tools/releases/latest), and Chrome from Google's page.
 
 Later versions finish such an install by themselves.
+
+## 10. Two Windows on the board, and the new one shows 0xc0000098
+
+Maskrom Studio 0.5.3 could leave a wrong start entry when the board already had another Windows: the board keeps
+starting the old Windows, and the new one stops with **0xc0000098** when you choose it. Nothing in the two Windows is
+damaged. Take the entry away; the firmware then makes a right one by itself.
+
+In the old Windows:
+
+1. Right-click the Start button and open **Terminal (Admin)** or **Windows PowerShell (Admin)**. Run `cmd`.
+2. Run `bcdedit /enum firmware`. Look for a **Windows Boot Manager** whose **identifier** is a long number in braces, not
+   `{bootmgr}`.
+3. Run `bcdedit /delete {the long number}`. Delete no other entry.
+4. Restart the board and choose the new Windows by its name in the list, at every restart until it is set up.

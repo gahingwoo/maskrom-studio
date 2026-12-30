@@ -10,7 +10,9 @@
  *
  * Exit code 0: BootNext is set. 1: it is not, and the variables are as they were. One line for each step.
  *
- * The entry has no optional data: a Windows deletes an entry with Windows' own tag that is not its own.
+ * The entry has no optional data. Windows' own tag names an object of the BCD: one that is not in the BCD beside
+ * the boot manager ends in 0xc0000098, and Maskrom Studio 0.5.3 left such entries (bcdedit had made the object in
+ * the other Windows' BCD). An entry for this partition with such a tag is written anew without it.
  *
  * Built without a C runtime by scripts/build-next-start.sh into next-start-exe.ts.
  */
@@ -98,7 +100,17 @@ static u32 Set (const u16 *name, const void *data, u32 size) {
   return (n == size && Same (Check, data, size)) ? 0 : 13u;     /* ERROR_INVALID_DATA */
 }
 
-/* 0: this entry does not start bootmgfw.efi on the partition. 1: it does. 2: and it has Windows' own tag. */
+/* Does the optional data name {bootmgr}, which every BCD has? */
+static int Bootmgr (const u8 *d, u32 size) {
+  const u16 *t = L"BCDOBJECT={9dea862c-5cdd-4e70-acc1-f32b344d4795}";
+  u32 i;
+  if (size < 20 + 2 * 48) { return 0; }
+  for (i = 0; i < 48; i++) { if (Lower ((u16)(d[20 + 2 * i] | (d[21 + 2 * i] << 8))) != Lower (t[i])) { return 0; } }
+  return 1;
+}
+
+/* 0: this entry does not start bootmgfw.efi on the partition. 1: it does, without a tag. 2: with Windows' tag for
+   {bootmgr}. 3: with a tag for something else. */
 static u32 Starts (const u8 *b, u32 size, const u8 *guid) {
   u32 at = 6, end, len, i, ours = 0, file = 0;
   if (size < 8 || !(b[0] & 1)) { return 0; }
@@ -117,7 +129,8 @@ static u32 Starts (const u8 *b, u32 size, const u8 *guid) {
     at += len;
   }
   if (!ours || !file) { return 0; }
-  return (end + 7 <= size && Same (b + end, "WINDOWS", 7)) ? 2 : 1;
+  if (end + 7 > size || !Same (b + end, "WINDOWS", 7)) { return 1; }
+  return Bootmgr (b + end, size - end) ? 2 : 3;
 }
 
 typedef struct { u32 Style, Pad; u64 Start, Length; u32 Number; u8 Rewrite, Service, Pad2[2]; u8 Type[16], Id[16]; u64 Attributes; u16 Name[36]; } PART;
@@ -125,8 +138,11 @@ typedef struct { u64 Cylinders; u32 Media, Tracks, Sectors, BytesPerSector; } GE
 
 static PART     Part;
 static GEOMETRY Disk;
-static u8       Var[MAX_VAR], Entry[256];
+static u8       Var[MAX_VAR], Entry[512];
 static u16      Order[MAX_ORDER + 1], OldNext[2];
+
+#define MAX_BAD 4u
+static struct { u32 Number, Size; u8 Data[1024]; } Bad[MAX_BAD];      /* as they were */
 
 static u32 Privilege (void) {
   struct { u32 Count; u32 Luid[2]; u32 Attributes; } p;
@@ -168,7 +184,7 @@ static u32 MakeEntry (void) {
 
 static u32 Run (u16 letter) {
   u16    path[7] = { '\\', '\\', '.', '\\', letter, ':', 0 }, name[9];
-  u32    error, n, count, i, kind, pick = 0x10000, tagged = 0, made = 0, size, next;
+  u32    error, n, count, i, kind, pick = 0x10000, tagged = 0, made = 0, bad = 0, size, next;
   u16    value;
   HANDLE volume = CreateFileW (path, 0x80000000u, 3, 0, 3, 0, 0);
 
@@ -198,9 +214,19 @@ static u32 Run (u16 letter) {
     BootName (name, Order[i]);
     if (!(n = Get (name, Var, &error))) { Ch ('?'); continue; }
     kind = Starts (Var, n, Part.Id);
+    if (kind == 3 && bad < MAX_BAD && n <= sizeof (Bad[0].Data)) {
+      Ch ('!');
+      Bad[bad].Number = Order[i]; Bad[bad].Size = n; memcpy (Bad[bad].Data, Var, n); bad++;
+    }
     if (kind && (pick == 0x10000 || (kind == 2 && !tagged))) { pick = Order[i]; tagged = kind == 2; }
   }
   End ();
+
+  for (i = 0; i < bad; i++) {
+    BootName (name, Bad[i].Number);
+    if ((error = Set (name, Entry, size)) != 0) { Failed ("writing the entry without its tag", error); bad = i + 1; goto back; }
+    Say ("Boot", Bad[i].Number, " named an object that is not in this BCD: written without it");
+  }
 
   if (pick == 0x10000) {
     for (i = 0; i < 0x1000; i++) {
@@ -208,9 +234,9 @@ static u32 Run (u16 letter) {
       if (n < count) { continue; }
       BootName (name, i);
       if (!Get (name, Var, &error) && error == NOT_FOUND) { break; }
-      if (error && error != NOT_FOUND && error != 122) { Failed ("looking for a free entry", error); return 1; }
+      if (error && error != NOT_FOUND && error != 122) { Failed ("looking for a free entry", error); goto back; }
     }
-    if (i == 0x1000) { Str ("no free boot entry"); End (); return 1; }
+    if (i == 0x1000) { Str ("no free boot entry"); End (); goto back; }
     pick = i;
     if ((error = Set (name, Entry, size)) != 0) { Failed ("writing the boot entry", error); Set (name, 0, 0); return 1; }
     made = 1;
@@ -239,6 +265,10 @@ back:
     BootName (name, pick);
     error = Set (name, 0, 0);
     if (error) { Failed ("taking the boot entry back", error); } else { Say ("Boot", pick, " taken back"); }
+  }
+  for (i = 0; i < bad; i++) {
+    BootName (name, Bad[i].Number);
+    if ((error = Set (name, Bad[i].Data, Bad[i].Size)) != 0) { Failed ("putting an entry back", error); }
   }
   return 1;
 }

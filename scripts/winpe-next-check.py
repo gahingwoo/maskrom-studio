@@ -21,9 +21,9 @@ def entry(n):
         if b[at:at + 2] == b"\x04\x01": part = uuid.UUID(bytes_le=b[at + 24:at + 40])
         if b[at:at + 2] == b"\x04\x04": file = b[at + 4:at + n_].decode("utf-16-le").rstrip("\0")
         at += n_
-    return name, part, file, b[end:end + 7] == b"WINDOWS"
+    return name, part, file, b[end:end + 7] == b"WINDOWS", b[end:]
 order = [x[0] for x in struct.iter_unpack("<H", v["BootOrder"])]
-for n in order: print(f"Boot{n:04X}", *entry(n))
+for n in order: print(f"Boot{n:04X}", *entry(n)[:4])
 following = struct.unpack("<H", v["BootNext"])[0]
 print(f"BootNext {following:04X}")
 mine = [n for n in order if entry(n)[1] == new and (entry(n)[2] or "").lower().endswith("bootmgfw.efi")]
@@ -35,4 +35,5 @@ for n, d in before.items():
     if n != "BootOrder" and v.get(n) != d: sys.exit(f"{n} was changed: {d.hex()} is {v.get(n, b'').hex()}")
 was = [x[0] for x in struct.iter_unpack("<H", before["BootOrder"])]
 if [n for n in order if n in was] != was: sys.exit(f"the order of the entries before, {was}, is {order}")
+if any(entry(n)[4] and "9dea862c" not in entry(n)[4].decode("utf-16-le", "ignore") for n in mine): sys.exit("an entry names an object that is not in the new BCD")
 sys.exit(0 if following == kept else "the next start is not the new Windows")

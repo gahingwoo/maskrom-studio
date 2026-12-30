@@ -89,3 +89,14 @@ Wi-Fi 和蓝牙需要固件文件。如果应用没能在电脑上下载到，Wi
 4. 安装 [Rockchip 工具](https://github.com/gahingwoo/rockchip-tools/releases/latest)，并从 Google 的网页安装 Chrome。
 
 更新的版本会自己把这样的安装做完。
+
+## 10. 板子上有两个 Windows，新的显示 0xc0000098
+
+板子上原来已有一个 Windows 时，Maskrom Studio 0.5.3 可能会留下一个错误的启动项：板子一直启动原来的 Windows，选择新的则停在 **0xc0000098**。两个 Windows 里的内容都没有损坏。删除这个启动项，固件会自己建一个正确的。
+
+在原来的 Windows 里：
+
+1. 右键点“开始”按钮，打开**终端（管理员）**或 **Windows PowerShell（管理员）**，运行 `cmd`。
+2. 运行 `bcdedit /enum firmware`。找到**标识符**是花括号里一长串数字、而不是 `{bootmgr}` 的 **Windows 启动管理器**。
+3. 运行 `bcdedit /delete {那串数字}`。不要删除其他启动项。
+4. 重启板子，在列表里按名称选择新的 Windows。设置完成之前，每次重启都要选。
