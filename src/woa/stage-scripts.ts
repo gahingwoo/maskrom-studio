@@ -100,27 +100,22 @@ if %TRIES% GEQ 2 (
 )`;
 
 /**
- * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). Without a system
- * store bcdedit does not show the firmware's entries, so this comes after the boot files. The firmware's own list
- * is kept as it was: its first entry is the default. NEXT is empty when it did not work, and !NAME! is what the
- * firmware calls the new one. No findstr, no pipes: the 24H2 WinPE has little.
+ * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). It takes an entry of
+ * its own: {bootmgr} may be the other Windows', whose ESP WinPE takes for the system's as well. That entry goes
+ * first, for of several entries for one Windows the firmware keeps the first and deletes the others, and BootNext
+ * must not name one that is gone; the default system is another matter, which the firmware remembers by itself.
+ * NEXT is empty when it did not work, and !NAME! is what the firmware calls the new one. FW was written before the
+ * boot files: bcdboot changes the order. No findstr, no pipes: the 24H2 WinPE has little.
  */
+export const ENTRIES_BEFORE = String.raw`set "FW=W:\ProgramData\Maskrom Studio\firmware-entries.txt"
+if defined STEPS bcdedit /enum firmware > "%FW%" 2>&1
+`;
 export const NEXT_START = String.raw`rem --- 5b. the next start is the new Windows, on a board that has another one (boot-next.ts) --------------------
 set NEXT=
 set NAME=
 if not defined STEPS goto :nextdone
 if not defined OTHER goto :nextdone
 set "FW=W:\ProgramData\Maskrom Studio\firmware-entries.txt"
-rem The store on the ESP has just been put there: a second and third try.
-set SEEN=
-for %%t in (1 2 3) do if not defined SEEN (
-  if not "%%t"=="1" (
-    type "%FW%" >> "%LOG%"
-    fsutil volume dismount S: >> "%LOG%" 2>&1
-    ping -n 4 127.0.0.1 >nul
-  )
-  bcdedit /enum firmware > "%FW%" 2>&1 && set SEEN=1
-)
 type "%FW%" >> "%LOG%"
 set FIRST=
 set CUR=
@@ -134,7 +129,7 @@ for /f "tokens=2 delims={}" %%g in ('bcdedit /copy {bootmgr} /d "Windows Boot Ma
 set "MADE=%NEXT%"
 if defined NEXT bcdedit /set %NEXT% device partition=S: >> "%LOG%" 2>&1 || set NEXT=
 if defined NEXT bcdedit /set %NEXT% path \EFI\Microsoft\Boot\bootmgfw.efi >> "%LOG%" 2>&1 || set NEXT=
-if defined NEXT bcdedit /set {fwbootmgr} displayorder %NEXT% /addlast >> "%LOG%" 2>&1 || set NEXT=
+if defined NEXT bcdedit /set {fwbootmgr} displayorder %NEXT% /addfirst >> "%LOG%" 2>&1 || set NEXT=
 if defined NEXT bcdedit /set {fwbootmgr} bootsequence %NEXT% >> "%LOG%" 2>&1 || set NEXT=
 if not defined NEXT if defined MADE bcdedit /delete %MADE% >> "%LOG%" 2>&1
 bcdedit /enum firmware >> "%LOG%" 2>&1
@@ -477,7 +472,7 @@ set "BD=%STAGE%\EFI"
 if exist S:\EFI.new rd /s /q S:\EFI.new >> "%LOG%" 2>&1
 set BF=
 if not defined STEPS goto :bootdone
-if exist "%BD%" rd /s /q "%BD%" >> "%LOG%" 2>&1
+${ENTRIES_BEFORE}if exist "%BD%" rd /s /q "%BD%" >> "%LOG%" 2>&1
 bcdboot W:\Windows /s %STAGE% /f UEFI >> "%LOG%" 2>&1 && if exist "%BD%\Microsoft\Boot\BCD" set BF=1
 if defined BF bcdedit /store "%BD%\Microsoft\Boot\BCD" /set {default} testsigning on >> "%LOG%" 2>&1 || set BF=
 if defined BF bcdedit /store "%BD%\Microsoft\Boot\BCD" /set {bootmgr} device partition=S: >> "%LOG%" 2>&1 || set BF=

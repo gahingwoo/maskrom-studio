@@ -9,7 +9,10 @@ for %%n in (1 0) do if not defined P (
   >> X:\dp.txt echo select partition 1
   >> X:\dp.txt echo assign letter=S
   diskpart /s X:\dp.txt
-  if exist S:\probe.tag (set P=S:) else (
+  if exist S:\probe.tag (
+    set P=S:
+    set N=%%n
+  ) else (
     > X:\dp.txt echo select volume S
     >> X:\dp.txt echo remove letter=S noerr
     diskpart /s X:\dp.txt
@@ -35,34 +38,32 @@ mkdir W:\Windows\System32\en-US
 copy X:\Windows\System32\bootstr.dll W:\Windows\System32\ >> %LOG% 2>&1
 copy X:\Windows\System32\en-US\bootstr.dll.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 copy X:\Windows\System32\en-US\winload.efi.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
-call :look at the start
-rem As step 5 does it.
+rem The board's other Windows: its boot files and its entry in the firmware.
+> X:\dp.txt echo select disk %N%
+>> X:\dp.txt echo select partition 3
+>> X:\dp.txt echo assign letter=O
+diskpart /s X:\dp.txt
+bcdboot W:\Windows /s O: /f UEFI >> %LOG% 2>&1
+call :look with the other Windows
+> X:\dp.txt echo select volume O
+>> X:\dp.txt echo remove letter=O
+diskpart /s X:\dp.txt
+set STEPS=1
+set OTHER=1
+set W_target=nvme
+set W_build=26100
+rem Step 5.
+@@ENTRIES_BEFORE@@
 bcdboot W:\Windows /s %STAGE% /f UEFI >> %LOG% 2>&1
-call :look after bcdboot onto the staging volume
 bcdedit /store %STAGE%\EFI\Microsoft\Boot\BCD /set {bootmgr} device partition=S: >> %LOG% 2>&1
 xcopy %STAGE%\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> %LOG% 2>&1
 rd /s /q %STAGE%\EFI
 fsutil volume dismount S: >> %LOG% 2>&1
 ren S:\EFI.new EFI >> %LOG% 2>&1
 call :look after the boot files
-set STEPS=1
-set OTHER=1
-set W_target=nvme
-set W_build=26100
-call :five as the install does it
-if not defined NEXT (
-  reg load HKLM\BCD00000000 S:\EFI\Microsoft\Boot\BCD >> %LOG% 2>&1
-  call :five with the store loaded by hand
-)
-if not defined NEXT (
-  reg unload HKLM\BCD00000000 >> %LOG% 2>&1
-  bcdboot W:\Windows /s S: /f UEFI /v >> %LOG% 2>&1
-  call :five after bcdboot straight onto the ESP
-)
-if not defined NEXT (
-  reg load HKLM\BCD00000000 S:\EFI\Microsoft\Boot\BCD >> %LOG% 2>&1
-  call :five after bcdboot, loaded by hand
-)
+@@NEXT_START@@
+echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
+echo ===== what was seen before>> %LOG%
 type "%FW%" >> %LOG%
 copy /y %LOG% S:\probe.txt
 fsutil volume dismount S: >nul 2>&1
@@ -72,13 +73,5 @@ wpeutil shutdown
 exit /b 0
 :look
 echo ===== %*>> %LOG%
-reg query HKLM >> %LOG% 2>&1
-reg query HKLM\SYSTEM\Setup /v SystemPartition >> %LOG% 2>&1
 bcdedit /enum firmware >> %LOG% 2>&1
-exit /b 0
-:five
-echo ##### step 5b, %*>> %LOG%
-@@NEXT_START@@
-echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
-call :look after it
 exit /b 0
