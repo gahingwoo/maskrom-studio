@@ -4,6 +4,7 @@
 // what Windows needs and what the app needs to recognise a board it runs on.
 
 import { BOARDS, type WebflashBoard, type WebflashTarget } from '../web/webflash/boards';
+import { CHIPS, MORE_BOARD_LIST, type MoreBoard } from './more-boards';
 
 /** edk2-webflash's boards, and the boards it has no firmware for (the TaishanPi 1M and 4M and the Orange Pi 5 Pro: another project's firmware). */
 export type BoardId = WebflashBoard['id'] | 'tspi1m' | 'tspi4m' | 'opi5pro';
@@ -43,8 +44,10 @@ export function windowsOnNvme(t: WindowsTarget): boolean {
  * - emmc-empty: the BootROM tries the eMMC first and the card only when the eMMC holds no bootloader (or the
  *   board has no eMMC); the firmware this app writes there has no entry that starts such a card (TaishanPi 1M
  *   and 4M; the maker's wiki says the same: lckfb.com tspi-4-rk3588 "tf-card-launch", tspi-rk3566 "img-download").
+ * - flash-empty: the same for a board that may have an SPI NOR flash, which the BootROM tries before the eMMC
+ *   (MORE_BOARDS).
  */
-export type SdBoot = 'bootrom-emmc-first' | 'spl-on-emmc' | 'spi-firmware' | 'emmc-empty';
+export type SdBoot = 'bootrom-emmc-first' | 'spl-on-emmc' | 'spi-firmware' | 'emmc-empty' | 'flash-empty';
 
 /** Where Windows and Armbian go when both are installed (WoaBoard.hybrid). */
 export type HybridLayout = 'one-emmc' | 'nvme-and-sd' | 'windows-and-sd';
@@ -92,10 +95,12 @@ export interface WoaBoard {
    * - fromFile: the user can also give the image as a file (firmware-file.ts), for a board whose image is in the
    *   project's CI builds before a release has it (GitHub hands those only to signed-in users). Windows then does
    *   not wait for a release: the install checks the firmware on the eMMC.
+   * - listedAs: the release must name the image in its FEATURES.json for this board, with the SHA-256 that
+   *   SHA256SUMS.txt has, or it is not taken (releases.ts otherUefiRelease).
    */
   otherUefi?: {
     project: string; repo: string; asset: string; layout: 'rk356x' | 'rk3588'; assetExclude?: string[];
-    device?: string; fromFile?: boolean;
+    device?: string; fromFile?: boolean; listedAs?: string;
   };
   /**
    * The driver package's rows this board takes when the package does not name the board itself: another
@@ -204,6 +209,8 @@ export interface WoaBoard {
   smbios: string[];
   /** Not a board but any board with this chip (OTHER_BOARDS): it has only what needs nothing else. */
   other?: true;
+  /** One of the group "More boards" (MORE_BOARDS): its UEFI firmware is written, and nothing else. */
+  more?: MoreBoard;
 }
 
 const wf = (id: BoardId): WebflashBoard => {
@@ -498,6 +505,31 @@ export const OTHER_BOARDS: WoaBoard[] = [
   anyBoard('other-rk356x', 'Other RK3566 or RK3568 board', 'RK3566', 0x350a, 'rk356x_spl_loader.bin'),
 ];
 
+/**
+ * The boards of the group "More boards" (more-boards.ts, shared/features.ts more-boards), for their UEFI firmware. Not in
+ * WOA_BOARDS, so nothing else meets them; woaBoard() finds them by their id, as OTHER_BOARDS. There is no picture and
+ * no step of their own: which port and which button it is, the maker's page says.
+ */
+const moreBoard = (x: MoreBoard): WoaBoard => {
+  const c = CHIPS[x.chip];
+  return {
+    id: x.id as BoardId, name: x.name, soc: c.soc, maskromPid: c.maskromPid, loader: c.loader, more: x, npu: false, webflash: null, firmwareStorage: null, firmwareAsset: null,
+    maskrom: {
+      steps: [
+        'With the power off, take the SD card out and connect the USB port the board is flashed through to this computer. The maker\'s page says which one it is.',
+        'Hold the MaskROM button, or short the board\'s MaskROM pads, and power it on. Let go after about three seconds.',
+      ],
+      note: 'Connect only this board: the computer sees the chip, not which board it is. If the board does not answer, unplug the power and try again: nothing has been written at that point.',
+    },
+    otherUefi: { project: c.project, repo: c.repo, asset: `${x.id}_UEFI_Release_*.img`, layout: c.layout, assetExclude: ['-from-lba34'], device: x.id, listedAs: x.id },
+    // `bytes` is only for what is shown before the board is read. The smallest size tells the eMMC from an SPI NOR
+    // flash (16 or 32 MB), which the loader selects on a board without an eMMC.
+    emmc: x.media.includes('emmc') ? { bytes: 64 * GB, sizesGB: [8, 16, 32, 64, 128, 256, 512], minBytes: 3 * GB } : null,
+    windowsTargets: [], sdBoot: x.media.includes('sd') ? 'flash-empty' : null, hybrid: null, armbianSlot: false, maskromEntry: 'button', compatible: [], smbios: [],
+  };
+};
+export const MORE_BOARDS: WoaBoard[] = MORE_BOARD_LIST.map(moreBoard);
+
 /** A board nobody knows may have no eMMC at all: then the loader selects a small SPI flash, or nothing. */
 export function otherStorageProblem(b: WoaBoard, bytes: number | null): string | null {
   if (!b.other || (bytes !== null && bytes >= b.emmc!.minBytes)) return null;
@@ -527,7 +559,7 @@ export function writesUefi(b: WoaBoard): boolean {
 }
 
 export function woaBoard(id: string): WoaBoard | undefined {
-  return WOA_BOARDS.find((b) => b.id === id) ?? OTHER_BOARDS.find((b) => b.id === id);
+  return [WOA_BOARDS, OTHER_BOARDS, MORE_BOARDS].flat().find((b) => b.id === id);
 }
 
 /**
@@ -554,15 +586,15 @@ function spiKeepTarget(b: WoaBoard): WebflashTarget | null {
  * or its two partitions only (rk356x-uefi.ts, which takes the sectors from the image and the board).
  */
 function otherUefiTargets(b: WoaBoard): WebflashTarget[] {
-  if (!b.otherUefi) return [];
+  if (!b.otherUefi || (b.more && !b.emmc)) return [];
   // edk2-rk3588 (TaishanPi 4M, Orange Pi 5 Pro): the whole image from sector 0, or everything but its partition table from
   // sector 34 (rk3588-uefi.ts, which takes the sectors from the image and checks the board's table).
   if (b.otherUefi.layout === 'rk3588') {
     return [
       {
         id: 'uefi', label: 'UEFI firmware, whole image', lba: 0,
-        note: 'For the first installation, or an eMMC you want to start again.',
-        erases: 'The partition table and the firmware, up to about the first 7 MiB of the eMMC, are replaced. The system on the eMMC is lost, including the factory system, Armbian or Windows. The saved UEFI settings, past the image, are not written.',
+        note: `For the first installation, or an eMMC you want to start again.${b.more ? ' If the board has a boot loader in an SPI flash, that one starts before the eMMC.' : ''}`,
+        erases: `The partition table and the firmware, up to about the first 7 MiB of the eMMC, are replaced. The system on the eMMC is lost, including the factory system, Armbian or Windows. The saved UEFI settings, past the image, are not written.${b.more ? ' The first 16 MiB are saved on this computer before.' : ''}`,
         done: 'The board restarts into UEFI from the eMMC.',
       },
       {

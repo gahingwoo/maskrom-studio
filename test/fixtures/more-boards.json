@@ -1,0 +1,770 @@
+{
+ "about": "What the group \"More boards\" is checked against (test/more-boards.test.ts). configs: gahingwoo/edk2-rk3588 configs/ at 9aaa951. features: FEATURES.json of its CI build 1d89f55, cut to what is compared. trees: sdhci (emmc) and sdmmc (sd) with status okay, in Linux ec4bfec84a86 arch/arm64/boot/dts/rockchip, or for a board Linux has no tree of in the one the firmware repository carries.",
+ "configs": [
+  "aio-3588q",
+  "blade3",
+  "edge2",
+  "fydetab-duo",
+  "h88k",
+  "indiedroid-nova",
+  "itx-3588j",
+  "nanopc-cm3588-nas",
+  "nanopc-t6",
+  "nanopi-m6",
+  "nanopi-r6c",
+  "nanopi-r6s",
+  "orangepi-5",
+  "orangepi-5plus",
+  "orangepi-5pro",
+  "powerstation-6",
+  "r58-mini",
+  "r58x",
+  "roc-rk3588s-pc",
+  "rock-5-itx",
+  "rock-5a",
+  "rock-5b",
+  "rock-5bplus",
+  "station-m3",
+  "tspi-4m"
+ ],
+ "trees": {
+  "aio-3588q": {
+   "tree": "firmware:devicetree/vendor/rk3588-firefly-aio-3588q",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "blade3": {
+   "tree": "firmware:devicetree/vendor/rk3588-blade3-v101-linux",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "edge2": {
+   "tree": "linux:rk3588s-khadas-edge2",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "fydetab-duo": {
+   "tree": "firmware:devicetree/vendor/rk3588s-fydetab-duo",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "h88k": {
+   "tree": "firmware:devicetree/vendor/rk3588-hinlink-h88k",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "indiedroid-nova": {
+   "tree": "linux:rk3588s-indiedroid-nova",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "itx-3588j": {
+   "tree": "linux:rk3588-firefly-itx-3588j",
+   "on": [
+    "emmc"
+   ]
+  },
+  "nanopc-cm3588-nas": {
+   "tree": "linux:rk3588-friendlyelec-cm3588-nas",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "nanopc-t6": {
+   "tree": "linux:rk3588-nanopc-t6",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "nanopi-m6": {
+   "tree": "linux:rk3588s-nanopi-m6v1",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "nanopi-r6c": {
+   "tree": "linux:rk3588s-nanopi-r6c",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "nanopi-r6s": {
+   "tree": "linux:rk3588s-nanopi-r6s",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "orangepi-5": {
+   "tree": "linux:rk3588s-orangepi-5",
+   "on": [
+    "sd"
+   ]
+  },
+  "orangepi-5plus": {
+   "tree": "linux:rk3588-orangepi-5-plus",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "powerstation-6": {
+   "tree": "firmware:devicetree/mainline/rk3588-buzztv-p6",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "r58-mini": {
+   "tree": "firmware:devicetree/vendor/rk3588-blueberry-minipc-linux",
+   "on": [
+    "emmc"
+   ]
+  },
+  "r58x": {
+   "tree": "firmware:devicetree/vendor/rk3588-blueberry-edge-v12-linux",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "roc-rk3588s-pc": {
+   "tree": "linux:rk3588s-roc-pc",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "rock-5-itx": {
+   "tree": "linux:rk3588-rock-5-itx",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "rock-5a": {
+   "tree": "linux:rk3588s-rock-5a",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "rock-5b": {
+   "tree": "linux:rk3588-rock-5b",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "rock-5bplus": {
+   "tree": "linux:rk3588-rock-5b-plus",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  },
+  "station-m3": {
+   "tree": "linux:rk3588s-roc-pc",
+   "on": [
+    "emmc",
+    "sd"
+   ]
+  }
+ },
+ "features": {
+  "schema": 1,
+  "tag": "ci",
+  "assetVersion": "1d89f55",
+  "commit": "1d89f55ecf27d58defda77b60c20fb23a38360a4",
+  "boards": {
+   "aio-3588q": {
+    "images": [
+     {
+      "file": "aio-3588q_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "811701e56b15c816d9c74caea5b60696ec222776e755b8439cd3eb9c0062aa14"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "blade3": {
+    "images": [
+     {
+      "file": "blade3_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "0960006dbd313ca6aab1ca919359ca1efee8887816a9a991b3e2a0378e6e6dbc"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "edge2": {
+    "images": [
+     {
+      "file": "edge2_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "bad6c056c9da8dc33c3eda8f34c086ac92daa42fc279f3539d1b806100b348ea"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "fydetab-duo": {
+    "images": [
+     {
+      "file": "fydetab-duo_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "961cdb4a4a67daae29454cf627a74e406dfae1f1a2b4dfb124c0d1049e5d4ff3"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "h88k": {
+    "images": [
+     {
+      "file": "h88k_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "f844e845d2be66b04bc1bb308e3b0d69f89096843fded0a244e9b0fac0b945e2"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "indiedroid-nova": {
+    "images": [
+     {
+      "file": "indiedroid-nova_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "d99b06dea85f18f835865c346681e942f7d0ee26e1a9ccc712c9b8e4e30c8ea0"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "itx-3588j": {
+    "images": [
+     {
+      "file": "itx-3588j_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "5e7f60c44369fe322b017be4b9b2580fbb6c0a83ec8b6b2bcedd3715dbdfc248"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "nanopc-cm3588-nas": {
+    "images": [
+     {
+      "file": "nanopc-cm3588-nas_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "131af737cd7ff0b5d9f4f6eff072e83383b2bd8f22c6aa7b672e964920d99911"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "nanopc-t6": {
+    "images": [
+     {
+      "file": "nanopc-t6_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "0c3f9747678ea5620a1e8b9ea5f78847be734fbf10f6858c9ea8b9f4e9959310"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "nanopi-m6": {
+    "images": [
+     {
+      "file": "nanopi-m6_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "ca23fd2757045f29708415cb2ccc36b66e193d387371262ff7a807490bef9775"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "nanopi-r6c": {
+    "images": [
+     {
+      "file": "nanopi-r6c_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "d93818ec5224f73d2f495a37a0d5bf3f477065da67218db2c570ebf17436bebd"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "nanopi-r6s": {
+    "images": [
+     {
+      "file": "nanopi-r6s_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "fa78ea77c4372f40b085cf69e65bf9056089e518f4d7a61e4b6c99ded10878c0"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "orangepi-5": {
+    "images": [
+     {
+      "file": "orangepi-5_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "b15abc8b15640ed9fa2affe92d743a49e2fc80eb70bd6020858e29cc6ac73869"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "orangepi-5plus": {
+    "images": [
+     {
+      "file": "orangepi-5plus_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "fdea17eaaa1fefa502092cd5fb77740683c364a8afb9d1c43ea842e3e2f3a04e"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "opi5pro": {
+    "images": [
+     {
+      "file": "orangepi-5pro_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "de3ef40f45c6609026437fa727d7dd4d02286f7f3d53b175364e8a5ff949ea96"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "powerstation-6": {
+    "images": [
+     {
+      "file": "powerstation-6_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "5d46a321783ab921f5aafd343adb9bf469860e2f452acf0af8ccb31f112713d2"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "r58-mini": {
+    "images": [
+     {
+      "file": "r58-mini_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "dcd09e363daa390c75e16d704b7228f27a1abe48385d8dd8e7305b9b3afd935b"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "r58x": {
+    "images": [
+     {
+      "file": "r58x_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "7141d49d072c4190680666fa4f97f08e1840738491f82aaf17df17d310f77790"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": false
+     }
+    }
+   },
+   "roc-rk3588s-pc": {
+    "images": [
+     {
+      "file": "roc-rk3588s-pc_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "61504092250e26439986bf73ec6b2dc2e91f5a36aab9cb6c3cb17d5a89de0bfa"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "rock-5-itx": {
+    "images": [
+     {
+      "file": "rock-5-itx_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "81e2ba7051bfd2a25c1b2c1f4515120e0a7cf7ee39640bfa79a182884614b133"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "rock-5a": {
+    "images": [
+     {
+      "file": "rock-5a_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "7563f04e0efecba4d3fde47dd50eef3230028bdf7358f4a312b49c5750e5b338"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "rock-5b": {
+    "images": [
+     {
+      "file": "rock-5b_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "666b2b4cae54eb0eda71359ab0576826fad05e17d2892d3f1cc5f66fc8166c33"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "rock-5bplus": {
+    "images": [
+     {
+      "file": "rock-5bplus_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "c8b4748d856b25fc10873d86aa61dfe05998201c38b0912d7e73c57b1ea0d756"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "station-m3": {
+    "images": [
+     {
+      "file": "station-m3_UEFI_CI_1d89f55.img",
+      "size": 6986240,
+      "sha256": "b1458c17ca6123fcba183deb7473a2d6e6d08b861076b25367e30bdb6e5c234e"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   },
+   "tspi4m": {
+    "images": [
+     {
+      "file": "tspi-4m_UEFI_CI_1d89f55-from-lba34.img",
+      "medium": "emmc",
+      "size": 6968832,
+      "sha256": "fc06b3ea38f2c419adaaec673b36398988d91420336d7bffb7c14d95d8e231c4"
+     },
+     {
+      "file": "tspi-4m_UEFI_CI_1d89f55.img",
+      "medium": "emmc",
+      "size": 6986240,
+      "sha256": "6d299f678df75229944717146d4e318bc345e9ceabdb22d060ad76ee3e8905c0"
+     }
+    ],
+    "features": {
+     "gpu": {
+      "built": true,
+      "default": "on"
+     },
+     "videoDecoder": {
+      "built": true,
+      "default": "on"
+     },
+     "npu": {
+      "built": true,
+      "default": "on"
+     }
+    }
+   }
+  }
+ }
+}

@@ -84,7 +84,7 @@ export function DrivesStep({ amount }: StepProps) {
         list={w.drives.filter((x) => x.size >= f.driveMin!)} taken={f.hybridSd ? c.sdDrive : null} nvme={c.dest === 'nvme'} />}
       {/* The card Armbian goes onto, beside the NVMe drive or alone with Windows on the eMMC. */}
       {f.hybridSd && <Drives id="sd" label={t('review.drive.armbianSd')} none={t('review.usb.none')} chosen={c.sdDrive} onChoose={(sdDrive) => change({ sdDrive })} list={w.drives} need={f.hybridImage?.minBytes} taken={c.disk} taking="drive.forWindows" />}
-      {f.oneDrive && <Drives id="stick" label={t(c.task === 'stick' ? 'review.usb' : c.task === 'factory-card' || (c.task === 'armbian' && !f.board?.emmc) ? 'review.card' : 'review.drive')} none={t('review.usb.none')}
+      {f.oneDrive && <Drives id="stick" label={t(c.task === 'stick' ? 'review.usb' : c.task === 'factory-card' || (c.task === 'uefi-sd' && f.board?.more) || (c.task === 'armbian' && !f.board?.emmc) ? 'review.card' : 'review.drive')} none={t('review.usb.none')}
         chosen={c.drive} onChoose={(drive) => change({ drive })} list={w.drives} need={f.driveMin} />}
     </>
   );
@@ -95,7 +95,7 @@ export function DrivesStep({ amount }: StepProps) {
       <CardBody><Stack hasGutter>
         <List component="ol" type={OrderType.number}>
           {f.windowsToDrive && <ListItem>{t(`s.ready.drive.${c.dest}`)}</ListItem>}
-          {(f.hybridSd || f.driveTask) && <ListItem>{t(f.factoryTask ? 's.ready.drive.card.factory' : 's.ready.drive.card')}</ListItem>}
+          {(f.hybridSd || f.driveTask) && <ListItem>{t(f.factoryTask ? 's.ready.drive.card.factory' : c.task === 'uefi-sd' ? 's.ready.drive.card.uefi' : 's.ready.drive.card')}</ListItem>}
           <ListItem>{t('s.ready.drive.pick')}</ListItem>
         </List>
         <Controls id="s-drives">{pickers}</Controls>

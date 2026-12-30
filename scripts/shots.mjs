@@ -443,6 +443,32 @@ for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) {
   }, lang);
 }
 
+// The group "More boards", folded and open, in both modes, with the tasks of a board of it and the page for the card.
+const more = { WOA_IMAGER_FAKE_FEATURES: JSON.stringify({ features: [{ feature: 'more-boards', boards: 'all', on: true }] }),
+  WOA_IMAGER_FAKE_DRIVES: JSON.stringify([{ device: '/dev/sdy', description: 'Generic Card Reader', size: 32e9, mountpoints: [], kind: 'sd', internal: null, warning: null, disabled: null }]) };
+for (const [w, h, tag] of [[1100, 780, 'more-d'], [720, 640, 'more-m'], [400, 700, 'more-s']]) for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) for (const mode of ['simple', 'advanced']) {
+  await session(`${tag}-${mode}`, w, h, theme, { ...base, ...more, WOA_IMAGER_UI_MODE: mode }, async (page, shot) => {
+    const s = mode === 'simple' ? 's-' : '';
+    await page.evaluate(() => localStorage.removeItem('more-boards'));
+    await page.reload();
+    await page.waitForSelector('#more-boards');
+    await page.locator('#more-boards').scrollIntoViewIfNeeded();
+    await shot('30-more-folded');
+    await page.click('#more-boards');
+    await page.evaluate(() => document.querySelector('#more-boards').scrollIntoView());
+    await shot('31-more-open');
+    await page.click('label[for="board-rock-5b"]');
+    await shot('32-more-chosen');
+    await next(page);
+    await page.waitForSelector(`#${s}task-uefi-sd`);
+    await shot('33-more-tasks');
+    await page.click(`label[for="${s}task-uefi-sd"]`);
+    await next(page);
+    await page.waitForSelector('#stick-\\/dev\\/sdy');
+    await shot('34-more-card');
+  }, lang);
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);

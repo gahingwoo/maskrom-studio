@@ -39,6 +39,7 @@ export { question, type Question } from './confirm';
 export type { BoardRead } from './board-read';
 export { say, m, type Msg, type Speaker, type Text } from './say';
 export type { Missing, MissingId } from './missing';
+export { moreBoards } from './more';
 export { offered } from './offered';
 export * from './choose';
 export { NOTHING_KNOWN, type Choices, type Mode, type StepId, type Task, type World } from './types';

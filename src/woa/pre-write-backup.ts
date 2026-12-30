@@ -28,8 +28,10 @@ export interface PreWriteBackup {
   settings: 'kept' | 'empty' | 'none';
 }
 
+/** The first 16 MiB of the eMMC of a board of the group "More boards": all a firmware write can reach, and the way back to what started there before. */
+const EMMC_START = 'emmc-sectors-0-32767.bin';
 /** The whole SPI NOR flash of a ROCK 4D (readSpiPreWriteBackup) and the firmware's slot for Armbian's U-Boot (add-armbian.ts); every other file kept is under 1 MiB. */
-const MAX_BACKUP_FILE = (name: string) => (name === 'spi-nor-before.bin' || /^slot-sectors-\d+-\d+\.bin$/.test(name) ? 16 << 20 : 1 << 20);
+const MAX_BACKUP_FILE = (name: string) => (name === 'spi-nor-before.bin' || name === EMMC_START || /^slot-sectors-\d+-\d+\.bin$/.test(name) ? 16 << 20 : 1 << 20);
 
 /** Why the main process must not save this file of a backup (name, type, size), or null. */
 export function backupFileProblem(f: { name?: unknown; data?: unknown } | null | undefined): string | null {
@@ -59,6 +61,16 @@ export async function readPreWriteBackup(boardId: string, probe: Probe, log: (li
   } else log('The partition table could not be read for the backup.');
 
   const other = woaBoard(boardId);
+  if (read && other?.more) {
+    const whole = new Uint8Array(16 << 20), step = 2048;
+    for (let lba = 0; lba < whole.length / SECTOR; lba += step) {
+      const got = await read(lba, step);
+      if (!got) return null;
+      whole.set(got, lba * SECTOR);
+    }
+    files.push({ name: EMMC_START, data: whole });
+    notes.push(`${EMMC_START}: the first 16 MiB of the eMMC, partition table and boot loader, sha256 ${await sha256Hex(whole)}. To go back, write it from sector 0 (rkdeveloptool wl 0 ${EMMC_START}).`);
+  }
   if (read && other?.otherUefi) {
     // Another project's firmware (TaishanPi 1M quartz64_uefi, 4M edk2-rk3588): its settings, where other-uefi.ts finds them.
     const fw = await readOtherUefiLayout(other, (lba, n) => (lba === 0 && n === 34 && head ? head : read(lba, n)));

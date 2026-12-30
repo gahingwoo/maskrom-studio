@@ -44,13 +44,13 @@ export const FEATURES = {
   'firmware-keep': def('Boot firmware, the system stays', '启动固件，保留系统', firmware('uefi-keep')),
   upgrade: def('Update the boot firmware', '更新启动固件', (b) => b.firmwareStorage === 'emmc'),
   settings: def('UEFI settings', 'UEFI 设置', hasUefi),
-  'firmware-card': def('Boot firmware on an SD card', '把启动固件写到 SD 卡', hasUefi),
+  'firmware-card': def('Boot firmware on an SD card', '把启动固件写到 SD 卡', (b) => hasUefi(b) || !!b.more?.media.includes('sd')),
   armbian: def('Armbian over the whole eMMC', '用 Armbian 覆盖整个 eMMC', (b) => armbianTargets(b).includes('emmc')),
   'armbian-keep': def('Armbian with the UEFI firmware kept', '安装 Armbian 并保留 UEFI 固件', keepsArmbian),
   'armbian-card': def('Armbian on a card or drive', '把 Armbian 写到卡或硬盘', (b) => armbianTargets(b).includes('drive')),
   factory: def('Write an update.img', '刷入 update.img', (b) => !!b.emmc && (!!b.factoryPage || !!b.other)),
   'factory-card': def('Factory system on an SD card', '把出厂系统写到 SD 卡', (b) => armbianTargets(b).length > 0 && !!b.factoryCard),
-  partitions: def('Partitions', '分区', () => true),
+  partitions: def('Partitions', '分区', (b) => !b.more),
   'usb-drive': def('Use the board as a USB drive', '把开发板当 U 盘用', (b) => driveBoard(b.id)),
   /** The faster way for Windows and Armbian; without it they go over MaskROM. */
   'usb-write': def('Writing over USB 3', '通过 USB 3 写入', (b) => boardUsb(b.id).on),
@@ -63,6 +63,8 @@ export const FEATURES = {
   'repair-update-drivers': def('Update the drivers of the Windows on the board', '更新板子上 Windows 的驱动', (b) => !b.other && !b.driversFrom && b.windowsTargets.length > 0, 'all'),
   /** What the entries of woa/boards.ts OTHER_BOARDS have: `partitions` and `factory`. */
   'other-boards': def('Other Rockchip boards', '其他瑞芯微板子', 'app', 'all'),
+  /** The group "More boards" (woa/more-boards.ts), by board: without it nothing else of these boards is there. They have `firmware`, `firmware-keep` and `firmware-card`. */
+  'more-boards': def('More boards', '更多开发板', (b) => !!b.more, 'all'),
 } satisfies Record<MaskromFunction, Definition> & Record<string, Definition>;
 
 export type FeatureId = keyof typeof FEATURES;
@@ -123,9 +125,11 @@ export function feature(id: FeatureId, board: BoardId | null, here: Here): Featu
   const d = DEFINITIONS[id], b = board ? woaBoard(board) : undefined;
   if (d.wired !== 'app' && (!b || !d.wired(b))) return state('none');
   if (b?.other && feature('other-boards', null, here).state !== 'open') return state('hidden');
+  if (b?.more && id !== 'more-boards' && feature('more-boards', b.id, here).state !== 'open') return state('hidden');
   const gate = here.gate ?? BUILT_IN_FEATURES, on = platformOf(here.platform), test = here.rockusb?.test ?? null;
   const maskrom = MASKROM.includes(id) && b ? id as MaskromFunction : null;
-  if (maskrom && on === 'windows' && !here.rockusb) return state('closed', { by: 'arm' });
+  // Of the group's boards only what can be done here is there: they have no job that was promised.
+  if (maskrom && on === 'windows' && !here.rockusb) return b?.more ? state('hidden') : state('closed', { by: 'arm' });
   // A test build and a developer's switch go before everything that is published.
   if (maskrom && on === 'windows' && test && !maskromOff(here.platform, maskrom, b!.id, test, BUILT_IN_GATE.open)) return state('open');
   const secret = d.unreleased === 'all' || (!!b && !!d.unreleased?.includes(b.id));
@@ -137,7 +141,7 @@ export function feature(id: FeatureId, board: BoardId | null, here: Here): Featu
     const closed = mine.length ? undefined : gate.windows.closed.find((x) => x.fn === maskrom && x.board === b!.id);
     if (closed) return secret ? state('hidden') : state('closed', { by: 'catalog', reason: closed.reason, works: closed.fixedIn ? { version: closed.fixedIn, already: true } : null });
     if ((mine.length ? WINDOWS_OPEN : gate.windows.open)[maskrom].includes(b!.id)) return state('open');
-    return secret ? state('hidden') : state('closed', { by: 'windows' });
+    return secret || b?.more ? state('hidden') : state('closed', { by: 'windows' });
   }
   return state(secret ? 'hidden' : 'open');
 }
@@ -228,9 +232,10 @@ export function featureTable(): string {
     const s = (platform: string) => feature(id, b, { platform, rockusb: { test: null } }).state, unix = s('linux'), win = s('win32');
     return unix === 'none' ? '' : unix === 'hidden' ? 'off' : win === 'open' ? 'on' : 'on, not Windows';
   };
-  const ids = FEATURE_IDS.filter((x) => DEFINITIONS[x].wired !== 'app');
+  const ofBoards = (x: FeatureId) => { const { wired } = DEFINITIONS[x]; return wired !== 'app' && WOA_BOARDS.some(wired); };
+  const ids = FEATURE_IDS.filter(ofBoards);
   return [`| Feature | ${WOA_BOARDS.map((b) => b.id).join(' | ')} |`, `|---|${WOA_BOARDS.map(() => '---|').join('')}`,
     ...ids.map((id) => `| \`${id}\` | ${WOA_BOARDS.map((b) => cell(id, b.id)).join(' | ')} |`), '',
     '| Feature of the app | Built in |', '|---|---|',
-    ...FEATURE_IDS.filter((x) => DEFINITIONS[x].wired === 'app').map((id) => `| \`${id}\` | ${DEFINITIONS[id].unreleased ? 'off' : 'on'} |`)].join('\n');
+    ...FEATURE_IDS.filter((x) => !ofBoards(x)).map((id) => `| \`${id}\` | ${DEFINITIONS[id].unreleased ? 'off' : 'on'} |`)].join('\n');
 }

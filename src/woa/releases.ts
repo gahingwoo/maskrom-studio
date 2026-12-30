@@ -9,7 +9,7 @@ import { WOA_BOARDS } from './boards';
 import { ciCommit, CI_TAG, pickRelease, releaseLabel, type Channel } from '../shared/channel';
 import { driverRanges, optionalRows, parseDriverTable, sortDriverReleases, tableBoards, type DriverRelease } from '../shared/driver-releases';
 import { DRIVERS_ASSET } from './driver-package';
-import { builtinFeatures, checkedFeatures, FEATURES_ASSET, type BoardFeatures, type ReleaseFeatures } from './firmware-features';
+import { builtinFeatures, checkedFeatures, checkedImages, FEATURES_ASSET, type BoardFeatures, type ReleaseFeatures } from './firmware-features';
 
 export const FIRMWARE_REPO = 'gahingwoo/edk2-rk3576';
 export const WINPE_REPO = 'gahingwoo/woa-rockchip';
@@ -105,7 +105,7 @@ export function assetMatches(pattern: string, name: string, exclude: readonly st
  * SHA-256 from SHA256SUMS.txt when the release has one (`sumsOf`), else GitHub's digest. A sentence when
  * there is none or it cannot be checked. `about`: read what its FEATURES.json says of this board too.
  */
-export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string; assetExclude?: string[] },
+export async function otherUefiRelease(list: GithubRelease[], o: { project: string; asset: string; assetExclude?: string[]; listedAs?: string },
   sumsOf: (rel: GithubRelease) => Promise<Map<string, string>>, about?: { board: BoardId; fetch: Fetch }): Promise<OtherUefiRelease | string> {
   const rel = list.find((r) => r && !r.draft && Array.isArray(r.assets) && r.assets.some((a) => assetMatches(o.asset, a.name, o.assetExclude)));
   if (!rel) return noReleaseYet(o);
@@ -114,6 +114,10 @@ export async function otherUefiRelease(list: GithubRelease[], o: { project: stri
   const a = releaseAsset(rel, sums, name);
   if (typeof a === 'string') return `${o.project}: ${a}`;
   const found: OtherUefiRelease = { project: o.project, tag: rel.tag_name, url: rel.html_url ?? null, asset: a };
+  if (o.listedAs) {
+    const bad = await notListed(rel, sums, a, o.listedAs, about?.fetch);
+    return bad ? `${o.project} ${rel.tag_name}: ${bad}` : found;
+  }
   if (!about || !rel.assets.some((x) => x.name === FEATURES_ASSET)) return found;
   try {
     const list = releaseAsset(rel, sums, FEATURES_ASSET);
@@ -126,6 +130,20 @@ export async function otherUefiRelease(list: GithubRelease[], o: { project: stri
     console.log(`${o.project} ${rel.tag_name}: ${FEATURES_ASSET}: ${(e as Error).message}`);
     return { ...found, features: 'failed' };
   }
+}
+
+/** Why the release's own lists do not both say that this file is the board's (WoaBoard.otherUefi.listedAs), or null. */
+async function notListed(rel: GithubRelease, sums: Map<string, string>, a: ReleaseAsset, board: string, fetchFn?: Fetch): Promise<string | null> {
+  if (!sums.has(a.file)) return `SHA256SUMS.txt does not have ${a.file}`;
+  const list = releaseAsset(rel, sums, FEATURES_ASSET);
+  if (typeof list === 'string') return list;
+  if (!fetchFn) return `${FEATURES_ASSET} was not read`;
+  try {
+    const r = await fetchFn(list.url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const image = checkedImages(new Uint8Array(await r.arrayBuffer()), list.sha256, board).find((x) => x.file === a.file);
+    return image?.sha256 === a.sha256 ? null : `${FEATURES_ASSET} does not name ${a.file} as the image of ${board}${image ? ' with this SHA-256' : ''}`;
+  } catch (e) { return `${FEATURES_ASSET}: ${(e as Error).message}`; }
 }
 
 /**

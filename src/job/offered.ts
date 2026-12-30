@@ -9,7 +9,7 @@ import { facts, here } from './facts';
 import type { Choices, Task, World } from './types';
 
 /** As Simple mode shows them. */
-const ORDER: SimpleTask[] = ['windows', 'armbian', 'uefi', 'uefi-keep', 'upgrade', 'factory', 'usb-drive', 'factory-card'];
+const ORDER: SimpleTask[] = ['windows', 'armbian', 'uefi', 'uefi-keep', 'uefi-sd', 'upgrade', 'factory', 'usb-drive', 'factory-card'];
 
 /** The features a task stands for: it is there while one of them is. */
 const FEATURE_OF: Record<Task, FeatureId[]> = {
@@ -26,7 +26,7 @@ export function offered(c: Choices, w: World): Offer[] {
   if (!b) return [];
   /** One of these is there for the person: open, or closed and saying why. A test build does not show what nobody may try yet. */
   const has = (...ids: FeatureId[]) => ids.some((id) => { const s = feature(id, b.id, here(w)); return shown(s) && !(w.rockusb?.test === 'build' && s.state === 'closed' && TRIED.includes(id)); });
-  if (!f.advanced && !simpleBoards(w.releases).includes(b.id)) return [];
+  if (!f.advanced && !b.more && !simpleBoards(w.releases).includes(b.id)) return [];
   if (!f.advanced) return ORDER.filter((x) => simpleTasks(b).includes(x) && has(...FEATURE_OF[x])).map((task) => ({ task, on: task === 'windows' ? !f.otherMissing : task !== 'usb-drive' || f.driveOpen }));
   const cable = !f.onBoard;
   const list: Array<[Task, boolean]> = [

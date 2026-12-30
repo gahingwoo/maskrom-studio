@@ -91,7 +91,7 @@ import { MIN_DISK_BYTES, minDiskBytes, targetRefusal } from '../woa/stage-layout
 import { BackupFile, backupName, describeFile, cleanKeptFiles, isThere, MAX_FILES } from './partition-files';
 import type { LastPartitionFile, PartitionFile, PartitionFileFault } from '../shared/ipc';
 import { backupFileProblem } from '../woa/pre-write-backup';
-import { WOA_BOARDS, woaBoard } from '../woa/boards';
+import { MORE_BOARDS, WOA_BOARDS, woaBoard } from '../woa/boards';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 
 /** The eMMC size the Windows host build makes its virtual disk for (the boards' eMMC as seen). */
@@ -310,6 +310,8 @@ if (FAKE_RELEASES) {
     otherUefi.tspi4m = { project: 'edk2-rk3588', tag: 'v1.1-tspi4m.3', url: null, asset: a('tspi-4m_UEFI_Release_v1.1-tspi4m.3.img', 6986240),
       features: parseFeatures(readFileSync(rk3588, 'utf8')).tspi4m ?? 'failed' };
   }
+  // The group "More boards": there once a run opens the feature.
+  for (const b of MORE_BOARDS) otherUefi[b.id] = { project: b.otherUefi!.project, tag: 'v1.1-woa.1', url: null, asset: a(b.otherUefi!.asset.replace('*', 'v1.1-woa.1'), 6986240) };
   firmwareTier = { asked: 'stable', used: 'stable', label: '0.4.1', commit: null };
   winpeTier = { asked: 'stable', used: 'stable', label: '0.1.1', commit: null };
 }
@@ -435,16 +437,19 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     const got: Partial<Record<BoardId, OtherUefiRelease>> = {};
     otherUefiProblems = [];
     lists.uefi = {};
-    for (const b of WOA_BOARDS) {
+    // The boards of the group come from the same lists, and only when the group is open.
+    for (const b of [...WOA_BOARDS, ...MORE_BOARDS.filter((x) => feature('more-boards', x.id, hereNow()).state === 'open')]) {
       const o = b.otherUefi;
       if (!o) continue;
       try {
         const r = await fetchFn(`https://api.github.com/repos/${o.repo}/releases?per_page=50`);
         const found = await otherUefiRelease(await r.json() as GithubRelease[], o, (rel) => releaseSums(rel, o.repo, fetchFn), { board: b.id, fetch: fetchFn });
         // Such a board has its own words on the page, and no other board has to hear of it.
-        if (typeof found === 'string') { if (!(o.fromFile && found === noReleaseYet(o))) otherUefiProblems.push(found); } else got[b.id] = found;
+        if (typeof found !== 'string') got[b.id] = found;
+        else if (b.more) console.log(`${b.name}: ${found}`);
+        else if (!(o.fromFile && found === noReleaseYet(o))) otherUefiProblems.push(found);
         lists.uefi[b.id] = loaded(o.repo);
-      } catch (e) { otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); lists.uefi[b.id] = loaded(o.repo, faultOf(e)); }
+      } catch (e) { if (!b.more) otherUefiProblems.push(`${o.project}: ${(e as Error).message}`); lists.uefi[b.id] = loaded(o.repo, faultOf(e)); }
     }
     otherUefi = got;
   }
@@ -515,6 +520,7 @@ const pickedProblem = async (path: string, mark: FileMark): Promise<string | nul
  */
 async function otherFirmwareFile(wc: WebContents, board: BoardId, signal: AbortSignal): Promise<{ path: string; name: string }> {
   const rel = otherUefi?.[board];
+  if (FAKE_RELEASES && rel && process.env.WOA_IMAGER_TEST_FIRMWARE) return { path: process.env.WOA_IMAGER_TEST_FIRMWARE, name: rel.asset.file };
   if (!rel) throw new Error(`The ${woaBoard(board)?.otherUefi?.project ?? 'firmware'} release has no image for this board (or it could not be read).`);
   const name = rel.asset.file.replace(/\.gz$/, '');
   const dir = join(cacheDir(), `uefi-${board}`);
@@ -808,17 +814,17 @@ ipcMain.handle('settings:pick-backup', async () => {
 
 // --- Repair Windows ----------------------------------------------------------
 
+/** From the page's opening to its end (automount.ts). */
+const automount = new Automount(process.platform);
+ipcMain.on('repair:open', (_e, on: unknown) => { automount.hold(on === true); });
+app.on('will-quit', () => automount.hold(false));
+
 /** The originals of a change to the Windows on a board, whole, before anything is written. They stay on this computer. */
 ipcMain.handle('repair:keep', (_e, board: BoardId, files: Array<{ name: string; data: Uint8Array }>, notes: string[]) => {
   try {
     if (!woaBoard(board)) return { error: 'Unknown board.' };
     if (!Array.isArray(files) || !files.length || files.length > 8 || files.some((f) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(String(f?.name)) || !(f.data instanceof Uint8Array) || f.data.length > 256 << 20)) return { error: 'Not a file to keep.' };
     const dir = join(nvdataDir(), `${board}-windows-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-/** From the page's opening to its end (automount.ts). */
-const automount = new Automount(process.platform);
-ipcMain.on('repair:open', (_e, on: unknown) => { automount.hold(on === true); });
-app.on('will-quit', () => automount.hold(false));
-
     mkdirSync(dir, { recursive: true });
     // SYSTEM has what Windows keeps to itself: only this user of the computer may read it.
     for (const f of files) writeFileSync(join(dir, f.name), f.data, { mode: 0o600 });
@@ -1227,7 +1233,17 @@ ipcMain.handle('restore:write-drive', (e, req: DriveWriteRequest) => exclusive(a
       return await runDriveJob(e.sender, signal, { kind: 'factory-card', device: req.device, expect: req.drive, boardId: req.board, image: f.path, mark: f.mark }, f.size, 'the system');
     }
     let img: { path: string; size: number; sha256: string };
-    if (req.kind === 'armbian') {
+    const own = woaBoard(req.board);
+    if (req.kind === 'uefi-sd' && own?.more) {
+      // One image for every place; that it is this board's is looked at in the image itself, too.
+      if (feature('firmware-card', own.id, hereNow()).state !== 'open') return { ok: false, reason: 'This is switched off. Nothing was written.' };
+      const f = await otherFirmwareFile(e.sender, own.id, signal);
+      const data = new Uint8Array(readFileSync(f.path));
+      const bad = await firmwareImageProblem(own, f.name, data);
+      if (bad) return { ok: false, reason: `${bad} Nothing was written.` };
+      img = { path: f.path, size: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+    }
+    else if (req.kind === 'armbian') {
       const a = await armbianFile(e.sender, req.board, req.id, signal, true);
       const have = await driveSize(req.device);
       if (have !== null && have < a.minBytes) {

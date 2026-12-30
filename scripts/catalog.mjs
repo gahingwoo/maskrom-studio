@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-'));
 const lib = join(tmp, 'lib.mjs');
-await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { askPrereleases } from './src/woa/armbian-prerelease'; export { WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host'; export { featureProblems } from './src/shared/features';", resolveDir: process.cwd(), loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/woa/releases'; export { CATALOG_FORMAT, readCatalog } from './src/woa/release-source'; export { askPrereleases } from './src/woa/armbian-prerelease'; export { MORE_BOARDS, WOA_BOARDS } from './src/woa/boards'; export { CHARSIU_REPO } from './src/woa/charsiu-desktop'; export { gateProblems } from './src/shared/maskrom-host'; export { featureProblems } from './src/shared/features';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: lib, logLevel: 'warning' });
 const app = await import(pathToFileURL(lib).href);
 rmSync(tmp, { recursive: true, force: true });
@@ -76,6 +76,12 @@ async function make() {
     if (typeof r === 'string') throw new Error(r);
     if (r.features === 'failed') throw new Error(`${r.project} ${r.tag}: its FEATURES.json cannot be read`);
     console.log(`${b.id}: ${r.project} ${r.tag}`);
+  }
+  // The group "More boards" (src/woa/more-boards.ts): the app leaves a board without an image out, so that is said and no more.
+  for (const b of app.MORE_BOARDS) {
+    const o = b.otherUefi, url = `https://api.github.com/repos/${o.repo}/releases?per_page=50`;
+    const r = await app.otherUefiRelease(await (await fetchFn(url)).json(), o, (rel) => app.releaseSums(rel, o.repo, fetchFn), { board: b.id, fetch: fetchFn });
+    console.log(typeof r === 'string' ? `${b.id}: not offered: ${r}` : `${b.id}: ${r.project} ${r.tag}`);
   }
   // Nothing in it that is not there.
   const urls = Object.values(lists).flat().flatMap((r) => r.assets.map((a) => a.browser_download_url));

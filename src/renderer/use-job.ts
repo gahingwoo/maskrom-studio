@@ -3,7 +3,7 @@
 // functions that change either. The steps, the run and the assistant share it;
 // what follows from it is answered by src/job alone.
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { choicesFor, job, pickBoard, pickTask, pickWindows, say, setMode, start, type Choices, type Job, type Mode, type Speaker, type Task, type Text, type World } from '../job';
+import { choicesFor, job, moreBoards, pickBoard, pickTask, pickWindows, say, setMode, start, type Choices, type Job, type Mode, type Speaker, type Task, type Text, type World } from '../job';
 import { driveDifference } from '../shared/drive-id';
 import { formatBytes } from '../shared/format';
 import { isLocalImage, type ArmbianChoice, type BoardHereInfo, type Releases, type UpgradeImage, type WindowsChoice } from '../shared/ipc';
@@ -321,7 +321,7 @@ export function useJob(running: boolean, runs: { current: boolean }): JobView {
     },
     pickTask: (to) => { if (to !== c.task) { fault('factory', null); fault('armbian', null); change((x) => pickTask(x, to)); } },
     // The image that goes with Simple mode has the recommended one in its place.
-    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m, list, simpleBoards(releases)); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
+    setMode: (m) => { fault('armbian', null); change((x) => { const next = setMode(x, m, list, [...simpleBoards(releases), ...moreBoards(w).map((b) => b.id)]); return list.length && (next.armbian !== x.armbian || next.hybridImage !== x.hybridImage) ? choicesFor(next, list) : next; }); },
     lists: { loading, load },
     armbian: { offers, image: id ? images[id] ?? null : null, again: () => setTries((n) => n + 1), local: { error: errors.armbian, note: localNote, choose: chooseLocal, take: takeLocal, remove: () => { fault('armbian', null); change((x) => (x.task === 'armbian' ? { ...x, armbian: LOCAL_ROW } : { ...x, hybridImage: LOCAL_ROW })); }, clear: () => { if (errors.armbian) fault('armbian', null); } } },
     windows: { error: errors.windows, reading: !!reads.windows, choose: chooseWindows, take: takeWindows, remove: () => { fault('windows', null); change({ windows: null, edition: null }); } },

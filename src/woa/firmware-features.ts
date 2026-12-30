@@ -80,9 +80,20 @@ export function parseFeatures(text: string): ReleaseFeatures['boards'] {
 
 /** Check downloaded FEATURES.json bytes against the SHA-256 the release gives for it, then parse them. */
 export function checkedFeatures(bytes: Uint8Array, want: string): ReleaseFeatures['boards'] {
+  return parseFeatures(checkedText(bytes, want));
+}
+
+function checkedText(bytes: Uint8Array, want: string): string {
   const got = bytesToHex(sha256(bytes));
   if (got !== want.toLowerCase()) throw new Error(`${FEATURES_ASSET} does not match its SHA-256`);
-  return parseFeatures(new TextDecoder().decode(bytes));
+  return new TextDecoder().decode(bytes);
+}
+
+/** The images FEATURES.json names for a board, by the board's name in it; checked like checkedFeatures. */
+export function checkedImages(bytes: Uint8Array, want: string, board: string): Array<{ file: string; sha256: string }> {
+  const doc = JSON.parse(checkedText(bytes, want)) as { boards?: Record<string, { images?: unknown }> } | null;
+  const images = doc?.boards && Object.hasOwn(doc.boards, board) ? doc.boards[board]?.images : null;
+  return (Array.isArray(images) ? images : []).flatMap((x: { file?: unknown; sha256?: unknown } | null) => (typeof x?.file === 'string' && typeof x.sha256 === 'string' ? [{ file: x.file, sha256: x.sha256.toLowerCase() }] : []));
 }
 
 // Releases without FEATURES.json, read from the edk2-rk3576 tags (the DSC

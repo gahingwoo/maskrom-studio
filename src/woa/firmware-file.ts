@@ -32,11 +32,16 @@ export async function readFirmwareFile(board: WoaBoard, name: string, bytes: Uin
   // A plain copy: a Buffer's slice() shares its memory, and the GPT check clears the CRC field in what it is given.
   const d = new Uint8Array(img.data);
   img = { name: img.name, data: d };
-  if (d.length === 0 || d.length % SECTOR) return `${img.name} is not a whole number of sectors, so it is not a firmware image.`;
+  return await firmwareImageProblem(board, img.name, d) ?? img;
+}
+
+/** Why this is not the board's image, whole and in order, or null. */
+export async function firmwareImageProblem(board: WoaBoard, name: string, d: Uint8Array): Promise<string | null> {
+  if (d.length === 0 || d.length % SECTOR) return `${name} is not a whole number of sectors, so it is not a firmware image.`;
   const l = await readRk3588Layout((lba, n) => ((lba + n) * SECTOR <= d.length ? d.slice(lba * SECTOR, (lba + n) * SECTOR) : null));
-  if (typeof l === 'string') return `${img.name} is not the ${board.name} UEFI image: ${l}`;
+  if (typeof l === 'string') return `${name} is not the ${board.name} UEFI image: ${l}`;
   const other = rk3588DeviceProblem(board, l);
-  if (other) return `${img.name} is not the ${board.name} UEFI image: ${other}.`;
-  if (l.fitEndLba * SECTOR > d.length) return `${img.name} is shorter than its own FIT says. Download it again.`;
-  return img;
+  if (other) return `${name} is not the ${board.name} UEFI image: ${other}.`;
+  if (l.fitEndLba * SECTOR > d.length) return `${name} is shorter than its own FIT says. Download it again.`;
+  return null;
 }

@@ -6,13 +6,16 @@ import { offered, type Task } from '../../job';
 import { firmwareText } from '../../job/erased';
 import { firmwareFeatures } from '../../job/summary';
 import type { ReleaseTier } from '../../shared/ipc';
+import { between } from '../../shared/i18n';
 import { armbianTargets } from '../../woa/armbian-alone';
 import { hasUefi, hasWindows, type WoaBoard } from '../../woa/boards';
 import { simpleWindowsTarget } from '../../woa/simple-mode';
 import { either, m } from '../../job/say';
 import { Help, RepairPageContext, withHelp } from '../help';
+import { ExternalLink } from '../external';
 import { useI18n } from '../i18n';
 import { useJobView, type JobView } from '../use-job';
+import { REPORT_URL } from './board';
 import { FirmwareFile } from './file';
 import { Hint, ListState, type StepProps } from './parts';
 
@@ -34,6 +37,7 @@ function shortWords(b: WoaBoard, id: Task, J: JobView, t: (k: string, v?: Record
   switch (id) {
     case 'windows': return { label: t('s.what.windows'), text: t(b.otherUefi ? 's.what.windows.desc.other' : to === 'nvme' || to === 'board-nvme' ? `s.what.windows.desc.${to}` : 's.what.windows.desc', { board: b.name, project: b.otherUefi?.project ?? '' }) };
     case 'usb-drive': return { label: t('s.what.usb-drive'), text: driveText(J, t) };
+    case 'uefi-sd': return fullWords(b, id, J, t);
     case 'armbian': return { label: t('s.what.armbian'), text: withHelp(t(!hasUefi(b) ? 's.what.armbian.desc.linux' : b.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd'), 'armbian') };
     case 'factory': return { label: t('s.what.factory'), text: withHelp(t('task.factory.short'), 'updateImg') };
     case 'factory-card': return { label: t('s.what.factory-card'), text: withHelp(t('task.factoryCard.short'), 'updateImg') };
@@ -97,6 +101,15 @@ function RepairEntry({ b }: { b: WoaBoard }) {
   );
 }
 
+/** What the app does for a board of the group "More boards", and where the rest is explained. */
+function MoreNote({ b }: { b: WoaBoard }) {
+  const { t, lang } = useI18n();
+  return (
+    <Content component="p" id="task-more">{t('task.more', { board: b.name })}{between(t('task.more'))}<ExternalLink id="task-more-windows" href={t('more.windows.url')}>{t('more.windows')}</ExternalLink>
+      {lang === 'zh-CN' ? '，' : ', '}<ExternalLink id="task-more-report" href={REPORT_URL}>{t('more.report')}</ExternalLink></Content>
+  );
+}
+
 export function TaskStep({ amount }: StepProps) {
   const { t, msg } = useI18n();
   const J = useJobView();
@@ -109,6 +122,7 @@ export function TaskStep({ amount }: StepProps) {
     return (
       <>
         <ListState />
+        {b.more && <MoreNote b={b} />}
         <Form onSubmit={(e) => e.preventDefault()}>
           <FormGroup role="radiogroup" fieldId="s-task" id="s-tasks" aria-label={t('s.step.what')} isStack>
             {tasks.map((x) => radio(x.task, 's-task', shortWords(b, x.task, J, t), x.on))}
@@ -129,7 +143,7 @@ export function TaskStep({ amount }: StepProps) {
         </Alert>
       )}
       <TierNote />
-      {!hasUefi(b) && (b.otherUefi ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: b.name, soc: b.soc, project: b.otherUefi.project })}</Content>
+      {b.more ? <MoreNote b={b} /> : !hasUefi(b) && (b.otherUefi ? <Content component="p" id="task-other-uefi">{t('task.otherUefi', { board: b.name, soc: b.soc, project: b.otherUefi.project })}</Content>
         : <Content component="p" id="task-linux-only">{t(b.other ? 'task.other' : 'task.linuxOnly', { board: b.name, soc: b.soc })}</Content>)}
       <Form onSubmit={(e) => e.preventDefault()}>
         {GROUPS.map((g) => {

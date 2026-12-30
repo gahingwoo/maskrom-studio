@@ -50,13 +50,14 @@ export function facts(c: Choices, w: World) {
   const has = (k: FeatureKey): boolean | null => (board ? hasFeature(releases?.firmware?.features, board.id, k) : null);
   const firmware = board ? releases?.firmware?.boards[board.id] : undefined;
   const firmwareTag = releases?.firmware?.tier.label ?? '';
-  const cardFirmware = board ? releases?.firmware?.sdcard?.[board.id] : undefined;
   /** "Not loaded" is not "not supported": what depends on the list waits for it. */
   const firmwareUnknown = !!board && hasUefi(board) && (!releases?.firmware || !!releases.firmware.features.failed);
   /** The board's firmware release can show the storage as a USB drive for the person. */
   const driveOpen = !!board && driveOffered(board.id, releases?.firmware?.features, w.usbDiskTest);
   const noWindows = has('windows') === false;
   const other = board ? releases?.boardUefi?.[board.id] : undefined;
+  /** The firmware for a card: an image of its own, or (more-boards.ts) the one image for every place. */
+  const cardFirmware = board?.more ? (board.more.media.includes('sd') && other ? { file: other.file, size: other.size } : undefined) : board ? releases?.firmware?.sdcard?.[board.id] : undefined;
   /** No release has the board's image, and the person can give it as a file. */
   const fileAsked = !!board?.otherUefi?.fromFile && !!releases && !other;
   const firmwareFile = fileAsked ? c.firmwareFile : null;

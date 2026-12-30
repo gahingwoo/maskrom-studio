@@ -24,7 +24,7 @@
 // board's, never assumed. All of it lies in the first 16 MiB, where MaskROM
 // reads are trusted.
 
-import type { WoaBoard } from './boards';
+import { emmcSizeProblem, type WoaBoard } from './boards';
 import { parseFit, SECTOR } from './edk2-image';
 import { parsePrimaryGpt, type GptPartition } from './gpt';
 import { sliceSource, type ByteSource } from './pieces';
@@ -149,6 +149,12 @@ export async function planRk3588Firmware(board: WoaBoard, targetId: string, imag
   if (other) return { stop: `This is not the ${board.name} UEFI image: ${other}. Nothing was written.` };
   const lastLba = image.size / SECTOR - 1;
   if (img.fitEndLba - 1 > lastLba) return { stop: 'The image is shorter than its own FIT says. Nothing was written.' };
+  if (board.more) {
+    // Some of these boards have an SPI NOR flash and no eMMC, and the loader then selects the flash.
+    if (probe.capacity === null) return { stop: 'The storage the loader selected did not report its size, so it cannot be confirmed to be the eMMC. Nothing was written.' };
+    const size = emmcSizeProblem(board, probe.capacity);
+    if (size) return { stop: `The loader selected a storage of ${probe.capacity} bytes, ${size}. Nothing was written.` };
+  }
   if (probe.capacity !== null && image.size > probe.capacity) return { stop: `The image does not fit the eMMC (${probe.capacity} bytes). Nothing was written.` };
   const settings = (ranges: Array<[number, number]>): Rk3588Plan['settings'] => (ranges.some(([a, b]) => a <= RK3588_VARS_END && b >= RK3588_VARS_LBA)
     ? { kept: false } : { kept: true, first: RK3588_VARS_LBA, last: RK3588_VARS_END });

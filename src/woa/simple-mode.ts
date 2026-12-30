@@ -29,7 +29,9 @@ import { firmwareTargets, WOA_BOARDS, type BoardId, type HybridLayout, type Wind
  * The tasks Simple mode has: Windows, Armbian alone, an update.img and the firmware writes (eMMC
  * "upgrade", SPI "uefi-keep", the eMMC as a USB drive ("usb-drive"), or another project's firmware whole "uefi" or as its partitions "uefi-keep").
  */
-export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep' | 'usb-drive';
+export type SimpleTask = 'windows' | 'armbian' | 'factory' | 'factory-card' | 'upgrade' | 'uefi' | 'uefi-keep' | 'usb-drive'
+  /** Only on the boards of the group "More boards" (more-boards.ts). */
+  | 'uefi-sd';
 export type SimpleFirmwareTask = 'upgrade' | 'uefi' | 'uefi-keep';
 
 /**
@@ -83,6 +85,7 @@ export function simpleTasks(b: WoaBoard): SimpleTask[] {
   if (simpleWindowsTarget(b)) out.push('windows');
   if (simpleArmbianAlone(b)) out.push('armbian');
   out.push(...simpleFirmwareTasks(b));
+  if (b.more?.media.includes('sd')) out.push('uefi-sd');
   if (simpleFactory(b)) out.push('factory');
   if (b.factoryCard) out.push('factory-card');
   if (driveBoard(b.id)) out.push('usb-drive');
