@@ -54,6 +54,7 @@ jobs:
           $out
           Get-WinEvent -LogName Application -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'woa-next' | Format-List Message
           if ($rc -ne 1 -or "$out" -notmatch 'no EFI partition') { exit 1 }
+          exit 0
 
   scripts:
     name: The scripts, as files
