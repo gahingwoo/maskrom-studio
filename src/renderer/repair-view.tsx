@@ -53,6 +53,8 @@ export function RepairView({ board: chosen, off, mayUpdate, ssh, version, onNow,
   useEffect(() => { onNow({ busy: busy !== null, needs: code !== null, open: phase === 'open', ended }); }, [busy, code, phase, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => { worker.current?.terminate(); worker.current = null; answer.current = null; };
   useEffect(() => stop, []);
+  // Before the board shows its disk: a desktop would mount the Windows on it (main/automount.ts).
+  useEffect(() => { if (off) return undefined; api.repairOpen(true); return () => api.repairOpen(false); }, [off === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In flashing mode the board has no disk to show, and would never have one: said at once instead of waiting for it.
   useEffect(() => {

@@ -16,6 +16,9 @@ Windows, macOS and Linux. Your files stay as they are.
 
 If the computer offers to format the disk, choose **Cancel**.
 
+On Linux, open this page before the board shows its disk: GNOME then leaves the
+disk alone. Another desktop may open it by itself, and the app closes it again.
+
 ## What you can do
 
 | Button | What it does |

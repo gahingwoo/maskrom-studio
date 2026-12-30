@@ -98,7 +98,8 @@ import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 import { OPENSSH, type SetupOptions } from '../woa/setup-files';
 import { EHCI_NOINTERLOCKED, ehciNeeded, selectEhci } from '../woa/third-party-drivers';
 import { unzip } from '../woa/zip';
-import { MAX_FIRMWARE_FILE, readFirmwareFile } from '../woa/firmware-file';
+import { Automount } from './automount';
+import { firmwareImageProblem, MAX_FIRMWARE_FILE, readFirmwareFile } from '../woa/firmware-file';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { readdirSync } from 'node:fs';
 import { readFile, realpath, statfs } from 'node:fs/promises';
@@ -813,6 +814,11 @@ ipcMain.handle('repair:keep', (_e, board: BoardId, files: Array<{ name: string; 
     if (!woaBoard(board)) return { error: 'Unknown board.' };
     if (!Array.isArray(files) || !files.length || files.length > 8 || files.some((f) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(String(f?.name)) || !(f.data instanceof Uint8Array) || f.data.length > 256 << 20)) return { error: 'Not a file to keep.' };
     const dir = join(nvdataDir(), `${board}-windows-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+/** From the page's opening to its end (automount.ts). */
+const automount = new Automount(process.platform);
+ipcMain.on('repair:open', (_e, on: unknown) => { automount.hold(on === true); });
+app.on('will-quit', () => automount.hold(false));
+
     mkdirSync(dir, { recursive: true });
     // SYSTEM has what Windows keeps to itself: only this user of the computer may read it.
     for (const f of files) writeFileSync(join(dir, f.name), f.data, { mode: 0o600 });

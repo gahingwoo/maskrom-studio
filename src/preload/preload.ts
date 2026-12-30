@@ -39,6 +39,7 @@ const api: ImagerApi = {
   saveBeforeWrite: (board, files, notes) => ipcRenderer.invoke('backup:save-before-write', board, files, notes),
   settingsSchema: (board) => ipcRenderer.invoke('settings:schema', board),
   pickSettingsBackup: () => ipcRenderer.invoke('settings:pick-backup'),
+  repairOpen: (on) => ipcRenderer.send('repair:open', on),
   repairKeep: (board, files, notes) => ipcRenderer.invoke('repair:keep', board, files, notes),
   repairNewest: (board, build) => ipcRenderer.invoke('repair:newest', board, build),
   repairPackage: (from, board, build) => ipcRenderer.invoke('repair:package', from, board, build),
