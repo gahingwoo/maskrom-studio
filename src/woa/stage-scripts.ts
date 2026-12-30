@@ -100,9 +100,9 @@ if %TRIES% GEQ 2 (
 )`;
 
 /**
- * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). bcdedit refuses to
- * work while two disks have an EFI partition ("multiple indistinguishable devices"), so the others are offline for
- * these lines: WinPE's own state, nothing is written to them. The new Windows takes an entry of its own, first in
+ * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). With two EFI
+ * partitions bcdedit does not know which one is the system's ("multiple indistinguishable devices"), so it is told:
+ * /sysstore, which lasts until WinPE ends. The new Windows takes an entry of its own, first in
  * the order: of several for one Windows the firmware keeps the first and deletes the others, and BootNext must not
  * name one that is gone. The default system is another matter, which the firmware remembers by itself. NEXT is
  * empty when it did not work, and !NAME! is what the firmware calls the new one. No findstr, no pipes: the 24H2
@@ -113,11 +113,7 @@ set NEXT=
 set NAME=
 if not defined STEPS goto :nextdone
 if not defined OTHER goto :nextdone
-for %%b in (%DISKS%) do if not "%%b"=="%DISK%" if not "%%b"=="%SDDISK%" (
-  > X:\woa-stage\dn.txt echo select disk %%b
-  >> X:\woa-stage\dn.txt echo offline disk noerr
-  diskpart /s X:\woa-stage\dn.txt >> "%LOG%" 2>&1
-)
+bcdedit /sysstore S: >> "%LOG%" 2>&1
 for /f "tokens=2 delims={}" %%g in ('bcdedit /copy {bootmgr} /d "Windows Boot Manager" 2^>^&1') do set "NEXT={%%g}"
 set "MADE=%NEXT%"
 if defined NEXT bcdedit /set %NEXT% device partition=S: >> "%LOG%" 2>&1 || set NEXT=
@@ -127,11 +123,6 @@ if defined NEXT bcdedit /set {fwbootmgr} bootsequence %NEXT% >> "%LOG%" 2>&1 || 
 if not defined NEXT if defined MADE bcdedit /delete %MADE% >> "%LOG%" 2>&1
 bcdedit /enum firmware >> "%LOG%" 2>&1
 echo the next start: %NEXT% >> "%LOG%"
-for %%b in (%DISKS%) do if not "%%b"=="%DISK%" if not "%%b"=="%SDDISK%" (
-  > X:\woa-stage\dn.txt echo select disk %%b
-  >> X:\woa-stage\dn.txt echo online disk noerr
-  diskpart /s X:\woa-stage\dn.txt >> "%LOG%" 2>&1
-)
 set "NAME=Windows 11 (NVMe)"
 if /i "%W_target%"=="emmc" set "NAME=Windows 11 (eMMC)"
 if /i "%W_target%"=="sd" set "NAME=Windows 11 (SD)"

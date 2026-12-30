@@ -4,7 +4,6 @@ rem WinPE, for a new Windows whose boot files are on the second drive. Takes the
 setlocal enabledelayedexpansion
 set N=
 set M=
-set SDDISK=
 rem An ESP has no letter by itself. The new Windows' drive and the other Windows' drive; the staging one is disk 0.
 for %%n in (1 2) do (
   > X:\dp.txt echo select disk %%n
@@ -17,9 +16,6 @@ for %%n in (1 2) do (
   >> X:\dp.txt echo remove letter=T
   diskpart /s X:\dp.txt
 )
-set SDDISK=0
-set "DISKS= 0 1 2"
-set DISK=%N%
 if not defined N goto :over
 if not defined M goto :over
 call :letter %N% S
