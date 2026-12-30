@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI only (.github/workflows/winpe-start.yml): starts the drive in QEMU as an ARM64 machine and looks at its screen.
 
-  winpe-start-ci.py <nvme.img> <out folder> <minutes> [<second drive>]
+  winpe-start-ci.py <nvme.img> <out folder> <minutes> [<other drives>...]
 
 The firmware's variables are left in <out folder>/vars.fd.
 """
@@ -9,14 +9,14 @@ import json, os, re, shutil, socket, subprocess, sys, time
 
 img, out, minutes = sys.argv[1], sys.argv[2], int(sys.argv[3])
 sock = "/tmp/qmp.sock"
-second = sys.argv[4] if len(sys.argv) > 4 else None
+others = sys.argv[4:]
 code, blank = "/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"
 shutil.copyfile(blank, f"{out}/vars.fd")
 q = subprocess.Popen(["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-accel", "tcg,thread=multi", "-smp", "4", "-m", "5G", 
     "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={out}/vars.fd",
     "-device", "ramfb", "-drive", f"file={img},format=raw,if=none,id=d,cache=unsafe", "-device", "nvme,drive=d,serial=S1,bootindex=0",
     "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet", "-display", "none", "-serial", f"file:{out}/serial.txt", "-qmp", f"unix:{sock},server=on,wait=off", "-no-reboot"]
-    + (["-drive", f"file={second},format=raw,if=none,id=e,cache=unsafe", "-device", "nvme,drive=e,serial=S2"] if second else []))
+    + [x for i, o in enumerate(others) for x in ("-drive", f"file={o},format=raw,if=none,id=e{i},cache=unsafe", "-device", f"nvme,drive=e{i},serial=S{i + 2}")])
 time.sleep(3)
 s = socket.socket(socket.AF_UNIX); s.connect(sock); f = s.makefile("rw")
 def cmd(name, **a):
@@ -49,7 +49,7 @@ while time.time() < end and q.poll() is None:
         t = notes()
         if t != seen: seen = t; print(t, flush=True)
         # Far enough, or at a prompt and nothing moves any more.
-        if ("step 4 begins" in t and not second) or (still > 30 and ("step 1 begins" in t or "came back" in t)): break
+        if ("step 4 begins" in t and not others) or (still > 30 and ("step 1 begins" in t or "came back" in t)): break
 if q.poll() is None: cmd("quit")
 q.wait()
 text = notes()

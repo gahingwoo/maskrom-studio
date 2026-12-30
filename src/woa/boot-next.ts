@@ -26,8 +26,6 @@
 export const BOOTNEXT_FILE = 'woa-bootnext.ps1';
 export const BOOTNEXT_TASK = 'Maskrom Studio next start';
 export const BOOTNEXT_KEY = 'HKLM\\SOFTWARE\\Maskrom Studio\\BootNext';
-/** What WinPE saw of the firmware's entries, in the new Windows' ProgramData\Maskrom Studio. */
-export const FIRMWARE_ENTRIES_FILE = 'firmware-entries.txt';
 
 /** The answer file's specialize pass: before the first restart of Windows' setup. */
 export function bootNextCommand(): string {
@@ -164,8 +162,8 @@ function Set-Next {
 }
 
 # For the last window: the names in the firmware's list, and which Windows the board starts by itself.
-# Its own firmware names them by their drive, remembers the default and puts it first in the boot order before
-# WinPE runs, which wrote down what it saw; another firmware does none of that.
+# Our firmware names them by their drive and remembers the default in a variable Windows cannot read: with one other
+# Windows and nothing else to start it is that one. With Armbian there, too, the window names no default.
 function Save-Names {
     $s = Get-Systems
     $other = @($s.Others | ForEach-Object { $_.Name } | Select-Object -Unique)
@@ -177,8 +175,8 @@ function Save-Names {
     }
     $def = ''
     if ($other.Count -eq 1 -and $other[0] -match $kind -and $other[0] -ne $own) {
-        $f = Join-Path $DataDir '${FIRMWARE_ENTRIES_FILE}'
-        if ((Test-Path -LiteralPath $f) -and (Select-String -LiteralPath $f -Pattern '^first=windows$' -Quiet)) { $def = $other[0] }
+        $else = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Active -and ($_.Name -match 'Armbian' -or ($_.Partition -and $_.File -notlike '*\EFI\Microsoft\Boot\bootmgfw.efi')) })
+        if ($else.Count -eq 0) { $def = $other[0] }
     }
     Set-Value 'Others' ($other -join ', ')
     Set-Value 'Own' $own

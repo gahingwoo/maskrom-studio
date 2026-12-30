@@ -46,8 +46,8 @@ jobs:
           # The step that sets the next start, on its own in place of the install.
           cat > n.ts <<'E'
           import { readFileSync, writeFileSync } from 'node:fs';
-          import { crlf, ENTRIES_BEFORE, NEXT_START } from './src/woa/stage-scripts';
-          writeFileSync('scripts-out/probe/woa-stage.cmd', crlf(readFileSync('scripts/winpe-bootnext-probe.cmd', 'utf8').split('@@NEXT_START@@').join(NEXT_START).split('@@ENTRIES_BEFORE@@').join(ENTRIES_BEFORE)));
+          import { crlf, NEXT_START } from './src/woa/stage-scripts';
+          writeFileSync('scripts-out/probe/woa-stage.cmd', crlf(readFileSync('scripts/winpe-bootnext-probe.cmd', 'utf8').split('@@NEXT_START@@').join(NEXT_START)));
           E
           mkdir scripts-out/probe && cp scripts-out/deploy-rk3588.cmd scripts-out/probe/ && npx esbuild n.ts --bundle --platform=node --format=cjs --outfile=n.cjs && node n.cjs
           ls -lR scripts-out
@@ -79,15 +79,15 @@ jobs:
           mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
           SCRIPTS=${{ matrix.which == 'now' && 's' || 's/probe' }} node winpe-start.cjs pe.img boot.wim - out
           ls -ls out
-      # A second drive: with an ESP the probe writes to.
+      # A second drive with the new Windows' partitions, a third with another Windows.
       - if: matrix.which == 'next-start'
         run: |
-          truncate -s 900M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 -n 2:0:+300M -t 2:0700 -n 3:0:+90M -t 3:ef00 second.img
-          for x in 'esp 500M PROBE probe.tag 1' 'w 300M NEWWIN w.tag 501' 'old 90M OLD old.tag 801'; do
+          truncate -s 900M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 -n 2:0:+300M -t 2:0700 second.img && truncate -s 200M third.img && sgdisk -n 1:2048:+100M -t 1:ef00 third.img
+          for x in 'esp 500M PROBE probe.tag 1 second' 'w 300M NEWWIN w.tag 501 second' 'old 100M OLD old.tag 1 third'; do
             set -- $x; truncate -s $2 $1.img && mkfs.vfat -F 32 -n $3 $1.img && echo x > $4 && mcopy -i $1.img $4 ::/$4
-            dd if=$1.img of=second.img bs=1M seek=$5 conv=notrunc status=none
+            dd if=$1.img of=$6.img bs=1M seek=$5 conv=notrunc status=none
           done
-      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'next-start' && 'second.img' || '' }}
+      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'next-start' && 'second.img third.img' || '' }}
       - if: always() && matrix.which == 'next-start'
         run: |
           mcopy -i second.img@@1048576 ::/probe.txt out/probe.txt && cat out/probe.txt

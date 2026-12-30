@@ -828,9 +828,8 @@ $Words = @{
     failed = @('Did not work: {0}. Log: {1}', '\u6ca1\u6709\u6210\u529f\uff1a{0}\u3002\u65e5\u5fd7\uff1a{1}')
     again = @('It is tried again at the next start.', '\u4e0b\u6b21\u542f\u52a8\u65f6\u4f1a\u518d\u8bd5\u3002')
     more = @('Still running in the background: {0}.', '\u4ecd\u5728\u540e\u53f0\u8fdb\u884c\uff1a{0}\u3002')
-    others = @('This board has more than one Windows. {0}', '\u8fd9\u5757\u677f\u5b50\u4e0a\u6709\u4e0d\u6b62\u4e00\u4e2a Windows\u3002{0}')
-    byitself = @('It starts {0} by itself.', '\u5f00\u673a\u540e\u81ea\u52a8\u542f\u52a8\u7684\u662f {0}\u3002')
-    choose = @('To start another one, choose it by name in the list the firmware shows at every start{0}.', '\u8981\u542f\u52a8\u53e6\u4e00\u4e2a\uff0c\u8bf7\u5728\u6bcf\u6b21\u5f00\u673a\u65f6\u56fa\u4ef6\u663e\u793a\u7684\u5217\u8868\u91cc\u6309\u540d\u79f0\u9009\u62e9{0}\u3002')
+    others = @('This board has more than one Windows. From the next start on its default system starts by itself again{0}. To start another one, choose it by its name in the list the firmware shows then{1}.', '\u8fd9\u5757\u677f\u5b50\u4e0a\u6709\u4e0d\u6b62\u4e00\u4e2a Windows\u3002\u4ece\u4e0b\u6b21\u5f00\u673a\u8d77\uff0c\u4ecd\u81ea\u52a8\u542f\u52a8\u539f\u6765\u7684\u9ed8\u8ba4\u7cfb\u7edf{0}\u3002\u8981\u542f\u52a8\u53e6\u4e00\u4e2a\uff0c\u8bf7\u5728\u5f00\u673a\u65f6\u56fa\u4ef6\u663e\u793a\u7684\u5217\u8868\u91cc\u6309\u540d\u79f0\u9009\u62e9{1}\u3002')
+    byitself = @(': {0}', '\uff1a{0}')
     thisone = @(' (this one is {0})', '\uff08\u73b0\u5728\u8fd9\u4e2a\u662f {0}\uff09')
     close = @('Close', '\u5173\u95ed')
     sep = @(', ', '\u3001')
@@ -881,9 +880,7 @@ function Get-StepView([bool]$UserRuns, [int]$Seconds) {
     $k = 'HKLM\SOFTWARE\Maskrom Studio\BootNext'
     if (Get-RegValue $k 'Others') {
         $own = [string](Get-RegValue $k 'Own'); $def = [string](Get-RegValue $k 'Default')
-        $which = (Say 'choose') -f $(if ($own) { (Say 'thisone') -f $own } else { '' })
-        if ($def) { $which = "$((Say 'byitself') -f $def) $which" }
-        $lines += (Say 'others') -f $which
+        $lines += (Say 'others') -f $(if ($def) { (Say 'byitself') -f $def } else { '' }), $(if ($own) { (Say 'thisone') -f $own } else { '' })
     }
     if ($running.Count) { $lines += (Say 'more') -f (& $names $running) }
     if ($net.Count) { $lines += (Say 'waiting') -f (& $names $net) }

@@ -2,23 +2,28 @@
 rem CI only (.github/workflows/winpe-start.yml): step 5b of the install (stage-scripts.ts NEXT_START), in this
 rem WinPE, for a new Windows whose boot files are on the second drive. Takes the place of woa-stage.cmd.
 setlocal enabledelayedexpansion
-set P=
-rem An ESP has no letter by itself.
-for %%n in (1 0) do if not defined P (
+set N=
+set M=
+set SDDISK=
+rem An ESP has no letter by itself. The new Windows' drive and the other Windows' drive; the staging one is disk 0.
+for %%n in (1 2) do (
   > X:\dp.txt echo select disk %%n
   >> X:\dp.txt echo select partition 1
-  >> X:\dp.txt echo assign letter=S
+  >> X:\dp.txt echo assign letter=T
   diskpart /s X:\dp.txt
-  if exist S:\probe.tag (
-    set P=S:
-    set N=%%n
-  ) else (
-    > X:\dp.txt echo select volume S
-    >> X:\dp.txt echo remove letter=S noerr
-    diskpart /s X:\dp.txt
-  )
+  if exist T:\probe.tag set N=%%n
+  if exist T:\old.tag set M=%%n
+  > X:\dp.txt echo select volume T
+  >> X:\dp.txt echo remove letter=T
+  diskpart /s X:\dp.txt
 )
-if not defined P goto :over
+set SDDISK=0
+set "DISKS= 0 1 2"
+set DISK=%N%
+if not defined N goto :over
+if not defined M goto :over
+call :letter %N% S
+call :letter %M% O
 set LOG=X:\probe.txt
 set STAGE=%~2
 rem The new Windows, as far as bcdboot looks at it: the second partition, as W: like the install's.
@@ -39,10 +44,6 @@ copy X:\Windows\System32\bootstr.dll W:\Windows\System32\ >> %LOG% 2>&1
 copy X:\Windows\System32\en-US\bootstr.dll.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 copy X:\Windows\System32\en-US\winload.efi.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 rem The board's other Windows: its boot files and its entry in the firmware.
-> X:\dp.txt echo select disk %N%
->> X:\dp.txt echo select partition 3
->> X:\dp.txt echo assign letter=O
-diskpart /s X:\dp.txt
 bcdboot W:\Windows /s O: /f UEFI >> %LOG% 2>&1
 call :look with the other Windows
 > X:\dp.txt echo select volume O
@@ -53,7 +54,6 @@ set OTHER=1
 set W_target=nvme
 set W_build=26100
 rem Step 5.
-@@ENTRIES_BEFORE@@
 bcdboot W:\Windows /s %STAGE% /f UEFI >> %LOG% 2>&1
 bcdedit /store %STAGE%\EFI\Microsoft\Boot\BCD /set {bootmgr} device partition=S: >> %LOG% 2>&1
 xcopy %STAGE%\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> %LOG% 2>&1
@@ -63,8 +63,6 @@ ren S:\EFI.new EFI >> %LOG% 2>&1
 call :look after the boot files
 @@NEXT_START@@
 echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
-echo ===== what was seen before>> %LOG%
-type "%FW%" >> %LOG%
 copy /y %LOG% S:\probe.txt
 fsutil volume dismount S: >nul 2>&1
 :over
@@ -74,4 +72,10 @@ exit /b 0
 :look
 echo ===== %*>> %LOG%
 bcdedit /enum firmware >> %LOG% 2>&1
+exit /b 0
+:letter
+> X:\dp.txt echo select disk %1
+>> X:\dp.txt echo select partition 1
+>> X:\dp.txt echo assign letter=%2
+diskpart /s X:\dp.txt
 exit /b 0
