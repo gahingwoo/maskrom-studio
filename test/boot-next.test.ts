@@ -110,6 +110,11 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
     writeFileSync(f, `${ps.slice(a, ps.indexOf("'@", a) + 2)}\n$p = [WoaVars]::Partitions() -split '\\s+' | Where-Object { $_ }\n$c = (Get-Partition -DriveLetter C).Guid\nif (-not $c) { 'mbr' } else { $p -contains $c.Trim('{}') }\n`);
     expect(spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' }).stdout.trim()).toMatch(/^(True|mbr)$/);
   }, 60_000);
+  it('looks whether the setup is done, and keeps the names for the last window', () => {
+    expect(run(board, "(Test-Finished) -is [bool]; Save-Names; Get-Value $Key 'Others'; \"[$(Get-Value $Key 'Default')]\"")).toEqual(['True', 'Windows 11 (eMMC)', '[]']);
+    // Nothing but Windows to start: the other one is the default.
+    expect(run("Entry 1 'Windows 11 (eMMC)' $Emmc $Mgr $true; Entry 4 'Windows 11 (NVMe)' $Nvme $Mgr $false; Order 1, 4", "Save-Names; Get-Value $Key 'Own'; Get-Value $Key 'Default'")).toEqual(['Windows 11 (NVMe)', 'Windows 11 (eMMC)']);
+  }, 60_000);
   it('takes back only its own at the end', () => {
     expect(run(board, "[void](Set-Next); Stop-Watching 'x'; Next; [WoaVars]::Set('BootNext', [byte[]](2, 0)); Stop-Watching 'x'; Next")).toEqual(['none', '2']);
   }, 60_000);
@@ -152,6 +157,7 @@ ${ps.slice(g)}`);
     const shell = (c: string) => spawnSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).stdout.trim();
     try {
       expect(spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', self, '-Phase', 'Arm']).status).toBe(0);
+      await until('BootNext, by Arm', () => existsSync(next));
       expect([...readFileSync(next)]).toEqual([4, 0]);
       expect(task('/query', '/xml').stdout).toContain(`\\Setup\\Scripts\\${BOOTNEXT_FILE} -Phase Watch`);
       // The process Arm leaves behind sets it again.
