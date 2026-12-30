@@ -19,8 +19,11 @@ def cmd(name, **a):
         r = json.loads(f.readline())
         if "return" in r or "error" in r: return r
 json.loads(f.readline()); cmd("qmp_capabilities")
+def notes():
+    """What the scripts noted on the staging volume (exFAT, at the end of the drive), found by its text."""
+    return subprocess.run(f"tail -c 1300M {img} | grep -a -o -E '(--- launcher|the install script came back|[ 0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\\.[0-9]{{2}} (the |waiting|wmic|disk )|^step [0-9a-z-]+ begins)[ -~]*' | grep -v ': ' | sort -u | head -80", shell=True, capture_output=True, text=True).stdout
 def key(k): cmd("send-key", keys=[{"type": "qcode", "data": k}])
-end = time.time() + minutes * 60; n = 0; last = b""
+end = time.time() + minutes * 60; n = 0; last = b""; still = 0; seen = ""
 while time.time() < end and q.poll() is None:
     time.sleep(10 if n < 400 else 30); n += 1
     cmd("screendump", filename=f"{out}/now.ppm")
@@ -30,8 +33,14 @@ while time.time() < end and q.poll() is None:
         last = b; name = f"{out}/{n:04d}.png"
         subprocess.run(["convert", f"{out}/now.ppm", name], check=False)
         print(time.strftime("%H:%M:%S"), name, flush=True)
+        still = 0
+    else: still += 1
+    if n % 6 == 0:
+        t = notes()
+        if t != seen: seen = t; print(t, flush=True)
+        # Far enough, or at a prompt and nothing moves any more.
+        if "step 4 begins" in t or (still > 30 and ("step 1 begins" in t or "came back" in t)): break
 if q.poll() is None: cmd("quit")
 q.wait()
-# What the scripts noted on the staging volume (exFAT, found by its text).
-text = subprocess.run(f"grep -a -o -E '(--- launcher|the install script came back|[ 0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\\.[0-9]{{2}} (the |waiting|wmic|disk )|step [0-9a-z-]+ begins)[ -~]*' {img} | sort -u | head -80", shell=True, capture_output=True, text=True).stdout
+text = notes()
 print(text); open(f"{out}/notes.txt", "w").write(text)

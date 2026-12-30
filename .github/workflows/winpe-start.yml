@@ -54,8 +54,11 @@ jobs:
         with: { name: maker, path: winpe-start.cjs }
 
   qemu:
-    name: QEMU, ARM64, from the NVMe drive
+    name: QEMU, ARM64, from the NVMe drive (${{ matrix.which }})
     needs: scripts
+    strategy:
+      fail-fast: false
+      matrix: { which: [now, before] }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -63,20 +66,22 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: maker }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: scripts, path: s }
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 imagemagick mtools p7zip-full >/dev/null
           qemu-system-aarch64 --version | head -1
           gh run download "$INSTALLER_RUN" -R gahingwoo/woa-rockchip -n rk3588-installer-img -D pe
           xz -dc pe/*.img.xz | head -c 900000000 > pe.img || true
           mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
-          node winpe-start.cjs pe.img boot.wim - out
+          SCRIPTS=${{ matrix.which == 'before' && 's/before' || 's' }} node winpe-start.cjs pe.img boot.wim - out
           ls -ls out
-      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 60
+      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 75
       - if: always()
         run: rm -f out/nvme.img out/now.ppm
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: qemu-screen, path: out }
+        with: { name: 'qemu-screen-${{ matrix.which }}', path: out }
 
   cmd:
     name: The cmd.exe of the WinPE, on Windows on Arm

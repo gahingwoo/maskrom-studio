@@ -58,6 +58,10 @@ if (-not $p.WaitForExit(300000)) { taskkill /f /t /pid $p.Id; Set-Content C:\out
 Set-Content C:\out\screen.txt ($o.Result + "`n--- errors`n" + $e.Result + "`n--- exit " + $p.ExitCode)
 '@
 Set-Content C:\out\start.ps1 $start
+foreach ($c in 'X:\Windows\System32\cmd.exe /d /c echo hello', 'X:\Windows\System32\cmd.exe /d /c ver', 'X:\Windows\System32\cmd.exe /d /c nosuchprogram', 'C:\m\Windows\System32\cmd.exe /d /c nosuchprogram', 'C:\m\Windows\System32\cmd.exe /d /c type X:\Windows\System32\startnet-ci.cmd') {
+  Write-Host "--- $c"; cmd /c "$c 2>&1" | Select-Object -First 5 | Out-Host; Write-Host "exit $LASTEXITCODE"
+}
+Get-ChildItem X:\Windows\System32\startnet*, X:\Windows\System32\cmd.exe, X:\Windows\System32\en-US\cmd.exe.mui -ErrorAction Continue | Format-Table | Out-Host
 foreach ($which in 'C:\s\before', 'C:\s') {
   Write-Host "=================== $which"
   Copy-Item $which\woa-stage.cmd Q:\ -Force; Copy-Item $which\deploy-rk3588.cmd P:\woa-deploy\ -Force
