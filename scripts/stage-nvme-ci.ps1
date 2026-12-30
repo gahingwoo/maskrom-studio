@@ -45,7 +45,9 @@ function Sum([int]$disk) {
 }
 
 # From the test before this one, also when it failed.
+foreach ($l in 'S', 'W', 'P', 'Q') { cmd /c "mountvol ${l}: /d >nul 2>&1" }
 if (Test-Path C:\stage\emmc.vhdx) { Dismount-DiskImage -ImagePath C:\stage\emmc.vhdx -ErrorAction SilentlyContinue | Out-Null; Start-Sleep 3 }
+mountvol /r
 Remove-Item C:\stage\screen.txt -Force -ErrorAction SilentlyContinue
 
 # The WinPE volume alone (stage-ci.ts puts a table before it).
@@ -83,12 +85,21 @@ foreach ($x in @('WINPE', 'P'), @('WOASTAGE', 'Q')) {
 $before = Sum $emmc
 
 function Install([string]$answer) {
-  Remove-Item C:\x\woa-stage\*, C:\stage\wpeutil.txt -Force -ErrorAction SilentlyContinue
-  Set-Content -Encoding ascii C:\stage\answer.txt $answer
-  # startnet.cmd of that WinPE calls it without a letter.
-  $p = Start-Process cmd -ArgumentList '/c P:\woa-deploy\deploy-rk3588.cmd < C:\stage\answer.txt > C:\stage\screen.txt 2>&1' -PassThru -WindowStyle Hidden
-  $null = $p.Handle
-  if (-not $p.WaitForExit(40 * 60000)) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Report; throw 'the install did not end' }
+  Remove-Item C:\x\woa-stage\*, C:\stage\wpeutil.txt, C:\stage\screen.txt -Force -ErrorAction SilentlyContinue
+  # startnet.cmd of that WinPE calls it without a letter. The answer is typed when it is asked for.
+  $i = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', '/c P:\woa-deploy\deploy-rk3588.cmd > C:\stage\screen.txt 2>&1'
+  $i.UseShellExecute = $false; $i.RedirectStandardInput = $true
+  $p = [Diagnostics.Process]::Start($i)
+  $end = (Get-Date).AddMinutes(40); $asked = $false
+  while (-not $p.HasExited) {
+    if ((Get-Date) -gt $end) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Report; throw 'the install did not end' }
+    if (-not $asked) {
+      $f = $null; $t = try { $f = [IO.File]::Open('C:\stage\screen.txt', 'Open', 'Read', 'ReadWrite'); (New-Object IO.StreamReader($f)).ReadToEnd() } catch { '' }
+      if ($f) { $f.Close() }
+      if ($t.Contains('Type ERASE to continue')) { $p.StandardInput.WriteLine($answer); $p.StandardInput.Flush(); $asked = $true }
+    }
+    Start-Sleep -Milliseconds 300
+  }
 }
 $screen = { [IO.File]::ReadAllText('C:\stage\screen.txt') }
 

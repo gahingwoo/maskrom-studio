@@ -528,7 +528,7 @@ echo ======================================================================
 ping -n 16 127.0.0.1 >nul
 type "%INI%" >> "%LOG%"
 if exist "%STEPS%" (
-  echo This install was cut off before. It starts over.
+  find "step 3 begins" "%STEPS%" >nul && echo This install was cut off before. It starts over.
   echo steps of the attempts before this one: >> "%LOG%"
   type "%STEPS%" >> "%LOG%"
 )

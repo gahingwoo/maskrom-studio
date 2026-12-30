@@ -78,7 +78,10 @@ function Report {
 }
 function Check([bool]$ok, [string]$what) { if (-not $ok) { Report; throw "FAIL: $what" }; Write-Host "ok: $what" }
 function Stage {
+  # The letters of the last round, which a WinPE that starts anew does not know.
+  foreach ($l in 'S', 'W') { cmd /c "mountvol ${l}: /d >nul 2>&1" }
   if (Test-Path $Vhd) { Dismount-DiskImage -ImagePath $Vhd -ErrorAction SilentlyContinue | Out-Null; Remove-Item $Vhd -Force }
+  mountvol /r
   Set-Content -Encoding ascii C:\stage\dp.txt "create vdisk file=`"$Vhd`" maximum=$($Bytes / 1MB) type=expandable", "select vdisk file=`"$Vhd`"", 'attach vdisk'
   diskpart /s C:\stage\dp.txt | Out-Host
   Start-Sleep 3
