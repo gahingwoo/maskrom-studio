@@ -87,6 +87,13 @@ describe('a file the app cannot use', () => {
 });
 
 describe('catalog/features.json', () => {
+  it('opens from 0.5.3 on, and not before, what came with it', () => {
+    const { features } = JSON.parse(read('catalog/features.json')), now = gateOf(features, undefined, '0.5.3'), before = gateOf(features, undefined, '0.5.2');
+    for (const [id, board] of [['windows-drive', 'tspi4m'], ['repair-update-drivers', 'tspi3m'], ['more-boards', 'rock-5b'], ['windows-emmc', 'rock-5b'], ['windows-drive', 'rock-5b'], ['firmware', 'rock-5b']] as Array<[FeatureId, BoardId]>) {
+      expect([id, board, ask(id, board, 'linux', now).state, ask(id, board, 'linux', before).state]).toEqual([id, board, 'open', 'hidden']);
+    }
+    expect(ask('windows-armbian', 'tspi4m', 'linux', before).state).toBe('open');
+  });
   it('has nothing in it that the app would not understand', () => expect(featureProblems(JSON.parse(read('catalog/features.json')))).toEqual([]));
   it('is refused with a mistake', () => {
     const good = { feature: 'factory', boards: ['tspi3m'], on: false, reason }, wrong = (e: object) => featureProblems({ features: [e] }).join();

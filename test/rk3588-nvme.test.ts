@@ -136,7 +136,7 @@ describe('the switch', () => {
   const at = (rules: unknown[], o: { pe?: boolean } = {}) => {
     const w = world('usual', 'tspi4m'), r = pageReleases();
     const uefi = (id: string) => [id, { project: 'edk2-rk3588', tag: 'v9', url: null, file: `${id}.img`, size: 7e6 }];
-    return { ...w, platform: 'linux', releases: { ...r, gate: featureGate({ features: { features: rules } }, '0.6.0'), winpe: { ...r.winpe!, rk3588: o.pe === false ? null : { file: 'pe.img.xz', size: 1 } },
+    return { ...w, platform: 'linux', releases: { ...r, gate: featureGate({ features: { features: rules } }, '0.5.3'), winpe: { ...r.winpe!, rk3588: o.pe === false ? null : { file: 'pe.img.xz', size: 1 } },
       boardUefi: Object.fromEntries(['tspi4m', 'rock-5b', 'orangepi-5'].map(uefi)) } } as typeof w;
   };
   const places = (b: WoaBoard, w: ReturnType<typeof at>) => windowsPlaces(b, { platform: 'linux', gate: w.releases!.gate });

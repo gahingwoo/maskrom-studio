@@ -1,5 +1,17 @@
 {
   "features": [
-    { "feature": "windows-armbian", "boards": ["tspi4m"], "minVersion": "0.5.2", "on": true }
+    { "feature": "windows-armbian", "boards": ["tspi4m"], "minVersion": "0.5.2", "on": true },
+    { "feature": "more-boards", "boards": "all", "minVersion": "0.5.3", "on": true },
+    { "feature": "windows-emmc", "boards": [
+      "indiedroid-nova", "powerstation-6", "aio-3588q", "itx-3588j", "roc-rk3588s-pc", "nanopc-cm3588-nas", "nanopc-t6", "nanopi-m6",
+      "nanopi-r6c", "nanopi-r6s", "fydetab-duo", "h88k", "edge2", "r58-mini", "r58x", "blade3",
+      "orangepi-5plus", "rock-5-itx", "rock-5a", "rock-5b", "rock-5bplus", "station-m3"
+    ], "platforms": ["linux", "macos"], "minVersion": "0.5.3", "on": true },
+    { "feature": "windows-drive", "boards": [
+      "tspi4m", "indiedroid-nova", "powerstation-6", "aio-3588q", "roc-rk3588s-pc", "nanopc-cm3588-nas", "nanopc-t6", "nanopi-m6",
+      "nanopi-r6c", "nanopi-r6s", "fydetab-duo", "h88k", "edge2", "r58x", "blade3", "orangepi-5",
+      "orangepi-5plus", "rock-5-itx", "rock-5a", "rock-5b", "rock-5bplus", "station-m3"
+    ], "minVersion": "0.5.3", "on": true },
+    { "feature": "repair-update-drivers", "boards": "all", "minVersion": "0.5.3", "on": true }
   ]
 }

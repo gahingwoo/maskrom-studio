@@ -73,7 +73,7 @@ entry with a field, feature or value the app does not know counts for nothing.
   woa-rockchip release has it:
   `MASKROM_STUDIO_RK3588_WINPE=/path/to/image.img.xz` in the environment.
 - In an installed app: release a beta and open the feature for it alone, with
-  `"minVersion": "0.6.0-beta.1", "maxVersion": "0.6.0-beta.9"`. 0.6.0 itself is
+  `"minVersion": "0.5.3-beta.1", "maxVersion": "0.5.3-beta.9"`. 0.5.3 itself is
   later than its betas.
 
 ## Add a feature
@@ -100,7 +100,7 @@ goes. Their ids are the names in the firmware project's `configs/`. While the
 group is closed for a board, nothing else of it is there.
 
 ```json
-{ "feature": "more-boards", "boards": "all", "minVersion": "0.6.0", "on": true }
+{ "feature": "more-boards", "boards": "all", "minVersion": "0.5.3", "on": true }
 { "feature": "more-boards", "boards": ["rock-5b"], "platforms": ["linux"], "on": true }
 ```
 

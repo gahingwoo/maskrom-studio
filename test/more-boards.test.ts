@@ -26,7 +26,7 @@ const FACTS = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'more-boards.j
   features: { boards: Record<string, { images: Array<{ file: string; sha256: string; size: number }>; features: Record<string, { built: boolean; default?: string }> }> };
 };
 const ON = [{ feature: 'more-boards', boards: 'all', on: true }];
-const gateOf = (features: unknown[]) => featureGate({ features: { features } }, '0.6.0');
+const gateOf = (features: unknown[]) => featureGate({ features: { features } }, '0.5.3');
 const SECTOR = 512;
 const rock = woaBoard('rock-5b')!, pi = woaBoard('orangepi-5')!, itx = woaBoard('itx-3588j')!;
 
