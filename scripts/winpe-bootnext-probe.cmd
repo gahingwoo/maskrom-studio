@@ -41,7 +41,6 @@ copy X:\Windows\System32\en-US\bootstr.dll.mui W:\Windows\System32\en-US\ >> %LO
 copy X:\Windows\System32\en-US\winload.efi.mui W:\Windows\System32\en-US\ >> %LOG% 2>&1
 rem The board's other Windows: its boot files and its entry in the firmware.
 bcdboot W:\Windows /s O: /f UEFI >> %LOG% 2>&1
-call :look with the other Windows
 > X:\dp.txt echo select volume O
 >> X:\dp.txt echo remove letter=O
 diskpart /s X:\dp.txt
@@ -56,11 +55,7 @@ xcopy %STAGE%\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> %LOG% 2>&1
 rd /s /q %STAGE%\EFI
 fsutil volume dismount S: >> %LOG% 2>&1
 ren S:\EFI.new EFI >> %LOG% 2>&1
-call :look after the boot files
-rem What bcdedit makes of it, and a partition that is none of a Windows.
-echo ===== bcdedit>> %LOG%
-bcdedit /sysstore S: >> %LOG% 2>&1
-call :look with bcdedit after /sysstore
+rem No bcdedit without /store here: it writes the other Windows' entry anew. A partition that is none of a Windows first.
 echo ===== not an EFI partition>> %LOG%
 %STAGE%\woa-next.exe W: >> %LOG% 2>&1 && echo WRONG: it said yes>> %LOG%
 echo ===== step 5b>> %LOG%
@@ -71,10 +66,6 @@ fsutil volume dismount S: >nul 2>&1
 :over
 echo step 4 begins>> %~2\woa-early.log
 wpeutil shutdown
-exit /b 0
-:look
-echo ===== %*>> %LOG%
-bcdedit /enum firmware >> %LOG% 2>&1
 exit /b 0
 :letter
 > X:\dp.txt echo select disk %1
