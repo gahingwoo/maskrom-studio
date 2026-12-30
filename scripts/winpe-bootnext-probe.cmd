@@ -18,8 +18,13 @@ for %%n in (1 0) do if not defined P (
 if not defined P goto :over
 set LOG=X:\probe.txt
 set STAGE=%~2
-rem The new Windows, as far as bcdboot looks at it: the second partition has a letter by itself.
-for %%d in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%d:\w.tag subst W: %%d:\
+rem The new Windows, as far as bcdboot looks at it: the second partition, as W: like the install's.
+for %%d in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%d:\w.tag (
+  > X:\dp.txt echo select volume %%d
+  >> X:\dp.txt echo remove letter=%%d
+  >> X:\dp.txt echo assign letter=W
+  diskpart /s X:\dp.txt
+)
 mkdir "W:\ProgramData\Maskrom Studio"
 xcopy X:\Windows\Boot W:\Windows\Boot\ /e /i /h /k /q /y >nul 2>&1
 xcopy X:\Windows\System32\Boot W:\Windows\System32\Boot\ /e /i /h /k /q /y >nul 2>&1
