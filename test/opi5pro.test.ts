@@ -195,7 +195,7 @@ describe('Windows on the Orange Pi 5 Pro', () => {
     expect(packageRow(m, 'opi5pro').row).toBe('tspi4m');
     for (const n of [22631, 26100, 26200]) {
       // This older package has the video decoder and the USB 2.0 port for other boards only.
-      expect(boardDrivers(m, 'opi5pro', n).map((d) => d.dir).sort(), String(n)).toEqual(board.driversFrom!.dirs.filter((x) => ![n < 26100 ? 'rknpumcdm' : 'rknpu-kmdf', 'vdpu383', 'rkcp0d20-ehci'].includes(x)).sort());
+      expect(boardDrivers(m, 'opi5pro', n).map((d) => d.dir).sort(), String(n)).toEqual(board.driversFrom!.dirs!.filter((x) => ![n < 26100 ? 'rknpumcdm' : 'rknpu-kmdf', 'vdpu383', 'rkcp0d20-ehci'].includes(x)).sort());
       expect(optionalDrivers(m, 'opi5pro', n)).toEqual([]);
     }
     for (const r of requiredDrivers('opi5pro')) expect(board.driversFrom!.dirs).toContain(r);

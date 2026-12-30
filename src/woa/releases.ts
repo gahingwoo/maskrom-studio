@@ -197,7 +197,7 @@ export function toolsRelease(rel: GithubRelease, sums: Map<string, string>): Rel
 export const WINPE_ASSET = /^woa-(rockchip|rk3576)-winpe-.*\.img\.xz$/;
 
 /** The RK3588 installer's (its tools/woa-deploy/rk3588/make-image.sh). */
-export const RK3588_WINPE_ASSET = /^(woa-)?(rockchip-)?rk3588-(installer|winpe)(-.*)?\.img\.xz$/;
+export const RK3588_WINPE_ASSET = /^(woa-)?rk3588-installer(-.*)?\.img\.xz$/;
 
 export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): WinpeRelease {
   const name = rel.assets.map((a) => a.name).find((n) => WINPE_ASSET.test(n));

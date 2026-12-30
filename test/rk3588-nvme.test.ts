@@ -69,8 +69,7 @@ describe('which WinPE', () => {
   });
   it('is found in a release by its name, and its absence is no problem', () => {
     const rel = (names: string[]) => winpeRelease({ tag_name: '1', assets: names.map((name) => ({ name, size: 5, browser_download_url: 'u', digest: `sha256:${'a'.repeat(64)}` })) }, new Map());
-    expect(rel(['woa-rockchip-winpe-1.img.xz', 'rk3588-installer.img.xz']).rk3588?.file).toBe('rk3588-installer.img.xz');
-    expect(rel(['woa-rockchip-winpe-1.img.xz', 'woa-rockchip-rk3588-installer-1.0.img.xz']).rk3588?.file).toBe('woa-rockchip-rk3588-installer-1.0.img.xz');
+    expect(rel(['woa-rockchip-winpe-1.img.xz', 'woa-rk3588-installer-1.img.xz']).rk3588?.file).toBe('woa-rk3588-installer-1.img.xz');
     const none = rel(['woa-rockchip-winpe-1.img.xz']);
     expect([none.rk3588, none.problems]).toEqual([null, []]);
   });
