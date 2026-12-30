@@ -164,12 +164,12 @@ function Get-OwnPartition {
     $p = ''
     $c = [WoaVars]::Get('BootCurrent')
     if ($c) { $e = Read-Entry ([BitConverter]::ToUInt16($c, 0)); if ($e -and $e.File -like '*\bootmgfw.efi') { $p = $e.Partition } }
-    if (-not $p) {
+    if ($p) { $p = $p.Trim('{}').ToLowerInvariant(); Set-Value 'Partition' $p }
+    else {
         $n = (Get-Partition -DriveLetter $env:SystemDrive[0]).DiskNumber
         $p = [string](Get-Partition -DiskNumber $n | Where-Object { $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' } | Select-Object -First 1).Guid
     }
     $p = $p.Trim('{}').ToLowerInvariant()
-    if ($p) { Set-Value 'Partition' $p }
     return $p
 }
 

@@ -133,6 +133,7 @@ describe.skipIf(process.platform !== 'win32' || !process.env.CI)('woa-bootnext.p
     const dir = join(process.env.SystemDrive + '\\', 'woa-vars'), self = join(process.env.WINDIR!, 'Setup', 'Scripts', BOOTNEXT_FILE), log = join(process.env.WINDIR!, 'Logs', 'woa-bootnext.log');
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); mkdirSync(join(process.env.WINDIR!, 'Setup', 'Scripts'), { recursive: true }); rmSync(log, { force: true });
     const a = ps.indexOf('Add-Type -TypeDefinition'), z = ps.indexOf("'@", a) + 2, f = ps.indexOf('function Test-Finished {'), g = ps.indexOf('\n}\n', f) + 3;
+    spawnSync('reg.exe', ['delete', 'HKLM\\SOFTWARE\\Maskrom Studio\\BootNext', '/f', '/reg:64']);
     writeFileSync(self, `${ps.slice(0, a)}Add-Type -TypeDefinition @'
 using System.IO;
 public static class WoaVars {
