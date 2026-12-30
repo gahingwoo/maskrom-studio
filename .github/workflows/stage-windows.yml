@@ -14,6 +14,7 @@ on:
       - src/woa/winpe-image.ts
       - src/woa/firstboot/**
       - src/woa/boot-next.ts
+      - src/woa/next-start/**
       - src/woa/selftest.ts
       - scripts/stage-*
       - .github/workflows/stage-windows.yml
