@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A run of woa-rockchip's drivers.yml with the installer, until a release has it.
-  INSTALLER_RUN: '52663867528'
+  # The woa-rockchip release with the installer.
+  INSTALLER: '0.9.5'
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -74,7 +74,7 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 imagemagick mtools p7zip-full gdisk dosfstools qemu-utils >/dev/null
           qemu-system-aarch64 --version | head -1
-          gh run download "$INSTALLER_RUN" -R gahingwoo/woa-rockchip -n rk3588-installer-img -D pe
+          gh release download "$INSTALLER" -R gahingwoo/woa-rockchip -p 'woa-rk3588-installer-*.img.xz' -p SHA256SUMS.txt -D pe && (cd pe && sha256sum -c --ignore-missing SHA256SUMS.txt)
           xz -dc pe/*.img.xz | head -c 900000000 > pe.img || true
           mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
           SCRIPTS=${{ matrix.which == 'now' && 's' || 's/probe' }} node winpe-start.cjs pe.img boot.wim - out
