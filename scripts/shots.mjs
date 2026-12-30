@@ -446,7 +446,7 @@ for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) {
 // The group "More boards", folded and open, in both modes, with the tasks of a board of it and the page for the card.
 const more = { WOA_IMAGER_FAKE_FEATURES: JSON.stringify({ features: [{ feature: 'more-boards', boards: 'all', on: true }] }),
   WOA_IMAGER_FAKE_DRIVES: JSON.stringify([{ device: '/dev/sdy', description: 'Generic Card Reader', size: 32e9, mountpoints: [], kind: 'sd', internal: null, warning: null, disabled: null }]) };
-for (const [w, h, tag] of [[1100, 780, 'more-d'], [720, 640, 'more-m'], [400, 700, 'more-s']]) for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) for (const mode of ['simple', 'advanced']) {
+for (const [w, h, tag] of [[1100, 780, 'more-d'], [720, 640, 'more-m']]) for (const theme of ['light', 'dark']) for (const lang of ['en', 'zh-CN']) for (const mode of ['simple', 'advanced']) {
   await session(`${tag}-${mode}`, w, h, theme, { ...base, ...more, WOA_IMAGER_UI_MODE: mode }, async (page, shot) => {
     const s = mode === 'simple' ? 's-' : '';
     await page.evaluate(() => localStorage.removeItem('more-boards'));

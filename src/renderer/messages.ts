@@ -787,7 +787,7 @@ export const MESSAGES: Dict = {
   'review.drive.choose': d('Choose the SD card or USB drive below.', '请在下面选择 SD 卡或 U 盘。'),
   'review.drive.written.armbian': d('The whole decompressed image, from the start of the drive.', '从磁盘开头写入整个解压后的映像。'),
   'review.drive.written.factory': d('Its partition table at the card\'s size, its boot loader and its partitions where parameter.txt puts them.', '按卡的大小写入分区表、引导程序，以及 parameter.txt 里的各个分区。'),
-  'review.drive.written.uefi': d('{project} {tag}, {file}, from the start of the drive', '{project} {tag}，{file}，从磁盘开头写入'),
+  'review.drive.written.uefi': d('edk2-rk3576 {tag}, {file}, from the start of the drive', 'edk2-rk3576 {tag}，{file}，从磁盘开头写入'),
   'ask.drive.title': d('Erase the drive?', '清除这块磁盘？'),
   'ask.drive.text': d('Everything on {drive} is replaced by the image.', '{drive} 上的全部内容都会被映像替换。'),
   'run.drive.armbian': d('Writing Armbian to the drive', '正在把 Armbian 写入磁盘'),

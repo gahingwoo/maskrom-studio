@@ -32,6 +32,7 @@ export const MORE_BOARD_MESSAGES: Dict = {
   'task.more': d('The app writes the UEFI firmware of the {board}. What comes after it is on GitHub:', '应用可以写入 {board} 的 UEFI 固件。之后的步骤请看 GitHub：'),
   'more.windows': d('Install Windows and the drivers', '安装 Windows 和驱动'),
   'more.windows.url': d('https://github.com/gahingwoo/woa-rockchip/blob/main/README.md#which-boards', 'https://github.com/gahingwoo/woa-rockchip/blob/main/README.zh-CN.md#支持哪些板子'),
+  'review.drive.written.more': d('{project} {tag}, {file}, from the start of the drive', '{project} {tag}，{file}，从磁盘开头写入'),
   's.ready.drive.card.uefi': d('Put the SD card for the firmware in a card reader of this computer. Everything on it is erased.', '把用来写固件的 SD 卡插到这台电脑的读卡器里。卡上的内容会全部清除。'),
   'sd.boot.flash-empty.title': d('When the {board} starts the card', '{board} 什么时候从卡启动'),
   'sd.boot.flash-empty.uefi': d('The {board} starts the card only while there is no boot loader on its eMMC or in its SPI flash: these come first.', '{board} 只有在 eMMC 和 SPI 闪存里都没有引导程序时才会从这张卡启动：它们排在卡前面。'),

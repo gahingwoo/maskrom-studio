@@ -24,7 +24,8 @@ interface PageOf { name: string; title?: string; lead?: (J: JobView, t: Say) => 
 
 /** The choices of a page that has several steps, in one form. */
 const Choices = ({ amount }: StepProps) => <Controls><FileStep amount={amount} /><OptionsStep amount={amount} /></Controls>;
-const More = () => <Content component="p" className="muted">{useI18n().t('s.more')}</Content>;
+/** Not for a board of the group "More boards": Advanced mode has nothing more for it. */
+const More = () => { const { t } = useI18n(), { j } = useJobView(); return j.facts.board?.more ? null : <Content component="p" className="muted">{t('s.more')}</Content>; };
 /** The UEFI settings of a firmware write have no page of their own. */
 const WriteSettings = () => { const { c } = useJobView(); return c.task === 'uefi' || c.task === 'uefi-keep' ? <UefiSettings /> : null; };
 /** Reading or changing the storage as a USB drive belongs to the task. */

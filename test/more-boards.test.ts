@@ -222,6 +222,7 @@ describe('the page', () => {
     const name = mode === 'simple' ? 's-task' : 'task';
     await p.until(() => p.$(`#${name}-uefi`), 'the tasks');
     expect([...p.doc.querySelectorAll('main input[type=radio]')].map((x) => x.id)).toEqual([`${name}-uefi`, `${name}-uefi-keep`, `${name}-uefi-sd`]);
+    expect(p.text()).not.toContain('More choices are in Advanced mode');
     expect(p.$<HTMLAnchorElement>('#task-more-windows')!.href).toContain('github.com/gahingwoo/woa-rockchip');
     await p.click([...p.doc.querySelectorAll('.pf-v6-c-wizard__footer button')].find((x) => x.textContent === 'Back')!);
     await p.until(() => toggle(p)?.getAttribute('aria-expanded') === 'true', 'the group, open');

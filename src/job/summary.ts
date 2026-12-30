@@ -222,7 +222,8 @@ export function fullSummary(c: Choices, w: World, f: Facts): Row[] {
       [m('ud.happens'), happens(c.driveChanges)], [written, m('ud.fw.maybe')], [checked, m('ud.checked')], [then, m('s.after.usb-drive')]];
     if (f.driveTask) return [
       [written, task === 'armbian' ? armbian('review.drive.written.armbian') : task === 'factory-card' ? factory('review.drive.written.factory')
-        : f.cardFirmware ? m('review.drive.written.uefi', { project: f.other?.project ?? 'edk2-rk3576', tag: f.other?.tag ?? f.firmwareTag, file: f.cardFirmware.file }) : unavailable],
+        : board.more && f.other ? m('review.drive.written.more', { project: f.other.project, tag: f.other.tag, file: f.other.file })
+          : f.cardFirmware ? m('review.drive.written.uefi', { tag: f.firmwareTag, file: f.cardFirmware.file }) : unavailable],
       ...(task === 'uefi-sd' ? featureRow : []),
       ...(f.keepOffered ? [[m('armbian.boot'), f.keep ? [m('armbian.boot.keep'), '. ', m('armbian.boot.keep.windows')] : m('armbian.boot.card')] as Row] : []),
       ...(f.keepSd ? [[m('review.hybrid.default'), m('review.keepSd.default')] as Row, [m('review.hybrid.check'), m('review.keepSd.check', { board: board.name })] as Row] : []),
