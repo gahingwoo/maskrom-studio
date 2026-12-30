@@ -88,7 +88,7 @@ export const ARMV81_VERSIONS: WindowsVersion[] = [
 ];
 
 /** 26H2, what Microsoft's own ARM64 page offers now, on the SoC it has run on. */
-const W26H2 = v(26300, 'win11', '26H2', 'less');
+const W26H2 = v(26300, 'win11', '26H2', 'tested');
 const NEWER_BY_SOC: Partial<Record<Soc, WindowsVersion[]>> = { RK3588: [W26H2] };
 const armv81Versions = (soc: Soc): WindowsVersion[] => (ARMV81_SOCS.includes(soc) ? [...ARMV81_VERSIONS, ...(NEWER_BY_SOC[soc] ?? [])] : []);
 
@@ -177,15 +177,17 @@ export const WIN10_DRIVERS = { wifi: true };
 /**
  * What to say about this version on a board with these targets (message
  * keys, in order): how Windows 10 starts from NVMe, the drivers it still
- * waits for, and that 23H2 is recommended over 24H2 and 25H2.
+ * waits for, and that 23H2 is recommended over 24H2 and 25H2. On the RK3588 it is
+ * the other way round: its USB 2.0 driver and Task Manager's NPU graph need 24H2.
  */
-export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[]): string[] {
+export function versionNotes(x: WindowsVersion | null, targets: WindowsTarget[], soc?: Soc): string[] {
   if (!x) return [];
   const out: string[] = [];
   if (x.family === 'win10') {
     if (targets.some(windowsOnNvme)) out.push('ver.note.nvme');
     if (!WIN10_DRIVERS.wifi) out.push('ver.note.wifi');
   }
+  if (soc === 'RK3588') return x.build < 26100 ? [...out, 'ver.note.rk3588'] : out;
   // 24H2 and later (only on a SoC with ARMv8.1) have their own note. By the build: the page has a copy from the main process.
   if ([...ARMV81_VERSIONS, W26H2].some((y) => y.build === x.build)) out.push('ver.note.armv81');
   return out;

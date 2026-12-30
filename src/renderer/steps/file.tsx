@@ -149,7 +149,7 @@ function WindowsFull() {
   const boot = !w || w.container !== 'iso' ? null : (['arm64', 'x64', 'x86'] as const).filter((k) => w.boot?.[k]).map((k) => t(`win.found.boot.${k}`)).join(', ') || t('win.found.boot.none');
   return (
     <>
-      {newer ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t('win.24h2.ok.text', { soc })}</Alert> : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
+      {newer ? <Alert isInline variant="info" title={t('win.24h2.ok.title', { soc })}>{t(soc === 'RK3588' ? 'win.24h2.ok.text.rk3588' : 'win.24h2.ok.text', { soc })}</Alert> : <Alert isInline variant="info" title={t('win.24h2.title')}>{t('win.24h2.text')}</Alert>}
       <Sources all />
       <WindowsFile id="win-file" />
       {w && <FactList label={t('win.found')} rows={[

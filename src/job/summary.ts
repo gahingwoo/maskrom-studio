@@ -174,7 +174,7 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
     [m('review.target'), m(`review.target.${dest}.${f.method}`)],
     ...(f.hybrid ? [[m('review.armbian'), f.hybridImage?.local ? f.hybridImage.file : f.hybridImage ? m('review.armbian.value', { what: imageWords(f.hybridImage), version: f.hybridImage.version, kernel: f.hybridImage.kernel }) : notChosen] as Row,
       ...localRow(f), [m('review.hybrid.default'), defaultSystem(c, f)] as Row] : []),
-    ...(f.staged ? [[m('layout.label'), f.diskBytes ? join(layoutRows(f).map(([k, v]) => [k, ': ', v]), '; ') : m('layout.preview.later')] as Row] : []),
+    ...(f.staged ? [[m('layout.label'), f.diskBytes ? join(layoutRows(f).map(([k, v]) => [k, ': ', v]), '; ') : m(f.dest === 'board-nvme' ? 'layout.preview.board' : 'layout.preview.later')] as Row] : []),
     ...(f.freshPossible ? [[m('review.fresh'), f.fresh ? m('review.fresh.on', { tag: f.firmwareTag, file: f.firmware?.file ?? '' }) : m('review.fresh.off')] as Row] : []),
     ...(f.fresh ? [[m('review.fresh.settings'), [m(f.freshKeep ? 'review.fresh.settings.keep' : 'review.fresh.settings.reset'), ...(f.hybrid && f.settingsWritten ? [' ', m('review.fresh.settings.boot')] : [])]] as Row] : []),
     [m('review.erased'), erasedExactly(c, w, f)!],

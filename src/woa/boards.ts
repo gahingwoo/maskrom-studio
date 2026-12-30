@@ -65,7 +65,8 @@ export interface WoaBoard {
   soc: 'RK3576' | 'RK3566' | 'RK3588';
   /**
    * The board's driver package has an NPU driver (woa-rockchip rknpu): what Charsiu Desktop runs on.
-   * False on the TaishanPi 1M: the RK3566 has no NPU driver, so Charsiu Desktop is not offered there.
+   * False on the TaishanPi 1M: the RK3566 has no NPU driver, so Charsiu Desktop is not offered there. On an RK3588 it
+   * needs Windows 11 24H2 (job/facts.ts charsiuTooOld).
    */
   npu: boolean;
   /** The SoC's MaskROM USB product ID (vendor 0x2207). */
@@ -395,8 +396,8 @@ export const WOA_BOARDS: WoaBoard[] = [
     // need a fork release with the image (App.tsx otherFw); the first, v1.1-tspi4m.1, is a pre-release, which
     // otherUefiRelease takes as it takes any release that is not a draft.
     id: 'tspi4m', name: 'JLCLab (LCKFB) TaishanPi 4M', webflash: null, firmwareStorage: null,
-    // npu false: the package has the NPU driver (rknpu, rknpumcdm), but Charsiu Desktop has not run on the RK3588.
-    soc: 'RK3588', npu: false, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
+    // The NPU: rknpumcdm from 24H2, which Charsiu Desktop runs on; rknpu-kmdf before it.
+    soc: 'RK3588', npu: true, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
     maskrom: {
       steps: [
         'Power the board and connect its USB-C port marked OTG to this computer.',
@@ -455,7 +456,7 @@ export const WOA_BOARDS: WoaBoard[] = [
     // The BootROM does not start an NVMe drive, and the firmware keeps the M.2 slot off by default (it shares a
     // PHY with a USB 3.0 port), so the NVMe drive is not a target.
     id: 'opi5pro', name: 'Orange Pi 5 Pro', webflash: null, firmwareStorage: null,
-    soc: 'RK3588', npu: false, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
+    soc: 'RK3588', npu: true, maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
     maskrom: {
       steps: [
         'Take the TF card out and unplug the board from power. The eMMC module stays in its socket.',
@@ -525,7 +526,7 @@ export const OTHER_BOARDS: WoaBoard[] = [
 const moreBoard = (x: MoreBoard): WoaBoard => {
   const c = CHIPS[x.chip];
   return {
-    id: x.id as BoardId, name: x.name, soc: c.soc, maskromPid: c.maskromPid, loader: c.loader, more: x, npu: false, webflash: null, firmwareStorage: null, firmwareAsset: null,
+    id: x.id as BoardId, name: x.name, soc: c.soc, maskromPid: c.maskromPid, loader: c.loader, more: x, npu: x.npu, webflash: null, firmwareStorage: null, firmwareAsset: null,
     maskrom: {
       steps: [
         'With the power off, take the SD card out and connect the USB port the board is flashed through to this computer. The maker\'s page says which one it is.',

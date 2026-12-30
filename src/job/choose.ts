@@ -83,7 +83,9 @@ export function proEdition<E extends { name: string; editionId?: string }>(list:
 export function pickWindows(c: Choices, windows: WindowsChoice): Choices {
   const can = windows.editions.filter((e) => !e.refuse);
   const tested = can.filter((e) => e.version?.tested === 'tested');
-  const list = tested.length ? tested : can;
+  // The RK3588 is better off with 24H2 and later (windows-version.ts versionNotes).
+  const newer = windows.soc === 'RK3588' ? can.filter((e) => (e.build ?? 0) >= 26100) : [];
+  const list = newer.length ? newer : tested.length ? tested : can;
   return { ...c, windows, edition: (proEdition(list) ?? list[0])?.index ?? null, understood: false };
 }
 

@@ -144,7 +144,8 @@ export function facts(c: Choices, w: World) {
   const custom = staged && c.layout === 'custom' && !hybridEmmc && dest !== 'board-nvme';
   const layout: LayoutChoice | null = custom
     ? { windowsBytes: typedBytes(c.winGb), rest: c.rest, dataLabel: c.dataLabel, linuxReserveBytes: c.linuxGb.trim() === '' ? 0 : typedBytes(c.linuxGb) } : null;
-  const diskBytes = dest === 'emmc' ? board?.emmc?.bytes ?? null : w.drives.find((x) => x.device === c.disk)?.size ?? null;
+  // The drive in the board has a size only the board knows; the one chosen here is the card.
+  const diskBytes = dest === 'emmc' ? board?.emmc?.bytes ?? null : dest === 'board-nvme' ? null : w.drives.find((x) => x.device === c.disk)?.size ?? null;
   const freeBytes = diskBytes ? freeBytesOf(diskBytes, dest === 'emmc') : null;
   const layoutNaN = !!layout && (Number.isNaN(layout.windowsBytes!) || Number.isNaN(layout.linuxReserveBytes));
   const layoutPlan = layout && !layoutNaN && freeBytes ? planLayout(freeBytes, layout) : null;
@@ -167,7 +168,9 @@ export function facts(c: Choices, w: World) {
   const noPackage = !!releases?.driversNeeded && !packageThere;
   const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
   const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576') && board?.tools !== false;
-  const charsiuThere = !!releases?.charsiu && !!board?.npu;
+  /** On the RK3588 it runs on the NPU driver for 24H2 and later. */
+  const charsiuTooOld = board?.soc === 'RK3588' && board.npu && !!edition?.build && edition.build < 26100;
+  const charsiuThere = !!releases?.charsiu && !!board?.npu && !charsiuTooOld;
   const skipSetup = c.skipSetup && advanced;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
 
@@ -202,7 +205,7 @@ export function facts(c: Choices, w: World) {
     driverList, driverAuto, driverTag, driverRelease, packageThere, noPackage,
     driverNotice: win10Notice(driverRelease, edition?.build, c.board),
     driversOffered, optionalDrivers: c.optionalDrivers.filter((d) => driversOffered.some((x) => x.dir === d)),
-    toolsThere, tools: c.tools && toolsThere, charsiuThere, charsiu: c.charsiu && charsiuThere,
+    toolsThere, tools: c.tools && toolsThere, charsiuThere, charsiuTooOld, charsiu: c.charsiu && charsiuThere,
     ehciAsked, ehci: ehciAsked && c.ehci,
     skipSetup, accountWrong: skipSetup ? accountProblem(c.account) : null, passwordsDiffer: skipSetup && c.account.password !== c.password2, sshKeyWrong: c.ssh ? sshKeyProblem(c.sshKey) : null,
     /** The MaskROM function of the job, in part or whole; null: the board is not needed. */

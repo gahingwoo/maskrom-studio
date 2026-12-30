@@ -36,13 +36,24 @@ const wholeGB = (n: number) => `${Math.floor(n / GiB)} GB`;
 export function OptionsStep({ amount }: StepProps) {
   const { c, j: { facts: f }, change } = useJobView();
   if (c.task === 'windows') return amount === 'basic' ? <><BothShort /><ExtrasShort /></> : (
-    <Controls className="setup-form"><FirstStart /><Updates /><Ssh /><FreshFirmware /><BothFull /><Layout /><Drivers /><Tools /><Trim /></Controls>
+    <Controls className="setup-form"><Target /><FirstStart /><Updates /><Ssh /><FreshFirmware /><BothFull /><Layout /><Drivers /><Tools /><Trim /></Controls>
   );
   if (c.task === 'armbian') return amount === 'basic' ? <ArmbianStarts /> : <Controls><ArmbianStarts />{f.keep && <FreshFirmware />}</Controls>;
   if (c.task === 'usb-drive') return <DriveChoice changes={c.driveChanges} onChanges={(driveChanges) => change({ driveChanges })} />;
   if (amount === 'basic') return null;
   if (c.task === 'upgrade') return <Controls><KeepSettings /><UefiSettings /></Controls>;
   return null;
+}
+
+/** Where Windows goes: this page is the last one before the drive or the board is erased. */
+function Target() {
+  const { t } = useI18n();
+  const { c, w, j: { facts: f } } = useJobView(), drive = c.dest === 'emmc' ? null : w.drives.find((x) => x.device === c.disk);
+  return (
+    <Alert isInline variant="info" id="setup-target" title={t('setup.target', { where: t(`s.where.${c.dest}`) })}>
+      {drive ? `${drive.description} (${GB(drive.size)}), ${drive.device}. ` : ''}{t(f.places.length > 1 ? 'setup.target.change' : 'setup.target.erased')}
+    </Alert>
+  );
 }
 
 // --- Armbian beside Windows --------------------------------------------------------
@@ -268,7 +279,7 @@ function FirstStart() {
           <FormGroup label={t('setup.timezone')} fieldId="acc-timeZone"><Picker id="acc-timeZone" value={a.timeZone} choices={zones} none={t('setup.timezone.none')} {...pick} showDetail={false} onChange={(v) => set({ timeZone: v })} /></FormGroup>
           <Checkbox id="acc-auto" label={t('setup.autologon')} description={t('setup.autologon.desc')} isChecked={a.autoLogonAlways} onChange={(_e, v) => set({ autoLogonAlways: v })} />
           {(f.accountWrong || differ) && <Hint variant="error">{t(f.accountWrong ?? 'setup.password.mismatch')}</Hint>}
-          <Content component="p" className="muted">{t('setup.secret')}</Content>
+          <Content component="p" className="muted">{t(c.dest === 'emmc' ? 'setup.secret' : 'setup.secret.drive')}</Content>
         </>
       )}
     </>
@@ -338,7 +349,7 @@ function Layout() {
           </FormGroup>
         </>
       )}
-      <FormGroup fieldId="layout-preview" label={f.diskBytes ? t(c.dest === 'emmc' ? 'layout.preview.emmc' : 'layout.preview.drive', { size: GB(f.diskBytes) }) : t('layout.preview.later')}>
+      <FormGroup fieldId="layout-preview" label={f.diskBytes ? t(c.dest === 'emmc' ? 'layout.preview.emmc' : 'layout.preview.drive', { size: GB(f.diskBytes) }) : t(c.dest === 'board-nvme' ? 'layout.preview.board' : 'layout.preview.later')}>
         {f.diskBytes && <FactList wide label={t('layout.label')} rows={layoutRows(f).map(([k, v]) => [say(k), say(v)])} />}
       </FormGroup>
     </FormSection>
@@ -418,7 +429,7 @@ function Tools() {
       <Checkbox id="rk-tools" label={t('tools.on')} isChecked={f.tools} isDisabled={!f.toolsThere} onChange={(_e, v) => change({ tools: v })}
         description={!f.toolsThere && f.releases?.winpe?.tools ? t('tools.notBoard', at) : t(f.toolsThere ? 'tools.desc' : f.releases?.winpe ? 'tools.missing' : 'list.wait')} />
       <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={f.charsiu} isDisabled={!f.charsiuThere} onChange={(_e, v) => change({ charsiu: v })}
-        description={!b.npu ? t('charsiu.noNpu', at) : x ? t('charsiu.desc', { tag: x.tag, size: formatBytes(x.size) }) : t('charsiu.missing')} />
+        description={!b.npu ? t('charsiu.noNpu', at) : f.charsiuTooOld ? t('charsiu.24h2', at) : x ? t('charsiu.desc', { tag: x.tag, size: formatBytes(x.size) }) : t('charsiu.missing')} />
     </FormGroup>
   );
 }

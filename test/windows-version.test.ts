@@ -109,7 +109,12 @@ describe('where to get Windows', () => {
 });
 
 it('says what 24H2 needs also for a version that came through the main process', () => {
-  for (const build of [26100, 26300]) expect(versionNotes(structuredClone(windowsVersion(build, 'RK3588')), ['emmc'])).toContain('ver.note.armv81');
+  for (const build of [26100, 26200]) expect(versionNotes(structuredClone(windowsVersion(build, 'RK3566')), ['emmc'], 'RK3566')).toContain('ver.note.armv81');
+});
+it('recommends 24H2 and later on the RK3588, where the USB 2.0 driver needs it', () => {
+  expect(versionNotes(windowsVersion(22631, 'RK3588'), ['emmc'], 'RK3588')).toEqual(['ver.note.rk3588']);
+  for (const build of [26100, 26200, 26300]) expect(versionNotes(windowsVersion(build, 'RK3588'), ['emmc'], 'RK3588')).toEqual([]);
+  for (const k of ['s.windows.which.rk3588', 'win.lead.rk3588', 'win.24h2.ok.text.rk3588', 'ver.note.rk3588']) for (const l of ['en', 'zh-CN'] as const) expect(MESSAGES[k][l], k).not.toMatch(/23H2 is recommended|推荐(使用)? Windows 11 23H2/);
 });
 
 describe('the edition in the installer on the board, whose console shows plain letters only', () => {

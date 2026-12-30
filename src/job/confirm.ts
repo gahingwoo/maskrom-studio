@@ -103,7 +103,7 @@ export function readRows(b: WoaBoard, r: BoardRead, f: Facts): Row[] {
 /** What this Windows still lacks on the board, as sentences. */
 export function windowsNotes(b: WoaBoard, f: Facts, targets: WindowsTarget[]): Msg[] {
   const e = f.edition;
-  return e ? versionNotes(e.version, targets).map((k) => m(k, { version: versionText(e), board: b.name, where: whereWords(f.places) })) : [];
+  return e ? versionNotes(e.version, targets, b.soc).map((k) => m(k, { version: versionText(e), board: b.name, where: whereWords(f.places) })) : [];
 }
 
 /** The storage shown to the person as a USB drive: nothing is erased, and the firmware is written only when the board's own cannot do it. */
@@ -168,7 +168,8 @@ export function question(c: Choices, w: World, f: Facts, read: BoardRead | null 
     ...(found ? [found.other ? m('s.fresh.other', { storage, other: found.other, board: board.name }) : m(found.badSettings ? 's.fresh.badSettings' : 's.fresh.none', { storage })] : []),
     ...(f.localImage?.local?.otherBoard ? [m('local.other', { file: f.localImage.file, other: f.localImage.local.otherBoard, board: board.name })] : []),
     ...(f.localImage && !f.localImage.local!.checked ? [m('local.checked.none')] : []),
-    ...(task === 'windows' ? windowsNotes(board, f, [f.dest]) : []),
+    // Which version is the better one is said where the file is chosen.
+    ...(task === 'windows' ? windowsNotes(board, f, [f.dest]).filter((x) => x.key !== 'ver.note.rk3588') : []),
     ...(task === 'windows' && f.driverNotice === 'warn' ? [m('drv.win10.warn.title', { label: driverLabel(f) })] : []),
     ...(audit?.leftOut.filter((x) => x.why === 'freezes').map((x) => m('audit.why.freezes', { what: m(x.what), detail: x.detail })) ?? []),
     ...(without.length > 2 ? [m('cf.drivers.more', { n: without.length })] : without.length ? [m('cf.drivers.missing', { list: join(without.map((x) => m(x.what)), ', ') })] : []),
