@@ -47,7 +47,7 @@ describe('the answer file', () => {
     for (const h of ['HideEULAPage', 'HideLocalAccountScreen', 'HideOnlineAccountScreens', 'HideWirelessSetupInOOBE', 'HideOEMRegistrationScreen']) expect(x).toContain(`<${h}>true</${h}>`);
     if (spawnSync('python3', ['--version']).status === 0) {
       const out = execFileSync('python3', ['-I', '-c', 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.read()); print(len(d.getElementsByTagName("component")))'], { input: x, encoding: 'utf8' });
-      expect(out.trim()).toBe('3');
+      expect(out.trim()).toBe('4');
     }
   });
   it('writes the image language when none was chosen, so all four language fields are there and no region or keyboard page shows', () => {

@@ -16,25 +16,30 @@ for %%n in (1 0) do if not defined P (
   )
 )
 if not defined P goto :over
-set LOG=S:\probe.txt
-subst W: S:\w
+set LOG=X:\probe.txt
+mkdir X:\w
+subst W: X:\w
 mkdir "W:\ProgramData\Maskrom Studio"
-mkdir S:\EFI\Microsoft\Boot
-copy X:\Windows\Boot\EFI\bootmgfw.efi S:\EFI\Microsoft\Boot\
-set B=S:\EFI\Microsoft\Boot\BCD
+mkdir S:\EFI.new\Microsoft\Boot
+copy X:\Windows\Boot\EFI\bootmgfw.efi S:\EFI.new\Microsoft\Boot\
+set B=S:\EFI.new\Microsoft\Boot\BCD
 (
   bcdedit /createstore %B%
   bcdedit /store %B% /create {bootmgr} /d "Windows Boot Manager"
   bcdedit /store %B% /set {bootmgr} device partition=S:
   bcdedit /store %B% /set {bootmgr} path \EFI\Microsoft\Boot\bootmgfw.efi
 ) >> %LOG% 2>&1
+rem As the install does it.
+fsutil volume dismount S: >> %LOG% 2>&1
+ren S:\EFI.new EFI >> %LOG% 2>&1
 set STEPS=1
 set OTHER=1
 set W_target=nvme
 set W_build=26100
 @@NEXT_START@@
 echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
-type "%FW%" > S:\entries.txt
+type "%FW%" >> %LOG%
+copy /y %LOG% S:\probe.txt
 fsutil volume dismount S: >nul 2>&1
 :over
 echo step 4 begins>> %~2\woa-early.log

@@ -111,7 +111,16 @@ set NAME=
 if not defined STEPS goto :nextdone
 if not defined OTHER goto :nextdone
 set "FW=W:\ProgramData\Maskrom Studio\firmware-entries.txt"
-bcdedit /enum firmware > "%FW%" 2>&1
+rem The store on the ESP has just been put there: a second and third try.
+set SEEN=
+for %%t in (1 2 3) do if not defined SEEN (
+  if not "%%t"=="1" (
+    type "%FW%" >> "%LOG%"
+    fsutil volume dismount S: >> "%LOG%" 2>&1
+    ping -n 4 127.0.0.1 >nul
+  )
+  bcdedit /enum firmware > "%FW%" 2>&1 && set SEEN=1
+)
 type "%FW%" >> "%LOG%"
 set FIRST=
 set CUR=

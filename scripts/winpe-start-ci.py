@@ -20,7 +20,9 @@ q = subprocess.Popen(["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu",
 time.sleep(3)
 s = socket.socket(socket.AF_UNIX); s.connect(sock); f = s.makefile("rw")
 def cmd(name, **a):
-    f.write(json.dumps({"execute": name, **({"arguments": a} if a else {})}) + "\n"); f.flush()
+    try:
+        f.write(json.dumps({"execute": name, **({"arguments": a} if a else {})}) + "\n"); f.flush()
+    except OSError: return {}  # QEMU has ended
     while True:
         line = f.readline()
         if not line: return {}  # QEMU has ended
