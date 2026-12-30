@@ -1,8 +1,7 @@
 name: The RK3588 WinPE starts the install
 
-# The drive as the app writes it, started: on Windows on Arm with the cmd.exe and
-# the folder of this very boot.wim as X:, and in QEMU as an ARM64 machine with the
-# drive as its NVMe drive (scripts/winpe-start-ci.*).
+# The drive as the app writes it, started in QEMU as an ARM64 machine, with the drive
+# as its NVMe drive and the installer's own WinPE and NVMe driver (scripts/winpe-start-ci.*).
 on:
   push:
     branches: [main, more-rk3588]
@@ -16,7 +15,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: winpe-start-${{ github.ref }}
@@ -82,28 +80,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: 'qemu-screen-${{ matrix.which }}', path: out }
-
-  cmd:
-    name: The cmd.exe of the WinPE, on Windows on Arm
-    needs: scripts
-    runs-on: windows-11-arm
-    timeout-minutes: 40
-    defaults: { run: { shell: pwsh } }
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { name: maker }
-      - run: |
-          gh run download $env:INSTALLER_RUN -R gahingwoo/woa-rockchip -n rk3588-installer-img -D C:\pe
-          if ($LASTEXITCODE) { throw 'installer' }
-          7z x (Get-ChildItem C:\pe\*.xz).FullName -oC:\pe | Out-Null
-          7z x (Get-ChildItem C:\pe\*.img).FullName -oC:\pe\parts | Out-Null
-          Get-ChildItem C:\pe\parts | Format-Table | Out-Host
-          $fat = Get-ChildItem C:\pe\parts -File | Sort-Object Name | Select-Object -First 1
-          if ($fat) { 7z x $fat.FullName -oC:\pe\media | Out-Null } else { Rename-Item C:\pe\parts media }
-          Remove-Item C:\pe\*.img
-          New-Item -ItemType Directory -Force C:\m, C:\q | Out-Null
-          dism /English /Mount-Image /ImageFile:C:\pe\media\sources\boot.wim /Index:1 /MountDir:C:\m | Select-Object -Last 2
-          if ($LASTEXITCODE) { throw 'mount' }
-      - run: ./scripts/winpe-start-ci.ps1

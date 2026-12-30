@@ -164,7 +164,7 @@ describe('the switch', () => {
   });
   it('has no package for a board of the group in a release without the chip\'s start drivers', () => {
     const on = [rule('more-boards', 'all'), rule('windows-drive', ['rock-5b'])], w = at(on);
-    const r = (boards: string[]) => ({ ...w, releases: { ...w.releases!, driversNeeded: true, driverReleases: [{ tag: '1', label: '1', kind: 'stable', commit: null, date: null, file: 'f', size: 1, ranges: [], boards }] } }) as typeof w;
+    const r = (boards: string[]) => ({ ...w, releases: { ...w.releases!, driversNeeded: true, driverReleases: [{ tag: w.releases!.winpe!.tag, label: '1', kind: 'stable', commit: null, date: null, file: 'f', size: 1, ranges: [], boards }] } }) as typeof w;
     const why = (boards: string[]) => job({ ...pickTask(pickBoard(start('advanced'), r(boards), rock.id), 'windows'), dest: 'board-nvme' }, r(boards)).missing.map((x) => x.id);
     expect(why(['all', 'tspi4m'])).toContain('drivers');
     expect(why(['all', 'tspi4m', 'rk3588-base'])).not.toContain('drivers');
