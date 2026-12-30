@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BOOTNEXT_FILE, bootNextCommand, bootNextScript } from '../src/woa/boot-next';
+import { answerFile, DEFAULT_SETUP } from '../src/woa/setup-files';
+import { firstBootScript } from '../src/woa/firstboot';
+import { tempDir } from './temp';
+
+const account = { user: 'u', password: 'p', computerName: '', locale: 'en-US', keyboard: '', timeZone: '', autoLogonAlways: false };
+const ps = bootNextScript();
+
+describe('the new Windows stays the next to start until it is set up', () => {
+  it('before the first restart Windows does by itself: the specialize pass, with and without an account', () => {
+    for (const skipSetup of [null, account, { ...account, computerName: 'BOARD' }]) {
+      const x = answerFile({ ...DEFAULT_SETUP, skipSetup });
+      const pass = /<settings pass="specialize">([\s\S]*?)<\/settings>/.exec(x)![1];
+      expect(pass).toContain('<component name="Microsoft-Windows-Deployment" processorArchitecture="arm64"');
+      expect(pass).toContain(`<Path>${bootNextCommand()}</Path>`);
+      expect(pass.includes('<ComputerName>BOARD</ComputerName>')).toBe(skipSetup?.computerName === 'BOARD');
+      expect(x.match(/pass="specialize"/g)).toHaveLength(1);
+    }
+    // Windows takes at most 259 characters there.
+    expect(bootNextCommand().length).toBeLessThan(260);
+  });
+  it('again in every start: the startup task, the first-boot steps, and before the restart they do', () => {
+    expect(ps).toContain('/sc onstart /ru SYSTEM');
+    const fb = firstBootScript();
+    expect(fb).toContain(`Join-Path $Scripts '${BOOTNEXT_FILE}'`);
+    expect(fb.indexOf("Invoke-BootNext 'Arm'")).toBeLessThan(fb.indexOf('$done = Invoke-Steps $MachineSteps'));
+    expect(fb.indexOf("    Invoke-BootNext 'Once'")).toBeLessThan(fb.indexOf("'shutdown.exe') /r"));
+  });
+  it('is ASCII, for Windows PowerShell reads it without a BOM', () => { expect(ps).toMatch(/^[\x00-\x7f]*$/); });
+});
+
+// The firmware's variables of the TaishanPi 4M on 2026-12-30, made up in memory: the script reads and writes them there.
+describe.skipIf(process.platform !== 'win32')('woa-bootnext.ps1 on Windows', () => {
+  const run = (setup: string, what: string) => {
+    const dir = tempDir('bootnext-');
+    const a = ps.indexOf('Add-Type -TypeDefinition'), z = ps.indexOf("'@", a) + 2;
+    // Its functions only: the variables come from here, and the registry of this user takes the place of the computer's.
+    const functions = ps.slice(ps.indexOf("$ErrorActionPreference = 'Stop'"), a) + ps.slice(z, ps.indexOf('$PowerShell = Join-Path'));
+    const f = join(dir, 't.ps1');
+    writeFileSync(f, `$Phase = 'Watch'
+Add-Type -TypeDefinition @'
+using System.Collections.Generic;
+public static class WoaVars {
+  public static Dictionary<string, byte[]> V = new Dictionary<string, byte[]>();
+  public static byte[] Get(string n) { byte[] b; return V.TryGetValue(n, out b) ? b : null; }
+  public static void Set(string n, byte[] d) { if (d == null) V.Remove(n); else V[n] = d; }
+}
+'@
+${functions.replace('RegistryHive]::LocalMachine', 'RegistryHive]::CurrentUser').replace("'SOFTWARE\\Maskrom Studio\\BootNext'", "'SOFTWARE\\Maskrom Studio Test\\BootNext'").replace("Join-Path $env:WINDIR 'Logs\\woa-bootnext.log'", `'${join(dir, 'log')}'`)}
+function Entry([int]$n, [string]$name, [string]$guid, [string]$file, [bool]$tag) {
+  $u = [Text.Encoding]::Unicode; $path = $u.GetBytes($file + [char]0)
+  $hd = [byte[]](4, 1, 42, 0) + [BitConverter]::GetBytes([uint32]1) + (New-Object byte[] 16) + ([guid]$guid).ToByteArray() + [byte[]](2, 2)
+  $fp = [byte[]](4, 4) + [BitConverter]::GetBytes([uint16]($path.Length + 4)) + $path
+  $dp = $hd + $fp + [byte[]](0x7f, 0xff, 4, 0)
+  $b = [BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint16]$dp.Length) + $u.GetBytes($name + [char]0) + $dp
+  if ($tag) { $b += [Text.Encoding]::ASCII.GetBytes('WINDOWS' + [char]0 + 'BCDOBJECT={9dea862c-5cdd-4e70-acc1-f32b344d4795}') }
+  [WoaVars]::Set(('Boot{0:X4}' -f $n), [byte[]]$b)
+}
+function Order([int[]]$n) { [WoaVars]::Set('BootOrder', [byte[]]($n | ForEach-Object { [BitConverter]::GetBytes([uint16]$_) })) }
+function Next { $n = [WoaVars]::Get('BootNext'); if ($n) { [BitConverter]::ToUInt16($n, 0) } else { 'none' } }
+$Mgr = '\\EFI\\Microsoft\\Boot\\bootmgfw.efi'
+$Emmc = '11111111-2222-3333-4444-555555555555'; $Nvme = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('SOFTWARE\\Maskrom Studio Test', $false)
+[WoaVars]::Set('BootCurrent', [byte[]](4, 0))
+${setup}
+try { ${what} } finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('SOFTWARE\\Maskrom Studio Test', $false) }
+`);
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' });
+    expect(r.stderr).toBe('');
+    return r.stdout.trim().split(/\r?\n/);
+  };
+  const board = `Entry 1 'Windows 11 (eMMC)' $Emmc $Mgr $true; Entry 4 'Windows 11 (NVMe)' $Nvme $Mgr $false
+Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2, 4`;
+
+  it('takes the entry of its own partition, wherever it is in the list', () => {
+    expect(run(board, 'Set-Next; Next')).toEqual(['True', '4']);
+  }, 60_000);
+  it('follows Windows, which writes its entry anew under another number', () => {
+    expect(run(board, "Set-Next; Entry 7 'Windows Boot Manager' $Nvme $Mgr $true; Order 7, 1, 2, 4; Set-Next; Next; [WoaVars]::Set('Boot0004', $null); Order 7, 1, 2; Set-Next; Next")).toEqual(['True', 'True', '7', 'True', '7']);
+  }, 60_000);
+  it('does nothing with one Windows on the board, whatever else is there', () => {
+    expect(run("Entry 4 'Windows 11' $Nvme $Mgr $true; Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 4, 2", 'Set-Next; Next')).toEqual(['False', 'none']);
+  }, 60_000);
+  it('takes back only its own at the end', () => {
+    expect(run(board, "[void](Set-Next); Stop-Watching 'x'; Next; [WoaVars]::Set('BootNext', [byte[]](2, 0)); Stop-Watching 'x'; Next")).toEqual(['none', '2']);
+  }, 60_000);
+  it('its firmware calls compile, and it ends well where there is no such firmware', () => {
+    const f = join(tempDir('bootnext-'), BOOTNEXT_FILE);
+    writeFileSync(f, ps);
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' });
+    expect([r.status, r.stderr]).toEqual([0, '']);
+  }, 60_000);
+});

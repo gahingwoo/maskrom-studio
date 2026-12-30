@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ISSUES_URL, KNOWN_NO_DRIVER, SELFTEST_FILE, selfTestScript } from '../src/woa/selftest';
 import { WOA_BOARDS } from '../src/woa/boards';
@@ -17,9 +17,9 @@ describe('first-desktop self-test', () => {
   });
 
   it('checks what was decided', () => {
-    expect(ps).toContain("'WDDM 2.0'");
+    // The GPU's driver model and clock, a sound output and a network are for the report only: no number to be wrong about.
     expect(ps).toContain('GpuClkHz');
-    expect(ps).toContain('594000000');
+    expect(ps).not.toMatch(/expected WDDM|594|Finding \(T 'GPU|Finding \(T 'Network|Finding \(T 'Sound/);
     expect(ps).toContain('-Class AudioEndpoint');
     expect(ps).toContain('Resolve-DnsName');
     expect(ps).toContain('WriteThrough');
@@ -49,7 +49,7 @@ describe('first-desktop self-test', () => {
     // In the script: the table with the SMBIOS names, and the code 28 condition.
     expect(ps).toContain("@{ Boards = @(); Id = 'SD\\VID_02D0&PID_*&FN_[23]'; MinBuild = 0;");
     expect(ps).toContain("@{ Boards = @(); Id = 'USB\\VID_2C7C&PID_0125*'; MinBuild = 0;");
-    expect(ps).toMatch(/if \(\[int\]\$d\.ConfigManagerErrorCode -eq 28\) \{\s*\$k = \$noDriver/);
+    expect(ps).toMatch(/if \(\$code -eq 28\) \{\s*\$k = \$noDriver/);
     expect(ps).toContain("'Known, no action needed:'");
     for (const k of KNOWN_NO_DRIVER) for (const b of k.boards ?? []) expect(WOA_BOARDS.some((x) => x.id === b)).toBe(true);
   });
@@ -123,5 +123,56 @@ describe('first-desktop self-test', () => {
     writeFileSync(f, ps);
     const r = spawnSync('pwsh', ['-NoProfile', '-Command', `$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e) | Out-Null; $e.Count`], { encoding: 'utf8' });
     expect(r.stdout.trim()).toBe('0');
+  });
+
+  // The script itself, with the cmdlets it asks replaced by this 4M's answers (pwsh on Linux, Windows PowerShell on Windows).
+  const shell = ['pwsh', 'powershell.exe'].find((x) => { const r = spawnSync(x, ['-NoProfile', '-Command', 'exit 0']); return !r.error && r.status === 0; });
+  const run = (devices: Array<[id: string, name: string, cls: string, code: number]>, o: { stamp?: string; model?: string; nics?: number; audio?: boolean } = {}) => {
+    const dir = tempDir('selftest-run-');
+    mkdirSync(join(dir, 'data', 'Maskrom Studio'), { recursive: true });
+    mkdirSync(join(dir, 'win'), { recursive: true });
+    writeFileSync(join(dir, 'data', 'Maskrom Studio', 'rk3576-drivers-VERSION.txt'), o.stamp ?? 'board=tspi4m\r\nleft_out=ACPI\\RKCP0580|Video encoder|optional\r\n');
+    writeFileSync(join(dir, 'win', 's.ps1'), ps);
+    const q = (x: string) => `'${x}'`;
+    writeFileSync(join(dir, 'run.ps1'), `
+$env:ProgramData = ${q(join(dir, 'data'))}; $env:WINDIR = ${q(join(dir, 'win'))}; $env:TEMP = ${q(dir)}
+function global:Get-CimInstance { [pscustomobject]@{ Model = 'JLCLab TaishanPi 4M'; BuildNumber = '26100'; Caption = 'Windows 11'; Version = '10.0.26100'; SMBIOSBIOSVersion = 'v1' } }
+function global:Get-PnpDevice { param([switch]$PresentOnly, $Class, $ErrorAction)
+  if ($Class -eq 'Display') { return [pscustomobject]@{ FriendlyName = 'Mali-G610'; InstanceId = 'ACPI\\RKCP7410\\0'; Status = 'OK' } }
+  if ($Class -eq 'AudioEndpoint') { ${o.audio === false ? 'return' : "return [pscustomobject]@{ Status = 'OK' }"} }
+  ${devices.map(([id, name, cls, code]) => `[pscustomobject]@{ InstanceId = ${q(id)}; FriendlyName = ${q(name)}; Class = ${q(cls)}; ConfigManagerErrorCode = ${code}; Status = ${q(code ? 'Error' : 'OK')} }`).join('\n  ')} }
+function global:Get-NetAdapter { ${Array.from({ length: o.nics ?? 1 }, () => "[pscustomobject]@{ Status = 'Disconnected' }").join('; ')} }
+function global:Get-Partition { throw 'none' }
+function global:Start-Process { Set-Content -Path (Join-Path $env:TEMP 'woa-dxdiag.txt') -Value '  Driver Model: ${o.model ?? 'WDDM 2.4'}'
+  $p = [pscustomobject]@{ Id = 0 }; $p | Add-Member ScriptMethod WaitForExit { $true }; $p }
+& ${q(join(dir, 'win', 's.ps1'))} -Console
+`);
+    const r = spawnSync(shell!, ['-NoProfile', ...(process.platform === 'win32' ? ['-ExecutionPolicy', 'Bypass'] : []), '-File', join(dir, 'run.ps1')], { encoding: 'utf8' });
+    return { text: r.stdout, verdict: r.stdout.trim().split(/\r?\n/).pop() };
+  };
+  const fine: Array<[string, string, string, number]> = [['ACPI\\RKCP7410\\0', 'Mali-G610', 'Display', 0], ['PCI\\VEN_10EC&DEV_B852&SUBSYS_1\\1', 'RTL8852BE', 'Net', 0]];
+
+  it.skipIf(!shell)('finds nothing on a TaishanPi 4M whose video encoder was not chosen', () => {
+    const r = run([...fine, ['ACPI\\RKCP0580\\0', '', '', 28]]);
+    expect(r.verdict, r.text).toBe('PASS');
+    expect(r.text).toMatch(/Video encoder \(optional\): not installed \[ACPI\\RKCP0580\]/);
+    expect(r.text).toContain('GPU: WDDM 2.4');
+  }, 120_000);
+  it.skipIf(!shell)('a board without a monitor, a network card and with a gadget plugged in has no finding either', () => {
+    expect(run([...fine, ['USB\\VID_1234&PID_5678\\SERIAL', 'Gadget', '', 28]], { audio: false, nics: 0 }).verdict).toBe('PASS');
+  }, 120_000);
+  it.skipIf(!shell)('says a real one in words, with the ID in the report', () => {
+    const r = run([['PCI\\VEN_10EC&DEV_B852&SUBSYS_1\\1', 'Network Controller', '', 28], ['ACPI\\RKCP0580\\0', 'Video encoder', 'MEDIA', 10]]);
+    expect(r.verdict, r.text).toBe('FAIL: 2 problem(s)');
+    expect(r.text).toContain('- Wi-Fi: Windows has no driver for it, so it does not work.');
+    expect(r.text).toContain('- Video encoder: its driver is installed, but it does not start.');
+    expect(r.text).toContain('code 10');
+    // Chosen for the install, so the record does not have it: without a driver it is a finding.
+    expect(run([...fine, ['ACPI\\RKCP0580\\0', '', '', 28]], { stamp: 'board=tspi4m\r\n' }).verdict).toBe('FAIL: 1 problem(s)');
+  }, 180_000);
+  it('comes last on the first desktop, and names Rockchip Tools before GitHub', () => {
+    expect(ps).toContain('else { Start-Sleep -Seconds 60; WaitForSteps }');
+    expect(ps.indexOf('$text = (T')).toBeGreaterThan(ps.indexOf('What to do first: open Rockchip Tools'));
+    expect(ps.slice(ps.indexOf('$list = ('), ps.indexOf('MessageBoxStyle\n$r ='))).not.toMatch(/\$problems|\$report/);
   });
 });

@@ -60,7 +60,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 10
+$FbVersion = 11
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -747,6 +747,12 @@ function Remove-Leftovers {
 # The one restart for the firmware
 # ---------------------------------------------------------------------------
 
+# Another Windows on this board: this one stays the next that starts until it is set up (boot-next.ts).
+function Invoke-BootNext([string]$How) {
+    $f = Join-Path $Scripts 'woa-bootnext.ps1'
+    if (Test-Path -LiteralPath $f) { [void](Invoke-Bounded $Native.ps "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$f`" -Phase $How" 60) }
+}
+
 # Windows setup is still running (SetupComplete.cmd, OOBE).
 function Test-SetupRunning {
     foreach ($v in @('SystemSetupInProgress', 'OOBEInProgress')) { if ((Get-RegValue 'HKLM\SYSTEM\Setup' $v) -eq 1) { return $true } }
@@ -790,6 +796,7 @@ function Invoke-FirmwareRestart {
     for ($i = 0; $i -lt 180 -and (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*woa-charsiu.ps1*' }); $i++) { Start-Sleep -Seconds 5 }
     Set-RegValue $MachineKey 'FirmwareRestart' (Get-Date -Format s)
     $delay = 60
+    Invoke-BootNext 'Once'
     $msg = 'Maskrom Studio: Windows restarts once so the Wi-Fi and Bluetooth drivers load the firmware just downloaded.'
     $out = & (Join-Path $Sys 'shutdown.exe') /r /t $delay /d p:4:1 /c $msg 2>&1
     if ($LASTEXITCODE -eq 0) {
@@ -821,6 +828,10 @@ $Words = @{
     failed = @('Did not work: {0}. Log: {1}', '\u6ca1\u6709\u6210\u529f\uff1a{0}\u3002\u65e5\u5fd7\uff1a{1}')
     again = @('It is tried again at the next start.', '\u4e0b\u6b21\u542f\u52a8\u65f6\u4f1a\u518d\u8bd5\u3002')
     more = @('Still running in the background: {0}.', '\u4ecd\u5728\u540e\u53f0\u8fdb\u884c\uff1a{0}\u3002')
+    others = @('This board has more than one Windows. {0}', '\u8fd9\u5757\u677f\u5b50\u4e0a\u6709\u4e0d\u6b62\u4e00\u4e2a Windows\u3002{0}')
+    byitself = @('It starts {0} by itself.', '\u5f00\u673a\u540e\u81ea\u52a8\u542f\u52a8\u7684\u662f {0}\u3002')
+    choose = @('To start another one, choose it by name in the list the firmware shows at every start{0}.', '\u8981\u542f\u52a8\u53e6\u4e00\u4e2a\uff0c\u8bf7\u5728\u6bcf\u6b21\u5f00\u673a\u65f6\u56fa\u4ef6\u663e\u793a\u7684\u5217\u8868\u91cc\u6309\u540d\u79f0\u9009\u62e9{0}\u3002')
+    thisone = @(' (this one is {0})', '\uff08\u73b0\u5728\u8fd9\u4e2a\u662f {0}\uff09')
     close = @('Close', '\u5173\u95ed')
     sep = @(', ', '\u3001')
     system = @('Windows settings', 'Windows \u8bbe\u7f6e')
@@ -867,6 +878,13 @@ function Get-StepView([bool]$UserRuns, [int]$Seconds) {
     }
     $in = @($steps | Where-Object { $_.State -eq 'done' } | ForEach-Object { Get-StepPlace $_.Name } | Where-Object { $_ })
     if ($in.Count) { $lines += (Say 'installed') -f ($in -join (Say 'sep')) }
+    $k = 'HKLM\SOFTWARE\Maskrom Studio\BootNext'
+    if (Get-RegValue $k 'Others') {
+        $own = [string](Get-RegValue $k 'Own'); $def = [string](Get-RegValue $k 'Default')
+        $which = (Say 'choose') -f $(if ($own) { (Say 'thisone') -f $own } else { '' })
+        if ($def) { $which = "$((Say 'byitself') -f $def) $which" }
+        $lines += (Say 'others') -f $which
+    }
     if ($running.Count) { $lines += (Say 'more') -f (& $names $running) }
     if ($net.Count) { $lines += (Say 'waiting') -f (& $names $net) }
     if ($bad.Count) {
@@ -978,6 +996,7 @@ function Invoke-Machine {
         Log "woa-firstboot $FbVersion, machine steps (WOW64: $Wow)"
         # Left by a power cut in the middle of a step.
         Remove-RegValue $MachineKey 'Running'
+        Invoke-BootNext 'Arm'
         $done = Invoke-Steps $MachineSteps $MachineKey (Get-MachineStepNames)
         if (-not $done -and (Wait-Desktop)) {
             # Only what waited for the desktop: a step that failed has its next try at the next start.

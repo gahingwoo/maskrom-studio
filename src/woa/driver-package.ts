@@ -245,6 +245,8 @@ export interface PackageSelection {
   optional: string[];
   /** The firmware scripts staged for the first start (FirmwareScript). */
   firmware: FirmwareScript[];
+  /** Hardware the package has a driver for that is not installed: an optional one that was not chosen, or one for another board or Windows. */
+  leftOut?: Array<{ id: string; what: string; optional: boolean }>;
   files: Array<{ path: string; data: Uint8Array }>;
 }
 
@@ -356,7 +358,15 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   if (firmware.length) {
     files.push({ path: `${FIRMWARE_DIR_STAGE}/${FIRMWARE_LIST}`, data: new TextEncoder().encode(firmware.map((f) => `${f.stage}\t${f.dir}\t${f.what}\r\n`).join('')) });
   }
-  return { version: m.version, drivers: picked, optional, firmware, files };
+  // What the package has and this install does not take, by the hardware ID it is for: not a fault of the board
+  // when Windows finds the device without a driver (selftest.ts).
+  const idsOf = (dir: string) => entries.filter((e) => e.path.startsWith(`${root}drivers/${dir}/`) && /\.inf$/i.test(e.path)).flatMap((e) => [...readInf(e.data).models.values()].flatMap((x) => [...x]));
+  const taken = new Set(picked.flatMap((d) => idsOf(d.dir)));
+  const leftOut = m.drivers.filter((d) => !picked.includes(d)).flatMap((d) => idsOf(d.dir).filter((id) => !taken.has(id))
+    .map((id) => ({ id, what: d.what.replace(/\s*[(,].*$/s, '').replace(/[^\x20-\x7e]/g, '?'), optional: offered.includes(d) })))
+    // One line per ID: the optional driver of this board before another board's.
+    .sort((a, b) => Number(b.optional) - Number(a.optional)).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  return { version: m.version, drivers: picked, optional, firmware, leftOut, files };
 }
 
 /**
@@ -436,6 +446,7 @@ export function driverStamp(o: { release: string; commit: string | null; file: s
     `windows_build=${o.build ?? 'not known'}`,
     `drivers=${o.selection.drivers.map((d) => d.dir).join(' ')}`,
     ...(o.selection.optional.length ? [`optional=${o.selection.optional.join(' ')} (asked for in Advanced mode)`] : []),
+    ...(o.selection.leftOut ?? []).map((x) => `left_out=${x.id}|${x.what}|${x.optional ? 'optional' : 'not for this board or Windows'}`),
     ...(o.selection.firmware?.length ? [`firmware_scripts=${o.selection.firmware.map((f) => `${f.script} (${f.dir}: ${f.what})`).join('; ')} (run at the first start, with a network)`] : []),
     '',
   ].join('\r\n');

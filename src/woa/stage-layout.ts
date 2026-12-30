@@ -42,6 +42,7 @@ import { emmcSizeProblem, minDiskBytes, type WindowsTarget, type WoaBoard } from
 export { MIN_DISK_BYTES, MIN_INSTALLER_BYTES, minDiskBytes, windowsOnNvme } from './boards';
 import { certsCmd, trustedCerts } from './certs';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
+import { BOOTNEXT_FILE, bootNextScript } from './boot-next';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { anyTrim, CHROME_MSI, trimCmd } from './trim';
 import { CHARSIU_SETUP_PATH, charsiuGenerated } from './charsiu-desktop';
@@ -312,6 +313,7 @@ export function planStage(o: StageInput): StagePlan {
     ...(setup.skipOobeUpdates !== false ? [{ name: OOBE_UPDATES_FILE, source: bytesSource(crlf(oobeUpdatesCmd())) }] : []),
     { name: 'SetupComplete.cmd', source: bytesSource(crlf(setupComplete(setup))) },
     { name: FIRSTBOOT_FILE, source: bytesSource(crlf(firstBootScript())) },
+    { name: BOOTNEXT_FILE, source: bytesSource(crlf(bootNextScript())) },
     { name: SELFTEST_FILE, source: bytesSource(crlf(selfTestScript({ appVersion: o.appVersion }))) },
     ...desktopScripts().map((f) => ({ name: f.name, source: bytesSource(crlf(f.text)) })),
     ...(setup.browserGpu !== false ? [{ name: BROWSER_GPU_FILE, source: bytesSource(crlf(browserGpuScript())) }] : []),

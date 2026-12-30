@@ -10,6 +10,7 @@ import { sameDriveScript, type DriveId } from '../shared/drive-id';
 import { versionIni } from '../shared/windows-version';
 import type { ByteSource } from './pieces';
 import { answerFile, AUTOLOGON_FILE, autoLogonScript, setupComplete, type SetupOptions } from './setup-files';
+import { BOOTNEXT_FILE, bootNextScript } from './boot-next';
 import { FIRSTBOOT_FILE, firstBootScript } from './firstboot';
 import { stageIni, StageError, winpeVolume, type DiskTarget } from './stage-layout';
 import { crlf, HOST_BUILD } from './stage-scripts';
@@ -85,6 +86,7 @@ export function hostBuildFiles(o: HostBuildInput): Array<{ path: string; data: U
     { path: 'host-build.ini', data: new TextEncoder().encode(stageIni(ini)) },
     { path: 'SetupComplete.cmd', data: crlf(setupComplete(o.mode === 'vhd' ? { ...o.setup, growWindows: true } : o.setup)) },
     { path: FIRSTBOOT_FILE, data: crlf(firstBootScript()) },
+    { path: BOOTNEXT_FILE, data: crlf(bootNextScript()) },
     { path: SELFTEST_FILE, data: crlf(selfTestScript({ appVersion: o.appVersion })) },
     ...desktopScripts().map((f) => ({ path: f.name, data: crlf(f.text) })),
     ...(o.setup.browserGpu !== false ? [{ path: BROWSER_GPU_FILE, data: crlf(browserGpuScript()) }] : []),

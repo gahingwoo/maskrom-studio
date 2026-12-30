@@ -54,6 +54,7 @@ import type { LayoutChoice } from './windows-layout';
 import { chromeFirstStart, type TrimOptions } from './trim';
 import { browserGpuFirstStart } from './browser-gpu';
 import { desktopToolsFirstStart, SSH_RULE } from './desktop-tools';
+import { bootNextCommand } from './boot-next';
 import { FIRSTBOOT_FILE, FIRSTBOOT_LOG, firstLogonXml, type MachineStep } from './firstboot';
 
 export const OPENSSH = {
@@ -174,16 +175,34 @@ export function encodePassword(password: string, suffix = 'Password'): string {
 
 const COMPONENT = (name: string) => `<component name="${name}" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`;
 
+/** The specialize pass: the name of the computer, and this Windows as the next one the board starts (boot-next.ts). */
+function specializeXml(computerName = ''): string {
+  return `  <settings pass="specialize">
+    ${COMPONENT('Microsoft-Windows-Deployment')}
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>${bootNextCommand()}</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+${computerName ? `    ${COMPONENT('Microsoft-Windows-Shell-Setup')}
+      <ComputerName>${xml(computerName)}</ComputerName>
+    </component>
+` : ''}  </settings>
+`;
+}
+
 /**
- * The answer file when Windows' own setup screens stay: only the
- * FirstLogonCommands that start the first-boot steps (firstboot.ts), for the
+ * The answer file when Windows' own setup screens stay: only the next start
+ * (boot-next.ts) and the FirstLogonCommands that start the first-boot steps (firstboot.ts), for the
  * account the user makes in those screens.
  */
 export function firstLogonUnattendXml(): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by Maskrom Studio. It only starts the first-boot steps; they delete this file. -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
-  <settings pass="oobeSystem">
+${specializeXml()}  <settings pass="oobeSystem">
     ${COMPONENT('Microsoft-Windows-Shell-Setup')}
 ${firstLogonXml()}    </component>
   </settings>
@@ -209,13 +228,6 @@ export function answerFile(o: SetupOptions): string {
 export function unattendXml(a: Account): string {
   const pw = encodePassword(a.password);
   const kb = a.keyboard || a.locale;
-  const specialize = a.computerName
-    ? `  <settings pass="specialize">
-    ${COMPONENT('Microsoft-Windows-Shell-Setup')}
-      <ComputerName>${xml(a.computerName)}</ComputerName>
-    </component>
-  </settings>
-` : '';
   const intl = a.locale || kb ? `    ${COMPONENT('Microsoft-Windows-International-Core')}
 ${kb ? `      <InputLocale>${xml(kb)}</InputLocale>\n` : ''}${a.locale ? `      <SystemLocale>${xml(a.locale)}</SystemLocale>
       <UILanguage>${xml(a.locale)}</UILanguage>
@@ -225,7 +237,7 @@ ${kb ? `      <InputLocale>${xml(kb)}</InputLocale>\n` : ''}${a.locale ? `      
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by Maskrom Studio. SetupComplete.cmd deletes this file when setup is done. -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
-${specialize}  <settings pass="oobeSystem">
+${specializeXml(a.computerName)}  <settings pass="oobeSystem">
 ${intl}    ${COMPONENT('Microsoft-Windows-Shell-Setup')}
       <AutoLogon>
         <Enabled>true</Enabled>
