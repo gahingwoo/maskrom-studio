@@ -132,9 +132,11 @@ export class Ntfs {
 
   private parse(b: Uint8Array): Attr[] {
     const v = view(b), out: Attr[] = [];
-    for (let at = v.getUint16(20, true); at + 24 <= b.length;) {
+    // The mark at the end has 8 bytes and may be the last in the record: a record can be full to that point.
+    for (let at = v.getUint16(20, true); at + 8 <= b.length;) {
       const type = v.getUint32(at, true);
       if (type === 0xffffffff) return out;
+      if (at + 24 > b.length) break;
       const size = v.getUint32(at + 4, true);
       if (size < 24 || size % 8 || at + size > b.length) break;
       const name = wide(b, at + v.getUint16(at + 10, true), b[at + 9]);

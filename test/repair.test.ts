@@ -68,6 +68,64 @@ describe('the volume', () => {
   });
 });
 
+/** Fills a file's record with one more attribute, so that the mark behind the last one takes the record's last 8 bytes. */
+async function fillRecord(d: ReturnType<typeof disk>, path: string) {
+  const v = await Ntfs.open(d.io.read, START, VOLUME.length);
+  const { at, bytes } = (await v.file(path))!.records[0], b = d.b.slice(at, at + bytes), x = new DataView(b.buffer);
+  const usa = x.getUint16(4, true), n = x.getUint16(6, true);
+  for (let i = 1; i < n; i++) x.setUint16(i * 512 - 2, x.getUint16(usa + i * 2, true), true);
+  let end = x.getUint16(20, true);
+  while (x.getUint32(end, true) !== 0xffffffff) end += x.getUint32(end + 4, true);
+  const size = bytes - 8 - end;
+  b.fill(0, end);
+  x.setUint32(end, 0x100, true); x.setUint32(end + 4, size, true); x.setUint16(end + 10, 24, true); x.setUint32(end + 16, size - 24, true); x.setUint16(end + 20, 24, true);
+  x.setUint32(bytes - 8, 0xffffffff, true); x.setUint32(24, bytes, true);
+  for (let i = 1; i < n; i++) { x.setUint16(usa + i * 2, x.getUint16(i * 512 - 2, true), true); x.setUint16(i * 512 - 2, x.getUint16(usa, true), true); }
+  d.b.set(b, at);
+}
+
+describe('the version of a driver', () => {
+  const STORE = 'Windows\\System32\\DriverStore\\FileRepository';
+  type Inside = { vol: Ntfs; system: { hive: Hive } };
+  it('is read from an INF whose file record is full to its last byte', async () => {
+    const d = disk();
+    await fillRecord(d, `${STORE}\\${NEW}\\maliwddm.inf`);
+    const lines: string[] = [];
+    const s = await (await BoardWindows.open(d.io, (l) => lines.push(l))).state();
+    expect(s.drivers[0].version, lines.join('\n')).toMatchObject({ folder: NEW, version: '13.23.16.746' });
+  });
+  /** A Windows with the Wi-Fi driver: five packages of the INF, one of them in use. */
+  const wifi = async (broken: string[] = []) => {
+    const lines: string[] = [], w = await BoardWindows.open(disk().io, (l) => lines.push(l)), i = w as unknown as Inside;
+    const folders = Array.from({ length: 5 }, (_x, n) => `bcmwlwifi.inf_arm64_${String(n).repeat(16)}`), key = 'ControlSet001\\Services\\bcmwlsdio';
+    i.system.hive.setValue(key, 'Start', REG_DWORD, dword(3));
+    i.system.hive.setValue(key, 'ImagePath', REG_SZ, regSz(`\\SystemRoot\\System32\\DriverStore\\FileRepository\\${folders[3]}\\bcmwlsdio.sys`));
+    i.system.hive.setValue(key, 'Owners', 7, regSz('oem21.inf\0'));
+    const list = i.vol.list.bind(i.vol), file = i.vol.file.bind(i.vol);
+    i.vol.list = async (p) => { const x = await list(p); return p === STORE ? [...x!, ...folders.map((name) => ({ name, ref: 0, folder: true, size: 0, time: 0 }))] : x; };
+    i.vol.file = async (p) => {
+      const n = folders.findIndex((f) => p === `${STORE}\\${f}\\bcmwlwifi.inf`);
+      if (n < 0 && p !== 'Windows\\INF\\oem21.inf') return file(p);
+      if (broken.includes(n < 0 ? 'oem' : folders[n])) throw new Error('an attribute');
+      const inline = new TextEncoder().encode(`; bcmwlwifi.inf\r\n${';'.repeat(5200)}\r\n[Version]\r\nDriverVer = 12/29/2026,8.45.38.${n < 0 ? 349 : n === 3 ? 349 : n}\r\n`);
+      return { name: 'bcmwlwifi.inf', ref: 0, size: inline.length, written: inline.length, inline, runs: [], packed: false, records: [], lists: [] };
+    };
+    return { folders, lines, state: async () => (await w.state()).drivers.find((x) => x.service === 'bcmwlsdio')! };
+  };
+  it('is found for a service whose INF has another name, among several packages of it', async () => {
+    const w = await wifi();
+    expect(await w.state()).toMatchObject({ id: 'wifi', version: { folder: w.folders[3], version: '8.45.38.349' }, before: { version: '8.45.38.4' } });
+  });
+  it('comes from Windows\' copy of the INF when the package cannot be read, and the log says why when neither can', async () => {
+    const all = await wifi(), w = await wifi([all.folders[3]]);
+    expect((await w.state()).version).toEqual({ folder: w.folders[3], version: '8.45.38.349', date: '2026-12-29' });
+    expect(w.lines.join('\n')).toContain(`${w.folders[3]}: an attribute`);
+    const none = await wifi([all.folders[3], 'oem']);
+    expect((await none.state()).version).toBeNull();
+    expect(none.lines.join('\n')).toMatch(/bcmwlsdio: no version\. ImagePath names bcmwlwifi\.inf_arm64_3{16}; read: .*8\.45\.38\.4.*; in the store: /);
+  });
+});
+
 describe('switching a driver off and on', () => {
   it('writes only sectors of the registry file, and comes back to the same start type', async () => {
     const d = disk();

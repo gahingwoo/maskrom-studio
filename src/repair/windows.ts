@@ -170,7 +170,8 @@ export class BoardWindows {
       const folder = h ? /FileRepository\\([^\\]+)\\/i.exec(text(h.value(this.service(s), 'ImagePath')) ?? '')?.[1] ?? null : null;
       const versions = await this.versions(s, store);
       if (!h && !versions.length) continue;
-      const version = versions.find((v) => v.folder.toLowerCase() === folder?.toLowerCase()) ?? null;
+      const version = versions.find((v) => v.folder.toLowerCase() === folder?.toLowerCase()) ?? (h && folder ? await this.versionInInf(h, s, folder) : null);
+      if (!version) this.log(`${s}: no version. ImagePath names ${folder ?? 'no folder of the driver store'}; read: ${versions.map((v) => `${v.folder} ${v.version}`).join(', ') || 'none'}; in the store: ${store.filter((f) => this.infOf(s, f.name)).map((f) => f.name).join(', ') || 'none'}.`);
       const others = version ? versions.filter((v) => v !== version && sameInf(v.folder, version.folder)) : [];
       const next = others.reduce<DriverVersion | null>((a, b) => (!a || newer(b, a) ? b : a), null);
       const off = d.id === 'graphics' ? await this.fileOff(s, versions) : false;
@@ -216,19 +217,34 @@ export class BoardWindows {
   }
 
   private async versions(service: string, store: Array<{ name: string; folder: boolean }>): Promise<DriverVersion[]> {
-    // The package need not have the service's name (bcmwlwifi.inf has bcmwlsdio): it is found by the driver file in it.
-    const infs = { bcmwlsdio: ['bcmwlwifi', 'bcmwlsdio'] }[service.toLowerCase()] ?? [service.toLowerCase()];
     const out: DriverVersion[] = [];
     for (const f of store) {
-      const inf = infs.find((i) => f.folder && f.name.toLowerCase().startsWith(`${i}.inf_`));
+      const inf = f.folder ? this.infOf(service, f.name) : null;
       if (!inf) continue;
       try {
         const file = await this.vol.file(`${STORE}\\${f.name}\\${inf}.inf`);
         const v = file && file.size < 1 << 20 ? driverVer(readText(await this.vol.read(file))) : null;
-        if (v) out.push({ folder: f.name, ...v });
+        if (v) out.push({ folder: f.name, ...v }); else this.log(`${f.name}: ${file ? `${inf}.inf (${file.size} bytes) has no DriverVer` : `there is no ${inf}.inf in it`}.`);
       } catch (e) { this.log(`${f.name}: ${(e as Error).message}`); }
     }
     return out;
+  }
+
+  /** The INF's name when this folder of the driver store is a package of the service, else null. It need not be the service's: bcmwlwifi.inf has bcmwlsdio. */
+  private infOf(service: string, folder: string): string | null {
+    const infs = { bcmwlsdio: ['bcmwlwifi', 'bcmwlsdio'] }[service.toLowerCase()] ?? [service.toLowerCase()];
+    return infs.find((i) => folder.toLowerCase().startsWith(`${i}.inf_`)) ?? null;
+  }
+
+  /** The version from Windows' other copy of the INF, Windows\\INF\\oemN.inf, when the package's own cannot be read. Only when the service names one: of several it is not known which is in use. */
+  private async versionInInf(h: Hive, service: string, folder: string): Promise<DriverVersion | null> {
+    const owners = (text(h.value(this.service(service), 'Owners')) ?? '').split('\0').filter((x) => /^oem\d+\.inf$/i.test(x));
+    if (owners.length !== 1) return null;
+    try {
+      const f = await this.vol.file(`Windows\\INF\\${owners[0]}`);
+      const v = f && f.size < 1 << 20 ? driverVer(readText(await this.vol.read(f))) : null;
+      return v ? { folder, ...v } : null;
+    } catch (e) { this.log(`${owners[0]}: ${(e as Error).message}`); return null; }
   }
 
   // --- the driver's file, when the registry cannot be changed --------------------------
