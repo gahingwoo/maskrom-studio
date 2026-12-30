@@ -24,12 +24,12 @@ async function packed(name: string, head: Uint8Array, zeros: number): Promise<st
   const path = join(work, name), p = spawn('xz', ['-T0', '-0', '-c'], { stdio: ['pipe', 'pipe', 'inherit'] });
   const out = createWriteStream(path);
   p.stdout.pipe(out);
-  const put = (b: Uint8Array) => (p.stdin.write(b) ? null : new Promise((r) => p.stdin.once('drain', r)));
+  const put = (b: Uint8Array) => (p.stdin.write(b) ? null : new Promise<void>((r) => { p.stdin.once('drain', () => r()); }));
   await put(head);
   const none = new Uint8Array(4 * MiB);
   for (let i = 0; i < zeros; i += 4) await put(none);
   p.stdin.end();
-  await new Promise((r) => out.once('close', r));
+  await new Promise<void>((r) => { out.once('close', () => r()); });
   return path;
 }
 /** The installer's image, small: 20 MiB of WINPE (its last half empty), then an empty partition. */
