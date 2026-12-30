@@ -168,7 +168,8 @@ export function facts(c: Choices, w: World) {
   const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers && !(board?.more && releases.driverReleases?.length);
   const noPackage = !!releases?.driversNeeded && !packageThere;
   const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
-  const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576') && board?.tools !== false;
+  const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576');
+  const tools = c.tools && toolsThere;
   /** On the RK3588 it runs on the NPU driver for 24H2 and later. */
   const charsiuTooOld = board?.soc === 'RK3588' && board.npu && !!edition?.build && edition.build < 26100;
   const charsiuThere = !!releases?.charsiu && !!board?.npu && !charsiuTooOld;
@@ -208,7 +209,9 @@ export function facts(c: Choices, w: World) {
     driverList, driverAuto, driverTag, driverRelease, packageThere, noPackage,
     driverNotice: win10Notice(driverRelease, edition?.build, c.board),
     driversOffered, optionalDrivers: c.optionalDrivers.filter((d) => driversOffered.some((x) => x.dir === d)),
-    toolsThere, ownNvme, tools: c.tools && toolsThere, charsiuThere, charsiuTooOld, charsiu: c.charsiu && charsiuThere,
+    toolsThere, ownNvme, tools, charsiuThere, charsiuTooOld,
+    /** It runs models with charsiu, which comes with Rockchip Tools: never without them. */
+    charsiu: c.charsiu && charsiuThere && tools,
     ehciAsked, ehci: ehciAsked && c.ehci,
     skipSetup, accountWrong: skipSetup ? accountProblem(c.account) : null, passwordsDiffer: skipSetup && c.account.password !== c.password2, sshKeyWrong: c.ssh ? sshKeyProblem(c.sshKey) : null,
     /** The MaskROM function of the job, in part or whole; null: the board is not needed. */

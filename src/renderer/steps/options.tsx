@@ -439,10 +439,10 @@ function Tools() {
   const { j: { facts: f }, change } = useJobView(), b = f.board!, at = { board: b.name, soc: b.soc }, x = f.releases?.charsiu;
   return (
     <FormGroup label={t('tools.label')} fieldId="rk-tools" role="group">
-      <Checkbox id="rk-tools" label={t('tools.on')} isChecked={f.tools} isDisabled={!f.toolsThere} onChange={(_e, v) => change({ tools: v })}
+      <Checkbox id="rk-tools" label={t('tools.on')} isChecked={f.tools} isDisabled={!f.toolsThere} onChange={(_e, v) => change({ tools: v, ...(v ? {} : { charsiu: false }) })}
         description={!f.toolsThere && f.releases?.winpe?.tools ? t('tools.notBoard', at) : t(f.toolsThere ? 'tools.desc' : f.releases?.winpe ? 'tools.missing' : 'list.wait')} />
-      <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={f.charsiu} isDisabled={!f.charsiuThere} onChange={(_e, v) => change({ charsiu: v })}
-        description={!b.npu ? t('charsiu.noNpu', at) : f.charsiuTooOld ? t('charsiu.24h2', at) : x ? t('charsiu.desc', { tag: x.tag, size: formatBytes(x.size) }) : t('charsiu.missing')} />
+      <Checkbox id="charsiu-desktop" label={t('charsiu.on')} isChecked={f.charsiu} isDisabled={!f.charsiuThere || !f.toolsThere} onChange={(_e, v) => change({ charsiu: v, ...(v ? { tools: true } : {}) })}
+        description={!b.npu ? t('charsiu.noNpu', at) : f.charsiuTooOld ? t('charsiu.24h2', at) : !f.tools ? t('charsiu.needsTools') : x ? t('charsiu.desc', { tag: x.tag, size: formatBytes(x.size) }) : t('charsiu.missing')} />
     </FormGroup>
   );
 }

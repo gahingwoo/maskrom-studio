@@ -162,6 +162,16 @@ describe('the switch', () => {
     expect([own('tspi4m', 'nvme'), own('tspi4m', 'board-nvme'), own('tspi4m', 'emmc'), own('rock4d', 'board-nvme'), own('cm5io', 'nvme')]).toEqual([true, true, false, false, false]);
     expect(MESSAGES['nvme.own']['zh-CN']).toMatch(/^NVMe 驱动是我们自己写的，不保证稳定。/);
   });
+  it('offers Rockchip Tools on every board, and Charsiu Desktop only with them', () => {
+    const w = at([rule('more-boards', 'all'), rule('windows-emmc', ['rock-5b'])]);
+    w.releases = { ...w.releases!, winpe: { ...w.releases!.winpe!, tools: { file: 'rockchip-tools-0.1.1-windows-arm64.zip', size: 1, everyBoard: true } }, charsiu: { tag: '0.3.1', file: 'c.exe', size: 1 } };
+    const f = (b: string, more: Partial<Choices> = {}) => job({ ...pickTask(pickBoard(start('advanced'), w, b as never), 'windows'), ...more }, w).facts;
+    for (const b of ['opi5pro', 'tspi4m', 'rock-5b', 'tspi3m']) {
+      expect([f(b).tools, f(b).charsiu], b).toEqual([true, true]);
+      expect([f(b, { tools: false }).tools, f(b, { tools: false }).charsiu], b).toEqual([false, false]);
+    }
+    expect([f('tspi1m').tools, f('tspi1m').charsiu]).toEqual([true, false]);
+  });
   it('has no package for a board of the group in a release without the chip\'s start drivers', () => {
     const on = [rule('more-boards', 'all'), rule('windows-drive', ['rock-5b'])], w = at(on);
     const r = (boards: string[]) => ({ ...w, releases: { ...w.releases!, driversNeeded: true, driverReleases: [{ tag: w.releases!.winpe!.tag, label: '1', kind: 'stable', commit: null, date: null, file: 'f', size: 1, ranges: [], boards }] } }) as typeof w;

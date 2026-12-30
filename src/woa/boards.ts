@@ -112,8 +112,6 @@ export interface WoaBoard {
   driversFrom?: { board: string; dirs?: string[] };
   /** The oldest Windows build for this board, where it is newer than its chip's (shared/windows-version.ts). */
   minBuild?: number;
-  /** false: Rockchip Tools is not installed; its offline install is for the other boards of this list (gahingwoo/rockchip-tools docs/offline-install.md). */
-  tools?: false;
   /**
    * The SPI NOR layout edk2-rk3576 builds (docs/dev/image-layout.md), on a board
    * whose firmware is there: the flash size, the FIT's sector and the first
@@ -481,7 +479,6 @@ export const WOA_BOARDS: WoaBoard[] = [
     // ranges choose among them: rkcp0d20-ehci and rknpumcdm from 26100, rknpu-kmdf before.
     // Left out: rk3xi2c (no device sits on the buses, and the firmware itself uses the RTC's bus at runtime).
     driversFrom: { board: 'tspi4m', dirs: ['dwcsdhc', 'wp-dwcmshc', 'rk3xgpio', 'pl330dma', 'wp-rk3xi2sbus', 'wp-csaudiork3x', 'rkohci', 'maliwddm', 'vdpu383', 'rkcp0d20-ehci', 'rknpumcdm', 'rknpu-kmdf'] },
-    tools: false,
     sdBoot: null,
     uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
     hybrid: null,
@@ -544,7 +541,7 @@ const moreBoard = (x: MoreBoard): WoaBoard => {
     windowsTargets: [...(x.media.includes('emmc') ? ['emmc' as const] : []), ...(x.media.includes('sd') ? ['board-nvme' as const] : [])],
     // Which PCIe root complex the slot is on is not known: the one NVMe drive WinPE sees, and with two it stops.
     ...(x.media.includes('sd') ? { boardNvme: { locationPrefix: 'PCIROOT(', rootComplex: 'any' } } : {}),
-    driversFrom: { board: c.drivers }, minBuild: c.minBuild, tools: false, uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
+    driversFrom: { board: c.drivers }, minBuild: c.minBuild, uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
     sdBoot: x.media.includes('sd') ? 'flash-empty' : null, hybrid: null, armbianSlot: false, maskromEntry: 'button', compatible: [], smbios: [],
   };
 };
