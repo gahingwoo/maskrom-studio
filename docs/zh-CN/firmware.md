@@ -26,7 +26,7 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
 
 ## Orange Pi 5 Pro
 
-高级模式。写入 eMMC 模块；装 Windows 需要 32 GB 以上的模块。
+写入 eMMC 模块；装 Windows 需要 32 GB 以上的模块。
 
 目前还没有包含这块板固件的发布版本，需要自己选择文件：
 

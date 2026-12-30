@@ -401,7 +401,7 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi1m: ['drivers.kind.touch', 'drivers.kind.backlight', 'drivers.kind.bluetooth', 'drivers.kind.wifi', 'drivers.kind.pwrkey',
     'drivers.kind.speaker', 'drivers.kind.usb2'],
   tspi4m: ['drivers.kind.touch', 'drivers.kind.wifi', 'drivers.kind.usb11', 'drivers.kind.hdmiin'],
-  opi5pro: ['drivers.kind.usb11'],
+  opi5pro: ['drivers.kind.usb11', 'drivers.kind.usb2'],
 };
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */

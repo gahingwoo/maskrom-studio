@@ -457,9 +457,11 @@ export const WOA_BOARDS: WoaBoard[] = [
     windowsTargets: ['emmc'],
     // woa-rockchip's package has no row for this board. Its RK3588 rows (the TaishanPi 4M's), limited to the
     // devices this firmware's DSDT publishes: RKCP0D40 eMMC, RKCPFE2C SD card with its GPIO bank (RKCP3002),
-    // ARMH0330 DMA and RKCP3003 I2S with the HDMI audio codec, RKCP0D21 USB 1.1 and RKCP7410 GPU.
+    // ARMH0330 DMA and RKCP3003 I2S with the HDMI audio codec, RKCP0D21 USB 1.1, RKCP7410 GPU, and since
+    // v1.1-woa.1 RKCP0381 and RKCP0981 video decoder, RKCP0D20 USB 2.0 and RKCP3588 NPU. The package's own build
+    // ranges choose among them: rkcp0d20-ehci and rknpumcdm from 26100, rknpu-kmdf before.
     // Left out: rk3xi2c (no device sits on the buses, and the firmware itself uses the RTC's bus at runtime).
-    driversFrom: { board: 'tspi4m', dirs: ['dwcsdhc', 'wp-dwcmshc', 'rk3xgpio', 'pl330dma', 'wp-rk3xi2sbus', 'wp-csaudiork3x', 'rkohci', 'maliwddm'] },
+    driversFrom: { board: 'tspi4m', dirs: ['dwcsdhc', 'wp-dwcmshc', 'rk3xgpio', 'pl330dma', 'wp-rk3xi2sbus', 'wp-csaudiork3x', 'rkohci', 'maliwddm', 'vdpu383', 'rkcp0d20-ehci', 'rknpumcdm', 'rknpu-kmdf'] },
     tools: false,
     sdBoot: null,
     uncompressedWindows: { minBytes: 20 * 1024 ** 3 },

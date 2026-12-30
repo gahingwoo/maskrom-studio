@@ -176,12 +176,26 @@ describe('the firmware given as a file', () => {
 });
 
 describe('Windows on the Orange Pi 5 Pro', () => {
+  // The TaishanPi 4M rows of the woa-rockchip package 0.9.3 with their Windows builds, as its manifest has them.
+  const ROWS: Array<[string, [number, number]]> = [['dwcsdhc', [0, 99999]], ['wp-dwcmshc', [0, 99999]], ['rk3xnvme11', [22000, 99999]], ['rk3xgpio', [0, 99999]], ['rk3xi2c', [0, 99999]], ['pl330dma', [0, 99999]],
+    ['dwc_eqos', [22000, 99999]], ['vdpu383', [0, 99999]], ['wp-rk3xi2sbus', [0, 99999]], ['wp-csaudiork3x', [0, 99999]], ['wp-es8323', [0, 99999]], ['rkcp0d20-ehci', [26100, 99999]], ['rkohci', [0, 99999]],
+    ['maliwddm', [0, 99999]], ['rknpumcdm', [26100, 99999]], ['rknpu-kmdf', [0, 26099]]];
+  it('takes the video decoder on every build, USB 2.0 from 26100, and the NPU driver of the build', () => {
+    const m = parseManifest(JSON.stringify({ format: 1, version: '0.9.3', boards: ['tspi3m', 'tspi4m', 'rk3588'], sources: {},
+      drivers: ROWS.map(([dir, builds]) => ({ dir, what: dir, default: ['tspi4m'], optional: [], os: 'all', builds, infs: [`${dir}.inf`] })) }));
+    const all = ['dwcsdhc', 'maliwddm', 'pl330dma', 'rk3xgpio', 'rkohci', 'vdpu383', 'wp-csaudiork3x', 'wp-dwcmshc', 'wp-rk3xi2sbus'];
+    const of = (n: number) => boardDrivers(m, 'opi5pro', n).map((d) => d.dir).sort();
+    for (const n of [22631, 26099]) expect(of(n), String(n)).toEqual([...all, 'rknpu-kmdf'].sort());
+    for (const n of [26100, 26200, 26300]) expect(of(n), String(n)).toEqual([...all, 'rkcp0d20-ehci', 'rknpumcdm'].sort());
+  });
+
   it('takes the TaishanPi 4M rows of the package for the devices its firmware has, and nothing else', () => {
     const m = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-36c66c6-manifest.json'), 'utf8'));
     expect(m.boards).not.toContain('opi5pro');
     expect(packageRow(m, 'opi5pro').row).toBe('tspi4m');
     for (const n of [22631, 26100, 26200]) {
-      expect(boardDrivers(m, 'opi5pro', n).map((d) => d.dir).sort(), String(n)).toEqual([...board.driversFrom!.dirs].sort());
+      // This older package has the video decoder and the USB 2.0 port for other boards only.
+      expect(boardDrivers(m, 'opi5pro', n).map((d) => d.dir).sort(), String(n)).toEqual(board.driversFrom!.dirs.filter((x) => ![n < 26100 ? 'rknpumcdm' : 'rknpu-kmdf', 'vdpu383', 'rkcp0d20-ehci'].includes(x)).sort());
       expect(optionalDrivers(m, 'opi5pro', n)).toEqual([]);
     }
     for (const r of requiredDrivers('opi5pro')) expect(board.driversFrom!.dirs).toContain(r);
