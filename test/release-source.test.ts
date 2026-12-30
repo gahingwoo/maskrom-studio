@@ -21,7 +21,7 @@ const entry = (tag: string, title: string, body = '') => `<entry><id>tag:github.
 const FEED = `<?xml version="1.0"?><feed>${entry('ci', 'CI build ea77915 2026-12-22', '&lt;p&gt;Built from &lt;tt&gt;ea77915&lt;/tt&gt; &amp;amp; more&lt;/p&gt;')}${entry('0.7.0', '0.7.0')}${entry('archive%2Fold', 'archive/old').replace('archive%2Fold', 'archive/old')}${entry('0.6.2', '0.6.2')}</feed>`;
 
 type How = 'ok' | 'offline' | 'limit' | 'slow' | 'error';
-function github(o: { api: How; web: How }) {
+function github(o: { api: How; web: How; sums?: string }) {
   const calls: string[] = [];
   const headers: Array<Record<string, string>> = [];
   const net = async (url: string, init: RequestInit = {}): Promise<Response> => {
@@ -40,7 +40,7 @@ function github(o: { api: How; web: How }) {
     if (url.endsWith('releases.atom')) return answer(FEED);
     if (url.endsWith('/releases/latest')) return answer('', {}, `https://github.com/${REPO}/releases/tag/0.6.2`);
     const m = /\/releases\/download\/([^/]+)\/(.+)$/.exec(url)!;
-    if (m[2] === 'SHA256SUMS.txt') return answer(SUMS);
+    if (m[2] === (o.sums ?? 'SHA256SUMS.txt')) return answer(SUMS);
     const file = FILES[m[2]];
     return file === undefined ? answer('', { status: 404 }) : answer(file, { headers: { 'content-length': String(file.length) } });
   };
@@ -79,6 +79,10 @@ describe('the release lists', () => {
     const { fw, s } = await load(github({ api, web: 'ok' }), memory());
     good(fw);
     expect(s.state(REPO)).toEqual({ saved: null, fault: null });
+  });
+  it('without the API: a release that has its checksums as SHA256SUMS', async () => {
+    const { fw } = await load(github({ api: 'limit', web: 'ok', sums: 'SHA256SUMS' }), memory());
+    good(fw);
   });
   it('without the API a newer release that is not the latest is not taken for a stable one', async () => {
     const s = releaseSource(github({ api: 'limit', web: 'ok' }).net, memory());

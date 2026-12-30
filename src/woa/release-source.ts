@@ -226,7 +226,9 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
     const pre = (e: { tag: string }) => e.tag.includes('-') || e.tag === 'ci' || latestAt < 0 || all.findIndex((x) => x.tag === e.tag) < latestAt;
     const list = (await Promise.all(entries.map(async (e): Promise<GithubRelease | null> => {
       const at = `${base}/download/${encodeURIComponent(e.tag)}`;
-      const sums = await file(`${at}/SHA256SUMS.txt`);
+      // Some releases have it under the shorter name (releases.ts takes both).
+      let sumsName = 'SHA256SUMS.txt', sums = await file(`${at}/${sumsName}`);
+      if (sums.status === 404) { sumsName = 'SHA256SUMS'; sums = await file(`${at}/${sumsName}`); }
       if (sums.status !== 200) return null; // its files cannot be named without the API
       const names = sums.text.split(/\r?\n/).flatMap((l) => /^[0-9a-f]{64}\s+\*?(?:\.\/)?([^\s/]+)$/i.exec(l.trim())?.[1] ?? []);
       const assets = await Promise.all(names.map(async (name): Promise<GithubAsset | null> => {
@@ -238,7 +240,7 @@ export function releaseSource(net: (url: string, init?: RequestInit) => Promise<
         return { name, size: r.length, browser_download_url: link };
       }));
       return { tag_name: e.tag, name: e.title, body: e.body, draft: false, prerelease: e.tag !== latestTag && pre(e), html_url: `${base}/tag/${encodeURIComponent(e.tag)}`,
-        published_at: e.updated, assets: [...assets.filter((x): x is GithubAsset => x !== null), { name: 'SHA256SUMS.txt', size: 0, browser_download_url: `${at}/SHA256SUMS.txt` }] };
+        published_at: e.updated, assets: [...assets.filter((x): x is GithubAsset => x !== null), { name: sumsName, size: 0, browser_download_url: `${at}/${sumsName}` }] };
     }))).filter((x): x is GithubRelease => x !== null);
     // Without one release whose files are known, "there is none" would be a guess.
     if (list.length === 0) throw new ListError('server', `github.com names no files for the ${repo} releases`);
