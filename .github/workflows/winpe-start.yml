@@ -43,13 +43,8 @@ jobs:
           writeFileSync('scripts-out/woa-stage.cmd', crlf(INSTALL)); writeFileSync('scripts-out/deploy-rk3588.cmd', crlf(LAUNCHER));
           E
           cp /tmp/s.ts s.ts && mkdir scripts-out && npx esbuild s.ts --bundle --platform=node --format=cjs --outfile=s.cjs && node s.cjs && sha256sum scripts-out/*
-          # The scripts as they were when the install stopped without a word (cc76b48), to see that here.
-          mkdir -p scripts-out/before old && git archive cc76b48 src package.json tsconfig.json | tar x -C old && sed 's#scripts-out/#scripts-out/before/#g' /tmp/s.ts > old/s.ts
-          npx esbuild old/s.ts --bundle --platform=node --format=cjs --outfile=old.cjs && node old.cjs
-          # The same with one line less: the probe for wmic through a pipe.
-          mkdir scripts-out/no-probe && cp scripts-out/before/* scripts-out/no-probe/
-          sed -i 's/^wmic diskdrive get Index .*|| set WMIC=/set WMIC=/' scripts-out/no-probe/woa-stage.cmd
-          diff scripts-out/before/woa-stage.cmd scripts-out/no-probe/woa-stage.cmd || true
+          # What bcdedit does there, instead of the install.
+          mkdir scripts-out/probe && cp scripts-out/deploy-rk3588.cmd scripts-out/probe/ && sed 's/$/\r/' scripts/winpe-bootnext-probe.cmd > scripts-out/probe/woa-stage.cmd
           ls -lR scripts-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: scripts, path: scripts-out }
@@ -61,7 +56,7 @@ jobs:
     needs: scripts
     strategy:
       fail-fast: false
-      matrix: { which: [now, before, no-probe] }
+      matrix: { which: [now, probe] }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -72,14 +67,24 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: scripts, path: s }
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 imagemagick mtools p7zip-full >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 imagemagick mtools p7zip-full gdisk dosfstools qemu-utils >/dev/null
           qemu-system-aarch64 --version | head -1
           gh run download "$INSTALLER_RUN" -R gahingwoo/woa-rockchip -n rk3588-installer-img -D pe
           xz -dc pe/*.img.xz | head -c 900000000 > pe.img || true
           mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
           SCRIPTS=${{ matrix.which == 'now' && 's' || format('s/{0}', matrix.which) }} node winpe-start.cjs pe.img boot.wim - out
           ls -ls out
-      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30
+      # A second drive: with an ESP the probe writes to.
+      - if: matrix.which == 'probe'
+        run: |
+          truncate -s 600M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 second.img
+          truncate -s 500M esp.img && mkfs.vfat -F 32 -n PROBE esp.img && echo x > probe.tag && mcopy -i esp.img probe.tag ::/probe.tag
+          dd if=esp.img of=second.img bs=1M seek=1 conv=notrunc status=none
+      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'probe' && 'second.img' || '' }}
+      - if: always() && matrix.which == 'probe'
+        run: |
+          mcopy -i second.img@@1048576 ::/probe.txt out/probe.txt && cat out/probe.txt
+          pipx run --spec virt-firmware virt-fw-vars -i out/vars.fd --print --verbose | tee out/vars.txt
       - if: always()
         run: rm -f out/nvme.img out/now.ppm
       - if: always()
