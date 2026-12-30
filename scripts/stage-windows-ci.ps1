@@ -35,7 +35,12 @@ function Letters {
   }
 }
 # The power goes and comes back. What the killed script had open is let go first.
+function FreeLetters {
+  # Taken away by diskpart itself: a disk that goes with them keeps them reserved, which a WinPE that starts anew does not know.
+  foreach ($l in 'S', 'W', 'P', 'Q', 'T') { if (Test-Path "${l}:\") { Set-Content -Encoding ascii C:\stage\free.txt "select volume $l", "remove letter=$l"; C:\Windows\System32\diskpart.exe /s C:\stage\free.txt | Out-Null } }
+}
 function PowerCut {
+  FreeLetters
   foreach ($h in 'WOASYS', 'WOAOFF', 'WOATRIMSW', 'WOATRIMSYS', 'WOATRIMDEF', 'WOATRIMCLS', 'RKTOOLSOFF', 'WOANVDB') { cmd /c "reg unload HKLM\$h >nul 2>&1" }
   Dismount-DiskImage -ImagePath $Vhd | Out-Null
   Start-Sleep 2
@@ -78,10 +83,9 @@ function Report {
 }
 function Check([bool]$ok, [string]$what) { if (-not $ok) { Report; throw "FAIL: $what" }; Write-Host "ok: $what" }
 function Stage {
-  # The letters of the last round, which a WinPE that starts anew does not know.
-  foreach ($l in 'S', 'W') { cmd /c "mountvol ${l}: /d >nul 2>&1" }
+  FreeLetters
   if (Test-Path $Vhd) { Dismount-DiskImage -ImagePath $Vhd -ErrorAction SilentlyContinue | Out-Null; Remove-Item $Vhd -Force }
-  mountvol /r
+  Stop-Service vds -Force -ErrorAction SilentlyContinue
   Set-Content -Encoding ascii C:\stage\dp.txt "create vdisk file=`"$Vhd`" maximum=$($Bytes / 1MB) type=expandable", "select vdisk file=`"$Vhd`"", 'attach vdisk'
   diskpart /s C:\stage\dp.txt | Out-Host
   Start-Sleep 3

@@ -45,9 +45,13 @@ function Sum([int]$disk) {
 }
 
 # From the test before this one, also when it failed.
-foreach ($l in 'S', 'W', 'P', 'Q') { cmd /c "mountvol ${l}: /d >nul 2>&1" }
+function FreeLetters {
+  # Taken away by diskpart itself: a disk that goes with them keeps them reserved, which a WinPE that starts anew does not know.
+  foreach ($l in 'S', 'W', 'P', 'Q', 'T') { if (Test-Path "${l}:\") { Set-Content -Encoding ascii C:\stage\free.txt "select volume $l", "remove letter=$l"; C:\Windows\System32\diskpart.exe /s C:\stage\free.txt | Out-Null } }
+}
+FreeLetters
 if (Test-Path C:\stage\emmc.vhdx) { Dismount-DiskImage -ImagePath C:\stage\emmc.vhdx -ErrorAction SilentlyContinue | Out-Null; Start-Sleep 3 }
-mountvol /r
+Stop-Service vds -Force -ErrorAction SilentlyContinue
 Remove-Item C:\stage\screen.txt -Force -ErrorAction SilentlyContinue
 
 # The WinPE volume alone (stage-ci.ts puts a table before it).
