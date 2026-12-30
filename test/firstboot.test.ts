@@ -130,7 +130,7 @@ describe('the desktop folder', () => {
   // The script made none beside the program Rockchip Tools and ended with 0; the step wanted the folder and used up its attempts.
   it('is not asked for where the script does not make it', () => {
     const step = ps1.slice(ps1.indexOf("    'desktop-tools' = @{"), ps1.indexOf("    'autologon' = @{"));
-    expect(step).toMatch(/Needs = \{ .*woa-desktop-tools\.ps1'\)\) -and -not \(Test-Path \(Join-Path \$env:ProgramFiles 'Rockchip Tools\\app\.json'\)\) \}/);
+    expect(step).toMatch(/Needs = \{ .*woa-desktop-tools\.ps1'\)\) -and -not \(Test-Path \(Join-Path \$PF 'Rockchip Tools\\app\.json'\)\) \}/);
     const script = desktopToolsScript();
     expect(script).toContain("$Rk = Join-Path $env:ProgramFiles 'Rockchip Tools'");
     expect(script).toMatch(/if \(Test-Path \(Join-Path \$Rk 'app\.json'\)\) \{ [^}]*exit 0 \}/);
