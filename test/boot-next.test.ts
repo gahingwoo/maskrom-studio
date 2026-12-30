@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { BOOTNEXT_FILE, bootNextCommand, bootNextScript, nextStartExe } from '../src/woa/boot-next';
+import { BOOTNEXT_FILE, BOOTNEXT_TASK, bootNextCommand, bootNextScript, nextStartExe } from '../src/woa/boot-next';
 import { NEXT_START_SHA256 } from '../src/woa/next-start/next-start-exe';
 import { INSTALL, NEXT_START } from '../src/woa/stage-scripts';
 import { answerFile, DEFAULT_SETUP } from '../src/woa/setup-files';
@@ -32,6 +32,11 @@ describe('the new Windows stays the next to start until it is set up', () => {
     expect(fb).toContain(`Join-Path $Scripts '${BOOTNEXT_FILE}'`);
     expect(fb.indexOf("Invoke-BootNext 'Arm'")).toBeLessThan(fb.indexOf('$done = Invoke-Steps $MachineSteps'));
     expect(fb.indexOf("    Invoke-BootNext 'Once'")).toBeLessThan(fb.indexOf("'shutdown.exe') /r"));
+  });
+  it('has every value put in, and the watcher starts the script itself', () => {
+    expect(ps.match(/\$\{[A-Z_]+\}/g)).toBeNull();
+    expect(ps).toContain(`$Self = Join-Path (Join-Path $env:WINDIR 'Setup\\Scripts') '${BOOTNEXT_FILE}'`);
+    expect(ps).toContain('-File $Self -Phase Watch"');
   });
   it('is ASCII, for Windows PowerShell reads it without a BOM', () => { expect(ps).toMatch(/^[\x00-\x7f]*$/); });
 });
@@ -114,6 +119,54 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
     const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' });
     expect([r.status, r.stderr]).toEqual([0, '']);
   }, 60_000);
+});
+
+// The whole way, with the task it registers: on a computer of CI only, for it writes into Windows' folder. The
+// firmware's variables are files here, which its processes share; "finished" is a file, too.
+describe.skipIf(process.platform !== 'win32' || !process.env.CI)('woa-bootnext.ps1 and its task', () => {
+  it('watches after Arm and after a start, and takes BootNext and the task away at the end', async () => {
+    const dir = join(process.env.SystemDrive + '\\', 'woa-vars'), self = join(process.env.WINDIR!, 'Setup', 'Scripts', BOOTNEXT_FILE), log = join(process.env.WINDIR!, 'Logs', 'woa-bootnext.log');
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); mkdirSync(join(process.env.WINDIR!, 'Setup', 'Scripts'), { recursive: true }); rmSync(log, { force: true });
+    const a = ps.indexOf('Add-Type -TypeDefinition'), z = ps.indexOf("'@", a) + 2, f = ps.indexOf('function Test-Finished {'), g = ps.indexOf('\n}\n', f) + 3;
+    writeFileSync(self, `${ps.slice(0, a)}Add-Type -TypeDefinition @'
+using System.IO;
+public static class WoaVars {
+  static string P(string n) { return @"${dir}\\" + n; }
+  public static void Privilege() { }
+  public static string Partitions() { return ""; }
+  public static byte[] Get(string n) { return File.Exists(P(n)) ? File.ReadAllBytes(P(n)) : null; }
+  public static void Set(string n, byte[] d) { if (d == null) File.Delete(P(n)); else File.WriteAllBytes(P(n), d); }
+}
+'@${ps.slice(z, f)}function Test-Finished { return (Test-Path '${dir}\\finished') }
+${ps.slice(g)}`);
+    const entry = (guid: number, name: string) => {
+      const u = (s: string) => Buffer.from(`${s}\0`, 'utf16le'), path = u('\\EFI\\Microsoft\\Boot\\bootmgfw.efi');
+      const dp = Buffer.concat([Buffer.from([4, 1, 42, 0]), Buffer.alloc(20), Buffer.alloc(16, guid), Buffer.from([2, 2, 4, 4, path.length + 4, 0]), path, Buffer.from([0x7f, 0xff, 4, 0])]);
+      return Buffer.concat([Buffer.from([1, 0, 0, 0, dp.length, 0]), u(name), dp]);
+    };
+    writeFileSync(join(dir, 'Boot0001'), entry(0x11, 'Windows 11 (eMMC)')); writeFileSync(join(dir, 'Boot0004'), entry(0xaa, 'Windows 11 (NVMe)'));
+    writeFileSync(join(dir, 'BootOrder'), Buffer.from([1, 0, 4, 0])); writeFileSync(join(dir, 'BootCurrent'), Buffer.from([4, 0]));
+    const next = join(dir, 'BootNext'), task = (...x: string[]) => spawnSync('schtasks.exe', [...x, '/tn', BOOTNEXT_TASK], { encoding: 'utf8' });
+    const until = async (what: string, ok: () => boolean) => { for (let i = 0; i < 60; i++) { if (ok()) return; await new Promise((r) => { setTimeout(r, 1000); }); } throw new Error(`not within a minute: ${what}. ${existsSync(log) ? readFileSync(log, 'utf8') : 'no log'}`); };
+    const watchers = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*woa-bootnext.ps1 -Phase Watch*' -and $_.ProcessId -ne $PID }";
+    const shell = (c: string) => spawnSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).stdout.trim();
+    try {
+      expect(spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', self, '-Phase', 'Arm']).status).toBe(0);
+      expect([...readFileSync(next)]).toEqual([4, 0]);
+      expect(task('/query', '/xml').stdout).toContain(`\\Setup\\Scripts\\${BOOTNEXT_FILE} -Phase Watch`);
+      // The process Arm leaves behind sets it again.
+      rmSync(next); await until('BootNext again, after Arm', () => existsSync(next));
+      // A new start of Windows: only the task.
+      shell(`${watchers} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
+      rmSync(next); expect(task('/run').status).toBe(0); await until('BootNext again, by the task', () => existsSync(next));
+      writeFileSync(join(dir, 'finished'), ''); await until('BootNext gone at the end', () => !existsSync(next)); await until('the task gone', () => task('/query').status !== 0);
+      expect(readFileSync(log, 'utf8')).toContain('the first setup is done: the board starts its default system again');
+    } finally {
+      shell(`${watchers} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`); task('/delete', '/f');
+      shell("[Microsoft.Win32.Registry]::LocalMachine.DeleteSubKeyTree('SOFTWARE\\Maskrom Studio\\BootNext', $false)");
+      rmSync(dir, { recursive: true, force: true }); rmSync(self, { force: true });
+    }
+  }, 300_000);
 });
 
 describe('the install sets it, too', () => {

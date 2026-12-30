@@ -268,7 +268,8 @@ function Stop-Watching([string]$Why) {
 }
 
 $PowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$WatchArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $env:WINDIR\Setup\Scripts\${BOOTNEXT_FILE} -Phase Watch"
+$Self = Join-Path (Join-Path $env:WINDIR 'Setup\Scripts') '${BOOTNEXT_FILE}'
+$WatchArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Self -Phase Watch"
 try {
     [WoaVars]::Privilege()
     if ($Phase -eq 'Status') {
