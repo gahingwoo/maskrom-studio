@@ -37,6 +37,24 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 lld-18 llvm-18 >/dev/null
       - run: sh scripts/build-next-start.sh --check
 
+  runs:
+    name: woa-next.exe starts, Windows on ARM64
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      # C: is no EFI partition: it says so and changes nothing.
+      - shell: pwsh
+        run: |
+          $t = Get-Content src/woa/next-start/next-start-exe.ts -Raw
+          [IO.File]::WriteAllBytes("$pwd\woa-next.exe", [Convert]::FromBase64String([regex]::Match($t, "EXE = '([^']+)'").Groups[1].Value))
+          $out = cmd /d /c "woa-next.exe C: 2>&1"
+          $rc = $LASTEXITCODE
+          "exit {0} 0x{0:X8}" -f $rc
+          $out
+          Get-WinEvent -LogName Application -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'woa-next' | Format-List Message
+          if ($rc -ne 1 -or "$out" -notmatch 'no EFI partition') { exit 1 }
+
   scripts:
     name: The scripts, as files
     runs-on: ubuntu-24.04
