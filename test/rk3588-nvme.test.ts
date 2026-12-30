@@ -172,10 +172,17 @@ describe('the switch', () => {
 
 describe('the install script without wmic', () => {
   it('reads the disks, their size and the firmware\'s partitions with diskpart', () => {
-    expect(INSTALL).toMatch(/wmic diskdrive get Index \/value 2>nul \| find "=" >nul \|\| set WMIC=\n/);
+    expect(INSTALL).toContain('for %%w in (wmic.exe wmic.cmd) do if not "%%~$PATH:w"=="" set WMIC=1');
     // Every other use of it stands behind the question whether it is there.
-    const uses = INSTALL.split('\n').map((l, i, all) => ({ l, near: all.slice(Math.max(0, i - 1), i + 1).join('\n') })).filter((x) => /\bwmic (diskdrive|partition)/.test(x.l) && !/set WMIC=/.test(x.l));
+    const uses = INSTALL.split('\n').map((l, i, all) => ({ l, near: all.slice(Math.max(0, i - 1), i + 1).join('\n') })).filter((x) => /\bwmic (diskdrive|partition)/.test(x.l) );
     expect(uses.length).toBeGreaterThan(3);
     for (const u of uses) expect(u.near).toMatch(/if defined WMIC/);
+  });
+  it('waits without a program, and says before and after the first steps where it is', () => {
+    expect(INSTALL.slice(0, INSTALL.indexOf('--- 4. apply'))).not.toMatch(/^\s*ping /m);
+    const at = (x: string) => { const i = INSTALL.indexOf(x); expect(i, x).toBeGreaterThan(0); return i; };
+    expect([at('call :note the script runs'), at('call :note waiting'), at('call :wait 15'), at('call :note the wait is over'), at('call :note wmic')]).toEqual([at('call :note the script runs'), at('call :note waiting'), at('call :wait 15'), at('call :note the wait is over'), at('call :note wmic')].sort((a, b) => a - b));
+    // The script runs in a cmd of its own, and the launcher has the last word when it does not.
+    expect(LAUNCHER).toMatch(/cmd \/d \/v:off \/c "X:\\woa-stage\\woa-stage\.cmd %PE% %STAGE%"[\s\S]*ended\.txt goto :eof\necho\.\necho .*stopped without saying why/);
   });
 });

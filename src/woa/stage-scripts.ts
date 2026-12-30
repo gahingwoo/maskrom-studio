@@ -57,13 +57,26 @@ if not defined STAGE (
   echo Maskrom Studio: no volume has woa-stage.ini. Nothing to install.
   goto :eof
 )
+rem What happens, step by step, on the staging volume: for a look on a PC when it stopped without a word.
+set "EARLY=%STAGE%\woa-early.log"
+>> "%EARLY%" echo --- launcher %DATE% %TIME%, WinPE on %PE%, staging on %STAGE%
 mkdir X:\woa-stage 2>nul
 copy /y "%STAGE%\woa-stage.cmd" X:\woa-stage\woa-stage.cmd >nul || goto :nocopy
 copy /y "%STAGE%\woa-stage.ini" X:\woa-stage\woa-stage.ini >nul || goto :nocopy
-call X:\woa-stage\woa-stage.cmd %PE% %STAGE%
+if exist X:\woa-stage\ended.txt del /f /q X:\woa-stage\ended.txt
+rem A cmd of its own: whatever ends that script ends it alone, and this one can say so.
+cmd /d /v:off /c "X:\woa-stage\woa-stage.cmd %PE% %STAGE%"
+set RC=%errorlevel%
+>> "%EARLY%" echo the install script came back with %RC%, %TIME%
+if exist X:\woa-stage\ended.txt goto :eof
+echo.
+echo Maskrom Studio: the install stopped without saying why ^(exit code %RC%^).
+echo To run it again: %~f0
+echo The logs, for a report: %EARLY% and X:\woa-stage\woa-stage.log
 goto :eof
 :nocopy
 echo Maskrom Studio: could not copy the install script from %STAGE% to X:.
+>> "%EARLY%" echo the script could not be copied to X:
 `;
 
 /**
@@ -491,8 +504,11 @@ set INI=X:\woa-stage\woa-stage.ini
 rem The log's name on the new Windows, and the steps of every attempt, on the staging volume (stage-scripts.ts begins).
 set LOGCOPY=woa-stage.log
 set "STEPS=%STAGE%\woa-steps.txt"
+rem The first steps, one line before and after each, also on the staging volume (:note).
+set "EARLY=%STAGE%\woa-early.log"
 set READY=
 echo Maskrom Studio staged install, %DATE% %TIME% > "%LOG%"
+call :note the script runs, cmd %CMDEXTVERSION%, %ComSpec%
 rem The board's memory, for the logs "Repair Windows on the board" collects (src/repair/report-parts.ts).
 reg query "HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory" /v .Translated >> "%LOG%" 2>&1
 
@@ -525,7 +541,9 @@ if not "%W_fw_offset%"=="none" echo  The firmware partition is kept.
 echo  Close this window or press Ctrl+C within 15 seconds to stop;
 echo  nothing has been changed yet.
 echo ======================================================================
-ping -n 16 127.0.0.1 >nul
+call :note waiting 15 seconds
+call :wait 15
+call :note the wait is over
 type "%INI%" >> "%LOG%"
 if exist "%STEPS%" (
   find "step 3 begins" "%STEPS%" >nul && echo This install was cut off before. It starts over.
@@ -533,12 +551,14 @@ if exist "%STEPS%" (
   type "%STEPS%" >> "%LOG%"
 )
 
+call :note the letters S and W
 for %%L in (S W) do (
   if exist %%L:\ (
     echo Drive letter %%L: is already in use. Stopping before changing anything.
     goto :fail
   )
 )
+call :note the drivers and the image
 if not exist "%STAGE%\rk3576-drivers\dwcsdhc" if not exist "%DRIVERS%\dwcsdhc\dwcsdhc.inf" (
   echo No driver packages at %DRIVERS%. Stopping.
   goto :fail
@@ -551,10 +571,12 @@ if not exist "%WIM%" (
 rem --- 1. the disk the imager staged: its GPT disk GUID ---------------------
 ${begins('1', 'the disk')}
 rem A WinPE of 24H2 has no wmic: there diskpart says what the disks are.
-set WMIC=1
-wmic diskdrive get Index /value 2>nul | find "=" >nul || set WMIC=
+set WMIC=
+for %%w in (wmic.exe wmic.cmd) do if not "%%~$PATH:w"=="" set WMIC=1
+call :note wmic: %WMIC%
 if not defined WMIC echo no wmic in this WinPE: the disks are read with diskpart >> "%LOG%"
 call :disks
+call :note the disks:%DISKS%
 set DISK=
 set NDISK=0
 for %%b in (%DISKS%) do (
@@ -571,6 +593,7 @@ if not "%NDISK%"=="1" (
   goto :fail
 )
 call :disksize %DISK%
+call :note disk %DISK%, size %SIZE%%GIB%
 echo disk=%DISK% size=%SIZE%%GIB% >> "%LOG%"
 rem wmic reports the size in whole tracks, a little under the real size; the
 rem GUID is what identifies the disk, the size only has to agree in whole GB
@@ -596,6 +619,7 @@ if not defined GBOK (
 )
 
 call :checkfw || goto :fail
+call :note the disk is the staged one
 echo.
 set SDDISK=
 if /i "%W_stage_disk%"=="sd" goto :tonvme
@@ -775,7 +799,8 @@ if "%W_armbian_sd%"=="1" (
   echo the boot after that is Windows again. If Windows offers to format the
   echo card, say no: Windows cannot read Armbian's file system.
 )
-ping -n 16 127.0.0.1 >nul
+call :wait 15
+call :ended
 wpeutil reboot
 goto :end
 
@@ -804,7 +829,8 @@ if not defined SDOFF (
 )
 echo  The log is in C:\Windows\Logs\woa-stage.log.
 echo ======================================================================
-ping -n 31 127.0.0.1 >nul
+call :wait 30
+call :ended
 wpeutil reboot
 goto :end
 
@@ -1033,7 +1059,32 @@ if "%W_fw_offset%"=="none" (
   echo Studio or flash.gahingwoo.com.
 )
 :end
+call :ended
 endlocal
+goto :eof
+
+:note
+rem A line for the log and the staging volume, which goes at the end.
+>> "%LOG%" echo %TIME% %*
+if exist "%STAGE%\woa-stage.ini" >> "%EARLY%" echo %TIME% %*
+exit /b 0
+
+:ended
+rem For the launcher: the script has said all it has to say.
+> X:\woa-stage\ended.txt echo ended
+exit /b 0
+
+:wait
+rem %1 seconds, without a program: one that is stopped from outside would stop this script too, without a word.
+set /a WAITN=%1+1
+set WAITS=
+:waiting
+if not "%TIME:~6,2%"=="%WAITS%" (
+  set "WAITS=%TIME:~6,2%"
+  set /a WAITN-=1
+)
+if %WAITN% GTR 0 goto :waiting
+exit /b 0
 `;
 
 /**

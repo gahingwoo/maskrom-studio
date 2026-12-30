@@ -1,0 +1,104 @@
+name: The RK3588 WinPE starts the install
+
+# The drive as the app writes it, started: on Windows on Arm with the cmd.exe and
+# the folder of this very boot.wim as X:, and in QEMU as an ARM64 machine with the
+# drive as its NVMe drive (scripts/winpe-start-ci.*).
+on:
+  push:
+    branches: [main, more-rk3588]
+    paths:
+      - src/woa/stage-scripts.ts
+      - src/woa/stage-layout.ts
+      - src/woa/winpe-image.ts
+      - scripts/winpe-start-ci*
+      - .github/workflows/winpe-start.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: winpe-start-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A run of woa-rockchip's drivers.yml with the installer, until a release has it.
+  INSTALLER_RUN: '52663867528'
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  scripts:
+    name: The scripts, as files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: |
+          npx esbuild scripts/winpe-start-ci.ts --bundle --platform=node --format=cjs --outfile=winpe-start.cjs
+          cat > /tmp/s.ts <<'E'
+          import { writeFileSync } from 'node:fs';
+          import { crlf, INSTALL, LAUNCHER } from './src/woa/stage-scripts';
+          writeFileSync('scripts-out/woa-stage.cmd', crlf(INSTALL)); writeFileSync('scripts-out/deploy-rk3588.cmd', crlf(LAUNCHER));
+          E
+          cp /tmp/s.ts s.ts && mkdir scripts-out && npx esbuild s.ts --bundle --platform=node --format=cjs --outfile=s.cjs && node s.cjs && sha256sum scripts-out/*
+          # The scripts as they were when the install stopped without a word (cc76b48), to see that here.
+          mkdir -p scripts-out/before old && git archive cc76b48 src package.json tsconfig.json | tar x -C old && sed 's#scripts-out/#scripts-out/before/#g' /tmp/s.ts > old/s.ts
+          npx esbuild old/s.ts --bundle --platform=node --format=cjs --outfile=old.cjs && node old.cjs && ls -lR scripts-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: scripts, path: scripts-out }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: maker, path: winpe-start.cjs }
+
+  qemu:
+    name: QEMU, ARM64, from the NVMe drive
+    needs: scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: maker }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 imagemagick mtools p7zip-full >/dev/null
+          qemu-system-aarch64 --version | head -1
+          gh run download "$INSTALLER_RUN" -R gahingwoo/woa-rockchip -n rk3588-installer-img -D pe
+          xz -dc pe/*.img.xz | head -c 900000000 > pe.img || true
+          mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
+          node winpe-start.cjs pe.img boot.wim - out
+          ls -ls out
+      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 60
+      - if: always()
+        run: rm -f out/nvme.img out/now.ppm
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: qemu-screen, path: out }
+
+  cmd:
+    name: The cmd.exe of the WinPE, on Windows on Arm
+    needs: scripts
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: maker }
+      - run: |
+          gh run download $env:INSTALLER_RUN -R gahingwoo/woa-rockchip -n rk3588-installer-img -D C:\pe
+          if ($LASTEXITCODE) { throw 'installer' }
+          7z x (Get-ChildItem C:\pe\*.xz).FullName -oC:\pe | Out-Null
+          7z x (Get-ChildItem C:\pe\*.img).FullName -oC:\pe\parts | Out-Null
+          Get-ChildItem C:\pe\parts | Format-Table | Out-Host
+          $fat = Get-ChildItem C:\pe\parts -File | Sort-Object Name | Select-Object -First 1
+          if ($fat) { 7z x $fat.FullName -oC:\pe\media | Out-Null } else { Rename-Item C:\pe\parts media }
+          Remove-Item C:\pe\*.img
+          New-Item -ItemType Directory -Force C:\m, C:\q | Out-Null
+          dism /English /Mount-Image /ImageFile:C:\pe\media\sources\boot.wim /Index:1 /MountDir:C:\m | Select-Object -Last 2
+          if ($LASTEXITCODE) { throw 'mount' }
+      - run: ./scripts/winpe-start-ci.ps1
