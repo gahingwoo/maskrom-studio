@@ -3,12 +3,11 @@
 // they are; RKDevelopTool-GUI decompresses first for the same reason).
 
 import { app, net } from 'electron';
-import { createHash, randomBytes } from 'node:crypto';
-import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { diskFull } from './files';
+import { diskFull, needSpace } from './files';
+import { unpack } from './image-source';
 import { httpsOnly } from './https-fetch';
 import { ChosenFile, type FileMark } from '../helper/file-mark';
 import { downloadReleaseFile, type FetchFn, type Progress, type ReleaseFile } from './release-download';
@@ -26,67 +25,28 @@ export function fetchImage(img: ReleaseFile, cacheDir: string, progress: Progres
 export { detectCompression, type Compression } from './image-source';
 
 /**
- * Decompress to a plain image next to the cache, hashing as it goes.
- * Uses etcher-sdk's decompressors, so .xz, .gz and .bz2 behave as on the
- * SD path. Returns the path and the SHA-256 of the decompressed bytes.
- * `end`: how much of the image is wanted, from its first 34 sectors; the rest is not unpacked.
+ * Decompress to a plain image next to the cache, hashing as it goes (image-source.ts unpack). Returns the path and the
+ * SHA-256 of the decompressed bytes. `end`: how much of the image is wanted, from its first 34 sectors; the rest is not
+ * unpacked. A disk without the room for it is said before the first byte.
  */
 export async function decompress(path: string, outDir: string, progress: Progress, signal?: AbortSignal, expected?: number, end?: (head: Uint8Array) => number | null):
   Promise<{ path: string; size: number; sha256: string }> {
-  // Not the index: it loads etcher-sdk's USB boot scanners (see write-helper.ts).
-  // require(), not import(): see openImage() in mac-write.ts.
-  const sourceDestination = require('etcher-sdk/build/source-destination') as typeof import('etcher-sdk/build/source-destination');
   mkdirSync(outDir, { recursive: true });
   const out = join(outDir, `maskrom-${randomBytes(6).toString('hex')}.img`);
-  const file = new sourceDestination.File({ path });
-  const inner = await file.getInnerSource();
-  const total = statSync(path).size;
-  const h = createHash('sha256');
-  let size = 0;
+  const packed = statSync(path).size;
+  let total = expected ?? packed, told = 0;
   try {
-    const rs = await inner.createReadStream() as NodeJS.ReadableStream;
-    const count = (c: Buffer) => {
-      h.update(c);
-      size += c.length;
-      // The compressed position is not exposed; the bar counts output bytes
-      // against the expected size the caller passes in, or the input size.
-      progress({ stage: 'decompress', bytes: size, total: Math.max(expected ?? total, size) });
-    };
-    if (end) {
-      await pipeline(Readable.from(cut(rs, end, count)), createWriteStream(out), { signal });
-    } else {
-      rs.on('data', count);
-      await pipeline(rs, createWriteStream(out), { signal });
-    }
+    const r = await unpack(path, out, {
+      ...(signal ? { signal } : {}), ...(end ? { end } : {}), ...(expected ? { expected } : {}),
+      room: async (bytes) => { total = bytes; await needSpace(outDir, bytes, 'the unpacked image'); },
+      // Not for every piece: the page would get tens of thousands of messages.
+      progress: (bytes) => { const now = Date.now(); if (now - told < 100 && bytes < total) return; told = now; progress({ stage: 'decompress', bytes, total: Math.max(total, bytes) }); },
+    });
+    return { path: out, ...r };
   } catch (e) {
     rmSync(out, { force: true });
     throw diskFull(e, outDir);
-  } finally {
-    await inner.close().catch(() => {});
   }
-  return { path: out, size, sha256: h.digest('hex') };
-}
-
-/** The first end(head) bytes of a stream, all of it when that is null; leaving the loop early closes the stream. */
-async function* cut(rs: AsyncIterable<unknown>, end: (head: Uint8Array) => number | null, count: (c: Buffer) => void): AsyncGenerator<Buffer> {
-  const HEAD = 34 * 512;
-  let first: Buffer | null = Buffer.alloc(0), left = Infinity;
-  for await (const x of rs) {
-    let c = x as Buffer;
-    if (first) {
-      first = Buffer.concat([first, c]);
-      if (first.length < HEAD) continue;
-      left = end(first.subarray(0, HEAD)) ?? Infinity;
-      c = first;
-      first = null;
-    }
-    if (c.length > left) c = c.subarray(0, left);
-    left -= c.length;
-    count(c);
-    yield c;
-    if (left <= 0) return;
-  }
-  if (first) { count(first); yield first; }
 }
 
 /**
