@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false, fetch-depth: 30 }
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
@@ -43,8 +43,13 @@ jobs:
           writeFileSync('scripts-out/woa-stage.cmd', crlf(INSTALL)); writeFileSync('scripts-out/deploy-rk3588.cmd', crlf(LAUNCHER));
           E
           cp /tmp/s.ts s.ts && mkdir scripts-out && npx esbuild s.ts --bundle --platform=node --format=cjs --outfile=s.cjs && node s.cjs && sha256sum scripts-out/*
-          # What bcdedit does there, instead of the install.
-          mkdir scripts-out/probe && cp scripts-out/deploy-rk3588.cmd scripts-out/probe/ && sed 's/$/\r/' scripts/winpe-bootnext-probe.cmd > scripts-out/probe/woa-stage.cmd
+          # The step that sets the next start, on its own in place of the install.
+          cat > n.ts <<'E'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { crlf, NEXT_START } from './src/woa/stage-scripts';
+          writeFileSync('scripts-out/probe/woa-stage.cmd', crlf(readFileSync('scripts/winpe-bootnext-probe.cmd', 'utf8').split('@@NEXT_START@@').join(NEXT_START)));
+          E
+          mkdir scripts-out/probe && cp scripts-out/deploy-rk3588.cmd scripts-out/probe/ && npx esbuild n.ts --bundle --platform=node --format=cjs --outfile=n.cjs && node n.cjs
           ls -lR scripts-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: scripts, path: scripts-out }
@@ -56,7 +61,7 @@ jobs:
     needs: scripts
     strategy:
       fail-fast: false
-      matrix: { which: [now, probe] }
+      matrix: { which: [now, next-start] }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -72,19 +77,24 @@ jobs:
           gh run download "$INSTALLER_RUN" -R gahingwoo/woa-rockchip -n rk3588-installer-img -D pe
           xz -dc pe/*.img.xz | head -c 900000000 > pe.img || true
           mkdir -p out && MTOOLS_SKIP_CHECK=1 mcopy -i pe.img@@1048576 ::/sources/boot.wim boot.wim
-          SCRIPTS=${{ matrix.which == 'now' && 's' || format('s/{0}', matrix.which) }} node winpe-start.cjs pe.img boot.wim - out
+          SCRIPTS=${{ matrix.which == 'now' && 's' || 's/probe' }} node winpe-start.cjs pe.img boot.wim - out
           ls -ls out
       # A second drive: with an ESP the probe writes to.
-      - if: matrix.which == 'probe'
+      - if: matrix.which == 'next-start'
         run: |
           truncate -s 600M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 second.img
           truncate -s 500M esp.img && mkfs.vfat -F 32 -n PROBE esp.img && echo x > probe.tag && mcopy -i esp.img probe.tag ::/probe.tag
           dd if=esp.img of=second.img bs=1M seek=1 conv=notrunc status=none
-      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'probe' && 'second.img' || '' }}
-      - if: always() && matrix.which == 'probe'
+      - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'next-start' && 'second.img' || '' }}
+      - if: always() && matrix.which == 'next-start'
         run: |
           mcopy -i second.img@@1048576 ::/probe.txt out/probe.txt && cat out/probe.txt
           pipx run --spec virt-firmware virt-fw-vars -i out/vars.fd --print --verbose | tee out/vars.txt
+          # The firmware's next start is an entry for bootmgfw.efi on the second drive's partition.
+          guid=$(sgdisk -i 1 second.img | sed -n 's/^Partition unique GUID: //p' | tr A-F a-f)
+          next=$(grep -A1 '^name=BootNext ' out/vars.txt | sed -n 's/.*: *\(0x\)\?\([0-9a-fA-F]\{4\}\).*/\2/p' | tail -1)
+          echo "next start: Boot$next, partition $guid"
+          grep -A1 -i "^name=Boot$next " out/vars.txt | tee /dev/stderr | grep -i 'bootmgfw.efi' | grep -qi "$guid"
       - if: always()
         run: rm -f out/nvme.img out/now.ppm
       - if: always()

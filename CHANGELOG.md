@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.0
+
+New:
+
+- **Windows on an NVMe drive in the TaishanPi 4M.** Put the drive into a USB
+  enclosure and write it from the computer, or write an SD card and let the
+  board install Windows onto the drive in it. The NVMe driver is our own, as
+  Microsoft's stops an RK3588; the page says so, with the place to report a
+  problem.
+- **More boards**: the UEFI firmware for 23 more boards with an RK3588 or
+  RK3588S, onto the eMMC, the SPI flash or an SD card, and Windows with the
+  drivers for the parts inside the chip.
+- **A board with two Windows** finishes the new one's setup by itself: it starts
+  the new one at every restart until it is set up, then its default system
+  again. The last window on the board says which one that is.
+- **Update the drivers from outside**: Repair Windows on the board can put a new
+  driver package into a Windows that does not start any more.
+- **Loader mode on Windows**: a board in Loader mode is taken along to MaskROM
+  mode, without pressing its button.
+- The page Settings shows onto which drive Windows goes.
+
+Changed:
+
+- **Rockchip Tools** can be installed on every board. Charsiu Desktop needs
+  them, so ticking it ticks them as well.
+- **The self-test on the first desktop** speaks up only when something is broken,
+  as the last step, and says in words what it is and what to do first. An
+  optional driver that was not chosen, a missing monitor or a network card that
+  is not fitted are lines in its report.
+- The install on the board writes the boot files last. A power cut before that
+  starts the install again, never a half finished Windows.
+- The Orange Pi 5 Pro gets the drivers for the video decoder, USB 2.0 and the NPU.
+
+Fixed:
+
+- Unpacking the installer for the RK3588 took several GB of memory and could
+  end the app.
+- The installer on the board stopped without a word on a WinPE that has no
+  wmic (24H2 and later).
+- Linux: an NVMe drive in a USB enclosure was missing from the list on ports that
+  do not say they can be unplugged.
+- Linux: GNOME opened the board's partitions while Repair Windows was at work.
+- Repair Windows said "unknown" for the version of some drivers.
+
 ## 0.5.2
 
 New:

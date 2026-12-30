@@ -100,6 +100,59 @@ if %TRIES% GEQ 2 (
 )`;
 
 /**
+ * With another Windows on the board (OTHER): the new one is the next to start (boot-next.ts). Without a system
+ * store bcdedit does not show the firmware's entries, so this comes after the boot files. The firmware's own list
+ * is kept as it was: its first entry is the default. NEXT is empty when it did not work, and !NAME! is what the
+ * firmware calls the new one. No findstr, no pipes: the 24H2 WinPE has little.
+ */
+export const NEXT_START = String.raw`rem --- 5b. the next start is the new Windows, on a board that has another one (boot-next.ts) --------------------
+set NEXT=
+set NAME=
+if not defined STEPS goto :nextdone
+if not defined OTHER goto :nextdone
+set "FW=W:\ProgramData\Maskrom Studio\firmware-entries.txt"
+bcdedit /enum firmware > "%FW%" 2>&1
+type "%FW%" >> "%LOG%"
+set FIRST=
+set CUR=
+for /f "usebackq tokens=1,2" %%a in ("%FW%") do (
+  if /i "%%a"=="displayorder" if not defined FIRST set "FIRST=%%b"
+  if /i "%%a"=="identifier" set "CUR=%%b"
+  if /i "%%a"=="path" if /i "%%b"=="\EFI\Microsoft\Boot\bootmgfw.efi" if "!CUR!"=="!FIRST!" set FIRST=windows
+)
+if "%FIRST%"=="windows" >> "%FW%" echo first=windows
+for /f "tokens=2 delims={}" %%g in ('bcdedit /copy {bootmgr} /d "Windows Boot Manager" 2^>^&1') do set "NEXT={%%g}"
+set "MADE=%NEXT%"
+if defined NEXT bcdedit /set %NEXT% device partition=S: >> "%LOG%" 2>&1 || set NEXT=
+if defined NEXT bcdedit /set %NEXT% path \EFI\Microsoft\Boot\bootmgfw.efi >> "%LOG%" 2>&1 || set NEXT=
+if defined NEXT bcdedit /set {fwbootmgr} displayorder %NEXT% /addlast >> "%LOG%" 2>&1 || set NEXT=
+if defined NEXT bcdedit /set {fwbootmgr} bootsequence %NEXT% >> "%LOG%" 2>&1 || set NEXT=
+if not defined NEXT if defined MADE bcdedit /delete %MADE% >> "%LOG%" 2>&1
+bcdedit /enum firmware >> "%LOG%" 2>&1
+echo the next start: %NEXT% >> "%LOG%"
+set "NAME=Windows 11 (NVMe)"
+if /i "%W_target%"=="emmc" set "NAME=Windows 11 (eMMC)"
+if /i "%W_target%"=="sd" set "NAME=Windows 11 (SD)"
+if defined W_build if %W_build% LSS 22000 set "NAME=!NAME:11=10!"
+:nextdone
+`;
+
+/** The last words on such a board, on every way the install ends. */
+const NEXT_WORDS = String.raw`if defined OTHER (
+  echo.
+  echo This board has another Windows too.
+  if defined NEXT (
+    echo The board starts the new one by itself until it is set up. Should the
+    echo firmware show its list of systems before that, choose the new one there:
+  ) else (
+    echo At every restart until the new one is set up, choose it by its name in
+    echo the firmware's list of systems:
+  )
+  echo   !NAME!
+)
+`;
+
+/**
  * Everything done to the applied Windows, the same on the board (INSTALL)
  * and on a Windows PC (HOST_BUILD): deploy-windows.cmd's steps and the
  * first-start files. Needs W: (Windows) and S: (ESP), %WIM%, %DRIVERS%, %AUDIO%,
@@ -316,6 +369,7 @@ if exist "%STAGE%\woa-stage.ini" if /i not "%W_stage_disk%"=="sd" copy /y "%STAG
 mkdir W:\Windows\Setup\Scripts 2>nul
 copy /y "%STAGE%\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete.cmd >nul || goto :faillog
 copy /y "%STAGE%\woa-firstboot.ps1" W:\Windows\Setup\Scripts\woa-firstboot.ps1 >nul || goto :faillog
+if exist "%STAGE%\woa-bootnext.ps1" copy /y "%STAGE%\woa-bootnext.ps1" W:\Windows\Setup\Scripts\woa-bootnext.ps1 >nul
 if exist "%STAGE%\woa-selftest.ps1" copy /y "%STAGE%\woa-selftest.ps1" W:\Windows\Setup\Scripts\woa-selftest.ps1 >nul
 if exist "%STAGE%\rk3576-browser-gpu.ps1" copy /y "%STAGE%\rk3576-browser-gpu.ps1" W:\Windows\Setup\Scripts\rk3576-browser-gpu.ps1 >nul
 rem The firmware fetcher, for woa-firstboot.ps1's wifi-firmware step (firstboot.ts): Broadcom's
@@ -435,7 +489,7 @@ rem The restarts of Windows setup must come back to it. Until SetupComplete.cmd 
 rem this file, the firmware follows the boot order unasked and does not start Armbian, even when that is the
 rem default system. With the boot files, not before: left behind by an install that stopped it would hide the
 rem firmware's list of systems for good.
-rem auto: not when the board has another Windows, which the boot order starts first and only the list gets past.
+rem auto: not when the board has another Windows, which the boot order starts first; step 5b sees to that one.
 set MARK=%W_os_setup_pending%
 if /i "%MARK%"=="auto" (
   set MARK=1
@@ -448,10 +502,10 @@ if "%MARK%"=="1" (
   echo Windows setup runs. SetupComplete.cmd deletes this file.> %ESP%\Rockchip\os-setup-pending
   echo os-setup-pending written to the ESP >> "%LOG%"
 )
+set OTHER=
 if /i "%W_os_setup_pending%"=="auto" if not "%MARK%"=="1" (
-  echo.
-  echo This board has another Windows too. At every restart, choose the new one in the
-  echo firmware's list of systems until Windows is set up.
+  set OTHER=1
+  echo This board has another Windows too.
   echo another Windows is on this board: no os-setup-pending >> "%LOG%"
 )
 if defined BF (
@@ -480,6 +534,7 @@ for %%f in (unattend.xml woa-autologon.ps1) do if exist "%STAGE%\%%f" (
   echo %%f in place, staging copy zeroed >> "%LOG%"
 )
 
+${NEXT_START}
 `;
 
 export const INSTALL = String.raw`@echo off
@@ -786,7 +841,7 @@ echo.
 echo Done. The board restarts into Windows in 15 seconds. The first start
 echo takes a few minutes and restarts once. The log is in
 echo C:\Windows\Logs\woa-stage.log.
-if defined W_linux_offset if not "%W_linux_offset%"=="none" (
+${NEXT_WORDS}if defined W_linux_offset if not "%W_linux_offset%"=="none" (
   echo.
   echo Armbian is on the eMMC too. To start it, choose "Armbian (U-Boot^)" in
   echo the firmware's boot manager; the boot after that is Windows again.
@@ -828,7 +883,7 @@ if not defined SDOFF (
   echo  would start this install again ^(it asks before erasing anything^).
 )
 echo  The log is in C:\Windows\Logs\woa-stage.log.
-echo ======================================================================
+${NEXT_WORDS}echo ======================================================================
 call :wait 30
 call :ended
 wpeutil reboot

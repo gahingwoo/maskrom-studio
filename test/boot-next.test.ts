@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BOOTNEXT_FILE, bootNextCommand, bootNextScript } from '../src/woa/boot-next';
+import { INSTALL, NEXT_START } from '../src/woa/stage-scripts';
 import { answerFile, DEFAULT_SETUP } from '../src/woa/setup-files';
 import { firstBootScript } from '../src/woa/firstboot';
 import { tempDir } from './temp';
@@ -94,4 +95,18 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
     const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' });
     expect([r.status, r.stderr]).toEqual([0, '']);
   }, 60_000);
+});
+
+describe('the install sets it, too', () => {
+  it('after the boot files, for its own entry, and says the name either way', () => {
+    const step = INSTALL.indexOf(NEXT_START);
+    expect(step).toBeGreaterThan(INSTALL.indexOf('ren S:\\EFI.new EFI'));
+    expect(NEXT_START).toContain('bcdedit /set %NEXT% device partition=S:');
+    expect(NEXT_START).toContain('bcdedit /set {fwbootmgr} bootsequence %NEXT%');
+    // One Windows: nothing of it.
+    expect(NEXT_START).toMatch(/if not defined OTHER goto :nextdone\n[\s\S]*bcdedit/);
+    expect(INSTALL.split('This board has another Windows too.')).toHaveLength(4);
+    expect(INSTALL.split('  echo   !NAME!')).toHaveLength(3);
+    expect(INSTALL).toContain(`copy /y "%STAGE%\\${BOOTNEXT_FILE}" W:\\Windows\\Setup\\Scripts\\${BOOTNEXT_FILE}`);
+  });
 });

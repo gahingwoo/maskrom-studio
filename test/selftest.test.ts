@@ -23,7 +23,7 @@ describe('first-desktop self-test', () => {
     expect(ps).toContain('-Class AudioEndpoint');
     expect(ps).toContain('Resolve-DnsName');
     expect(ps).toContain('WriteThrough');
-    expect(ps).not.toMatch(/npu/i);
+    expect(ps).not.toMatch(/-Class ComputeAccelerator|rknn/i); // the NPU is named, never tested
   });
 
   it('lists hardware with no driver on purpose as known, only when no driver is installed', () => {
