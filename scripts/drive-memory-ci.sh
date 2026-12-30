@@ -23,7 +23,7 @@ rm "$fat" "$work/f"
 ls -l "$work"; xz -l "$img.xz"
 head -c 1500000000 /dev/urandom > "$work/install.wim"
 mkdir -p build/e2e
-npx esbuild scripts/drive-memory-ci.ts --bundle --platform=node --format=cjs --external:etcher-sdk \
+npx esbuild scripts/drive-memory-ci.ts --bundle --platform=node --format=cjs --supported:dynamic-import=false --external:etcher-sdk \
   --alias:drivelist=./scripts/drive-memory-list.ts --outfile=build/e2e/drive-memory.cjs --log-level=warning
 sudo systemd-run --scope --quiet -p MemoryMax=2G -p MemorySwapMax=0 "$(command -v node)" build/e2e/drive-memory.cjs "$img.xz" "$work/install.wim" "$work"
 sudo rm -rf "$work"

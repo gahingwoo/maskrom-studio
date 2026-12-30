@@ -24,9 +24,9 @@ const sha256 = async (p: string) => { const h = createHash('sha256'); for await 
 
 async function main() {
   const winpe = join(work, 'rk3588-installer.img');
-  const asked: number[] = [];
+  const asked: number[] = [], from = Date.now();
   const r = await unpack(xz, winpe, { end: winpeEnd, room: async (n) => { asked.push(n); await needSpace(work, n, 'the unpacked image'); } });
-  console.log(`unpacked ${r.size} bytes, peak ${(peak() / MB).toFixed(0)} MB`);
+  console.log(`unpacked ${r.size} bytes in ${((Date.now() - from) / 1000).toFixed(0)} s, peak ${(peak() / MB).toFixed(0)} MB`);
   check(r.size === asked[0] && r.size < 1e9, `only what is needed is unpacked and asked for (${(r.size / MB).toFixed(0)} MB)`);
   check(peak() < 700 * MB, 'unpacking stays below 700 MB');
   const extras = await packExtras([{ path: 'rk3576-drivers/dwcsdhc/dwcsdhc.inf', data: new TextEncoder().encode('stands for the drivers') }], join(work, 'extras.bin'));

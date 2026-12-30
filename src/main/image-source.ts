@@ -40,9 +40,10 @@ export interface ImageSource {
 /**
  * So much of an .xz file goes to the decoder at once. lzma-native unpacks everything a piece holds before it hands any of
  * it on, whatever the reader does: 7000 bytes for one where the image is empty. etcher-sdk's own pieces are up to 1 MiB,
- * which was 6 GB of memory in the empty part of an image. 16 KiB are 115 MB at most.
+ * which was 6 GB of memory in the empty part of an image. 4 KiB are 30 MB at most.
  */
-const XZ_PIECE = 16 << 10;
+const XZ_PIECE = 4 << 10;
+const XZ_READ = 1 << 20;
 
 interface Decoder extends Duplex { cleanup?(): void }
 
@@ -58,11 +59,18 @@ async function* unxz(path: string, d: Decoder): AsyncGenerator<Buffer> {
   const take = function* () { for (let b = d.read() as Buffer | null; b !== null; b = d.read() as Buffer | null) yield b; };
   const fh = await open(path, 'r');
   try {
+    // Read in larger pieces, given in small ones.
+    let read = Buffer.alloc(0);
     for (;;) {
-      const b = Buffer.allocUnsafe(XZ_PIECE), { bytesRead } = await fh.read(b, 0, XZ_PIECE);
-      if (bytesRead === 0) break;
+      if (read.length === 0) {
+        const b = Buffer.allocUnsafe(XZ_READ), { bytesRead } = await fh.read(b, 0, XZ_READ);
+        if (bytesRead === 0) break;
+        read = b.subarray(0, bytesRead);
+      }
+      const piece = read.subarray(0, XZ_PIECE);
+      read = read.subarray(piece.length);
       let taken = false;
-      d.write(b.subarray(0, bytesRead), () => { taken = true; wake(); });
+      d.write(piece, () => { taken = true; wake(); });
       while (!taken && !failed) {
         yield* take();
         if (!taken && !failed) await event();
