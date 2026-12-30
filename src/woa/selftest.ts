@@ -195,7 +195,7 @@ foreach ($l in @(Get-Content -LiteralPath (Join-Path $data 'install-left-out.txt
 # and is neither there nor waiting to be installed.
 $log = 'C:\\Windows\\Logs\\woa-stage.log'
 try {
-  $c = Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop
+  $c = Get-Partition -DriveLetter $env:WINDIR[0] -ErrorAction Stop
   $left = @(Get-Partition -DiskNumber $c.DiskNumber | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.FileSystemLabel -in 'WINPE', 'WOASTAGE' } | ForEach-Object { $_.FileSystemLabel })
   if ($left.Count) { $problems.Add((T "The install was cut off: its partitions ($($left -join ', ')) are still there and take up space. What to do: ${NO_START_URL.en} The log: $log" "安装被中断：它的分区（$($left -join '、')）还在，占用空间。处理办法：${NO_START_URL['zh-CN']} 日志：$log")) }
 } catch { }

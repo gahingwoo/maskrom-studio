@@ -131,7 +131,7 @@ describe('the first start and the install scripts', () => {
   });
   it('calls the trimming and the offline tools install after the hives are unloaded, without /hook', () => {
     const at = (s: string) => CONFIGURE.indexOf(s);
-    expect(at('call "%STAGE%\\woa-trim.cmd"')).toBeGreaterThan(at('reg unload HKLM\\WOAOFF'));
+    expect(at('cmd /c ""%STAGE%\\woa-trim.cmd""')).toBeGreaterThan(at('reg unload HKLM\\WOAOFF'));
     expect(CONFIGURE).toContain('cmd /c ""%STAGE%\\rk3576-tools\\offline-install.cmd" W:\\"');
     expect(CONFIGURE).not.toMatch(/offline-install\.cmd" W:\\"? \/hook/);
   });

@@ -59,7 +59,9 @@ function Install([string]$At) {
   while (-not $p.HasExited) {
     if ((Get-Date) -gt $end) { Kill-Tree $p; Report; throw 'the install did not end in 25 minutes' }
     if ($At) {
-      $t = try { $s = [IO.File]::Open('C:\x\woa-stage\woa-stage.log', 'Open', 'Read', 'ReadWrite'); $r = New-Object IO.StreamReader($s); $r.ReadToEnd() } catch { '' } finally { if ($s) { $s.Close(); $s = $null } }
+      $file = $null
+      $t = try { $file = [IO.File]::Open('C:\x\woa-stage\woa-stage.log', 'Open', 'Read', 'ReadWrite'); (New-Object IO.StreamReader($file)).ReadToEnd() } catch { '' }
+      if ($file) { $file.Close() }
       if ($t.Contains($At)) { Kill-Tree $p; return $true }
     }
     Start-Sleep -Milliseconds 100

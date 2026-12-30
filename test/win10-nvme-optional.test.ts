@@ -93,7 +93,7 @@ describe('stornvme off PCI\\CC_010802 on Windows 10 (win10-nvme.cmd)', () => {
   });
 
   it('deletes the stornvme.inf value in the DRIVERS and SYSTEM hives and checks it went, before the boot files', () => {
-    const block = CONFIGURE.slice(CONFIGURE.indexOf('if defined NVME10 ('), CONFIGURE.indexOf('echo Writing the boot files.'));
+    const block = CONFIGURE.slice(CONFIGURE.indexOf('if defined NVME10 ('), CONFIGURE.indexOf('rem The same settings for every target'));
     expect(block).toContain('for %%H in (DRIVERS SYSTEM) do (');
     expect(block).toContain('reg load HKLM\\WOANVDB W:\\Windows\\System32\\config\\%%H');
     expect(block).toContain('reg delete HKLM\\WOANVDB\\DriverDatabase\\DeviceIds\\PCI\\CC_010802 /v stornvme.inf /f');

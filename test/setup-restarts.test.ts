@@ -68,11 +68,11 @@ describe('the restarts of Windows setup', () => {
   });
   it('the scripts leave the disks like that', () => {
     // Staged: WinPE's boot.wim and its loader are on one volume, which goes with the staging data.
-    expect(INSTALL).toMatch(/echo select volume %STL%\n {2}echo delete volume override\n {2}echo select volume %PEL%\n {2}echo delete volume override/);
+    expect(INSTALL).toMatch(/echo select volume %PEL%\n {2}echo delete volume override\n {2}echo select volume %STL%\n {2}echo delete volume override/);
     // A card: both names go, each on its own, and the marker is never put on it (S: is the new ESP).
     expect(INSTALL).toMatch(/ren "%PE%\\EFI\\Boot\\bootaa64\.efi"/);
     expect(INSTALL).toMatch(/ren "%PE%\\sources\\boot\.wim"/);
-    expect([...INSTALL.matchAll(/> *(\S*os-setup-pending)/g)].map((m) => m[1])).toEqual(['S:\\EFI\\Rockchip\\os-setup-pending']);
+    expect([...INSTALL.matchAll(/> *(\S*os-setup-pending)/g)].map((m) => m[1])).toEqual(['%ESP%\\Rockchip\\os-setup-pending']);
     expect(woaBoard('rock4d')!.windowsTargets).toContain('board-nvme');
   });
 });
