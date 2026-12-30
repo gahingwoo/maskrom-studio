@@ -8,6 +8,7 @@ import type { DriveId } from './drive-id';
 import type { HiddenDrive, Target } from './targets';
 import type { UpdateCheck, UpdateResult } from './update';
 import type { BoardId, DriveTarget, WindowsTarget } from '../woa/boards';
+import type { WinpeKind } from '../woa/winpe-image';
 import type { HybridFault } from '../woa/armbian-hybrid';
 import type { ArmbianOffer } from '../woa/armbian-restore';
 import type { Extent } from '../woa/udf';
@@ -53,6 +54,8 @@ export interface Releases {
     /** What each board's image supports (firmware-features.ts), without the settings section. */
     features: ReleaseFeatures; tier: ReleaseTier } | null;
   winpe: { tag: string; url: string | null; file: string; size: number; tier: ReleaseTier; tools: { file: string; size: number; everyBoard: boolean } | null;
+    /** The WinPE that installs on an RK3588 with an NVMe drive in it (woa/winpe-image.ts); null: the release has none. */
+    rk3588?: { file: string; size: number } | null;
     /** The RK3576 Windows driver package of the release; null: the release has none, the WinPE's drivers are installed. */
     drivers?: { file: string; size: number } | null } | null;
   /** Charsiu Desktop's Windows installer (charsiu-desktop.ts: its stable release's, else the pin); null: not offered. */
@@ -398,7 +401,7 @@ export interface ImagerApi {
   /** Choose the board's UEFI image from a file (.img, or the .zip of a CI build), checked for this board and kept for prepareFirmware(board, true). */
   pickFirmware(board: BoardId, file?: File): Promise<FirmwareChoice | { error: string } | null>;
   /** Download and decompress the WinPE image from the release, and serve it. */
-  prepareWinpe(): Promise<Served | { error: string }>;
+  prepareWinpe(kind?: WinpeKind): Promise<Served | { error: string }>;
   /**
    * Choose the Windows ISO, WIM or ESD (dialog), and read its editions. Here and below, `file` is one that was dropped on
    * the window: it is taken instead of the dialog, with the same checks (main/chosen-file.ts).

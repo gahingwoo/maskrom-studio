@@ -4,7 +4,7 @@
 // not, and changing how much is shown changes nothing.
 
 import { isLocalImage, type WindowsChoice } from '../shared/ipc';
-import { feature, shown } from '../shared/features';
+import { feature, shown, windowsPlaces } from '../shared/features';
 import { armbianTargets } from '../woa/armbian-alone';
 import { simpleOffers, type ArmbianOffer } from '../woa/armbian-restore';
 import { hasUefi, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
@@ -32,20 +32,20 @@ export function start(mode: Mode, timeZone = ''): Choices {
 }
 
 /** The place the app recommends for Windows on the board. */
-const place = (b: WoaBoard, withArmbian: boolean): WindowsTarget => simpleWindowsTarget(b, withArmbian && !!b.hybrid) ?? 'emmc';
+const place = (b: WoaBoard, w: World, withArmbian: boolean): WindowsTarget => simpleWindowsTarget(b, withArmbian && !!b.hybrid, windowsPlaces(b, here(w))) ?? 'emmc';
 
 export function pickBoard(c: Choices, w: World, id: BoardId): Choices {
   if (id === c.board) return c;
   const b = woaBoard(id)!;
   const withArmbian = c.withArmbian && shown(feature('windows-armbian', id, here(w)));
-  const fits = c.mode === 'advanced' && b.windowsTargets.includes(c.dest);
+  const fits = c.mode === 'advanced' && windowsPlaces(b, here(w)).includes(c.dest);
   // The editions were checked for the old board's chip: 24H2 and later run only on some.
   const windows = c.windows?.soc === b.soc ? c.windows : null;
   return {
     ...c, board: id, via: c.mode === 'advanced' && w.here?.boardId === id ? c.via : 'maskrom', withArmbian,
     task: c.task && hasTask({ ...c, via: 'maskrom' }, w, b, c.task, c.task === 'usb-drive') ? c.task : null,
     windows, edition: windows ? c.edition : null, factory: null, upgrade: null, upgradeFrom: 'release', firmwareFile: null, armbian: null, hybridImage: null, hybridDefault: null,
-    dest: fits ? c.dest : place(b, withArmbian), armbianTo: armbianTargets(b)[0] ?? 'emmc', method: hasUefi(b) ? c.method : 'stage',
+    dest: fits ? c.dest : place(b, w, withArmbian), armbianTo: armbianTargets(b)[0] ?? 'emmc', method: hasUefi(b) ? c.method : 'stage',
     // What is erased is chosen anew for another board.
     disk: null, sdDrive: null, drive: null, settings: {}, usbShown: false, skipCheck: false, understood: false,
   };
@@ -58,7 +58,7 @@ export function pickTask(c: Choices, task: Task): Choices {
     ...c, task, drive: null, understood: false,
     // A package is checked for the eMMC or for a card.
     factory: null,
-    ...(task === 'windows' && b && !b.windowsTargets.includes(c.dest) ? { dest: place(b, c.withArmbian), disk: null } : {}),
+    ...(task === 'windows' && b && !b.windowsTargets.includes(c.dest) ? { dest: simpleWindowsTarget(b, c.withArmbian && !!b.hybrid) ?? 'emmc', disk: null } : {}),
   };
 }
 
@@ -107,7 +107,7 @@ export function hiddenChoices(c: Choices, w: World): Array<{ id: HiddenId; step:
   return [
     ...on('task', 'task', !hasTask({ ...c, mode: 'simple', via: 'maskrom' }, w, board, task)),
     ...on('here', 'board', f.onBoard),
-    ...on('place', 'storage', (windows && c.dest !== place(board, c.withArmbian)) || (task === 'armbian' && f.armbianTo !== armbianTargets(board)[0])),
+    ...on('place', 'storage', (windows && c.dest !== place(board, w, c.withArmbian)) || (task === 'armbian' && f.armbianTo !== armbianTargets(board)[0])),
     ...on('method', 'options', windows && f.method === 'host'),
     ...on('account', 'options', windows && c.skipSetup && c.account.user),
     ...on('ssh', 'options', windows && c.ssh !== DEFAULT_SETUP.ssh), ...on('ssh-key', 'options', windows && c.ssh && c.sshKey.trim()),
@@ -123,7 +123,7 @@ export function hiddenChoices(c: Choices, w: World): Array<{ id: HiddenId; step:
 export function recommend(c: Choices, w: World): Choices {
   const d = start('simple', c.account.timeZone), b = c.board ? woaBoard(c.board)! : null;
   const task = b && c.task && hasTask({ ...c, mode: 'simple' }, w, b, c.task) ? c.task : null;
-  const dest = b ? place(b, c.withArmbian) : c.dest;
+  const dest = b ? place(b, w, c.withArmbian) : c.dest;
   return { ...c, task, via: 'maskrom', dest, ...(dest === c.dest ? {} : { disk: null }), armbianTo: b ? armbianTargets(b)[0] ?? 'emmc' : c.armbianTo, method: d.method, skipSetup: d.skipSetup, account: { ...d.account, locale: c.account.locale }, password2: '',
     ssh: d.ssh, sshKey: '', layout: d.layout, trim: anyTrim(c.trim) ? d.trim : c.trim, skipUpdates: true, drivers: null, driverRelease: null, optionalDrivers: [], pickerSecs: d.pickerSecs, freshFirmware: true, freshKeepSettings: true, keepSettings: true, settings: {},
     ...(c.upgradeFrom === 'file' ? { upgradeFrom: 'release' as const, upgrade: null } : {}), understood: false };

@@ -37,6 +37,7 @@ import { dualFirmwareParts, OTHER_UEFI_WINDOWS_FIRST_LBA, otherUefiFirmwareParts
 import { buildExfat } from './exfat';
 import { bytesSource, concatSource, patchedSource, sliceSource, type ByteSource } from './pieces';
 import { crlf, INSTALL, LAUNCHER } from './stage-scripts';
+import { WINPE_NVME, WINPE_SCRIPT, winpeKind, type WinpeKind } from './winpe-image';
 import { emmcSizeProblem, minDiskBytes, type WindowsTarget, type WoaBoard } from './boards';
 export { MIN_DISK_BYTES, MIN_INSTALLER_BYTES, minDiskBytes, windowsOnNvme } from './boards';
 import { certsCmd, trustedCerts } from './certs';
@@ -160,12 +161,12 @@ export class StageError extends Error {}
 const alignDown = (x: number) => Math.floor(x / ALIGN) * ALIGN;
 const alignUp = (x: number) => Math.ceil(x / ALIGN) * ALIGN;
 
-/** The WINPE partition of woa-rk3576's image: a GPT with one partition at sector 2048. */
+/** The WINPE partition of woa-rockchip's image, the only one or (the RK3588's, winpe-image.ts) the first. */
 export function winpeVolume(winpe: ByteSource): ByteSource {
   if (winpe.size < 34 * SECTOR) throw new StageError('The WinPE image is too small.');
   const t = parsePrimaryGpt(winpe.read(0, 34 * SECTOR));
   const p = t.partitions[0];
-  if (!p || t.partitions.length !== 1) throw new StageError('The WinPE image does not have the one partition woa-rk3576 builds.');
+  if (!p || (t.partitions.length !== 1 && p.name !== 'WINPE')) throw new StageError('The WinPE image does not have the one partition woa-rk3576 builds.');
   const len = (p.lastLba - p.firstLba + 1) * SECTOR;
   if (p.firstLba * SECTOR + len > winpe.size) throw new StageError('The WinPE image is shorter than its partition table says.');
   return sliceSource(winpe, p.firstLba * SECTOR, len);
@@ -198,6 +199,7 @@ export function planStage(o: StageInput): StagePlan {
   if (!o.board.windowsTargets.includes(target)) throw new StageError(targetRefusal(o.board, target));
   // The page refuses such an image when it is chosen; here nothing gets past it, whatever the page thought it was for.
   if (!windowsVersion(o.image.build, o.board.soc)) throw new StageError(`${releaseLabel(o.image.build)} is not installed on the ${o.board.name} (${o.board.soc}). Choose the Windows file for this board again. Nothing was written.`);
+  if (o.board.minBuild && o.image.build < o.board.minBuild) throw new StageError(`${releaseLabel(o.image.build)} is not installed on the ${o.board.name}: it needs ${releaseLabel(o.board.minBuild)} or later. Nothing was written.`);
   // Windows onto the board's NVMe drive: the disk written here is the SD card WinPE starts from.
   const viaSd = target === 'board-nvme';
   if (viaSd && !o.board.boardNvme) throw new StageError(`The app does not know the NVMe slot of the ${o.board.name}. Nothing was written.`);
@@ -253,8 +255,12 @@ export function planStage(o: StageInput): StagePlan {
   // The WinPE volume, with the launcher in place of collect.cmd, as the parts of it that hold something.
   const peVol = winpeVolume(o.winpe);
   const fat = new FatVolume(peVol);
-  for (const need of ['EFI/Boot/bootaa64.efi', 'sources/boot.wim', 'woa-drivers/dwcsdhc', 'woa-debug/collect.cmd']) {
+  const pe: WinpeKind = fat.find(WINPE_SCRIPT.rk3588) ? 'rk3588' : 'own';
+  for (const need of ['EFI/Boot/bootaa64.efi', 'sources/boot.wim', ...(pe === 'own' ? ['woa-drivers/dwcsdhc'] : []), WINPE_SCRIPT[pe]]) {
     if (!fat.find(need)) throw new StageError(`The WinPE image has no ${need}. Use woa-rockchip release 0.1.1 or later.`);
+  }
+  if (winpeKind(o.board, target) === 'rk3588' && !fat.find(WINPE_NVME[pe])) {
+    throw new StageError(`This WinPE has no NVMe driver for the ${o.board.soc} (rk3xnvme11): with a drive in the board it would stop. Use a woa-rockchip release with the RK3588 installer. Nothing was written.`);
   }
   // A board whose eMMC controller has another _HID (TaishanPi 1M): WinPE's dwcsdhc must bind it, or WinPE never sees the staging volumes.
   if (target === 'emmc' && o.board.emmcHid) {
@@ -264,7 +270,7 @@ export function planStage(o: StageInput): StagePlan {
       throw new StageError(`This WinPE release's eMMC driver (dwcsdhc) does not drive the ${o.board.soc} eMMC (${hid}), so WinPE could not install Windows on the ${o.board.name}. Use a woa-rockchip release with ${o.board.soc} drivers. Nothing was written.`);
     }
   }
-  const launcher = fat.replaceFile('woa-debug/collect.cmd', crlf(LAUNCHER));
+  const launcher = fat.replaceFile(WINPE_SCRIPT[pe], crlf(LAUNCHER));
   const bootSectors = alignUp(Math.ceil(peVol.size / SECTOR));
 
   const diskGuid = randomGuid(o.rand);
@@ -287,6 +293,7 @@ export function planStage(o: StageInput): StagePlan {
       throw new StageError(`${e.path} cannot go on the staging volume.`);
     }
   }
+  if (pe === 'rk3588' && !extras.some((e) => e.path.startsWith('rk3576-drivers/'))) throw new StageError('This install needs the Windows driver package, and it is missing. Nothing was written.');
   if (setup.ssh && !extras.some((e) => e.path === 'openssh/sshd.exe')) throw new StageError('SSH is on, but the OpenSSH files are missing.');
   if (setup.trim?.chrome && !extras.some((e) => e.path === CHROME_MSI.path)) throw new StageError('Chrome is chosen, but its installer is missing.');
   if (setup.rkTools && !extras.some((e) => e.path === 'rk3576-tools/offline-install.cmd')) throw new StageError('The Rockchip Tools are chosen, but the bundle is missing.');
@@ -352,6 +359,8 @@ export function planStage(o: StageInput): StagePlan {
     board: o.board.id,
     disk_guid: diskGuid,
     disk_bytes: o.diskBytes,
+    // As diskpart counts them, for a WinPE without wmic.
+    disk_gib: Math.round(o.diskBytes / GiB),
     // What the configure steps see: Windows on an NVMe drive. stage_disk=sd: the staged disk is the SD card, and
     // WinPE finds the NVMe drive by its PCIe location (boards.ts boardNvme), shows it and asks for ERASE.
     target: viaSd ? 'nvme' : target,
@@ -370,6 +379,7 @@ export function planStage(o: StageInput): StagePlan {
     ...(target === 'emmc' && o.board.smallWindows ? { pagefile_mb: o.board.smallWindows.pagefileMb } : {}),
     // Applied without /Compact (boards.ts uncompressedWindows).
     ...(o.board.uncompressedWindows ? { compact: 0 } : {}),
+    ...(o.board.more ? { sata_off: 1 } : {}),
     windows_offset_kb: (windowsFirst * SECTOR) / 1024,
     boot_offset: bootFirst * SECTOR,
     data_offset: dataFirst * SECTOR,
@@ -409,7 +419,7 @@ export function planStage(o: StageInput): StagePlan {
   const hidden = new Uint8Array(4);
   new DataView(hidden.buffer).setUint32(0, bootFirst, true);
   const backupBoot = bs[50] | (bs[51] << 8);
-  const pe = patchedSource(peVol, [
+  const peFiles = patchedSource(peVol, [
     ...launcher,
     { offset: 28, data: hidden },
     ...(backupBoot > 0 && backupBoot < 32 ? [{ offset: backupBoot * SECTOR + 28, data: hidden }] : []),
@@ -427,7 +437,7 @@ export function planStage(o: StageInput): StagePlan {
   // The firmware first: everything after it needs a board that starts.
   const regions: Region[] = o.firmware ? [o.firmware.region] : [];
   for (const [a, b] of fat.usedRanges()) {
-    regions.push({ lba: bootFirst + a / SECTOR, source: sliceSource(pe, a, b - a), label: 'WinPE' });
+    regions.push({ lba: bootFirst + a / SECTOR, source: sliceSource(peFiles, a, b - a), label: 'WinPE' });
   }
   regions.push({ lba: dataFirst, source: concatSource(data.pieces), label: 'Windows image' });
   if (o.armbian) {

@@ -244,12 +244,16 @@ def name(b, lang):
 
 def sec_boards(lang):
     rows = []
+    # Not for everybody yet (src/shared/features.ts windows-drive): not in the table either.
+    hidden = re.search(r"'windows-drive'.*\['([^\]]*)\]\),", open(os.path.join(ROOT, "src/shared/features.ts"), encoding="utf-8").read())
+    hidden = re.findall(r"\w+", hidden.group(1)) if hidden else []
     for b in load():
+        places = [t for t in b["windowsTargets"] if t == "emmc" or b["id"] not in hidden]
         # A board without the UEFI firmware (TaishanPi 1M, RK3566) takes Armbian only, and has its own MaskROM words.
         storage = {"emmc": "eMMC", "spinor": "SPI NOR", None: "none"}[b["firmwareStorage"]]
         other = b.get("otherUefi")
         targets = ("、" if lang == "zh" else ", ").join(
-            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe (USB enclosure)" if "board-nvme" in b["windowsTargets"] else "NVMe", "board-nvme": "NVMe in the board (from an SD card)"}[t]) for t in b["windowsTargets"]) or tr(lang, "no")
+            tr(lang, {"emmc": "eMMC", "sd": "SD card", "nvme": "NVMe (USB enclosure)" if "board-nvme" in places else "NVMe", "board-nvme": "NVMe in the board (from an SD card)"}[t]) for t in places) or tr(lang, "no")
         maskrom = "maskrom-" + b["id"] if "maskrom-" + b["id"] in EN else b["maskromEntry"]
         rows.append([name(b, lang), tr(lang, "other", project=other["project"]) if other else tr(lang, storage), targets, tr(lang, maskrom),
                      tr(lang, b["hybrid"] or "no")])

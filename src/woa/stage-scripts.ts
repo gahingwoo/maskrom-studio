@@ -43,8 +43,9 @@ export const LAUNCHER = String.raw`@echo off
 rem ---------------------------------------------------------------------------
 rem Maskrom Studio, staged install. This file replaces woa-debug\collect.cmd
 rem on the imager's staging copy of the woa-rk3576 WinPE volume, which
-rem startnet.cmd calls with this volume's letter. It finds the staging volume
-rem (the one with woa-stage.ini), copies the install script to the RAM disk
+rem startnet.cmd calls with this volume's letter; in the WinPE for the RK3588
+rem (its tools/woa-deploy/rk3588) woa-deploy\deploy-rk3588.cmd, which is called
+rem without one. It finds the staging volume (the one with woa-stage.ini), copies the install script to the RAM disk
 rem and runs it there, because the staging volumes are deleted at the end.
 rem ---------------------------------------------------------------------------
 setlocal
@@ -240,6 +241,11 @@ if exist "%STAGE%\rk3576-drivers\rk3xnvme11" (
     )
     reg add HKLM\WOASYS\ControlSet00!CS!\Services\rk3xnvme11 /v Start /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :faillog
   )
+)
+rem sata_off=1: Microsoft's SATA driver stops Windows on an RK3588 with a drive on its SATA port.
+if "%W_sata_off%"=="1" (
+  reg delete HKLM\WOASYS\ControlSet00!CS!\Services\storahci\StartOverride /f >nul 2>&1
+  reg add HKLM\WOASYS\ControlSet00!CS!\Services\storahci /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: storahci is not off; a SATA drive on the board can freeze Windows.
 )
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || >> "%LEFT%" echo Registry: hibernation is not off.
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
@@ -528,7 +534,7 @@ for %%L in (S W) do (
     goto :fail
   )
 )
-if not exist "%DRIVERS%\dwcsdhc\dwcsdhc.inf" (
+if not exist "%STAGE%\rk3576-drivers\dwcsdhc" if not exist "%DRIVERS%\dwcsdhc\dwcsdhc.inf" (
   echo No driver packages at %DRIVERS%. Stopping.
   goto :fail
 )
@@ -539,26 +545,28 @@ if not exist "%WIM%" (
 
 rem --- 1. the disk the imager staged: its GPT disk GUID ---------------------
 ${begins('1', 'the disk')}
+rem A WinPE of 24H2 has no wmic: there diskpart says what the disks are.
+set WMIC=1
+wmic diskdrive get Index /value 2>nul | find "=" >nul || set WMIC=
+if not defined WMIC echo no wmic in this WinPE: the disks are read with diskpart >> "%LOG%"
+call :disks
 set DISK=
 set NDISK=0
-for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do (
-  for %%b in (%%a) do (
-    > X:\woa-stage\dp.txt echo select disk %%b
-    >> X:\woa-stage\dp.txt echo uniqueid disk
-    diskpart /s X:\woa-stage\dp.txt > X:\woa-stage\dpout.txt 2>&1
-    find /i "%W_disk_guid%" X:\woa-stage\dpout.txt >nul && (
-      set DISK=%%b
-      set /a NDISK+=1
-    )
+for %%b in (%DISKS%) do (
+  > X:\woa-stage\dp.txt echo select disk %%b
+  >> X:\woa-stage\dp.txt echo uniqueid disk
+  diskpart /s X:\woa-stage\dp.txt > X:\woa-stage\dpout.txt 2>&1
+  find /i "%W_disk_guid%" X:\woa-stage\dpout.txt >nul && (
+    set DISK=%%b
+    set /a NDISK+=1
   )
 )
 if not "%NDISK%"=="1" (
   echo Expected one disk with GUID %W_disk_guid%, found %NDISK%. Stopping.
   goto :fail
 )
-set SIZE=
-for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%DISK%" get Size /value ^| find "="') do for %%b in (%%a) do set SIZE=%%b
-echo disk=%DISK% size=%SIZE% >> "%LOG%"
+call :disksize %DISK%
+echo disk=%DISK% size=%SIZE%%GIB% >> "%LOG%"
 rem wmic reports the size in whole tracks, a little under the real size; the
 rem GUID is what identifies the disk, the size only has to agree in whole GB
 rem (1e9 bytes): the digits before the last nine. set /a is 32-bit, so the
@@ -572,8 +580,13 @@ if defined SGB if defined DGB (
   set /a GBD=DGB-SGB
   if !GBD! GEQ 0 if !GBD! LEQ 1 set GBOK=1
 )
+rem diskpart's size: whole GiB, rounded.
+if not defined WMIC if defined GIB if defined W_disk_gib (
+  set /a GBD=W_disk_gib-GIB
+  if !GBD! GEQ -1 if !GBD! LEQ 1 set GBOK=1
+)
 if not defined GBOK (
-  echo Disk %DISK% is %SIZE% bytes, the staged disk was %W_disk_bytes%. Stopping.
+  if defined WMIC (echo Disk %DISK% is %SIZE% bytes, the staged disk was %W_disk_bytes%. Stopping.) else (echo Disk %DISK% is %GIB% GB, the staged disk was %W_disk_gib% GB. Stopping.)
   goto :fail
 )
 
@@ -790,12 +803,61 @@ ping -n 31 127.0.0.1 >nul
 wpeutil reboot
 goto :end
 
+:disks
+rem DISKS: the numbers of the disks.
+set DISKS=
+if defined WMIC (
+  for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do for %%b in (%%a) do set "DISKS=!DISKS! %%b"
+  exit /b 0
+)
+> X:\woa-stage\dl.txt echo list disk
+diskpart /s X:\woa-stage\dl.txt > X:\woa-stage\dlout.txt 2>&1
+type X:\woa-stage\dlout.txt >> "%LOG%"
+for /f "tokens=2" %%a in ('type X:\woa-stage\dlout.txt ^| find "Disk "') do if not "%%a"=="###" set "DISKS=!DISKS! %%a"
+exit /b 0
+
+:disksize
+rem %1: a disk. SIZE: its bytes, from wmic; without it GIB, from diskpart's list.
+set SIZE=
+set GIB=
+if defined WMIC (
+  for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%1" get Size /value ^| find "="') do for %%b in (%%a) do set SIZE=%%b
+  exit /b 0
+)
+for /f "tokens=2,4,5" %%a in ('type X:\woa-stage\dlout.txt ^| find "Disk "') do if "%%a"=="%1" (
+  if /i "%%c"=="GB" set GIB=%%b
+  if /i "%%c"=="TB" set /a GIB=%%b*1024
+)
+exit /b 0
+
+:partition
+rem %1: a partition of the disk, from 1. POFF and PSIZE: its first byte and its bytes; diskpart has no exact size.
+set POFF=
+set PSIZE=
+set /a PIDX=%1-1
+if defined WMIC (
+  for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and Index=%PIDX%" get StartingOffset^,Size /value ^| find "="') do (
+    for %%c in (%%b) do (
+      if /i "%%a"=="StartingOffset" set POFF=%%c
+      if /i "%%a"=="Size" set PSIZE=%%c
+    )
+  )
+  exit /b 0
+)
+> X:\woa-stage\dq.txt echo select disk %DISK%
+>> X:\woa-stage\dq.txt echo select partition %1
+>> X:\woa-stage\dq.txt echo detail partition
+diskpart /s X:\woa-stage\dq.txt > X:\woa-stage\dqout.txt 2>&1
+for /f "tokens=2 delims=:" %%o in ('type X:\woa-stage\dqout.txt ^| find /i "Offset in Bytes"') do for %%p in (%%o) do set POFF=%%p
+set PSIZE=any
+exit /b 0
+
 :findnvme
 rem Every disk WinPE sees, with what diskpart says of it; exactly one must be the NVMe drive.
 set NVDISK=
 set NVN=0
 > X:\woa-stage\disks.txt echo Disks WinPE sees ^(disk, type, location path, size, model^):
-for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do for %%b in (%%a) do call :nvmecheck %%b
+for %%b in (%DISKS%) do call :nvmecheck %%b
 type X:\woa-stage\disks.txt >> "%LOG%"
 echo nvme candidates: %NVN% >> "%LOG%"
 if "%NVN%"=="1" exit /b 0
@@ -803,6 +865,7 @@ echo.
 if "%NVN%"=="0" (
   echo No NVMe drive was found in the board's M.2 slot. Is the drive fitted,
   echo and does the firmware show it? Nothing was changed.
+  if /i "%W_max_build%"=="none" echo The firmware setup has "NVMe in Windows": it must be on.
 ) else (
   echo %NVN% disks look like the NVMe drive in the board's M.2 slot; there
   echo must be exactly one. Nothing was changed.
@@ -817,6 +880,8 @@ rem step, and it is not the staged SD card. Values are read with ! only: they ho
 set D=%1
 set TYP=none
 set LOC=none
+set MODEL=
+set LAST=
 > X:\woa-stage\dp.txt echo select disk %D%
 >> X:\woa-stage\dp.txt echo detail disk
 diskpart /s X:\woa-stage\dp.txt > X:\woa-stage\dd.txt 2>&1
@@ -824,15 +889,17 @@ for /f "usebackq tokens=1,* delims=:" %%k in ("X:\woa-stage\dd.txt") do (
   set "K=%%k"
   set "K=!K: =!"
   set "V=%%l"
+  rem The disk's name is the line before its ID.
+  if /i "!K!"=="DiskID" set "MODEL=!LAST!"
+  set "LAST=%%k"
   if /i "!K!"=="Type" for /f "tokens=*" %%v in ("!V!") do set "TYP=%%v"
   if /i "!K!"=="LocationPath" for /f "tokens=*" %%v in ("!V!") do set "LOC=%%v"
 )
-set SZ=
-for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%D%" get Size /value ^| find "="') do for %%b in (%%a) do set SZ=%%b
+call :disksize %D%
 set DGBN=0
-if not "!SZ:~9,1!"=="" if "!SZ:~18,1!"=="" set /a DGBN=!SZ:~0,-9! 2>nul
-set MODEL=
-for /f "tokens=1,* delims==" %%a in ('wmic diskdrive where "Index=%D%" get Model /value ^| find "="') do set "MODEL=%%b"
+if not "!SIZE:~9,1!"=="" if "!SIZE:~18,1!"=="" set /a DGBN=!SIZE:~0,-9! 2>nul
+if defined GIB set /a DGBN=GIB*1074/1000
+if defined WMIC for /f "tokens=1,* delims==" %%a in ('wmic diskdrive where "Index=%D%" get Model /value ^| find "="') do set "MODEL=%%b"
 set HIT=
 if /i "!TYP!"=="NVMe" set HIT=1
 set "HEAD=!LOC:~0,%W_nvme_location_len%!"
@@ -904,28 +971,18 @@ exit /b 0
 :checkfw
 rem An SD card or NVMe drive has no firmware partition to keep.
 if "%W_fw_offset%"=="none" exit /b 0
-set P0OFF=
-set P0SIZE=
-for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and Index=0" get StartingOffset^,Size /value ^| find "="') do (
-  for %%c in (%%b) do (
-    if /i "%%a"=="StartingOffset" set P0OFF=%%c
-    if /i "%%a"=="Size" set P0SIZE=%%c
-  )
-)
+call :partition 1
+set P0OFF=%POFF%
+set P0SIZE=%PSIZE%
 if not "%P0OFF%"=="%W_fw_offset%" goto :badfw
-if not "%P0SIZE%"=="%W_fw_size%" goto :badfw
+if not "%P0SIZE%"=="any" if not "%P0SIZE%"=="%W_fw_size%" goto :badfw
 rem The TaishanPi 1M's firmware has a second partition ("uboot", with the UEFI settings): partition 2.
 if not defined W_fw2_offset exit /b 0
-set P1OFF=
-set P1SIZE=
-for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and Index=1" get StartingOffset^,Size /value ^| find "="') do (
-  for %%c in (%%b) do (
-    if /i "%%a"=="StartingOffset" set P1OFF=%%c
-    if /i "%%a"=="Size" set P1SIZE=%%c
-  )
-)
+call :partition 2
+set P1OFF=%POFF%
+set P1SIZE=%PSIZE%
 if not "%P1OFF%"=="%W_fw2_offset%" goto :badfw2
-if not "%P1SIZE%"=="%W_fw2_size%" goto :badfw2
+if not "%P1SIZE%"=="any" if not "%P1SIZE%"=="%W_fw2_size%" goto :badfw2
 exit /b 0
 :badfw
 echo Disk %DISK% partition 1 starts at %P0OFF% and is %P0SIZE% bytes long, not

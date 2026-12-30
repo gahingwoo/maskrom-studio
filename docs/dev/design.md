@@ -85,6 +85,27 @@ WinPE showing its log, and a restart retries.
 - **Throughput** over MaskROM (rkdeveloptool in WASM, WebUSB in a worker,
   1 MiB transfers) has not been measured.
 
+## Windows on an RK3588 with an NVMe drive
+
+`windows-drive` for the TaishanPi 4M, closed: an SD card with WinPE that
+installs onto the drive in the board (`board-nvme`), or the drive in a USB
+enclosure (`nvme`). The eMMC is not written in either.
+
+- Microsoft's NVMe driver stops an RK3588 as soon as a drive is there, in WinPE
+  too. WinPE is therefore another one (`src/woa/winpe-image.ts`): woa-rockchip's
+  RK3588 installer, with rk3xnvme11 and without stornvme. An image without
+  rk3xnvme11 is refused before anything is written.
+- That WinPE is 24H2, which has no `wmic`: `woa-stage.cmd` then reads disks,
+  sizes and partitions with diskpart. The disk is still told by its GUID.
+- In Windows: rk3xnvme11 at boot, stornvme off.
+- The start order is the firmware's (`WindowsBoot.c`, `OsPicker.c` in
+  edk2-rk3588): Windows on the eMMC stays first while the card is in, and the
+  list of systems has "Windows installer (SD)". The new Windows is put first the
+  first time the firmware sees its ESP; the one on the eMMC stays in the list.
+- `nvme_location` is `PCIROOT(0)#` on the TaishanPi 4M, the M-key slot
+  (segment 0). On a board of the group "More boards" it is any PCIe slot, and
+  two drives stop the install.
+
 ## Running on the board itself
 
 Under Linux on an RK3576 board (booted from SD or USB), the app offers to

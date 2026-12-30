@@ -39,6 +39,8 @@ export interface PackageDriver {
   from: string;
   default: string[];
   optional: string[];
+  /** Chips ("rk3588") whose boards need it to start at all: installed on the boards that take those rows (WoaBoard.driversFrom). */
+  base?: string[];
   /**
    * Which Windows it is for, as woa-rk3576 drivers.tsv's os column says it:
    * "all", "win10" (below 22000), "win11", "N-" or "N-M" (builds), each
@@ -76,6 +78,7 @@ export function parseManifest(text: string): DriverManifest {
     seen.add(d.dir);
     if (typeof d.what !== 'string') d.what = d.dir;
     if (!strs(d.infs)) d.infs = [];
+    if (!strs(d.base)) d.base = [];
     // Packages before the os column are for every Windows (they were built and tested on Windows 11).
     if (d.os === undefined) d.os = 'all';
     const builds = buildRange(d as { os?: unknown; builds?: unknown });
@@ -93,16 +96,16 @@ export function parseManifest(text: string): DriverManifest {
 export function boardDrivers(m: DriverManifest, board: BoardId, build?: number): PackageDriver[] {
   const b = build ?? WIN11_REFERENCE;
   const { row, dirs } = packageRow(m, board);
-  return m.drivers.filter((d) => d.default.includes(row) && (!dirs || dirs.includes(d.dir)) && d.builds[0] <= b && b <= d.builds[1]);
+  return m.drivers.filter((d) => (d.default.includes(row) || !!d.base?.includes(row)) && (!dirs || dirs.includes(d.dir)) && d.builds[0] <= b && b <= d.builds[1]);
 }
 
 /**
  * The board whose rows of the package this board takes: its own, or, when the package does not name it
  * but names the board of WoaBoard.driversFrom, that one's rows for the folders listed there.
  */
-export function packageRow(m: Pick<DriverManifest, 'boards'>, board: BoardId): { row: BoardId; dirs: string[] | null } {
+export function packageRow(m: Pick<DriverManifest, 'boards'>, board: BoardId): { row: string; dirs: string[] | null } {
   const from = woaBoard(board)?.driversFrom;
-  return from && !m.boards.includes(board) && m.boards.includes(from.board) ? { row: from.board, dirs: from.dirs } : { row: board, dirs: null };
+  return from && !m.boards.includes(board) && m.boards.includes(from.board) ? { row: from.board, dirs: from.dirs ?? null } : { row: board, dirs: null };
 }
 
 /** No build known: pick as for Windows 11 23H2, the newest build installed. */
@@ -140,7 +143,7 @@ export function optionalDrivers(m: DriverManifest, board: BoardId, build?: numbe
 
 /** The driver Windows 10 starts from on an NVMe drive (woa-rk3576 rk3xnvme): required for that target. */
 export const WIN10_NVME_DRIVER = 'rk3xnvme';
-/** The same driver for Windows 11 on the RK3588, where Microsoft's freezes: required for an NVMe target on the TaishanPi 4M. */
+/** The same driver for Windows 11 on the RK3588, where Microsoft's freezes: required for an NVMe target there. */
 export const RK3588_NVME_DRIVER = 'rk3xnvme11';
 
 /**
@@ -220,6 +223,11 @@ export function boardFirmwareTable(installOnline: string, board: string): Array<
   return out;
 }
 
+const firmwareTables = (text: string, board: BoardId, row: string) => {
+  const own = boardFirmwareTable(text, row);
+  return own.length || row === 'tspi4m' || woaBoard(board)?.soc !== 'RK3588' ? own : boardFirmwareTable(text, 'tspi4m');
+};
+
 /** A per-driver install-firmware.ps1 that takes -Chip is a Broadcom copy (the wifi-firmware step runs those). */
 const takesChip = (text: string) => /\$Chip\b/.test(text);
 
@@ -260,7 +268,7 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   if ((opts.target === 'nvme' || opts.target === 'board-nvme') && build !== undefined && build < 22000 && !picked.some((d) => d.dir === WIN10_NVME_DRIVER)) {
     throw new Error(`The driver package ${m.version} has no ${WIN10_NVME_DRIVER} for this board and Windows build ${build}: Windows 10 cannot start from an NVMe drive without it. Use woa-rockchip 0.6.0 or later. Nothing was written.`);
   }
-  if (board === 'tspi4m' && (opts.target === 'nvme' || opts.target === 'board-nvme') && !picked.some((d) => d.dir === RK3588_NVME_DRIVER)) {
+  if (woaBoard(board)?.soc === 'RK3588' && (opts.target === 'nvme' || opts.target === 'board-nvme') && !picked.some((d) => d.dir === RK3588_NVME_DRIVER)) {
     throw new Error(`The driver package ${m.version} has no ${RK3588_NVME_DRIVER} for this board: Windows cannot start from an NVMe drive without it. Nothing was written.`);
   }
   const offered = optionalDrivers(m, board, build);
@@ -321,7 +329,8 @@ export function selectPackage(entries: Array<{ path: string; data: Uint8Array }>
   const dirs = picked.map((d) => d.dir);
   const online = entries.find((e) => e.path === `${root}install-online.ps1`);
   const wanted: Array<{ dir: string; script: string; what: string }> = online
-    ? boardFirmwareTable(new TextDecoder().decode(online.data), row).filter((x) => dirs.includes(x.dir)).map((x) => ({ ...x, script: x.script.replace(/\\/g, '/') }))
+    // A chip's other boards need the GPU's file as the TaishanPi 4M does, whose table has it.
+    ? firmwareTables(new TextDecoder().decode(online.data), board, row).filter((x) => dirs.includes(x.dir)).map((x) => ({ ...x, script: x.script.replace(/\\/g, '/') }))
     : [];
   for (const d of dirs) {
     const script = `drivers/${d}/${FIRMWARE_SCRIPT}`;
@@ -377,8 +386,8 @@ export function checkWholePackage(entries: Array<{ path: string; data: Uint8Arra
 }
 
 /**
- * What the setup page lists for a board: the drivers every board of its SoC gets (BOARD_BASE_KIND, a
- * message key) and what it gets beyond them (BOARD_EXTRA_KINDS, message keys, drivers.kind.*), as the
+ * What the setup page lists for a board: the drivers every board of its SoC gets (baseKind, a
+ * message key) and what it gets beyond them (extraKinds, message keys, drivers.kind.*), as the
  * woa-rockchip package of 2026-12-13 (main 1836212, drivers.tsv) gives them over Windows 10, 11 and 24H2.
  * The package's manifest decides what is installed; this only words it, and the tests hold the two together.
  */
@@ -403,6 +412,9 @@ export const BOARD_EXTRA_KINDS: Record<BoardId, string[]> = {
   tspi4m: ['drivers.kind.touch', 'drivers.kind.wifi', 'drivers.kind.usb11', 'drivers.kind.hdmiin'],
   opi5pro: ['drivers.kind.usb11', 'drivers.kind.usb2'],
 };
+/** The same for a board of the group "More boards", which take one list: the chip's. */
+export const baseKind = (board: BoardId): string => BOARD_BASE_KIND[board] ?? 'drivers.kind.all.more';
+export const extraKinds = (board: BoardId): string[] => BOARD_EXTRA_KINDS[board] ?? ['drivers.kind.nvme', 'drivers.kind.usb11', 'drivers.kind.usb2'];
 
 /** Where the install records which package it used (stage-scripts.ts types it into the log and keeps it on the board). */
 export const DRIVERS_STAMP = `${DRIVERS_STAGE_DIR}/VERSION.txt`;

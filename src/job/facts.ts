@@ -4,7 +4,7 @@
 // erased.ts, summary.ts and downloads.ts ask.
 
 import { defaultDriverRelease, optionalFor, releasesForBoard, win10Notice } from '../shared/driver-releases';
-import { feature, shown, type FeatureId, type Here } from '../shared/features';
+import { feature, shown, windowsPlaces, type FeatureId, type Here } from '../shared/features';
 import { maskromFunction } from '../shared/maskrom-host';
 import type { ListState } from '../shared/ipc';
 import { usbMayWrite } from '../usbdisk/contract';
@@ -12,7 +12,7 @@ import { driveOffered } from '../usbdisk/drive';
 import { minArmbianBytes, MIN_ARMBIAN_BYTES } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { ARMBIAN_RESTORE } from '../woa/armbian-restore';
-import { hasUefi, hasWindows, hybridOnSd, minDiskBytes, woaBoard } from '../woa/boards';
+import { hasUefi, hybridOnSd, minDiskBytes, woaBoard } from '../woa/boards';
 import { bootEdits, bootSupport, parseTimeout } from '../woa/boot-choice';
 import { hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { largestImage } from '../woa/image-room';
@@ -20,6 +20,7 @@ import { sdioWifiEdits } from '../woa/sdio-wifi';
 import { accountProblem, sshKeyProblem } from '../woa/setup-files';
 import { SIMPLE_ARMBIAN_GB, simpleArmbianShare, simpleHybrid } from '../woa/simple-mode';
 import { ehciNeeded } from '../woa/third-party-drivers';
+import { winpeKind } from '../woa/winpe-image';
 import { ESP_MIB, freeBytesOf, GiB, MIN_WINDOWS_CHOSEN, MiB, MSR_MIB, planLayout, type LayoutChoice } from '../woa/windows-layout';
 import type { Choices, World } from './types';
 
@@ -77,13 +78,18 @@ export function facts(c: Choices, w: World) {
   const driveTask = (task === 'armbian' && armbianTo === 'drive') || task === 'uefi-sd' || task === 'factory-card';
   /** Windows goes onto a drive of this computer. */
   const windowsToDrive = task === 'windows' && dest !== 'emmc';
+  const places = board ? windowsPlaces(board, here(w)) : [];
+  /** The WinPE that installs it; the RK3588's own (winpe-image.ts) is not in every release. */
+  const winpeOf = board && task === 'windows' ? winpeKind(board, dest) : 'own';
+  const winpe = winpeOf === 'own' ? releases?.winpe ?? null : releases?.winpe?.rk3588 ?? null;
 
   /** The release lists the board needs. */
-  const lists: ListState[] = board && releases ? [hasUefi(board) ? releases.lists.firmware : null, releases.lists.uefi[board.id] ?? null, hasWindows(board) ? releases.lists.winpe : null].filter((x) => x !== null) : [];
+  const lists: ListState[] = board && releases ? [hasUefi(board) ? releases.lists.firmware : null, releases.lists.uefi[board.id] ?? null, places.length ? releases.lists.winpe : null].filter((x) => x !== null) : [];
 
   // The Windows image.
   // Only for the chip the file was checked for: what a TaishanPi 4M starts, a 3M may not.
   const edition = (c.windows?.soc === (board?.soc ?? 'RK3576') ? c.windows.editions.find((e) => e.index === c.edition) : null) ?? null;
+  const tooOld = !!edition?.build && !!board?.minBuild && edition.build < board.minBuild;
   const win10 = edition?.build != null && edition.build < 22000;
   const imageLimit = board && task === 'windows' && staged ? largestImage(board, dest) : null;
   const imageTooBig = c.windows && imageLimit && c.windows.imageSize > imageLimit.bytes ? imageLimit : null;
@@ -187,7 +193,7 @@ export function facts(c: Choices, w: World) {
     advanced, board, task, dest, releases, onBoard, method, staged,
     has, firmware, firmwareTag, cardFirmware, firmwareUnknown, driveOpen, noWindows, other, fileAsked, firmwareFile, otherUnknown, otherMissing, options,
     armbianTo, factoryTask, adds, restoreTask, driveTask, windowsToDrive,
-    lists, edition, win10, imageTooBig,
+    places, winpeOf, winpe, lists, edition, win10, tooOld, imageTooBig,
     kind, onCard, hybridPossible, hybridNoFirmware: hybridAsked && startsArmbian === false ? { project: other?.project ?? 'edk2-rk3576', tag: other?.tag ?? firmwareTag } : null, hybrid, hybridEmmc, hybridSd, hybridSdEmmc, hybridImage,
     boot, pickerTimeout, keepOffered, keepUnknown, keepPossible, keep, keepSd, keepEmmc, armbian, armbianTooBig, localImage, armbianPartsProblem,
     bootValues, wifiValues, settingsWritten, flashPossible, flash, freshPossible, fresh, freshKeep, installsOrUpdates,

@@ -40,7 +40,7 @@ const PAGES: Record<string, PageOf> = {
   's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [HiddenChoices, ConfirmStep] },
   board: { name: 'step.board', lead: (_J, t) => t('board.lead'), steps: [BoardStep] },
   task: { name: 'step.task', lead: (J, t) => t('task.lead', { board: board(J).name }), steps: [TaskStep, ({ amount }) => (useJobView().c.task === 'windows' ? <PlaceStep amount={amount} /> : null), DriveUse, () => <OffHere beside="rest" />] },
-  windows: { name: 'step.windows', lead: (J, t) => { const { soc, id } = board(J); return withHelp(t(id === 'opi5pro' ? 'win.lead.rk3588.opi5pro' : soc === 'RK3588' ? 'win.lead.rk3588' : maxBuild(soc) === null ? 'win.lead.armv81' : 'win.lead'), 'windowsVersion'); }, steps: [FileStep] },
+  windows: { name: 'step.windows', lead: (J, t) => { const { soc, id, minBuild } = board(J); return withHelp(t(minBuild ? 'win.lead.24h2' : id === 'opi5pro' ? 'win.lead.rk3588.opi5pro' : soc === 'RK3588' ? 'win.lead.rk3588' : maxBuild(soc) === null ? 'win.lead.armv81' : 'win.lead'), 'windowsVersion'); }, steps: [FileStep] },
   setup: { name: 'step.setup', lead: (_J, t) => t('setup.lead'), steps: [OptionsStep] },
   upgrade: { name: 'step.upgrade', lead: (_J, t) => withHelp(t('upgrade.lead'), 'uefi'), steps: [FileStep, OptionsStep] },
   restore: { name: 'step.restore', lead: (_J, t) => t('restore.lead'), steps: [FileStep, PlaceStep, OptionsStep] },

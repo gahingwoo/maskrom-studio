@@ -171,6 +171,8 @@ export interface WinpeRelease {
   tag: string;
   url: string | null;
   image: ReleaseAsset | null;
+  /** The RK3588 installer's image (winpe-image.ts), when the release has it. */
+  rk3588?: ReleaseAsset | null;
   /** The RK3576 tools bundle (rk-monitor, NPU tools; woa-rk3576 tools/rk3576-tools), when the release has it. */
   tools?: ReleaseAsset | null;
   /** The RK3576 Windows driver package (driver-package.ts; woa-rk3576 tools/rk3576-drivers), when the release has it. */
@@ -194,6 +196,9 @@ export function toolsRelease(rel: GithubRelease, sums: Map<string, string>): Rel
 /** The WinPE image's asset name, old and new, as DRIVERS_ASSET. */
 export const WINPE_ASSET = /^woa-(rockchip|rk3576)-winpe-.*\.img\.xz$/;
 
+/** The RK3588 installer's (its tools/woa-deploy/rk3588/make-image.sh). */
+export const RK3588_WINPE_ASSET = /^(woa-)?(rockchip-)?rk3588-(installer|winpe)(-.*)?\.img\.xz$/;
+
 export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): WinpeRelease {
   const name = rel.assets.map((a) => a.name).find((n) => WINPE_ASSET.test(n));
   if (!name) return { tag: rel.tag_name, url: rel.html_url ?? null, image: null, problems: [`${rel.tag_name} has no woa-rockchip-winpe-*.img.xz`] };
@@ -204,10 +209,13 @@ export function winpeRelease(rel: GithubRelease, sums: Map<string, string>): Win
   const driversName = rel.assets.map((x) => x.name).find((n) => DRIVERS_ASSET.test(n));
   const dr = driversName ? releaseAsset(rel, sums, driversName) : null;
   const drivers = dr && typeof dr !== 'string' ? dr : null;
-  const later = [t, dr].filter((x): x is string => typeof x === 'string');
+  const peName = rel.assets.map((x) => x.name).find((n) => RK3588_WINPE_ASSET.test(n));
+  const pe = peName ? releaseAsset(rel, sums, peName) : null;
+  const rk3588 = pe && typeof pe !== 'string' ? pe : null;
+  const later = [t, dr, pe].filter((x): x is string => typeof x === 'string');
   return typeof a === 'string'
-    ? { tag: rel.tag_name, url: rel.html_url ?? null, image: null, tools, drivers, problems: [a, ...later] }
-    : { tag: rel.tag_name, url: rel.html_url ?? null, image: a, tools, drivers, problems: later };
+    ? { tag: rel.tag_name, url: rel.html_url ?? null, image: null, rk3588, tools, drivers, problems: [a, ...later] }
+    : { tag: rel.tag_name, url: rel.html_url ?? null, image: a, rk3588, tools, drivers, problems: later };
 }
 
 export type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;

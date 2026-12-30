@@ -22,7 +22,7 @@ const api: ImagerApi = {
   releases: (force) => ipcRenderer.invoke('woa:releases', force === true),
   prepareFirmware: (board, fromFile) => ipcRenderer.invoke('woa:prepare-firmware', board, fromFile === true),
   pickFirmware: (board, file) => ipcRenderer.invoke('woa:pick-firmware', board, at(file)),
-  prepareWinpe: () => ipcRenderer.invoke('woa:prepare-winpe'),
+  prepareWinpe: (kind?: unknown) => ipcRenderer.invoke('woa:prepare-winpe', kind),
   pickWindows: (soc, file) => ipcRenderer.invoke('woa:pick-windows', soc, at(file)),
   hashWindows: (token) => ipcRenderer.invoke('woa:hash-windows', token),
   listArmbian: (board) => ipcRenderer.invoke('restore:list-armbian', board),

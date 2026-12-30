@@ -12,7 +12,7 @@ import { boardUsb } from '../usbdisk/contract';
 import { driveBoard } from '../usbdisk/drive';
 import { armbianKeepOffered, armbianKeepsFirmware, armbianTargets } from '../woa/armbian-alone';
 import { ARMBIAN_RESTORE } from '../woa/armbian-restore';
-import { firmwareTargets, hasUefi, WOA_BOARDS, woaBoard, type BoardId, type WoaBoard } from '../woa/boards';
+import { firmwareTargets, hasUefi, MORE_BOARDS, WOA_BOARDS, woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../woa/boards';
 import { BUILT_IN_GATE, MASKROM_FUNCTIONS, maskromOff, oneLine, WINDOWS_OPEN, windowsGate, type MaskromFunction, type TestMode, type WindowsGate } from './maskrom-host';
 import { compareVersions } from './update';
 
@@ -28,15 +28,17 @@ interface Definition {
   unreleased?: 'all' | readonly BoardId[];
 }
 const def = (en: string, zh: string, wired: Definition['wired'], unreleased?: Definition['unreleased']): Definition => ({ name: { en, 'zh-CN': zh }, wired, ...(unreleased ? { unreleased } : {}) });
+/** Windows on the boards of the group: not for everybody yet, on the eMMC or on a drive. */
+const MORE: readonly BoardId[] = MORE_BOARDS.map((b) => b.id);
 const onEmmc = (b: WoaBoard) => !!b.emmc && b.windowsTargets.includes('emmc');
 const firmware = (id: string) => (b: WoaBoard) => firmwareTargets(b).some((x) => x.id === id);
 const keepsArmbian = (b: WoaBoard) => armbianTargets(b).some((to) => armbianKeepOffered(b, to));
 
 /** Every feature by its id. An id never changes and is never used again: catalogs that are out name it. */
 export const FEATURES = {
-  'windows-emmc': def('Install Windows', '安装 Windows', onEmmc),
+  'windows-emmc': def('Install Windows', '安装 Windows', onEmmc, MORE),
   'windows-built': def('Windows built on this PC', '在这台电脑上装好 Windows', (b) => onEmmc(b) && hasUefi(b)),
-  'windows-drive': def('Windows on a card or drive', '把 Windows 装到卡或硬盘', (b) => b.windowsTargets.some((x) => x !== 'emmc')),
+  'windows-drive': def('Windows on a card or drive', '把 Windows 装到卡或硬盘', (b) => b.windowsTargets.some((x) => x !== 'emmc'), ['tspi4m', ...MORE]),
   'windows-armbian': def('Windows and Armbian together', '同时安装 Windows 和 Armbian', (b) => !!b.hybrid && !!ARMBIAN_RESTORE[b.id], ['tspi4m']),
   'add-armbian': def('Add Armbian beside Windows', '在 Windows 旁边加装 Armbian', (b) => b.hybrid === 'one-emmc' && armbianKeepsFirmware(b), ['tspi4m']),
   'winpe-stick': def('WinPE USB stick', 'WinPE U 盘', (b) => hasUefi(b) && !!b.emmc),
@@ -147,6 +149,8 @@ export function feature(id: FeatureId, board: BoardId | null, here: Here): Featu
 }
 /** It is there for the person, open or with the reason why not. */
 export const shown = (s: FeatureState): boolean => s.state === 'open' || s.state === 'closed';
+/** Where Windows can go on the board, without the places that are not for everybody yet. */
+export const windowsPlaces = (b: WoaBoard, here: Here): WindowsTarget[] => b.windowsTargets.filter((x) => shown(feature(x === 'emmc' ? 'windows-emmc' : 'windows-drive', b.id, here)));
 
 // --- the catalog -----------------------------------------------------------------------
 

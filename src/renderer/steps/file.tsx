@@ -124,12 +124,13 @@ function WindowsShort() {
   const { c, j: { facts: f }, say } = useJobView();
   const b = f.board!, w = c.windows, tooBig = useTooBig();
   const can = w?.editions.filter((x) => !x.refuse) ?? [];
-  const place = simpleWindowsTarget(b, c.withArmbian) ?? 'emmc';
+  const place = simpleWindowsTarget(b, c.withArmbian, f.places) ?? 'emmc';
   return (
     <FormGroup fieldId="s-win" label={t('s.windows.label')} labelHelp={<Help id="windowsVersion" />}>
-      <WindowsFile id="s-win" label={t('s.windows.choose')} help={t(b.id === 'opi5pro' ? 's.windows.which.rk3588.opi5pro' : b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')} />
+      <WindowsFile id="s-win" label={t('s.windows.choose')} help={t(b.minBuild ? 's.windows.which.24h2' : b.id === 'opi5pro' ? 's.windows.which.rk3588.opi5pro' : b.soc === 'RK3588' ? 's.windows.which.rk3588' : maxBuild(b.soc) === null ? 's.windows.which.armv81' : 's.windows.which')} />
       <FormHelperText><HelperText>
         {tooBig && <HelperTextItem variant="error" id="s-win-too-big">{sentences(tooBig, t('win.tooBig.text'))}</HelperTextItem>}
+        {f.tooOld && <HelperTextItem variant="error" id="s-win-too-old">{t('win.tooOld', { board: b.name })}</HelperTextItem>}
         {/* Only what the version lacks on the place that is written. */}
         {windowsNotes(b, f, [place]).map((x) => <HelperTextItem key={x.key} id="s-ver-note">{say(x)}</HelperTextItem>)}
       </HelperText></FormHelperText>
@@ -143,7 +144,7 @@ function WindowsShort() {
 function WindowsFull() {
   const { t } = useI18n();
   const { c, j: { facts: f }, say } = useJobView();
-  const b = f.board!, w = c.windows, e = f.edition, soc = b.soc, newer = maxBuild(soc) === null, tooBig = useTooBig(), notes = windowsNotes(b, f, b.windowsTargets);
+  const b = f.board!, w = c.windows, e = f.edition, soc = b.soc, newer = maxBuild(soc) === null, tooBig = useTooBig(), notes = windowsNotes(b, f, f.places);
   const once = (xs: string[]) => [...new Set(xs)].join(', ');
   const boot = !w || w.container !== 'iso' ? null : (['arm64', 'x64', 'x86'] as const).filter((k) => w.boot?.[k]).map((k) => t(`win.found.boot.${k}`)).join(', ') || t('win.found.boot.none');
   return (
@@ -160,6 +161,7 @@ function WindowsFull() {
         [t('win.found.editions'), t('win.found.editions.value', { all: String(w.editions.length), ok: String(w.editions.filter((x) => !x.refuse).length) })],
       ]} />}
       {tooBig && <Alert isInline variant="danger" id="win-too-big" title={tooBig}>{t('win.tooBig.text')}</Alert>}
+      {f.tooOld && <Alert isInline variant="danger" id="win-too-old" title={t('win.tooOld', { board: b.name })} />}
       {e && notes.length > 0 && <Alert isInline variant="info" id="ver-notes" title={t('ver.notes.title', { version: say(versionText(e)) })}>{notes.map((x) => <Content component="p" key={x.key}>{say(x)}</Content>)}</Alert>}
       {w && <Editions list={w.editions} />}
     </>

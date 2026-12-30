@@ -6,6 +6,7 @@ import { app, net } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { diskFull } from './files';
 import { httpsOnly } from './https-fetch';
@@ -28,8 +29,9 @@ export { detectCompression, type Compression } from './image-source';
  * Decompress to a plain image next to the cache, hashing as it goes.
  * Uses etcher-sdk's decompressors, so .xz, .gz and .bz2 behave as on the
  * SD path. Returns the path and the SHA-256 of the decompressed bytes.
+ * `end`: how much of the image is wanted, from its first 34 sectors; the rest is not unpacked.
  */
-export async function decompress(path: string, outDir: string, progress: Progress, signal?: AbortSignal, expected?: number):
+export async function decompress(path: string, outDir: string, progress: Progress, signal?: AbortSignal, expected?: number, end?: (head: Uint8Array) => number | null):
   Promise<{ path: string; size: number; sha256: string }> {
   // Not the index: it loads etcher-sdk's USB boot scanners (see write-helper.ts).
   // require(), not import(): see openImage() in mac-write.ts.
@@ -42,15 +44,20 @@ export async function decompress(path: string, outDir: string, progress: Progres
   const h = createHash('sha256');
   let size = 0;
   try {
-    const rs = await inner.createReadStream();
-    (rs as NodeJS.ReadableStream).on('data', (c: Buffer) => {
+    const rs = await inner.createReadStream() as NodeJS.ReadableStream;
+    const count = (c: Buffer) => {
       h.update(c);
       size += c.length;
       // The compressed position is not exposed; the bar counts output bytes
       // against the expected size the caller passes in, or the input size.
       progress({ stage: 'decompress', bytes: size, total: Math.max(expected ?? total, size) });
-    });
-    await pipeline(rs as NodeJS.ReadableStream, createWriteStream(out), { signal });
+    };
+    if (end) {
+      await pipeline(Readable.from(cut(rs, end, count)), createWriteStream(out), { signal });
+    } else {
+      rs.on('data', count);
+      await pipeline(rs, createWriteStream(out), { signal });
+    }
   } catch (e) {
     rmSync(out, { force: true });
     throw diskFull(e, outDir);
@@ -58,6 +65,28 @@ export async function decompress(path: string, outDir: string, progress: Progres
     await inner.close().catch(() => {});
   }
   return { path: out, size, sha256: h.digest('hex') };
+}
+
+/** The first end(head) bytes of a stream, all of it when that is null; leaving the loop early closes the stream. */
+async function* cut(rs: AsyncIterable<unknown>, end: (head: Uint8Array) => number | null, count: (c: Buffer) => void): AsyncGenerator<Buffer> {
+  const HEAD = 34 * 512;
+  let first: Buffer | null = Buffer.alloc(0), left = Infinity;
+  for await (const x of rs) {
+    let c = x as Buffer;
+    if (first) {
+      first = Buffer.concat([first, c]);
+      if (first.length < HEAD) continue;
+      left = end(first.subarray(0, HEAD)) ?? Infinity;
+      c = first;
+      first = null;
+    }
+    if (c.length > left) c = c.subarray(0, left);
+    left -= c.length;
+    count(c);
+    yield c;
+    if (left <= 0) return;
+  }
+  if (first) { count(first); yield first; }
 }
 
 /**

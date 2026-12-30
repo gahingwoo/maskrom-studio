@@ -42,7 +42,8 @@ export function windowsOnNvme(t: WindowsTarget): boolean {
  *   and falls back to the eMMC (TaishanPi 3M).
  * - spi-firmware: the firmware is on the SPI NOR flash and starts the card (ROCK 4D).
  * - emmc-empty: the BootROM tries the eMMC first and the card only when the eMMC holds no bootloader (or the
- *   board has no eMMC); the firmware this app writes there has no entry that starts such a card (TaishanPi 1M
+ *   board has no eMMC); the firmware this app writes there starts no card with Armbian. (The TaishanPi 4M's starts
+ *   one with WinPE: it lists it as "Windows installer (SD)".) (TaishanPi 1M
  *   and 4M; the maker's wiki says the same: lckfb.com tspi-4-rk3588 "tf-card-launch", tspi-rk3566 "img-download").
  * - flash-empty: the same for a board that may have an SPI NOR flash, which the BootROM tries before the eMMC
  *   (MORE_BOARDS).
@@ -104,9 +105,12 @@ export interface WoaBoard {
   };
   /**
    * The driver package's rows this board takes when the package does not name the board itself: another
-   * board's, limited to these folders (driver-package.ts). Unset: only a package that names the board.
+   * board's, limited to these folders (driver-package.ts). `board` can also be the package's name for any other
+   * board of a chip ("rk3588"), which has no `dirs`. Unset: only a package that names the board.
    */
-  driversFrom?: { board: BoardId; dirs: string[] };
+  driversFrom?: { board: string; dirs?: string[] };
+  /** The oldest Windows build for this board, where it is newer than its chip's (shared/windows-version.ts). */
+  minBuild?: number;
   /** false: Rockchip Tools is not installed; its offline install is for the other boards of this list (gahingwoo/rockchip-tools docs/offline-install.md). */
   tools?: false;
   /**
@@ -127,7 +131,10 @@ export interface WoaBoard {
    * Every eMMC between minBytes and the largest size sold is accepted (emmcSizeProblem).
    */
   emmc: { bytes: number; sizesGB: number[]; minBytes: number } | null;
-  /** Where Windows can go on this board, in the order offered. Every text about it is made from this list. */
+  /**
+   * Where Windows can go on this board, in the order offered. Which of them are open: shared/features.ts windowsPlaces,
+   * and every text about it is made from that.
+   */
   windowsTargets: WindowsTarget[];
   /**
    * With 'board-nvme': how WinPE knows the NVMe drive in the board's M.2 slot. Only a disk that diskpart
@@ -407,9 +414,13 @@ export const WOA_BOARDS: WoaBoard[] = [
     // Windows on the eMMC behind the firmware's "uboot" partition (stage-layout.ts), staged over MaskROM,
     // in Simple and Advanced mode. Needs the woa-rockchip package that names tspi4m (its WinPE has the RK3588
     // eMMC in dwcsdhc, woa-rockchip 1f569ae).
-    // Not 'nvme': Microsoft's stornvme freezes this board. The install scripts are ready for rk3xnvme11
-    // (stage-scripts.ts); add the target when Windows has started from an NVMe drive on the board.
-    windowsTargets: ['emmc'],
+    // A drive in the M.2 slot: hidden until the catalog opens it (shared/features.ts windows-drive). Microsoft's stornvme
+    // freezes this board, so both take the RK3588's WinPE (winpe-image.ts) and rk3xnvme11 in Windows. The firmware
+    // starts the card or the drive from its list of systems; Windows on the eMMC stays, and stays in that list.
+    windowsTargets: ['emmc', 'board-nvme', 'nvme'],
+    // edk2-rk3588 TaishanPi4M: the M-key slot is PCIE_SEGMENT_PCIE30X4, segment 0, ACPI PCI0 with _UID 0. The E-key
+    // and mini PCIe slots are other root complexes.
+    boardNvme: { locationPrefix: 'PCIROOT(0)#', rootComplex: '\\_SB.PCI0 (pcie30x4, segment 0)' },
     sdBoot: 'emmc-empty',
     factoryPage: {
       en: 'https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/img-download/finished-image.html',

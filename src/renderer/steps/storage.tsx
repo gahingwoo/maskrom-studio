@@ -20,8 +20,8 @@ export function PlaceStep({ amount }: StepProps) {
   if (c.task === 'windows') return (
     <Controls>
       <FormGroup role="radiogroup" fieldId="dest" label={t('dest.label')} labelHelp={<Help id="storage" />} isStack>
-        {b.windowsTargets.map((x) => <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={c.dest === x} isDisabled={x !== 'emmc' && f.onBoard} onChange={() => change({ dest: x, disk: null })}
-          description={x === 'emmc' ? t('dest.emmc.desc') : x === 'sd' ? t(`dest.sd.desc.${b.sdBoot}`, at) : t(`dest.${x}.desc`, at)} />)}
+        {f.places.map((x) => <Radio key={x} id={`dest-${x}`} name="dest" label={t(`dest.${x}`)} isChecked={c.dest === x} isDisabled={x !== 'emmc' && f.onBoard} onChange={() => change({ dest: x, disk: null })}
+          description={x === 'emmc' ? t('dest.emmc.desc') : x === 'sd' ? t(`dest.sd.desc.${b.sdBoot}`, at) : t(`dest.${x}.desc${b.soc === 'RK3588' && x === 'nvme' ? '.rk3588' : ''}`, at)} />)}
       </FormGroup>
       {/* Built on this PC needs a Windows PC (DISM); elsewhere the board installs, and that is said once, not offered greyed out. */}
       {w.platform === 'win32' && !f.onBoard && hasUefi(b) && c.dest !== 'board-nvme' ? (

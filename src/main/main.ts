@@ -92,6 +92,7 @@ import { BackupFile, backupName, describeFile, cleanKeptFiles, isThere, MAX_FILE
 import type { LastPartitionFile, PartitionFile, PartitionFileFault } from '../shared/ipc';
 import { backupFileProblem } from '../woa/pre-write-backup';
 import { MORE_BOARDS, WOA_BOARDS, woaBoard } from '../woa/boards';
+import { winpeEnd, winpeKind, type WinpeKind } from '../woa/winpe-image';
 import type { HostBuildRequest, HostBuildResult } from '../shared/ipc';
 
 /** The eMMC size the Windows host build makes its virtual disk for (the boards' eMMC as seen). */
@@ -481,6 +482,7 @@ async function loadReleases(force: boolean, source: ReleaseSource): Promise<Rele
     } : null,
     winpe: winpe?.image ? { tag: winpe.tag, url: winpe.url, file: winpe.image.file, size: winpe.image.size, tier: winpeTier!,
       tools: toolsAsset() ? { file: toolsAsset()!.file, size: toolsAsset()!.size, everyBoard: toolsForEveryBoard(toolsAsset()!.file) } : null,
+      rk3588: ((x) => (x ? { file: x.file, size: x.size } : null))(rk3588Winpe()),
       drivers: driversAsset() ? { file: driversAsset()!.file, size: driversAsset()!.size } : null } : null,
     // The release's or the pinned installer (charsiu-desktop.ts); none with the made-up releases, so e2e runs stay offline.
     charsiu: FAKE_RELEASES || !charsiuInstaller ? null : { tag: charsiuInstaller.tag, file: charsiuInstaller.file, size: charsiuInstaller.size },
@@ -596,31 +598,37 @@ ipcMain.handle('woa:prepare-firmware', (e, board: BoardId, fromFile?: boolean) =
 const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 /** The WinPE image, decompressed once into the cache (about 540 MB). */
-let winpeImg: { download: string; path: string; size: number; sha256: string } | null = null;
-async function winpeFile(wc: WebContents, signal: AbortSignal): Promise<typeof winpeImg & object> {
-  if (!winpe?.image) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
-  if (winpeImg && winpeImg.download === winpe.image.sha256) return winpeImg;
-  const xz = (FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
-    || await fetchListed(() => winpe?.image, 'The woa-rockchip release could not be read again.', (p) => sendProgress(wc, p), signal);
+interface WinpeImg { download: string; path: string; size: number; sha256: string }
+let winpeImg: WinpeImg | null = null;
+/** For a test build and from the source: the RK3588's WinPE as a file (.img.xz), before a release has it (docs/dev/features.md). */
+const OWN_RK3588_WINPE = (TEST_FEATURES || !app.isPackaged) && process.env.MASKROM_STUDIO_RK3588_WINPE ? process.env.MASKROM_STUDIO_RK3588_WINPE : null;
+const rk3588Winpe = (): { file: string; size: number } | null => (OWN_RK3588_WINPE && existsSync(OWN_RK3588_WINPE) ? { file: basename(OWN_RK3588_WINPE), size: statSync(OWN_RK3588_WINPE).size } : winpe?.rk3588 ?? null);
+async function winpeFile(wc: WebContents, signal: AbortSignal, kind: WinpeKind = 'own'): Promise<WinpeImg> {
+  const told = (p: Parameters<typeof sendProgress>[1]) => sendProgress(wc, p);
+  const asset = () => (kind === 'rk3588' ? winpe?.rk3588 : winpe?.image);
+  const own = kind === 'rk3588' && OWN_RK3588_WINPE && existsSync(OWN_RK3588_WINPE) ? OWN_RK3588_WINPE : null;
+  if (!own && !asset()) throw new Error('The woa-rockchip release has no WinPE image (or it could not be read).');
+  const download = own ? await fileSha256(own) : asset()!.sha256;
+  if (winpeImg && winpeImg.download === download) return winpeImg;
+  const xz = own ?? ((FAKE_RELEASES && process.env.WOA_IMAGER_TEST_WINPE)
+    || await fetchListed(asset, 'The woa-rockchip release could not be read again.', told, signal));
   // One decompressed copy per release, kept with its SHA-256 beside it; older ones are removed.
   const dir = join(cacheDir(), 'winpe');
-  const name = `${winpe.image.file.replace(/\.xz$/, '')}`;
+  const name = `${(own ? basename(own) : asset()!.file).replace(/\.xz$/, '')}`;
   const keep = join(dir, name);
-  const download = winpe.image.sha256;
-  const kept = await readKept(keep, download, (p) => sendProgress(wc, p));
+  const kept = await readKept(keep, download, told);
   if (kept) return (winpeImg = { download, path: keep, ...kept });
   removeDir(dir);
-  const out = await decompress(xz, dir, (p) => sendProgress(wc, p), signal);
+  const out = await decompress(xz, dir, told, signal, undefined, kind === 'rk3588' ? winpeEnd : undefined);
   await moveFile(out.path, keep);
   noteKept(keep, out, download);
-  winpeImg = { download, path: keep, size: out.size, sha256: out.sha256 };
-  return winpeImg;
+  return (winpeImg = { download, path: keep, size: out.size, sha256: out.sha256 });
 }
 
-ipcMain.handle('woa:prepare-winpe', (e) => exclusive(async (signal) => {
+ipcMain.handle('woa:prepare-winpe', (e, kind?: unknown) => exclusive(async (signal) => {
   try {
-    const w = await winpeFile(e.sender, signal);
-    return serve(w.path, winpe!.image!.file.replace(/\.xz$/, ''));
+    const w = await winpeFile(e.sender, signal, kind === 'rk3588' ? 'rk3588' : 'own');
+    return serve(w.path, basename(w.path));
   } catch (err) {
     return { error: String((err as Error).message ?? err) };
   }
@@ -1775,7 +1783,7 @@ async function writeBoard(wc: WebContents, signal: AbortSignal, req: BoardJobReq
       if (woaBoard(req.boardId)?.soc !== img.soc) return { ok: false, reason: 'The Windows image was checked for another board. Choose it again. Nothing was written.' };
       const changed = await pickedProblem(img.path, img.mark);
       if (changed) return { ok: false, reason: changed };
-      const pe = await winpeFile(wc, signal);
+      const pe = await winpeFile(wc, signal, winpeKind(woaBoard(req.boardId)!, req.target));
       if (!img.sha256) img.sha256 = await hashWindowsImage(img, (bytes) => sendProgress(wc, { stage: 'check', bytes, total: img.imageSize }), signal);
       const { files: extras, audit: left } = await extrasFor(wc, signal, { ssh: req.setup.ssh, drivers: req.drivers, chrome: !!req.setup.trim?.chrome, rkTools: !!req.setup.rkTools, charsiu: !!req.setup.charsiuDesktop, boardId: req.boardId, build: ed.build ?? undefined, driverTag: req.driverTag, optional: req.setup.optionalDrivers, target: req.target, wifiSetting: req.wifiSetting });
       audit = left;

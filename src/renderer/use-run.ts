@@ -380,7 +380,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       ...freshJob(s),
     }), [
       ...freshPrep(b),
-      { id: 'winpe', get: () => api.prepareWinpe() },
+      { id: 'winpe', get: () => api.prepareWinpe(f.winpeOf) },
       { id: 'image', ready: true, get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
     ], extrasFor(b, ed), onWritten);
@@ -450,8 +450,8 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       const r = await withProgress('write', () => api.writeBoard({ kind: 'stage-disk', ...req, target: dest as DriveTarget, device: disk!, drive: shownDrive(disk) }));
       noteAudit(r);
       finish(resultOf(r, t('result.stagedDisk'), dest === 'board-nvme'
-        ? ['next.boardNvme.1', 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name })).concat(STUCK)
-        : [t(`next.disk.${dest}`), t('next.disk.boot'), ...STAGE_NEXT.slice(1)]));
+        ? ['next.boardNvme.1', board.otherUefi ? 'next.boardNvme.2.list' : 'next.boardNvme.2', 'next.boardNvme.3', 'next.boardNvme.4', 'next.boardNvme.5'].map((k) => t(k, { board: board.name })).concat(STUCK)
+        : [t(`next.disk.${dest}`), t(board.otherUefi ? 'next.disk.boot.list' : 'next.disk.boot'), ...STAGE_NEXT.slice(1)]));
       return;
     }
     if (task === 'usb-drive') {

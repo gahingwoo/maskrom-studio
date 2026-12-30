@@ -33,9 +33,9 @@ const driveText = ({ j: { facts: f } }: JobView, t: (k: string) => string): Reac
 /** For a person who has not done this before. */
 function shortWords(b: WoaBoard, id: Task, J: JobView, t: (k: string, v?: Record<string, string>) => string): Words {
   if (b.otherUefi && (id === 'uefi' || id === 'uefi-keep')) return firmwareWords(b, id, J, true);
-  const to = simpleWindowsTarget(b);
+  const to = simpleWindowsTarget(b, false, J.j.facts.places);
   switch (id) {
-    case 'windows': return { label: t('s.what.windows'), text: t(b.otherUefi ? 's.what.windows.desc.other' : to === 'nvme' || to === 'board-nvme' ? `s.what.windows.desc.${to}` : 's.what.windows.desc', { board: b.name, project: b.otherUefi?.project ?? '' }) };
+    case 'windows': return { label: t('s.what.windows'), text: t(b.otherUefi && to !== 'board-nvme' ? 's.what.windows.desc.other' : to === 'nvme' || to === 'board-nvme' ? `s.what.windows.desc.${to}` : 's.what.windows.desc', { board: b.name, project: b.otherUefi?.project ?? '' }) };
     case 'usb-drive': return { label: t('s.what.usb-drive'), text: driveText(J, t) };
     case 'uefi-sd': return fullWords(b, id, J, t);
     case 'armbian': return { label: t('s.what.armbian'), text: withHelp(t(!hasUefi(b) ? 's.what.armbian.desc.linux' : b.emmc ? 's.what.armbian.desc' : 's.what.armbian.desc.sd'), 'armbian') };
@@ -49,7 +49,7 @@ function fullWords(b: WoaBoard, id: Task, J: JobView, t: (k: string, v?: Record<
   const f = J.j.facts, project = b.otherUefi?.project ?? '', here = (k: string, x: ReactNode): ReactNode => (f.onBoard ? t(k) : x);
   switch (id) {
     case 'windows': return { label: t('task.windows.any'), text: f.otherMissing ? t('task.windows.noFw', { project, board: b.name })
-      : J.say(m(b.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: either(b.windowsTargets.map((x) => m(`where.${x}`))), project })) };
+      : J.say(m(b.otherUefi ? 'task.windows.short.other' : 'task.windows.short', { where: either(f.places.map((x) => m(`where.${x}`))), project })) };
     case 'stick': return { label: t('task.stick'), text: withHelp(t('task.stick.short'), 'winpe') };
     case 'uefi': case 'uefi-keep': return firmwareWords(b, id, J, false);
     case 'upgrade': return { label: t('task.upgrade'), text: here('task.upgrade.here', t('task.upgrade.short')) };
@@ -92,7 +92,7 @@ function TierNote() {
 function RepairEntry({ b }: { b: WoaBoard }) {
   const { t } = useI18n();
   const open = useContext(RepairPageContext);
-  if (!hasWindows(b)) return null;
+  if (!hasWindows(b) || b.more) return null;
   return (
     <div className="repair-entry">
       <Button id="task-repair" variant="link" isInline isDisabled={!open} onClick={() => open?.()}>{t('menu.help.repair')}</Button>
@@ -103,9 +103,9 @@ function RepairEntry({ b }: { b: WoaBoard }) {
 
 /** What the app does for a board of the group "More boards", and where the rest is explained. */
 function MoreNote({ b }: { b: WoaBoard }) {
-  const { t, lang } = useI18n();
+  const { t, lang } = useI18n(), { j } = useJobView(), text = j.facts.places.length ? 'more.windows.on' : 'task.more';
   return (
-    <Content component="p" id="task-more">{t('task.more', { board: b.name })}{between(t('task.more'))}<ExternalLink id="task-more-windows" href={t('more.windows.url')}>{t('more.windows')}</ExternalLink>
+    <Content component="p" id="task-more">{t(text, { board: b.name })}{between(t(text))}<ExternalLink id="task-more-windows" href={t('more.windows.url')}>{t('more.windows')}</ExternalLink>
       {lang === 'zh-CN' ? '，' : ', '}<ExternalLink id="task-more-report" href={REPORT_URL}>{t('more.report')}</ExternalLink></Content>
   );
 }
@@ -127,7 +127,7 @@ export function TaskStep({ amount }: StepProps) {
           <FormGroup role="radiogroup" fieldId="s-task" id="s-tasks" aria-label={t('s.step.what')} isStack>
             {tasks.map((x) => radio(x.task, 's-task', shortWords(b, x.task, J, t), x.on))}
             {tasks.some((x) => x.task === 'usb-drive') && <RepairEntry b={b} />}
-            {hasWindows(b) && f.otherMissing && <Content component="p" id="s-windows-nofw">{t('task.windows.noFw', { project: b.otherUefi?.project ?? '', board: b.name })}</Content>}
+            {f.places.length > 0 && f.otherMissing && <Content component="p" id="s-windows-nofw">{t('task.windows.noFw', { project: b.otherUefi?.project ?? '', board: b.name })}</Content>}
           </FormGroup>
         </Form>
       </>

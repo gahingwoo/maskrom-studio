@@ -39,11 +39,11 @@ export type SimpleFirmwareTask = 'upgrade' | 'uefi' | 'uefi-keep';
  * SD card when it has that target and no Armbian card is wanted, else in an enclosure), else the board's first
  * target; null only on a board without Windows. Advanced mode offers the other targets.
  */
-export function simpleWindowsTarget(b: WoaBoard, withArmbian = false): WindowsTarget | null {
-  if (b.emmc && b.windowsTargets.includes('emmc')) return 'emmc';
-  if (!withArmbian && b.windowsTargets.includes('board-nvme')) return 'board-nvme';
-  if (b.windowsTargets.includes('nvme')) return 'nvme';
-  return b.windowsTargets[0] ?? null;
+export function simpleWindowsTarget(b: WoaBoard, withArmbian = false, places: readonly WindowsTarget[] = b.windowsTargets): WindowsTarget | null {
+  if (b.emmc && places.includes('emmc')) return 'emmc';
+  if (!withArmbian && places.includes('board-nvme')) return 'board-nvme';
+  if (places.includes('nvme')) return 'nvme';
+  return places[0] ?? null;
 }
 
 /**

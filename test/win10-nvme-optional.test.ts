@@ -10,8 +10,6 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { driverStamp, optionalDrivers, parseManifest, selectPackage, WIN10_NVME_DRIVER } from '../src/woa/driver-package';
 import { optionalFor, optionalRows, parseDriverTable } from '../src/shared/driver-releases';
 import { CONFIGURE, HOST_BUILD, INSTALL } from '../src/woa/stage-scripts';
-import { woaBoard } from '../src/woa/boards';
-import { planStage, type StageInput } from '../src/woa/stage-layout';
 import { MESSAGES } from '../src/renderer/messages';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -139,10 +137,7 @@ describe('the TaishanPi 4M (rk3xnvme11)', () => {
     expect(at).toBeLessThan(CONFIGURE.indexOf('echo Letting OOBE'));
   });
 
-  it('is not offered an NVMe install, and the package check would ask for rk3xnvme11', () => {
-    const b = woaBoard('tspi4m')!;
-    expect(b.windowsTargets).toEqual(['emmc']);
-    for (const target of ['nvme', 'board-nvme'] as const) expect(() => planStage({ board: b, target, diskBytes: 256e9, head: new Uint8Array(0) } as unknown as StageInput)).toThrow(/not installed to .*NVMe drive.*TaishanPi 4M.*Nothing was written/);
+  it('needs rk3xnvme11 in the package for an NVMe drive', () => {
     expect(selectPackage(fakePackage(with11), 'tspi4m', 26300, { target: 'nvme' }).drivers.map((d) => d.dir)).toContain('rk3xnvme11');
     const without = JSON.stringify({ ...JSON.parse(with11), drivers: JSON.parse(with11).drivers.slice(0, 2) });
     expect(() => selectPackage(fakePackage(without), 'tspi4m', 26300, { target: 'nvme' })).toThrow(/rk3xnvme11/);

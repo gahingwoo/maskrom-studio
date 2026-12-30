@@ -2,6 +2,7 @@
 // everything chosen, then the choices that change what the app decides. A
 // case is a set of choices (src/job) in a world (worlds.ts): app.ts makes
 // them on the real page, job.test.ts asks the model.
+import { windowsPlaces } from '../../src/shared/features';
 import { hybridOnSd, WOA_BOARDS, woaBoard, type BoardId, type WoaBoard } from '../../src/woa/boards';
 import { offered, pickBoard, pickTask, pickWindows, start, type Choices, type Mode, type Task } from '../../src/job';
 import { defaultLanguage, windowsZoneFor } from '../../src/shared/windows-intl';
@@ -134,7 +135,7 @@ export function cases(): Case[] {
       add(b, 'and Armbian', both(mode, b, dests[0], 'no-armbian-default'), 'no-armbian-default');
     }
     if (mode === 'simple') return;
-    for (const dest of b.windowsTargets) {
+    for (const dest of windowsPlaces(b, { platform: 'linux' })) {
       const at = { ...full, dest, disk: dest === 'emmc' ? null : dest === 'nvme' ? NVME : CARD };
       if (dest !== full.dest) { add(b, `to ${dest}`, at); add(b, `to ${dest}, no drive`, { ...at, disk: null }); }
       if (dest !== 'board-nvme') {

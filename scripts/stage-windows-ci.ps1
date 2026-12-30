@@ -2,6 +2,7 @@
 # disk of a Windows runner, cut off at one step after the other. After each cut the question is the firmware's: what
 # is there to start? It must be WinPE, which starts the install again, or a finished Windows.
 # WinPE's X: is a folder here, wmic and wpeutil are small stand-ins, and Ctrl+C is a killed process.
+# On the x64 runner there is no wmic, as in a WinPE of 24H2.
 $ErrorActionPreference = 'Stop'
 $Bytes = 34GB
 $Vhd = 'C:\stage\emmc.vhdx'
@@ -17,11 +18,12 @@ $f = $matches[2]; $names = $matches[3] -split ','
 $got = if ($f) { Get-CimInstance $class -Filter $f } else { Get-CimInstance $class }
 foreach ($o in $got) { foreach ($n in $names) { "$n=$($o.$n)" } }
 '@
+if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { Set-Content -Encoding ascii C:\stub\wmic.cmd '@exit /b 1' }
 subst X: C:\x
 if (-not (Test-Path X:\woa-stage)) { throw 'no X:' }
 
 function Disk { (Get-DiskImage -ImagePath $Vhd | Get-Disk).Number }
-function Volumes { Get-Partition -DiskNumber (Disk) | ForEach-Object { $v = $_ | Get-Volume -ErrorAction SilentlyContinue; [pscustomobject]@{ Partition = $_; Path = $v.Path; Label = $v.FileSystemLabel; Esp = "$($_.GptType)" -match 'c12a7328' } } }
+function Volumes { Get-Partition -DiskNumber (Disk) | ForEach-Object { $v = $_ | Get-Volume -ErrorAction SilentlyContinue; [pscustomobject]@{ Partition = $_; Path = $v.Path; Label = $v.FileSystemLabel; Fat = "$($v.FileSystem)" -like 'FAT*'; Esp = "$($_.GptType)" -match 'c12a7328' } } }
 function Has($volume, [string]$file) { [bool]$volume -and [IO.File]::Exists("$($volume.Path)$file") }
 # Letters for the staging volumes, as WinPE gives them; none for the others, as after a start.
 function Letters {
@@ -44,7 +46,8 @@ function PowerCut {
 # edk2-rk3576 and edk2-rk3588 (WindowsBoot.c): an ESP with bootmgfw.efi first, then the first FAT volume with the
 # removable loader. Both answers when a firmware that knows only the second rule could see another.
 function Starts {
-  $all = @(Volumes)
+  # FAT alone: the firmware reads no NTFS, where the boot files are made before they go onto the ESP.
+  $all = @(Volumes | Where-Object Fat)
   $windows = @($all | Where-Object { $_.Esp -and (Has $_ 'EFI\Microsoft\Boot\bootmgfw.efi') })
   $loaders = @($all | Where-Object { Has $_ 'EFI\Boot\bootaa64.efi' } | ForEach-Object { if ($_.Label -eq 'WINPE') { 'winpe' } else { 'windows' } })
   [pscustomobject]@{ First = $(if ($windows.Count) { 'windows' } elseif ($loaders.Count) { $loaders[0] } else { 'nothing' }); Loaders = ($loaders -join ',') }

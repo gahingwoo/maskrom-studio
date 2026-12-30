@@ -13,7 +13,7 @@ import { formatBytes } from '../../shared/format';
 import { defaultDriverRelease, WIN10_REFERENCE, win10Support, type DriverRelease } from '../../shared/driver-releases';
 import { imageHasLanguage, keyboardChoices, languageChoices, timeZoneChoices } from '../../shared/windows-intl';
 import { distroWords, simpleOffers } from '../../woa/armbian-restore';
-import { BOARD_BASE_KIND, BOARD_EXTRA_KINDS } from '../../woa/driver-package';
+import { baseKind, extraKinds } from '../../woa/driver-package';
 import { OPENSSH, type Account } from '../../woa/setup-files';
 import { simpleHybrid, simpleWindowsTarget } from '../../woa/simple-mode';
 import { EHCI_NOINTERLOCKED } from '../../woa/third-party-drivers';
@@ -380,7 +380,7 @@ function UsbDriver() {
 function Drivers() {
   const { t } = useI18n();
   const { c, j: { facts: f }, change, say, drivers } = useJobView(), b = f.board!;
-  const build = f.win10 ? f.edition!.build! : WIN10_REFERENCE, extra = BOARD_EXTRA_KINDS[b.id].map((k) => m(k));
+  const build = f.win10 ? f.edition!.build! : WIN10_REFERENCE, extra = extraKinds(b.id).map((k) => m(k));
   return (
     <FormGroup label={t('setup.drivers')} labelHelp={<Help id="driverPackage" />} fieldId="drivers" role="group">
       {f.driverList.length > 0 && (
@@ -401,7 +401,7 @@ function Drivers() {
         </FormGroup>
       )}
       <UsbDriver />
-      <Content component="p" id="drivers-auto">{f.packageThere ? say(m('setup.drivers.auto', { all: m(BOARD_BASE_KIND[b.id]), board: b.name, soc: b.soc,
+      <Content component="p" id="drivers-auto">{f.packageThere ? say(m('setup.drivers.auto', { all: m(baseKind(b.id)), board: b.name, soc: b.soc,
         extra: extra.length > 1 ? [join(extra.slice(0, -1), m('drivers.sep')), m('drivers.and'), extra[extra.length - 1]] : extra })) : t('setup.drivers.winpe')}</Content>
       <Content component="p" className="muted">{t('setup.drivers.desc')}</Content>
       <PickFile id="add-drivers" kind="folder" folder label={t('setup.drivers.choose')} reading={drivers.reading} error={drivers.error} onChoose={drivers.choose} onRemove={drivers.remove}
@@ -448,7 +448,7 @@ function ExtrasShort() {
       <ExpandableSection toggleText={t('trim.simple.all')}><Content component="p">{t(f.win10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</Content></ExpandableSection>
       <Tools />
       <UsbDriver />
-      <Para id="s-drivers">{withHelp(f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(b.id === 'opi5pro' ? 'drivers.short.RK3588.opi5pro' : `drivers.short.${b.soc}`) }) : t('setup.drivers.winpe'), 'driverPackage')}</Para>
+      <Para id="s-drivers">{withHelp(f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(b.id === 'opi5pro' || b.more ? 'drivers.short.RK3588.opi5pro' : `drivers.short.${b.soc}`) }) : t('setup.drivers.winpe'), 'driverPackage')}</Para>
       <DriverNote amount="basic" />
     </FormGroup>
   );

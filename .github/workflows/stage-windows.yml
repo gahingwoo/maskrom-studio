@@ -11,6 +11,7 @@ on:
       - src/woa/stage-scripts.ts
       - src/woa/stage-layout.ts
       - src/woa/trim.ts
+      - src/woa/winpe-image.ts
       - src/woa/firstboot/**
       - scripts/stage-*
       - .github/workflows/stage-windows.yml
@@ -43,6 +44,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
       - name: The packages and the WinPE image
+        id: get
         env: { GH_TOKEN: '${{ github.token }}', GITHUB_TOKEN: '${{ github.token }}' }
         run: |
           Get-PSDrive C | Format-Table Used, Free
@@ -76,3 +78,6 @@ jobs:
           exit 0
       - name: The install
         run: ./scripts/stage-windows-ci.ps1
+      - name: Onto the NVMe drive in the board, from an SD card
+        if: ${{ !cancelled() && steps.get.outcome == 'success' }}
+        run: ./scripts/stage-nvme-ci.ps1

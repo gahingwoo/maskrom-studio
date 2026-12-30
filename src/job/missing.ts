@@ -88,8 +88,10 @@ export function missing(c: Choices, w: World, f: Facts): Missing[] {
     add(f.noWindows, 'no-windows', 'task', null, m('why.noWindows', { board: board.name, tag: f.firmwareTag }));
     add(f.otherMissing, 'other-firmware', 'task', null, m('task.windows.noFw', { project, board: board.name }));
     add(!f.releases?.winpe, 'winpe', 'task', 'list-retry', m('why.winpe'));
+    add(f.releases?.winpe && !f.winpe, 'winpe', 'task', null, m('why.winpe.rk3588', { label: f.releases?.winpe?.tier.label ?? '' }));
     add(f.releases?.winpe && f.noPackage, 'drivers', 'options', 'driver-release', m('why.drivers'));
     add(!f.edition, 'windows-file', 'file', 'windows-file', m('why.windows'));
+    add(f.tooOld, 'windows-file', 'file', 'windows-file', m('win.tooOld', { board: board.name }));
     add(f.edition && f.imageTooBig, 'image-too-big', 'file', 'windows-file', f.imageTooBig && m('win.tooBig',
       { board: board.name, have: formatBytes(c.windows!.imageSize), max: formatBytes(f.imageTooBig.bytes), emmc: f.imageTooBig.emmcGB }) || '');
     add(f.hybrid && !c.hybridImage, 'hybrid-image', 'options', 'hybrid-image', m('why.hybrid.pick'));

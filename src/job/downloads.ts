@@ -12,7 +12,7 @@ export function downloads(c: Choices, f: Facts): Download[] {
   const { task, board, releases: r } = f;
   if (!board || !task) return [];
   const firmware: Download = { id: 'firmware', bytes: (board.otherUefi ? f.other?.size : f.firmware?.size) ?? null };
-  const winpe: Download = { id: 'winpe', bytes: r?.winpe?.size ?? null };
+  const winpe: Download = { id: 'winpe', bytes: f.winpe?.size ?? null };
   switch (task) {
     case 'windows': return [
       ...(f.fresh ? [firmware] : []), winpe,

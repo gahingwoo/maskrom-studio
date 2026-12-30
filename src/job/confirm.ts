@@ -103,7 +103,7 @@ export function readRows(b: WoaBoard, r: BoardRead, f: Facts): Row[] {
 /** What this Windows still lacks on the board, as sentences. */
 export function windowsNotes(b: WoaBoard, f: Facts, targets: WindowsTarget[]): Msg[] {
   const e = f.edition;
-  return e ? versionNotes(e.version, targets).map((k) => m(k, { version: versionText(e), board: b.name, where: whereWords(b.windowsTargets) })) : [];
+  return e ? versionNotes(e.version, targets).map((k) => m(k, { version: versionText(e), board: b.name, where: whereWords(f.places) })) : [];
 }
 
 /** The storage shown to the person as a USB drive: nothing is erased, and the firmware is written only when the board's own cannot do it. */

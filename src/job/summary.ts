@@ -159,7 +159,7 @@ function windowsRows(c: Choices, w: World, f: Facts): Row[] {
   const then = f.hybridSd ? [' ', m('review.then.armbian.sd')] : f.hybrid ? [' ', m('review.then.armbian')] : [];
   return [
     [m('review.windows'), e ? m('review.windows.value', { edition: e.name, version: versionText(e), build: `${e.build}${e.spBuild ? `.${e.spBuild}` : ''}`, file: c.windows!.fileName }) : notChosen],
-    [m('review.winpe'), r?.winpe ? [`woa-rockchip ${r.winpe.tier.label} (${r.winpe.file})`, tierWord(r.winpe.tier)] : unavailable],
+    [m('review.winpe'), r?.winpe && f.winpe ? [`woa-rockchip ${r.winpe.tier.label} (${f.winpe.file})`, tierWord(r.winpe.tier)] : unavailable],
     [m('review.setup'), f.skipSetup ? m('review.setup.skip', { user: c.account.user, auto: c.account.autoLogonAlways ? m('review.setup.auto') : '' }) : m('review.setup.oobe')],
     ...(f.skipSetup ? [[m('review.intl'), m('review.intl.value', { locale: c.account.locale || m('setup.locale.none'), keyboard: c.account.keyboard || c.account.locale || m('setup.locale.none'),
       zone: c.account.timeZone || m('setup.timezone.none') })] as Row] : []),
