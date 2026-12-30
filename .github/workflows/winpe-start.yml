@@ -82,9 +82,11 @@ jobs:
       # A second drive: with an ESP the probe writes to.
       - if: matrix.which == 'next-start'
         run: |
-          truncate -s 600M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 second.img
-          truncate -s 500M esp.img && mkfs.vfat -F 32 -n PROBE esp.img && echo x > probe.tag && mcopy -i esp.img probe.tag ::/probe.tag
-          dd if=esp.img of=second.img bs=1M seek=1 conv=notrunc status=none
+          truncate -s 900M second.img && sgdisk -n 1:2048:+500M -t 1:ef00 -n 2:0:+300M -t 2:0700 second.img
+          for x in 'esp 500M PROBE probe.tag 1' 'w 300M NEWWIN w.tag 501'; do
+            set -- $x; truncate -s $2 $1.img && mkfs.vfat -F 32 -n $3 $1.img && echo x > $4 && mcopy -i $1.img $4 ::/$4
+            dd if=$1.img of=second.img bs=1M seek=$5 conv=notrunc status=none
+          done
       - run: python3 scripts/winpe-start-ci.py out/nvme.img out 30 ${{ matrix.which == 'next-start' && 'second.img' || '' }}
       - if: always() && matrix.which == 'next-start'
         run: |

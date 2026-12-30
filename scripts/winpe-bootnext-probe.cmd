@@ -17,31 +17,46 @@ for %%n in (1 0) do if not defined P (
 )
 if not defined P goto :over
 set LOG=X:\probe.txt
-mkdir X:\w
-subst W: X:\w
+set STAGE=%~2
+rem The new Windows, as far as bcdboot looks at it: the second partition has a letter by itself.
+for %%d in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%d:\w.tag subst W: %%d:\
 mkdir "W:\ProgramData\Maskrom Studio"
-mkdir S:\EFI.new\Microsoft\Boot
-copy X:\Windows\Boot\EFI\bootmgfw.efi S:\EFI.new\Microsoft\Boot\
-set B=S:\EFI.new\Microsoft\Boot\BCD
-(
-  bcdedit /createstore %B%
-  bcdedit /store %B% /create {bootmgr} /d "Windows Boot Manager"
-  bcdedit /store %B% /set {bootmgr} device partition=S:
-  bcdedit /store %B% /set {bootmgr} path \EFI\Microsoft\Boot\bootmgfw.efi
-) >> %LOG% 2>&1
-rem As the install does it.
+xcopy X:\Windows\Boot W:\Windows\Boot\ /e /i /h /k /q /y >nul 2>&1
+xcopy X:\Windows\System32\Boot W:\Windows\System32\Boot\ /e /i /h /k /q /y >nul 2>&1
+mkdir W:\Windows\System32\config
+copy X:\Windows\System32\config\BCD-Template W:\Windows\System32\config\ >> %LOG% 2>&1
+copy X:\Windows\System32\winload.efi W:\Windows\System32\ >> %LOG% 2>&1
+call :look at the start
+rem As step 5 does it.
+bcdboot W:\Windows /s %STAGE% /f UEFI >> %LOG% 2>&1
+call :look after bcdboot onto the staging volume
+bcdedit /store %STAGE%\EFI\Microsoft\Boot\BCD /set {bootmgr} device partition=S: >> %LOG% 2>&1
+xcopy %STAGE%\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> %LOG% 2>&1
+rd /s /q %STAGE%\EFI
 fsutil volume dismount S: >> %LOG% 2>&1
 ren S:\EFI.new EFI >> %LOG% 2>&1
+call :look after the boot files
 set STEPS=1
 set OTHER=1
 set W_target=nvme
 set W_build=26100
 @@NEXT_START@@
 echo NEXT=%NEXT% NAME=!NAME! >> %LOG%
+call :look after step 5b
+if not defined NEXT (
+  bcdboot W:\Windows /s S: /f UEFI /v >> %LOG% 2>&1
+  call :look after bcdboot straight onto the ESP
+)
 type "%FW%" >> %LOG%
 copy /y %LOG% S:\probe.txt
 fsutil volume dismount S: >nul 2>&1
 :over
 echo step 4 begins>> %~2\woa-early.log
 wpeutil shutdown
+exit /b 0
+:look
+echo ===== %*>> %LOG%
+reg query HKLM >> %LOG% 2>&1
+reg query HKLM\SYSTEM\Setup /v SystemPartition >> %LOG% 2>&1
+bcdedit /enum firmware >> %LOG% 2>&1
 exit /b 0
