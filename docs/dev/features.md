@@ -69,6 +69,9 @@ entry with a field, feature or value the app does not know counts for nothing.
   packages are artifacts of the run, never a release. In a package that is
   already there, put the file into the folder `writer` of its `resources`; an
   AppImage has to be unpacked for it (`--appimage-extract`, then start `AppRun`).
+- The RK3588's WinPE from a file, in a test build or from the source, before a
+  woa-rockchip release has it:
+  `MASKROM_STUDIO_RK3588_WINPE=/path/to/image.img.xz` in the environment.
 - In an installed app: release a beta and open the feature for it alone, with
   `"minVersion": "0.6.0-beta.1", "maxVersion": "0.6.0-beta.9"`. 0.6.0 itself is
   later than its betas.
@@ -101,6 +104,19 @@ group is closed for a board, nothing else of it is there.
 { "feature": "more-boards", "boards": ["rock-5b"], "platforms": ["linux"], "on": true }
 ```
 
+Windows on them is closed by itself, by board: `windows-emmc` (behind the
+firmware, over MaskROM) and `windows-drive` (onto the NVMe drive in the board,
+from an SD card).
+
+```json
+{ "feature": "windows-emmc", "boards": ["rock-5b"], "on": true }
+{ "feature": "windows-drive", "boards": ["rock-5b"], "on": true }
+```
+
+They take the driver package's rows `base` and `default` for `rk3588`, and the
+RK3588 installer's WinPE (`src/woa/winpe-image.ts`). The page says when the
+chosen woa-rockchip release has no such WinPE.
+
 On a Windows computer the SD card works at once. The eMMC needs the jobs opened,
 too, as for every board:
 
@@ -117,7 +133,7 @@ Without the catalog. "on, not Windows": Linux and macOS computers only.
 |---|---|---|---|---|---|---|
 | `windows-emmc` | on | on, not Windows |  | on, not Windows | on, not Windows | on, not Windows |
 | `windows-built` | on, not Windows | on, not Windows |  |  |  |  |
-| `windows-drive` | on | on | on |  |  |  |
+| `windows-drive` | on | on | on |  | off |  |
 | `windows-armbian` | on, not Windows | on, not Windows | on, not Windows |  | off |  |
 | `add-armbian` | on, not Windows |  |  |  |  |  |
 | `winpe-stick` | on | on |  |  |  |  |

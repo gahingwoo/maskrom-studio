@@ -216,7 +216,7 @@ export interface WoaBoard {
   smbios: string[];
   /** Not a board but any board with this chip (OTHER_BOARDS): it has only what needs nothing else. */
   other?: true;
-  /** One of the group "More boards" (MORE_BOARDS): its UEFI firmware is written, and nothing else. */
+  /** One of the group "More boards" (MORE_BOARDS). */
   more?: MoreBoard;
 }
 
@@ -517,7 +517,8 @@ export const OTHER_BOARDS: WoaBoard[] = [
 ];
 
 /**
- * The boards of the group "More boards" (more-boards.ts, shared/features.ts more-boards), for their UEFI firmware. Not in
+ * The boards of the group "More boards" (more-boards.ts, shared/features.ts more-boards), for their UEFI firmware, and for
+ * Windows once the catalog opens it (windows-emmc and windows-drive by board). Not in
  * WOA_BOARDS, so nothing else meets them; woaBoard() finds them by their id, as OTHER_BOARDS. There is no picture and
  * no step of their own: which port and which button it is, the maker's page says.
  */
@@ -536,7 +537,14 @@ const moreBoard = (x: MoreBoard): WoaBoard => {
     // `bytes` is only for what is shown before the board is read. The smallest size tells the eMMC from an SPI NOR
     // flash (16 or 32 MB), which the loader selects on a board without an eMMC.
     emmc: x.media.includes('emmc') ? { bytes: 64 * GB, sizesGB: [8, 16, 32, 64, 128, 256, 512], minBytes: 3 * GB } : null,
-    windowsTargets: [], sdBoot: x.media.includes('sd') ? 'flash-empty' : null, hybrid: null, armbianSlot: false, maskromEntry: 'button', compatible: [], smbios: [],
+    // Windows as on the TaishanPi 4M: on the eMMC behind the firmware's partition, which "UEFI firmware, whole image"
+    // writes (a board that starts the same firmware from its SPI flash needs it too: that is what the install checks), or
+    // on the NVMe drive from an SD card, started by the firmware wherever that is.
+    windowsTargets: [...(x.media.includes('emmc') ? ['emmc' as const] : []), ...(x.media.includes('sd') ? ['board-nvme' as const] : [])],
+    // Which PCIe root complex the slot is on is not known: the one NVMe drive WinPE sees, and with two it stops.
+    ...(x.media.includes('sd') ? { boardNvme: { locationPrefix: 'PCIROOT(', rootComplex: 'any' } } : {}),
+    driversFrom: { board: c.drivers }, minBuild: c.minBuild, tools: false, uncompressedWindows: { minBytes: 20 * 1024 ** 3 },
+    sdBoot: x.media.includes('sd') ? 'flash-empty' : null, hybrid: null, armbianSlot: false, maskromEntry: 'button', compatible: [], smbios: [],
   };
 };
 export const MORE_BOARDS: WoaBoard[] = MORE_BOARD_LIST.map(moreBoard);

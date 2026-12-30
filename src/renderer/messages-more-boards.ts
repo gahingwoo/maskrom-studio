@@ -32,6 +32,8 @@ export const MORE_BOARD_MESSAGES: Dict = {
   'task.more': d('The app writes the UEFI firmware of the {board}. What comes after it is on GitHub:', '应用可以写入 {board} 的 UEFI 固件。之后的步骤请看 GitHub：'),
   'more.windows': d('Install Windows and the drivers', '安装 Windows 和驱动'),
   'more.windows.url': d('https://github.com/gahingwoo/woa-rockchip/blob/main/README.md#which-boards', 'https://github.com/gahingwoo/woa-rockchip/blob/main/README.zh-CN.md#支持哪些板子'),
+  'more.windows.on': d('The app writes the UEFI firmware of the {board} and installs Windows 11 24H2 or later on it. Onto the eMMC: write "UEFI firmware, whole image" first. Onto an NVMe drive: the board has to start with this firmware already, from its SPI flash or its eMMC. More on GitHub:', '应用可以写入 {board} 的 UEFI 固件，并安装 Windows 11 24H2 或更新版本。装到 eMMC：先写入“UEFI 固件，完整映像”。装到 NVMe 硬盘：板子要能从 SPI 闪存或 eMMC 启动这个固件。更多说明请看 GitHub：'),
+  'drivers.kind.all.more': d('storage (eMMC, SD), Ethernet, the GPU, the video decoder, the NPU, GPIO, I2C and DMA', '存储（eMMC、SD）、以太网、GPU、视频解码器、NPU、GPIO、I2C 和 DMA'),
   'review.drive.written.more': d('{project} {tag}, {file}, from the start of the drive', '{project} {tag}，{file}，从磁盘开头写入'),
   's.ready.drive.card.uefi': d('Put the SD card for the firmware in a card reader of this computer. Everything on it is erased.', '把用来写固件的 SD 卡插到这台电脑的读卡器里。卡上的内容会全部清除。'),
   'sd.boot.flash-empty.title': d('When the {board} starts the card', '{board} 什么时候从卡启动'),

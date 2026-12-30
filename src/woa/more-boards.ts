@@ -1,5 +1,5 @@
-// The boards of the group "More boards": the app writes their UEFI firmware and
-// nothing else. One line per board; everything else about them follows from it
+// The boards of the group "More boards": the app writes their UEFI firmware, and
+// installs Windows when the catalog opens that. One line per board; everything else about them follows from it
 // (boards.ts MORE_BOARDS). The group belongs to no chip: a new one is a line in
 // CHIPS.
 //
@@ -29,6 +29,9 @@ export interface MoreBoard { id: string; maker: string; /** With the maker, as p
 const RK3588 = {
   soc: 'RK3588', maskromPid: 0x350b, loader: 'rk3588_spl_loader.bin',
   project: 'edk2-rk3588', repo: 'gahingwoo/edk2-rk3588', layout: 'rk3588',
+  // Windows: what woa-rockchip's driver package calls any other board of the chip (rows "base" and "default"), and the
+  // oldest build with its USB 2.0 driver.
+  drivers: 'rk3588', minBuild: 26100,
 } as const;
 export const CHIPS = { RK3588, RK3588S: RK3588 };
 
