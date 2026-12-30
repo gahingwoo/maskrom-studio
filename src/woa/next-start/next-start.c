@@ -243,6 +243,11 @@ back:
   return 1;
 }
 
+/* Windows for ARM64 starts no program without a relocation table (0xC000007B): a pointer in the data makes one. */
+#ifndef HOST_TEST
+__attribute__ ((used)) static void *volatile Relocated = &Out;
+#endif
+
 void Start (void) {
   u16 *c = GetCommandLineW ();
   u32 n = Len16 (c);
