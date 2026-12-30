@@ -103,7 +103,8 @@ function Finished {
   Check ($bcd -match 'testsigning\s+Yes') 'the BCD has testsigning'
   Check ($bcd -notmatch 'device\s+unknown') 'the BCD knows its partitions'
   Check (Has $esp 'EFI\Boot\bootaa64.efi') 'the removable loader is there'
-  Check (Has $esp 'EFI\Rockchip\os-setup-pending') 'the note that Windows setup runs is there'
+  # The runner's own Windows is another one on this board (test/setup-restarts.test.ts has the other case).
+  Check (-not (Has $esp 'EFI\Rockchip\os-setup-pending')) 'no note that Windows setup runs, beside another Windows'
   Check (-not (Has $esp 'EFI.new\Microsoft\Boot\BCD')) 'no EFI.new is left'
   Check (-not (Test-Path W:\EFI)) 'no EFI is on C:'
   Check (-not (Test-Path Q:\EFI)) 'nor on the staging volume'

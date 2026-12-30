@@ -44,15 +44,19 @@ function Sum([int]$disk) {
   try { $b = New-Object byte[] (32MB); $null = $f.Read($b, 0, $b.Length); [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) } finally { $f.Close() }
 }
 
+# From the test before this one, also when it failed.
+if (Test-Path C:\stage\emmc.vhdx) { Dismount-DiskImage -ImagePath C:\stage\emmc.vhdx -ErrorAction SilentlyContinue | Out-Null; Start-Sleep 3 }
+Remove-Item C:\stage\screen.txt -Force -ErrorAction SilentlyContinue
+
 # The WinPE volume alone (stage-ci.ts puts a table before it).
 $pe = NewDisk 'pe' 300
-Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'clean', 'create partition primary size=200', 'format quick fs=fat32 label=WINPE', 'assign letter=P'
+Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'clean', 'create partition primary size=200', 'format quick fs=fat32 label=WINPE', 'assign letter=T'
 C:\Windows\System32\diskpart.exe /s C:\stage\dp.txt | Out-Host
-New-Item -ItemType Directory -Force P:\EFI\Boot, P:\sources, P:\woa-deploy, P:\rk3576-drivers\drivers\rk3xnvme11 | Out-Null
-foreach ($f in 'P:\EFI\Boot\bootaa64.efi', 'P:\sources\boot.wim', 'P:\rk3576-drivers\drivers\rk3xnvme11\rk3xnvme11.inf') { Set-Content -Encoding ascii $f 'stands for the file' }
-[IO.File]::WriteAllBytes('P:\woa-deploy\deploy-rk3588.cmd', (New-Object byte[] 16384))
+New-Item -ItemType Directory -Force T:\EFI\Boot, T:\sources, T:\woa-deploy, T:\rk3576-drivers\drivers\rk3xnvme11 | Out-Null
+foreach ($f in 'T:\EFI\Boot\bootaa64.efi', 'T:\sources\boot.wim', 'T:\rk3576-drivers\drivers\rk3xnvme11\rk3xnvme11.inf') { Set-Content -Encoding ascii $f 'stands for the file' }
+[IO.File]::WriteAllBytes('T:\woa-deploy\deploy-rk3588.cmd', (New-Object byte[] 16384))
 $at = (Get-Partition -DiskNumber $pe | Select-Object -First 1).Offset
-Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'select partition 1', 'remove letter=P', 'offline disk'
+Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'select partition 1', 'remove letter=T', 'offline disk'
 C:\Windows\System32\diskpart.exe /s C:\stage\dp.txt | Out-Null
 $in = [IO.File]::Open("\\.\PhysicalDrive$pe", 'Open', 'Read', 'ReadWrite'); $out = [IO.File]::Create('C:\stage\pe.img')
 $null = $in.Seek($at, 'Begin')
