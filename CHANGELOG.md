@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.4
+
+Fixed:
+
+- **A second Windows on a board** did not start (0xc0000098), or the board went
+  back to the first one, because the install wrote a wrong entry into the
+  firmware's list. It now writes a right one, and takes it back when something
+  fails. A board with one Windows was not affected.
+- When the new Windows is set up, the board goes back to its default system at
+  once. Before, it started the new one once more.
+- **More boards**: the list of places to get Windows names 24H2 and later, which
+  these boards need, and no longer 23H2.
+- The page for these boards no longer speaks of the eMMC while only the NVMe
+  drive is open, nor of HDMI audio.
+
+Changed:
+
+- Installing from an SD card onto the board's NVMe drive: the next steps are
+  shorter and say first that the card is only the installer.
+
+**Did 0.5.3 leave a new Windows that does not start?** Nothing in either Windows
+is damaged. [Take the wrong entry away](https://github.com/gahingwoo/maskrom-studio/blob/main/docs/no-start.md#10-two-windows-on-the-board-and-the-new-one-shows-0xc0000098).
+
 ## 0.5.3
 
 New:
