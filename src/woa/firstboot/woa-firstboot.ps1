@@ -60,7 +60,7 @@ $Wow = [bool]($env:PROCESSOR_ARCHITEW6432) -and -not [Environment]::Is64BitProce
 $PF = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $Sys = if ($Wow) { Join-Path $env:WINDIR 'Sysnative' } else { Join-Path $env:WINDIR 'System32' }
 
-$FbVersion = 9
+$FbVersion = 10
 $Scripts = Join-Path $env:WINDIR 'Setup\Scripts'
 $SetupCmd = Join-Path $Scripts 'SetupComplete.cmd'
 $Self = Join-Path $Scripts 'woa-firstboot.ps1'
@@ -375,6 +375,46 @@ function Test-UninstallEntry([string]$Pattern) {
 # step with no end state to look at (Check $null).
 # ---------------------------------------------------------------------------
 
+# The install's own partitions (WinPE and the Windows image), when a power cut stopped the install while it
+# took them away: Windows was finished by then. staging.ini is the install's woa-stage.ini, there only until
+# they are gone. A partition goes only when everything agrees: the disk Windows is on has the GUID in the file,
+# the partition starts where the file says, and it has the label and the content the app gave it.
+$StagingIni = Join-Path $DataDir 'staging.ini'
+function Remove-StagingPartitions {
+    $ini = @{}
+    foreach ($l in Get-Content -LiteralPath $StagingIni) { if ($l -match '^([a-z0-9_]+)=(.*)$') { $ini[$matches[1]] = $matches[2].Trim() } }
+    $c = Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop
+    $disk = Get-Disk -Number $c.DiskNumber -ErrorAction Stop
+    if ("$($disk.Guid)".Trim('{}') -ne "$($ini.disk_guid)".Trim('{}')) { throw "Windows is on disk $($disk.Guid), the install was on $($ini.disk_guid)" }
+    $said = @()
+    foreach ($x in @(@('boot_offset', 'WINPE', 'sources\boot.wim'), @('data_offset', 'WOASTAGE', 'woa-stage.ini'))) {
+        $p = Get-Partition -DiskNumber $c.DiskNumber | Where-Object { "$($_.Offset)" -eq $ini[$x[0]] }
+        if (-not $p) { continue }
+        $v = $p | Get-Volume -ErrorAction SilentlyContinue
+        $f = "$($v.Path)$($x[2])"
+        $ours = $v -and $v.FileSystemLabel -eq $x[1] -and [IO.File]::Exists($f)
+        if ($ours -and $x[1] -eq 'WOASTAGE') { $ours = [IO.File]::ReadAllText($f).Contains($ini.disk_guid) }
+        if (-not $ours) { $said += "partition $($p.PartitionNumber) is not $($x[1]) any more: left alone"; continue }
+        Remove-Partition -DiskNumber $c.DiskNumber -PartitionNumber $p.PartitionNumber -Confirm:$false -ErrorAction Stop
+        $said += "$($x[1]) taken away"
+    }
+    # As the install would have grown C: over them (windows_extend_mb: all, none, or MiB).
+    $most = (Get-PartitionSupportedSize -DiskNumber $c.DiskNumber -PartitionNumber $c.PartitionNumber).SizeMax
+    $to = $c.Size
+    if ("$($ini.windows_extend_mb)" -in '', 'all') { $to = $most }
+    elseif ($ini.windows_extend_mb -match '^\d+$') {
+        $was = if ($ini.windows_create_mb -match '^[1-9]\d*$') { [uint64]$ini.windows_create_mb * 1MB } else { [uint64]$ini.boot_offset - $c.Offset }
+        $to = [Math]::Min($most, $was + [uint64]$ini.windows_extend_mb * 1MB)
+    }
+    if ($to -gt $c.Size + 1MB) {
+        Resize-Partition -DiskNumber $c.DiskNumber -PartitionNumber $c.PartitionNumber -Size $to -ErrorAction Stop
+        $said += "C: grown to $([Math]::Round($to / 1GB, 1)) GB"
+    }
+    if ("$($ini.data_fs)" -notin '', 'none') { $said += 'the data partition is for Disk Management to make' }
+    Remove-Item -LiteralPath $StagingIni -Force -ErrorAction Stop
+    return ($said -join '; ')
+}
+
 $PackageZip = Join-Path $DataDir 'driver-package.zip'
 $CharsiuSetup = Join-Path $DataDir 'charsiu-desktop-setup.exe'
 $CharsiuAct = {
@@ -408,6 +448,16 @@ $MachineSteps = [ordered]@{
             $max = (Get-PartitionSupportedSize -DriveLetter C -ErrorAction SilentlyContinue).SizeMax
             $p = Get-Partition -DriveLetter C -ErrorAction SilentlyContinue
             $max -and $p -and (($max - $p.Size) -lt 1GB)
+        }
+    }
+    # What a power cut at the end of the install left (Remove-StagingPartitions).
+    'staging-partitions' = @{
+        Timeout = 300
+        Always = $true
+        Needs = { Test-Path -LiteralPath $StagingIni }
+        Check = { -not (Test-Path -LiteralPath $StagingIni) }
+        Act = {
+            try { $r = Remove-StagingPartitions; $script:ActOk = $true; $r } catch { $script:ActOk = $false; "$_" }
         }
     }
     'ssh' = @{

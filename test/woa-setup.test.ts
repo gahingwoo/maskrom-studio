@@ -125,9 +125,14 @@ describe('signing in automatically', () => {
     const block = s.slice(s.indexOf(`if exist "${ps}" (`), s.indexOf('\n)\n', s.indexOf(`if exist "${ps}" (`)));
     for (const line of block.split('\n').slice(1)) expect(line).not.toMatch(/[()]/);
   });
-  it('the install script copies the script into the new Windows and zeroes the staging copy', () => {
+  it('the install script copies the script into the new Windows, and zeroes the staging copy once Windows can start', () => {
     expect(CONFIGURE).toContain(`copy /y "%STAGE%\\${AUTOLOGON_FILE}" W:\\Windows\\Setup\\Scripts\\${AUTOLOGON_FILE}`);
-    expect(CONFIGURE).toContain(`fsutil file setzerodata offset=0 length=1048576 "%STAGE%\\${AUTOLOGON_FILE}"`);
+    const zero = CONFIGURE.indexOf('fsutil file setzerodata');
+    expect(CONFIGURE).toContain(`for %%f in (unattend.xml ${AUTOLOGON_FILE}) do if exist "%STAGE%\\%%f" (`);
+    // An install that starts over needs them: a second run would else copy zeros.
+    expect(zero).toBe(CONFIGURE.lastIndexOf('fsutil file setzerodata'));
+    expect(zero).toBeGreaterThan(CONFIGURE.indexOf('set READY=1'));
+    expect(CONFIGURE.slice(zero)).not.toContain('goto :faillog');
   });
   it('leaves it all out when the option is off', () => {
     expect(setupComplete({ skipSetup: { ...a, autoLogonAlways: false }, ssh: false, sshKey: '' })).not.toContain(AUTOLOGON_FILE);

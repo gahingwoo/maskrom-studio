@@ -84,13 +84,13 @@ describe('on the board', () => {
 
 describe('while Windows setup runs', () => {
   it('puts the marker on the ESP after bcdboot when asked, and SetupComplete.cmd takes it away', () => {
-    expect(CONFIGURE).toMatch(/if "%MARK%"=="1" \(\n {2}mkdir S:\\EFI\\Rockchip 2>nul\n {2}echo [^\n]*> S:\\EFI\\Rockchip\\os-setup-pending/);
-    // After everything that can fail: an install that stopped must not leave it behind.
-    expect(CONFIGURE.indexOf('rem --- 4e.')).toBeGreaterThan(CONFIGURE.lastIndexOf('goto :faillog'));
-    expect(CONFIGURE.indexOf('mkdir S:\\EFI\\Rockchip')).toBeGreaterThan(CONFIGURE.indexOf('rem --- 4e.'));
+    expect(CONFIGURE).toMatch(/if "%MARK%"=="1" \(\n {2}mkdir %ESP%\\Rockchip 2>nul\n {2}echo [^\n]*> %ESP%\\Rockchip\\os-setup-pending/);
+    // Among the boot files, which come last and get their name in one step: an install that stopped does not leave it behind.
+    expect(CONFIGURE.indexOf('mkdir %ESP%\\Rockchip')).toBeGreaterThan(CONFIGURE.indexOf('rem --- 5. the boot files, last'));
+    expect(CONFIGURE.indexOf('mkdir %ESP%\\Rockchip')).toBeLessThan(CONFIGURE.indexOf('ren S:\\EFI.new EFI'));
     // Before the staging partitions go: from then on boot.wim no longer holds Armbian back.
-    expect(INSTALL.indexOf('mkdir S:\\EFI\\Rockchip')).toBeLessThan(INSTALL.indexOf('delete volume override'));
-    expect(INSTALL.indexOf('mkdir S:\\EFI\\Rockchip')).toBeLessThan(INSTALL.indexOf('boot.wim.installed'));
+    expect(INSTALL.indexOf('mkdir %ESP%\\Rockchip')).toBeLessThan(INSTALL.indexOf('delete volume override'));
+    expect(INSTALL.indexOf('mkdir %ESP%\\Rockchip')).toBeLessThan(INSTALL.indexOf('boot.wim.installed'));
     const base = { skipSetup: null, ssh: false, sshKey: '' };
     expect(setupComplete(base)).not.toMatch(/os-setup-pending/);
     const sc = setupComplete({ ...base, osSetupPending: true });

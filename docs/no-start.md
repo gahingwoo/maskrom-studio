@@ -15,6 +15,7 @@ Find the picture you see, then read that part.
 | No Wi-Fi in the list | The first set-up or the first desktop | 6 |
 | You chose Armbian, the screen went black, then Windows came | TaishanPi 3M with its DSI screen | 7 |
 | Black screen after Windows was installed over an old Armbian | Every start | 8 |
+| Windows works, but Chrome or Rockchip Tools are missing and **WINPE** and **WOASTAGE** are in the Explorer | After the install | 9 |
 
 ## 1. What is normal, and how long it takes
 
@@ -28,7 +29,8 @@ Leave the power on in all of these.
 | Windows starts for the first time | A logo, a turning circle and "Just a moment". The screen goes black for a moment when Windows restarts, which it does a few times | Several minutes. Do not unplug |
 | The first desktop | A window that finishes the work, then one restart by itself | A few minutes |
 
-If the install stops, the log stays on the screen. Restart the board and it installs again.
+If the install stops, the log stays on the screen. Restart the board and it installs again. The same after a
+power cut during the install: it starts over by itself.
 
 ## 2. The picture is on another screen
 
@@ -75,3 +77,20 @@ With the official DSI screen the first start of Armbian sets the screen up and r
 ## 8. Black screen at every start
 
 See [the board starts the wrong system](troubleshooting.md#the-board-starts-the-wrong-system-or-shows-no-list). If nothing helps, write the board again: [MaskROM mode](use.md#maskrom-mode) always works.
+
+## 9. The install was cut off
+
+With Maskrom Studio 0.5.2 and earlier, a board that was switched off or restarted near the end of the install could
+start Windows before everything was done. Chrome and Rockchip Tools are then missing, and two partitions of the
+install, **WINPE** and **WOASTAGE**, still take up space. If Windows is new and has nothing of yours on it, installing
+it again is the best way.
+
+To keep this Windows, save what is important to you and then, in Windows:
+
+1. Right-click the Start button and open **Disk Management**.
+2. In the row of the disk with **C:**, right-click **WINPE** and choose **Delete Volume**. Do the same with
+   **WOASTAGE**. Leave every other partition alone; the one after them can be Armbian.
+3. Right-click **C:**, choose **Extend Volume** and click **Next** until it is done.
+4. Install [Rockchip Tools](https://github.com/gahingwoo/rockchip-tools/releases/latest), and Chrome from Google's page.
+
+Later versions finish such an install by themselves.

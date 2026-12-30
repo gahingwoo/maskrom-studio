@@ -209,7 +209,9 @@ export function trimCmd(o: TrimOptions): string {
     '@echo off',
     'rem Written by Maskrom Studio: trims the applied Windows on W: (src/woa/trim.ts).',
     'rem Undo: docs/DESIGN.md, "Trimming Windows". A failure here is logged; the install goes on.',
+    'rem Exit code 1: something of it was not done.',
     'setlocal enabledelayedexpansion',
+    'set BAD=',
     'echo Trimming Windows. >> "%LOG%"',
   ];
   if (apps.length) {
@@ -223,6 +225,8 @@ export function trimCmd(o: TrimOptions): string {
       '    set "REST=!PKG:%%a_=!"',
       '    if not "!REST!"=="!PKG!" (',
       '      echo removing !PKG! >> "%LOG%"',
+      'rem Each takes up to a minute on an eMMC: without a line the screen looks as if it hung.',
+      '      echo   !PKG!',
       '      dism /English /Image:W:\\ /Remove-ProvisionedAppxPackage /PackageName:!PKG! >> "%LOG%" 2>&1',
       '    )',
       '  )',
@@ -230,9 +234,9 @@ export function trimCmd(o: TrimOptions): string {
     );
   }
   l.push(
-    'reg load HKLM\\WOATRIMSW W:\\Windows\\System32\\config\\SOFTWARE >> "%LOG%" 2>&1 || goto :done',
-    'reg load HKLM\\WOATRIMSYS W:\\Windows\\System32\\config\\SYSTEM >> "%LOG%" 2>&1 || goto :unloadsw',
-    'reg load HKLM\\WOATRIMDEF W:\\Users\\Default\\NTUSER.DAT >> "%LOG%" 2>&1 || goto :unloadsys',
+    'reg load HKLM\\WOATRIMSW W:\\Windows\\System32\\config\\SOFTWARE >> "%LOG%" 2>&1 || set BAD=1&& goto :done',
+    'reg load HKLM\\WOATRIMSYS W:\\Windows\\System32\\config\\SYSTEM >> "%LOG%" 2>&1 || set BAD=1&& goto :unloadsw',
+    'reg load HKLM\\WOATRIMDEF W:\\Users\\Default\\NTUSER.DAT >> "%LOG%" 2>&1 || set BAD=1&& goto :unloadsys',
     'set CS=1',
     'for /f "tokens=3" %%v in (\'reg query HKLM\\WOATRIMSYS\\Select /v Current ^| find "Current"\') do set /a CS=%%v',
   );
@@ -317,8 +321,8 @@ export function trimCmd(o: TrimOptions): string {
     l.push('rem Chrome for new users\' web pages, links and PDFs (Policy CSP ApplicationDefaults/DefaultAssociationsConfiguration);',
       'rem SetupComplete.cmd installs it on the first start.',
       'mkdir "W:\\ProgramData\\Maskrom Studio" 2>nul',
-      'copy /y "%STAGE%\\chrome\\defaults.xml" "W:\\ProgramData\\Maskrom Studio\\default-browser.xml" >> "%LOG%" 2>&1',
-      'copy /y "%STAGE%\\' + CHROME_MSI.path.replace(/\//g, '\\') + '" "W:\\ProgramData\\Maskrom Studio\\chrome.msi" >> "%LOG%" 2>&1',
+      'copy /y "%STAGE%\\chrome\\defaults.xml" "W:\\ProgramData\\Maskrom Studio\\default-browser.xml" >> "%LOG%" 2>&1 || set BAD=1',
+      'copy /y "%STAGE%\\' + CHROME_MSI.path.replace(/\//g, '\\') + '" "W:\\ProgramData\\Maskrom Studio\\chrome.msi" >> "%LOG%" 2>&1 || set BAD=1',
       reg(`${SW}\\Policies\\Microsoft\\Windows\\System`, 'DefaultAssociationsConfiguration', 'REG_SZ', 'C:\\ProgramData\\Maskrom Studio\\default-browser.xml'));
   }
   l.push(
@@ -329,7 +333,7 @@ export function trimCmd(o: TrimOptions): string {
     'reg unload HKLM\\WOATRIMSW >> "%LOG%" 2>&1',
     ':done',
     'echo Trimming done. >> "%LOG%"',
-    'endlocal',
+    'if defined BAD exit /b 1',
     'exit /b 0',
   );
   return `${l.join('\n')}\n`;

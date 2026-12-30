@@ -20,6 +20,10 @@
 //           ERASE must be typed, as in deploy-windows.cmd. The drive is
 //           cleaned and gets a fresh GPT; afterwards WinPE is taken off the
 //           card's boot path so the card cannot start the install again.
+//           The boot files go onto the new ESP last (CONFIGURE step 5): until then
+//           the firmware has only WinPE to start, so an install that was cut off
+//           starts over, and from then on only a finished Windows. The staging
+//           copies of the files with the password stay readable until then.
 //           Added: the board's drivers from the release's driver package
 //           (driver-package.ts), extra driver packages, the drivers' test certificates
 //           (woa-certs.cmd, certs.ts), SetupComplete.cmd, the answer file
@@ -62,6 +66,26 @@ echo Maskrom Studio: could not copy the install script from %STAGE% to X:.
 `;
 
 /**
+ * A numbered step starts: said in the log, and the log so far is put on the new Windows, so that one that was cut
+ * off tells where. On the board the staging volume notes it too (STEPS), for the attempt after this one.
+ */
+const begins = (step: string, what: string): string => String.raw`echo step ${step} begins: ${what}, %TIME% >> "%LOG%"
+if defined STEPS >> "%STEPS%" echo step ${step} begins
+if exist W:\Windows\Logs copy /y "%LOG%" W:\Windows\Logs\%LOGCOPY% >nul 2>&1`;
+
+/**
+ * The same for a step Windows can do without: TRIES says how often it was begun before. An install that was cut off
+ * in it twice goes on without it, or it would start over for ever.
+ */
+const tries = (step: string, what: string, lost: string): string => String.raw`set TRIES=0
+if defined STEPS if exist "%STEPS%" for /f %%n in ('find /c "step ${step} begins" ^< "%STEPS%"') do set TRIES=%%n
+${begins(step, what)}
+if %TRIES% GEQ 2 (
+  echo Left out: ${lost}. The install was cut off here %TRIES% times.
+  >> "%LEFT%" echo ${lost}: the install was cut off here %TRIES% times.
+)`;
+
+/**
  * Everything done to the applied Windows, the same on the board (INSTALL)
  * and on a Windows PC (HOST_BUILD): deploy-windows.cmd's steps and the
  * first-start files. Needs W: (Windows) and S: (ESP), %WIM%, %DRIVERS%, %AUDIO%,
@@ -73,6 +97,7 @@ rem What did not go in although this install goes on, one line each: shown at th
 rem as install-left-out.txt for the self-test, and shown by the app after a build on the PC.
 set "LEFT=%LOG%.left.txt"
 if exist "%LEFT%" del /f /q "%LEFT%"
+${begins('4', 'the image and the drivers')}
 echo.
 rem Only the eMMC install on the board has been timed (20 to 40 minutes).
 if /i "%W_target%"=="emmc" if /i not "%W_mode%"=="vhd" echo Applying the image. This takes a while ^(20 to 40 minutes on eMMC^).
@@ -80,6 +105,7 @@ if /i "%W_target%"=="emmc" if /i "%W_mode%"=="vhd" echo Applying the image. This
 if /i "%W_target%"=="sd" echo Applying the image. This takes a while; SD cards are slow to write.
 if /i "%W_target%"=="nvme" echo Applying the image. This takes a while.
 dism /English /Apply-Image /ImageFile:"%WIM%" /Index:%W_index% /ApplyDir:W:\ %APPLY_OPTS% >> "%LOG%" 2>&1 || goto :faillog
+if not exist W:\Windows\Logs mkdir W:\Windows\Logs
 
 rem The board's drivers from the release's Windows driver package (driver-package.ts),
 rem or, from a release without one, the drivers the WinPE image carries.
@@ -178,14 +204,7 @@ if defined NVME10 (
   echo stornvme.inf is off PCI\CC_010802: NVMe drives take rk3xnvme >> "%LOG%"
 )
 
-echo Writing the boot files.
-bcdboot W:\Windows /s S: /f UEFI >> "%LOG%" 2>&1 || goto :faillog
-bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || goto :faillog
-if not exist S:\EFI\Boot\bootaa64.efi (
-  mkdir S:\EFI\Boot 2>nul
-  copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootaa64.efi >> "%LOG%" 2>&1
-)
-
+${begins('4a', 'the registry')}
 rem The same settings for every target; only what is said differs.
 if /i "%W_target%"=="emmc" echo Making the eMMC's disk driver boot-start, and keeping sdbus off the eMMC.
 if /i "%W_target%"=="sd" echo Making the SD card's disk drivers boot-start, and keeping sdbus off the card.
@@ -264,6 +283,17 @@ if defined W_pagefile_mb (
 )
 
 rem --- 4b. first start: SetupComplete.cmd, woa-firstboot.ps1, the answer file, OpenSSH -----------
+${begins('4b', 'the first start')}
+rem What was chosen, for the self-test on the first desktop: chosen and not there is said there.
+mkdir "W:\ProgramData\Maskrom Studio" 2>nul
+set "CHOSEN=W:\ProgramData\Maskrom Studio\install-chosen.txt"
+> "%CHOSEN%" echo windows
+if exist "%STAGE%\rk3576-tools\offline-install.cmd" >> "%CHOSEN%" echo rk3576-tools
+if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" >> "%CHOSEN%" echo charsiu-desktop
+if exist "%STAGE%\chrome\defaults.xml" >> "%CHOSEN%" echo chrome
+rem Where the staging partitions are, until they are gone: woa-firstboot.ps1's staging-partitions step takes away
+rem what a power cut in step 6 leaves.
+if exist "%STAGE%\woa-stage.ini" if /i not "%W_stage_disk%"=="sd" copy /y "%STAGE%\woa-stage.ini" "W:\ProgramData\Maskrom Studio\staging.ini" >> "%LOG%" 2>&1
 mkdir W:\Windows\Setup\Scripts 2>nul
 copy /y "%STAGE%\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete.cmd >nul || goto :faillog
 copy /y "%STAGE%\woa-firstboot.ps1" W:\Windows\Setup\Scripts\woa-firstboot.ps1 >nul || goto :faillog
@@ -298,15 +328,10 @@ if exist "%STAGE%\unattend.xml" (
   echo Writing the answer file.
   mkdir W:\Windows\Panther 2>nul
   copy /y "%STAGE%\unattend.xml" W:\Windows\Panther\unattend.xml >nul || goto :faillog
-  rem It holds the password (encoded): zero the staging copy.
-  fsutil file setzerodata offset=0 length=1048576 "%STAGE%\unattend.xml" >nul 2>&1
-  echo answer file in place, staging copy zeroed >> "%LOG%"
 )
 if exist "%STAGE%\woa-autologon.ps1" (
-  rem Automatic sign-in on every start, see setup-files.ts. It holds the password too.
+  rem Automatic sign-in on every start, see setup-files.ts.
   copy /y "%STAGE%\woa-autologon.ps1" W:\Windows\Setup\Scripts\woa-autologon.ps1 >nul || goto :faillog
-  fsutil file setzerodata offset=0 length=1048576 "%STAGE%\woa-autologon.ps1" >nul 2>&1
-  echo automatic sign-in script in place, staging copy zeroed >> "%LOG%"
 )
 if exist "%STAGE%\openssh\sshd.exe" (
   echo Putting OpenSSH into Program Files.
@@ -315,13 +340,21 @@ if exist "%STAGE%\openssh\sshd.exe" (
 )
 
 rem --- 4c. Notepad: only on images whose Notepad app cannot start (trim.ts, notepadFixCmd)
-${notepadFixCmd()}
+${tries('4c', 'Notepad', 'The Notepad fix')}
+if %TRIES% GEQ 2 goto :notepaddone
+${notepadFixCmd()}:notepaddone
+
 rem --- 4d. trimming, the Rockchip Tools and Charsiu Desktop (each optional; none stops the install)
-if exist "%STAGE%\woa-trim.cmd" (
-  echo Trimming Windows: apps and background services, as chosen.
-  call "%STAGE%\woa-trim.cmd"
-)
-if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
+if not exist "%STAGE%\woa-trim.cmd" goto :trimdone
+${tries('4d-trim', 'trimming', 'Trimming Windows, and Chrome if it was chosen')}
+if %TRIES% GEQ 2 goto :trimdone
+echo Trimming Windows: apps and background services, as chosen. This takes several minutes.
+rem Its own cmd, as the tools below: whatever happens in it, this script goes on.
+cmd /c ""%STAGE%\woa-trim.cmd"" || >> "%LEFT%" echo Trimming Windows: not all of it was done.
+:trimdone
+if not exist "%STAGE%\rk3576-tools\offline-install.cmd" goto :toolsdone
+${tries('4d-tools', 'the Rockchip Tools', 'The Rockchip Tools')}
+if %TRIES% LSS 2 (
   echo Installing the Rockchip Tools.
   rem Its own cmd: the bundle's script keeps its variables to itself. No /hook:
   rem SetupComplete.cmd above already calls its first-boot step.
@@ -330,11 +363,12 @@ if exist "%STAGE%\rk3576-tools\offline-install.cmd" (
     >> "%LEFT%" echo The Rockchip Tools: their installer failed.
   )
 )
+:toolsdone
 if exist "%STAGE%\charsiu\charsiu-desktop-setup.exe" (
   echo Charsiu Desktop: its installer, for the first sign-in.
   rem charsiu-desktop.ts: woa-firstboot.ps1 runs it once Windows setup is over.
   mkdir "W:\ProgramData\Maskrom Studio" 2>nul
-  copy /y "%STAGE%\charsiu\charsiu-desktop-setup.exe" "W:\ProgramData\Maskrom Studio\charsiu-desktop-setup.exe" >> "%LOG%" 2>&1
+  copy /y "%STAGE%\charsiu\charsiu-desktop-setup.exe" "W:\ProgramData\Maskrom Studio\charsiu-desktop-setup.exe" >> "%LOG%" 2>&1 || >> "%LEFT%" echo Charsiu Desktop: its installer could not be copied.
   if exist "%STAGE%\woa-charsiu.ps1" copy /y "%STAGE%\woa-charsiu.ps1" W:\Windows\Setup\Scripts\woa-charsiu.ps1 >nul
 )
 if exist "%LEFT%" (
@@ -347,19 +381,47 @@ if exist "%LEFT%" (
   copy /y "%LEFT%" "W:\ProgramData\Maskrom Studio\install-left-out.txt" >> "%LOG%" 2>&1
 )
 
-rem --- 4e. the restarts of Windows setup must come back to it --------------------
-rem Until SetupComplete.cmd (or woa-firstboot.ps1) deletes this file, the firmware follows the boot order
-rem unasked and does not start Armbian, even when that is the default system. Last, after everything that can
-rem fail: left behind by an install that stopped it would hide the firmware's list of systems for good.
+rem --- 5. the boot files, last ------------------------------------------------
+rem Until here the new Windows cannot be started: its ESP has no \EFI. The firmware puts a Windows whose ESP has
+rem \EFI\Microsoft\Boot\bootmgfw.efi before everything else, also before the WinPE this runs from, so a power cut
+rem after it would start a half finished Windows. Without it WinPE starts again and the install with it.
+rem They are made on W:, which no firmware reads, copied to the ESP under another name, and then renamed: one
+rem change, so that they are never there in part (a BCD without testsigning refuses the drivers).
+${begins('5', 'the boot files')}
+echo Writing the boot files.
+if exist W:\EFI rd /s /q W:\EFI >> "%LOG%" 2>&1
+if exist S:\EFI.new rd /s /q S:\EFI.new >> "%LOG%" 2>&1
+set BF=
+bcdboot W:\Windows /s W: /f UEFI >> "%LOG%" 2>&1 && if exist W:\EFI\Microsoft\Boot\BCD set BF=1
+if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || set BF=
+if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {bootmgr} device partition=S: >> "%LOG%" 2>&1 || set BF=
+rem Only some stores have the memory test.
+if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {memdiag} device partition=S: >> "%LOG%" 2>&1
+if defined BF xcopy W:\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> "%LOG%" 2>&1 || set BF=
+if exist W:\EFI rd /s /q W:\EFI >> "%LOG%" 2>&1
+if defined BF if not exist S:\EFI.new\Microsoft\Boot\BCD set BF=
+if defined BF if not exist S:\EFI.new\Microsoft\Boot\bootmgfw.efi set BF=
+if defined BF if not exist S:\EFI.new\Boot\bootaa64.efi (
+  mkdir S:\EFI.new\Boot 2>nul
+  copy /y S:\EFI.new\Microsoft\Boot\bootmgfw.efi S:\EFI.new\Boot\bootaa64.efi >> "%LOG%" 2>&1 || set BF=
+)
+if not defined BF if exist S:\EFI.new rd /s /q S:\EFI.new >> "%LOG%" 2>&1
+
+rem The restarts of Windows setup must come back to it. Until SetupComplete.cmd (or woa-firstboot.ps1) deletes
+rem this file, the firmware follows the boot order unasked and does not start Armbian, even when that is the
+rem default system. With the boot files, not before: left behind by an install that stopped it would hide the
+rem firmware's list of systems for good.
 rem auto: not when the board has another Windows, which the boot order starts first and only the list gets past.
 set MARK=%W_os_setup_pending%
 if /i "%MARK%"=="auto" (
   set MARK=1
   for %%L in (C D E F G H I J K L M N O P Q R T U V Y Z) do if exist %%L:\Windows\System32\config\SYSTEM set MARK=
 )
+set ESP=S:\EFI
+if defined BF set ESP=S:\EFI.new
 if "%MARK%"=="1" (
-  mkdir S:\EFI\Rockchip 2>nul
-  echo Windows setup runs. SetupComplete.cmd deletes this file.> S:\EFI\Rockchip\os-setup-pending
+  mkdir %ESP%\Rockchip 2>nul
+  echo Windows setup runs. SetupComplete.cmd deletes this file.> %ESP%\Rockchip\os-setup-pending
   echo os-setup-pending written to the ESP >> "%LOG%"
 )
 if /i "%W_os_setup_pending%"=="auto" if not "%MARK%"=="1" (
@@ -367,6 +429,31 @@ if /i "%W_os_setup_pending%"=="auto" if not "%MARK%"=="1" (
   echo This board has another Windows too. At every restart, choose the new one in the
   echo firmware's list of systems until Windows is set up.
   echo another Windows is on this board: no os-setup-pending >> "%LOG%"
+)
+if defined BF (
+  rem Onto the disk before the name that makes them count; on the board only, a PC detaches the disk below.
+  if defined STEPS fsutil volume dismount S: >> "%LOG%" 2>&1
+  ren S:\EFI.new EFI >> "%LOG%" 2>&1 || (
+    ping -n 4 127.0.0.1 >nul
+    ren S:\EFI.new EFI >> "%LOG%" 2>&1 || goto :faillog
+  )
+) else (
+  echo The boot files could not be prepared on W:; straight onto the ESP. >> "%LOG%"
+  bcdboot W:\Windows /s S: /f UEFI >> "%LOG%" 2>&1 || goto :faillog
+  bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || goto :faillog
+)
+if not exist S:\EFI\Boot\bootaa64.efi (
+  mkdir S:\EFI\Boot 2>nul
+  copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootaa64.efi >> "%LOG%" 2>&1
+)
+if not exist S:\EFI\Microsoft\Boot\BCD goto :faillog
+rem From here on Windows is finished, and it is what the board starts.
+set READY=1
+echo Windows is finished and can be started >> "%LOG%"
+rem They hold the password (encoded): zero the staging copies. Not before: an install that starts over needs them.
+for %%f in (unattend.xml woa-autologon.ps1) do if exist "%STAGE%\%%f" (
+  fsutil file setzerodata offset=0 length=1048576 "%STAGE%\%%f" >nul 2>&1
+  echo %%f in place, staging copy zeroed >> "%LOG%"
 )
 
 `;
@@ -382,13 +469,18 @@ rem   %1  the staged WinPE volume (drivers in woa-drivers\)
 rem   %2  the staging data volume (the Windows image, woa-stage.ini)
 rem
 rem It is safe to run again after a power cut: partitions other than the
-rem firmware and the two staging ones are deleted first.
+rem firmware and the two staging ones are deleted first. The new Windows
+rem cannot be started before step 5, which comes after everything else.
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 set PE=%~1
 set STAGE=%~2
 set LOG=X:\woa-stage\woa-stage.log
 set INI=X:\woa-stage\woa-stage.ini
+rem The log's name on the new Windows, and the steps of every attempt, on the staging volume (stage-scripts.ts begins).
+set LOGCOPY=woa-stage.log
+set "STEPS=%STAGE%\woa-steps.txt"
+set READY=
 echo Maskrom Studio staged install, %DATE% %TIME% > "%LOG%"
 rem The board's memory, for the logs "Repair Windows on the board" collects (src/repair/report-parts.ts).
 reg query "HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory" /v .Translated >> "%LOG%" 2>&1
@@ -424,6 +516,11 @@ echo  nothing has been changed yet.
 echo ======================================================================
 ping -n 16 127.0.0.1 >nul
 type "%INI%" >> "%LOG%"
+if exist "%STEPS%" (
+  echo This install was cut off before. It starts over.
+  echo steps of the attempts before this one: >> "%LOG%"
+  type "%STEPS%" >> "%LOG%"
+)
 
 for %%L in (S W) do (
   if exist %%L:\ (
@@ -441,6 +538,7 @@ if not exist "%WIM%" (
 )
 
 rem --- 1. the disk the imager staged: its GPT disk GUID ---------------------
+${begins('1', 'the disk')}
 set DISK=
 set NDISK=0
 for /f "tokens=2 delims==" %%a in ('wmic diskdrive get Index /value ^| find "="') do (
@@ -502,6 +600,7 @@ call :confirmnvme || goto :end
 :image
 
 rem --- 2. the image ---------------------------------------------------------
+${begins('2', 'the image')}
 dism /English /Get-ImageInfo /ImageFile:"%WIM%" /Index:%W_index% > X:\woa-stage\img.txt 2>&1 || (
   echo DISM cannot read index %W_index% of %WIM%. What it said:
   type X:\woa-stage\img.txt
@@ -541,6 +640,7 @@ if exist X:\Windows\System32\certutil.exe if defined W_image_sha256 (
 )
 
 rem --- 3. partitions: clear the gap, then ESP + MSR + Windows in it ----------
+${begins('3', 'the partitions')}
 if /i "%W_stage_disk%"=="sd" (
   call :partnvme || goto :faillog
   goto :apply
@@ -596,10 +696,13 @@ set APPLY_OPTS=/Compact /Verify
 rem compact=0: a board installed without CompactOS (boards.ts uncompressedWindows).
 if "%W_compact%"=="0" set APPLY_OPTS=/Verify
 ${CONFIGURE}if /i "%W_stage_disk%"=="sd" goto :sddone
-rem --- 5. remove the staging partitions, give their space to Windows ---------
+rem --- 6. remove the staging partitions, give their space to Windows ---------
+rem WinPE goes off the boot path first and is deleted first: with the image gone it could do nothing but wait for
+rem somebody at a keyboard. A power cut from here on starts Windows, whose first start takes away what is left
+rem (woa-firstboot.ps1, staging-partitions).
+${begins('6', 'the staging partitions')}
 echo Removing the staging partitions and giving their space to Windows (and the data partition).
-mkdir W:\Windows\Logs 2>nul
-copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul
+ren "%PE%\EFI\Boot\bootaa64.efi" bootaa64.efi.installed >> "%LOG%" 2>&1
 set PEL=%PE:~0,1%
 set STL=%STAGE:~0,1%
 rem How far Windows grows over the freed space (windows_extend_mb: all, none
@@ -608,9 +711,9 @@ rem is left stays unallocated (for Linux later, or nothing).
 if not defined W_windows_extend_mb set W_windows_extend_mb=all
 if not defined W_data_fs set W_data_fs=none
 > X:\woa-stage\dp.txt (
-  echo select volume %STL%
-  echo delete volume override
   echo select volume %PEL%
+  echo delete volume override
+  echo select volume %STL%
   echo delete volume override
   echo select volume W
 )
@@ -625,11 +728,14 @@ if /i not "%W_data_fs%"=="none" (
   >> X:\woa-stage\dp.txt echo format quick fs=%W_data_fs% label=%W_data_label%
 )
 >> X:\woa-stage\dp.txt echo list partition
-diskpart /s X:\woa-stage\dp.txt >> "%LOG%" 2>&1 || (
-  echo Removing the staging partitions failed. Windows is installed; the
-  echo staging partitions may still be there. Delete them from Disk Management.
-  copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul
-  goto :faillog
+set STEPS=
+diskpart /s X:\woa-stage\dp.txt >> "%LOG%" 2>&1 && (
+  del /f /q "W:\ProgramData\Maskrom Studio\staging.ini" >nul 2>&1
+  echo the staging partitions are gone >> "%LOG%"
+) || (
+  echo Removing the staging partitions failed. Windows is installed, and tries
+  echo again at its first start.
+  echo the staging partitions are left to the first start of Windows >> "%LOG%"
 )
 call :checkfw || goto :faillog
 copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul
@@ -656,12 +762,13 @@ wpeutil reboot
 goto :end
 
 :sddone
-rem --- 5 (stage_disk=sd). the SD card off the boot path -------------------------
+rem --- 6 (stage_disk=sd). the SD card off the boot path -------------------------
 rem The card would start WinPE and this install again, and while it holds
 rem \sources\boot.wim edk2-rk3576 does not start Armbian as the default, and older
 rem releases show no list of systems (newer ones do when something else starts first).
 rem WinPE runs from its RAM disk by now, so its files on the card can be renamed.
-mkdir W:\Windows\Logs 2>nul
+set STEPS=
+${begins('6', 'the SD card')}
 set SDOFF=1
 ren "%PE%\EFI\Boot\bootaa64.efi" bootaa64.efi.installed >> "%LOG%" 2>&1 || set SDOFF=
 ren "%PE%\sources\boot.wim" boot.wim.installed >> "%LOG%" 2>&1 || set SDOFF=
@@ -845,6 +952,10 @@ type "%LOG%"
 if exist W:\Windows copy /y "%LOG%" W:\Windows\Logs\woa-stage.log >nul 2>&1
 :fail
 echo.
+if defined READY (
+  echo Windows itself is installed: restart the board to start it.
+  goto :end
+)
 if /i "%W_stage_disk%"=="sd" (
   echo The SD card still holds the install: restarting the board with the
   echo card in runs it again ^(it asks before erasing^). To stop for good,
@@ -882,6 +993,8 @@ set STAGE=%HERE%
 set DRIVERS=%HERE%\woa-drivers
 set AUDIO=%HERE%\woa-audio
 set LOG=%HERE%\host-build.log
+set LOGCOPY=woa-host-build.log
+set STEPS=
 set INI=%HERE%\host-build.ini
 echo Maskrom Studio host build, %DATE% %TIME% > "%LOG%"
 for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%INI%") do set "W_%%a=%%b"

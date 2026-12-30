@@ -167,7 +167,7 @@ describe('board-nvme: how WinPE picks the drive (woa-stage.cmd)', () => {
     expect(done).toMatch(/ren "%PE%\\sources\\boot\.wim"/);
     expect(done).toMatch(/ren "%STAGE%\\woa-stage\.ini"/);
     expect(done).toMatch(/TAKE THE SD CARD OUT/);
-    expect(INSTALL).toMatch(/if \/i "%W_stage_disk%"=="sd" goto :sddone\nrem --- 5\. remove/);
+    expect(INSTALL).toMatch(/if \/i "%W_stage_disk%"=="sd" goto :sddone\nrem --- 6\. remove/);
     expect(INSTALL).toMatch(/delete volume override[\s\S]*extend/);
   });
 });

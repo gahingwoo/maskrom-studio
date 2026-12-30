@@ -16,6 +16,8 @@
 //   - what the install left out (install-left-out.txt, stage-scripts.ts), and
 //     the firmware files the installed drivers read (driver-firmware.ts),
 //     with why one is missing (woa-firstboot.ps1's step);
+//   - an install that was cut off: its partitions are still there, or something
+//     chosen for it is missing (install-chosen.txt);
 //   - storage: 64 MiB written with write-through to the user's TEMP folder
 //     (on the system disk), read back, compared by SHA-256, deleted.
 // What the user sees:
@@ -74,6 +76,8 @@ export const KNOWN_NO_DRIVER: KnownNoDriver[] = [
 ];
 
 export const SELFTEST_FILE = 'woa-selftest.ps1';
+/** What to do about an install that was cut off, a sentence's end included. */
+export const NO_START_URL = { en: 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs/no-start.md#9-the-install-was-cut-off', 'zh-CN': 'https://github.com/gahingwoo/maskrom-studio/blob/main/docs/zh-CN/no-start.md#9-安装被中断' };
 export const ISSUES_URL = 'https://github.com/gahingwoo/maskrom-studio/issues/new';
 
 const psString = (s: string) => `'${s.replace(/'/g, "''")}'`;
@@ -187,6 +191,14 @@ $data = Join-Path $env:ProgramData 'Maskrom Studio'
 foreach ($l in @(Get-Content -LiteralPath (Join-Path $data 'install-left-out.txt') -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })) {
   $problems.Add((T "The install left out: $l" "安装时缺少：$l"))
 }
+# What an install that was cut off leaves, and what was chosen for it (install-chosen.txt, stage-scripts.ts 4b)
+# and is neither there nor waiting to be installed.
+$log = 'C:\\Windows\\Logs\\woa-stage.log'
+try {
+  $c = Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop
+  $left = @(Get-Partition -DiskNumber $c.DiskNumber | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.FileSystemLabel -in 'WINPE', 'WOASTAGE' } | ForEach-Object { $_.FileSystemLabel })
+  if ($left.Count) { $problems.Add((T "The install was cut off: its partitions ($($left -join ', ')) are still there and take up space. What to do: ${NO_START_URL.en} The log: $log" "安装被中断：它的分区（$($left -join '、')）还在，占用空间。处理办法：${NO_START_URL['zh-CN']} 日志：$log")) }
+} catch { }
 $id = $BoardArg
 if (-not $id) {
   $m = Select-String -LiteralPath (Join-Path $data 'rk3576-drivers-VERSION.txt') -Pattern '^board=(\\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -198,6 +210,19 @@ function StepState($name) {
     if ($k) { try { return [string]$k.GetValue('State') } finally { $k.Close() } }
   } catch { }
   return ''
+}
+$pf = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+$parts = @{
+  'rk3576-tools' = @('Rockchip Tools', "$pf\\Rockchip Tools\\RockchipTools.exe")
+  'charsiu-desktop' = @('Charsiu Desktop', "$data\\charsiu-desktop-setup.exe")
+  'chrome' = @('Google Chrome', "$data\\chrome.msi", "$pf\\Google\\Chrome\\Application\\chrome.exe", "\${env:ProgramFiles(x86)}\\Google\\Chrome\\Application\\chrome.exe")
+}
+foreach ($l in @(Get-Content -LiteralPath (Join-Path $data 'install-chosen.txt') -ErrorAction SilentlyContinue)) {
+  $x = $parts[$l.Trim()]
+  if (-not $x -or ($x[1..9] | Where-Object { $_ -and (Test-Path -LiteralPath $_) })) { continue }
+  # Installed once is enough: the person may have taken it off again.
+  if ((StepState $l.Trim()) -eq 'done' -or (Get-ItemProperty "HKCU:\\Software\\Maskrom Studio\\FirstBoot\\$($l.Trim())" -ErrorAction SilentlyContinue).State -eq 'done') { continue }
+  $problems.Add((T "$($x[0]) was chosen for this install, but it is not here." "安装时选了 $($x[0])，但没有装上。"))
 }
 $sys = Join-Path $env:WINDIR $(if ([Environment]::Is64BitProcess -or -not (Test-Path (Join-Path $env:WINDIR 'Sysnative'))) { 'System32' } else { 'Sysnative' })
 $firmware = ${firmwareTable()}

@@ -23,6 +23,23 @@ The board boots WinPE from the eMMC. `woa-stage.cmd` is woa-rockchip's
 adapted to installing onto the disk the image is on; at the end it deletes
 the staging partitions and extends Windows over them.
 
+The boot files come last (`CONFIGURE` step 5 in `src/woa/stage-scripts.ts`):
+
+| Cut off in | On the disk | The next start |
+|---|---|---|
+| steps 1 to 4 | WinPE; an ESP without `\EFI`, or none | WinPE, and the install from the beginning |
+| step 5, before the rename | the same, `\EFI.new` on the ESP | the same |
+| step 5, after the rename | a finished Windows, and WinPE | Windows: edk2-rk3576 and edk2-rk3588 put an ESP with `bootmgfw.efi` first (`WindowsBoot.c`). A firmware that takes the first FAT volume may start WinPE, which installs again |
+| step 6 | a finished Windows; WinPE renamed or gone, the image perhaps there | Windows. Its first start takes away what is left (`staging-partitions` in `woa-firstboot.ps1`) |
+
+An entry of an earlier Windows in the UEFI variables names a partition GUID
+that is gone with the new table; the firmware deletes it.
+
+Every step writes `step N begins` into the log and copies it to
+`C:\Windows\Logs\woa-stage.log`. The staging volume keeps the steps of every
+attempt (`woa-steps.txt`): an optional step (Notepad, trimming, the tools) that
+was cut off twice is left out the third time, and the self-test says so.
+
 Why staging and not building the disk on the PC: it sends 3 to 6 GB of
 compressed image instead of 10 to 12 GB of applied NTFS over USB 2.0,
 needs no admin rights or native tools on any host (all PC-side work is
