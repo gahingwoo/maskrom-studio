@@ -12,7 +12,7 @@ import { driveOffered } from '../usbdisk/drive';
 import { minArmbianBytes, MIN_ARMBIAN_BYTES } from '../woa/armbian-hybrid';
 import { armbianKeepOffered, armbianTargets, type ArmbianTarget } from '../woa/armbian-alone';
 import { ARMBIAN_RESTORE } from '../woa/armbian-restore';
-import { hasUefi, hybridOnSd, minDiskBytes, woaBoard } from '../woa/boards';
+import { hasUefi, hybridOnSd, minDiskBytes, windowsOnNvme, woaBoard } from '../woa/boards';
 import { bootEdits, bootSupport, parseTimeout } from '../woa/boot-choice';
 import { hasFeature, type FeatureKey } from '../woa/firmware-features';
 import { largestImage } from '../woa/image-room';
@@ -164,13 +164,16 @@ export function facts(c: Choices, w: World) {
   const driverAuto = defaultDriverRelease(driverList, releases?.winpe?.tag ?? null, edition?.build, c.board);
   const driverTag = advanced && c.driverRelease && driverList.some((r) => r.tag === c.driverRelease) ? c.driverRelease : driverAuto.tag;
   const driverRelease = driverList.find((r) => r.tag === driverTag) ?? null;
-  const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers;
+  // A board of the group takes the chip's rows: the package of a release without them is none.
+  const packageThere = driverList.length ? !!driverRelease : !!releases?.winpe?.drivers && !(board?.more && releases.driverReleases?.length);
   const noPackage = !!releases?.driversNeeded && !packageThere;
   const driversOffered = advanced && task === 'windows' && packageThere ? optionalFor(driverRelease, c.board, edition?.build) : [];
   const toolsThere = !!releases?.winpe?.tools && (releases.winpe.tools.everyBoard || board?.soc === 'RK3576') && board?.tools !== false;
   /** On the RK3588 it runs on the NPU driver for 24H2 and later. */
   const charsiuTooOld = board?.soc === 'RK3588' && board.npu && !!edition?.build && edition.build < 26100;
   const charsiuThere = !!releases?.charsiu && !!board?.npu && !charsiuTooOld;
+  /** Windows gets our own NVMe driver in place of its own, and starts from it: said, not asked. */
+  const ownNvme = task === 'windows' && board?.soc === 'RK3588' && windowsOnNvme(dest);
   const skipSetup = c.skipSetup && advanced;
   const ehciAsked = task === 'windows' && ehciNeeded(board, edition?.build);
 
@@ -205,7 +208,7 @@ export function facts(c: Choices, w: World) {
     driverList, driverAuto, driverTag, driverRelease, packageThere, noPackage,
     driverNotice: win10Notice(driverRelease, edition?.build, c.board),
     driversOffered, optionalDrivers: c.optionalDrivers.filter((d) => driversOffered.some((x) => x.dir === d)),
-    toolsThere, tools: c.tools && toolsThere, charsiuThere, charsiuTooOld, charsiu: c.charsiu && charsiuThere,
+    toolsThere, ownNvme, tools: c.tools && toolsThere, charsiuThere, charsiuTooOld, charsiu: c.charsiu && charsiuThere,
     ehciAsked, ehci: ehciAsked && c.ehci,
     skipSetup, accountWrong: skipSetup ? accountProblem(c.account) : null, passwordsDiffer: skipSetup && c.account.password !== c.password2, sshKeyWrong: c.ssh ? sshKeyProblem(c.sshKey) : null,
     /** The MaskROM function of the job, in part or whole; null: the board is not needed. */

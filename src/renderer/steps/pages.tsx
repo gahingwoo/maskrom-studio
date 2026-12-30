@@ -14,7 +14,7 @@ import { BoardStep } from './board';
 import { ConfirmStep, ErasedNote, StartNote } from './confirm';
 import { ConnectStep } from './connect';
 import { Controls, FileStep } from './file';
-import { OptionsStep, UefiSettings } from './options';
+import { OptionsStep, OwnNvme, UefiSettings } from './options';
 import { HiddenChoices, OffHere, type Amount, type StepProps } from './parts';
 import { DrivesStep, PlaceStep } from './storage';
 import { TaskStep } from './task';
@@ -37,14 +37,14 @@ const PAGES: Record<string, PageOf> = {
   's-board': { name: 's.step.board', lead: (_J, t) => t('s.board.lead'), steps: [BoardStep] },
   's-what': { name: 's.step.what', lead: (J, t) => t('s.what.lead', { board: board(J).name }), steps: [HiddenChoices, TaskStep, Choices, () => <OffHere beside="rest" />, More] },
   's-ready': { name: 's.step.ready', lead: ({ j: { facts: f } }, t) => t(f.fn === null ? 's.ready.lead.drive' : f.listFrom !== null ? 's.ready.lead.both' : 's.ready.lead'), steps: [DrivesStep, ConnectStep, ErasedNote] },
-  's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [HiddenChoices, ConfirmStep] },
+  's-confirm': { name: 's.step.confirm', lead: (_J, t) => t('s.confirm.lead'), steps: [HiddenChoices, ConfirmStep, OwnNvme] },
   board: { name: 'step.board', lead: (_J, t) => t('board.lead'), steps: [BoardStep] },
   task: { name: 'step.task', lead: (J, t) => t('task.lead', { board: board(J).name }), steps: [TaskStep, ({ amount }) => (useJobView().c.task === 'windows' ? <PlaceStep amount={amount} /> : null), DriveUse, () => <OffHere beside="rest" />] },
   windows: { name: 'step.windows', lead: (J, t) => { const { soc, id, minBuild } = board(J); return withHelp(t(minBuild ? 'win.lead.24h2' : id === 'opi5pro' ? 'win.lead.rk3588.opi5pro' : soc === 'RK3588' ? 'win.lead.rk3588' : maxBuild(soc) === null ? 'win.lead.armv81' : 'win.lead'), 'windowsVersion'); }, steps: [FileStep] },
   setup: { name: 'step.setup', lead: (_J, t) => t('setup.lead'), steps: [OptionsStep] },
   upgrade: { name: 'step.upgrade', lead: (_J, t) => withHelp(t('upgrade.lead'), 'uefi'), steps: [FileStep, OptionsStep] },
   restore: { name: 'step.restore', lead: (_J, t) => t('restore.lead'), steps: [FileStep, PlaceStep, OptionsStep] },
-  review: { name: 'step.review', steps: [ConfirmStep, DrivesStep, WriteSettings, ConnectStep, StartNote] },
+  review: { name: 'step.review', steps: [ConfirmStep, OwnNvme, DrivesStep, WriteSettings, ConnectStep, StartNote] },
 };
 
 /** A page's footer: while Next is off, it says what is missing. */

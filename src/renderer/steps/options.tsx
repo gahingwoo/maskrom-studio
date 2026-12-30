@@ -29,6 +29,7 @@ import { PickFile } from '../pick-file';
 import { ArmbianCards, ArmbianFrom, Controls, ImageLine, KernelNote, LocalFacts, LocalNotes, unsigned } from './file';
 import { FactList, Hint, Looking, OffHere, type StepProps } from './parts';
 import { between, sentences } from '../../shared/i18n';
+import { ExternalLink } from '../external';
 
 const GB = (n: number) => `${(n / GiB).toFixed(1)} GB`;
 const wholeGB = (n: number) => `${Math.floor(n / GiB)} GB`;
@@ -36,7 +37,7 @@ const wholeGB = (n: number) => `${Math.floor(n / GiB)} GB`;
 export function OptionsStep({ amount }: StepProps) {
   const { c, j: { facts: f }, change } = useJobView();
   if (c.task === 'windows') return amount === 'basic' ? <><BothShort /><ExtrasShort /></> : (
-    <Controls className="setup-form"><Target /><FirstStart /><Updates /><Ssh /><FreshFirmware /><BothFull /><Layout /><Drivers /><Tools /><Trim /></Controls>
+    <Controls className="setup-form"><Target /><OwnNvme /><FirstStart /><Updates /><Ssh /><FreshFirmware /><BothFull /><Layout /><Drivers /><Tools /><Trim /></Controls>
   );
   if (c.task === 'armbian') return amount === 'basic' ? <ArmbianStarts /> : <Controls><ArmbianStarts />{f.keep && <FreshFirmware />}</Controls>;
   if (c.task === 'usb-drive') return <DriveChoice changes={c.driveChanges} onChanges={(driveChanges) => change({ driveChanges })} />;
@@ -44,6 +45,18 @@ export function OptionsStep({ amount }: StepProps) {
   if (c.task === 'upgrade') return <Controls><KeepSettings /><UefiSettings /></Controls>;
   return null;
 }
+
+/** On an RK3588 Windows starts from an NVMe drive with our own driver, which may fail: said, not asked. */
+export function OwnNvme() {
+  const { t } = useI18n();
+  const { j: { facts: f } } = useJobView();
+  return f.ownNvme ? (
+    <Alert isInline variant="warning" id="own-nvme" title={t('nvme.own.title')}>
+      {t('nvme.own')}{between(t('nvme.own'))}<ExternalLink id="own-nvme-issues" href={NVME_ISSUES}>{t('nvme.own.issue')}</ExternalLink>
+    </Alert>
+  ) : null;
+}
+const NVME_ISSUES = 'https://github.com/gahingwoo/woa-rockchip/issues';
 
 /** Where Windows goes: this page is the last one before the drive or the board is erased. */
 function Target() {

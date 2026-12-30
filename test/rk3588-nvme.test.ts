@@ -17,6 +17,7 @@ import { winpeRelease } from '../src/woa/releases';
 import { planStage } from '../src/woa/stage-layout';
 import { INSTALL, LAUNCHER } from '../src/woa/stage-scripts';
 import { winpeEnd, winpeKind } from '../src/woa/winpe-image';
+import { MESSAGES } from '../src/renderer/messages';
 import { releases as pageReleases } from './page-harness';
 import { tempDir } from './temp';
 import { windowsFile, world } from './one-core/worlds';
@@ -154,6 +155,19 @@ describe('the switch', () => {
     const why = (pe: boolean) => job(c, at([rule('windows-drive', ['tspi4m'])], { pe })).missing.map((x) => x.id);
     expect(why(false)).toContain('winpe');
     expect(why(true)).not.toContain('winpe');
+  });
+  it('says that the NVMe driver is our own, for a drive on an RK3588 alone', () => {
+    const w = at([rule('windows-drive', ['tspi4m'])]);
+    const own = (b: string, dest: WindowsTarget) => job({ ...pickTask(pickBoard(start('advanced'), w, b as never), 'windows'), dest }, w).facts.ownNvme;
+    expect([own('tspi4m', 'nvme'), own('tspi4m', 'board-nvme'), own('tspi4m', 'emmc'), own('rock4d', 'board-nvme'), own('cm5io', 'nvme')]).toEqual([true, true, false, false, false]);
+    expect(MESSAGES['nvme.own']['zh-CN']).toMatch(/^NVMe 驱动是我们自己写的，不保证稳定。/);
+  });
+  it('has no package for a board of the group in a release without the chip\'s start drivers', () => {
+    const on = [rule('more-boards', 'all'), rule('windows-drive', ['rock-5b'])], w = at(on);
+    const r = (boards: string[]) => ({ ...w, releases: { ...w.releases!, driversNeeded: true, driverReleases: [{ tag: '1', label: '1', kind: 'stable', commit: null, date: null, file: 'f', size: 1, ranges: [], boards }] } }) as typeof w;
+    const why = (boards: string[]) => job({ ...pickTask(pickBoard(start('advanced'), r(boards), rock.id), 'windows'), dest: 'board-nvme' }, r(boards)).missing.map((x) => x.id);
+    expect(why(['all', 'tspi4m'])).toContain('drivers');
+    expect(why(['all', 'tspi4m', 'rk3588-base'])).not.toContain('drivers');
   });
   it('opens Windows on a board of the group by itself, after the group', () => {
     const on = [rule('more-boards', 'all')];
