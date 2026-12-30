@@ -39,6 +39,8 @@ export interface DriveInfo {
   allMounts?: string[];
   /** Linux only: what else uses the disk without a mount point (a device-mapper, RAID or LVM device on it). */
   busy?: string | null;
+  /** Linux only: lsblk says the disk is on USB. drivelist calls such a disk a system disk when the port does not say that it can be unplugged. */
+  onUsb?: boolean;
 }
 
 /** A built-in disk: the eMMC, the SD card slot or an NVMe drive of a board, or any other fixed disk. */
@@ -115,29 +117,32 @@ export function classifyDrives(drives: DriveInfo[], opts: ClassifyOptions = {}):
     // disk the OS calls a system disk stays hidden.
     const internal = platform === 'linux' ? d.internal ?? null : null;
     if (sys) { hide(`system disk: holds ${sys}`); continue; }
-    if (d.isSystem && !internal) { hide('system disk'); continue; }
+    // An enclosure on a port whose "removable" is unknown has neither rm nor hotplug, which is all drivelist's flag
+    // says. Then it is judged as a built-in disk is, by what is on it.
+    const usb = platform === 'linux' && d.isSystem && d.onUsb === true;
+    if (d.isSystem && !internal && !usb) { hide('system disk'); continue; }
     if (d.isReadOnly) { hide('read-only'); continue; }
     if (d.isVirtual) { hide('virtual disk'); continue; }
     if (!d.size || d.size <= 0) { hide('size unknown'); continue; }
     if (platform === 'linux' && /^\/dev\/(loop|ram|zram|dm-|md|nbd|sr)/.test(d.device)) {
       hide('not a physical drive'); continue;
     }
-    if (internal) {
-      // A built-in disk is never offered while anything on it is in use,
-      // and only when asked for.
+    if (internal || usb) {
+      // Such a disk is never offered while anything on it is in use, a
+      // built-in one only when asked for.
       // What the desktop mounts by itself (a card in the SD slot) is
       // unmounted before the write, as on a USB drive; any other mount
       // means the disk is in use.
-      const words = INTERNAL_WORDS[internal];
+      const words = internal ? INTERNAL_WORDS[internal] : 'USB drive';
       const used = allMounts.filter((m) => !DESKTOP_MOUNT.test(m));
       if (used.length > 0) { hide(`${words}, in use: mounted at ${used.join(', ')}`); continue; }
       if (d.busy) { hide(`${words}, in use by ${d.busy}`); continue; }
-      if (!opts.internal) { hide(`${words}; built-in disks are shown with "Show internal disks"`); continue; }
+      if (internal && !opts.internal) { hide(`${words}; built-in disks are shown with "Show internal disks"`); continue; }
     }
-    const kind: Target['kind'] = internal === 'sd' || d.isCard ? 'sd' : d.isUSB ? 'usb' : 'disk';
+    const kind: Target['kind'] = internal === 'sd' || d.isCard ? 'sd' : d.isUSB || d.onUsb ? 'usb' : 'disk';
     let warning: string | null = null;
     if (internal) warning = `Built-in ${INTERNAL_WORDS[internal]} of this computer. Make sure it is not a disk you use.`;
-    else if (!d.isRemovable && !d.isUSB && !d.isCard) warning = 'This drive is not removable. Make sure it is not a disk you use.';
+    else if (!d.isRemovable && !d.isUSB && !d.onUsb && !d.isCard) warning = 'This drive is not removable. Make sure it is not a disk you use.';
     else if (d.size > LARGE_DRIVE) warning = 'This drive is larger than most SD cards and USB sticks. Make sure it is the one you mean.';
     const disabled = opts.minSize && d.size < opts.minSize ? 'Too small for this image' : null;
     targets.push({ device: d.device, description: d.description, size: d.size, mountpoints: mounts, kind, internal, warning, disabled });
@@ -174,6 +179,7 @@ export interface LinuxDiskFacts {
   internal: InternalKind | null;
   allMounts: string[];
   busy: string | null;
+  onUsb: boolean;
 }
 
 const flag = (v: LsblkNode['rm']) => v === true || v === 1 || v === '1' || v === 'true';
@@ -211,7 +217,7 @@ export function linuxDiskFacts(lsblk: { blockdevices?: LsblkNode[] }, mmcTypes: 
       const mmc = /^\/dev\/mmcblk\d+$/.test(name) ? (mmcTypes[name] ?? '').trim().toUpperCase() : null;
       internal = /^\/dev\/nvme\d+n\d+$/.test(name) ? 'nvme' : mmc === 'MMC' ? 'emmc' : mmc === 'SD' ? 'sd' : 'disk';
     }
-    out[name] = { internal, allMounts: [...mounts], busy };
+    out[name] = { internal, allMounts: [...mounts], busy, onUsb: usb };
   }
   return out;
 }

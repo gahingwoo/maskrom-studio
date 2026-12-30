@@ -189,6 +189,37 @@ describe('a USB drive', () => {
   });
 });
 
+describe('an NVMe drive in a USB enclosure on a port whose "removable" is unknown', () => {
+  // lsblk: tran usb, rm and hotplug false. drivelist calls it a system disk for that alone.
+  const box = (children: Node[]): Node => ({ ...usb(children), size: 128 * GB, rm: false, hotplug: false, model: 'RTL9210 NVME', vendor: 'Realtek' });
+  const at = (children: Node[]) => machine([emmc([part('/dev/mmcblk0p1', '/')]), box(children)], MMC);
+  it('is offered, empty or with what the desktop has mounted, and the check before writing agrees', () => {
+    expect(at([]).find((d) => d.device === '/dev/sda')!.isSystem).toBe(true);
+    for (const children of [[], [part('/dev/sda1', '/media/ann/Data', { hotplug: false })], [part('/dev/sda1')]]) {
+      expect(offered(at(children), false)).toEqual([['/dev/sda', null, 'usb']]);
+      expect(isOfferedTarget('/dev/sda', at(children), { platform: 'linux', internal: false, minSize: 30e9 })).toBe(true);
+    }
+  });
+  it('is hidden with the system, swap, another mount, LVM, RAID or ZFS on it', () => {
+    const cases: Array<[Node[], string]> = [
+      [[part('/dev/sda1', '/boot/efi'), part('/dev/sda2', '/')], 'system disk: holds /'],
+      [[part('/dev/sda1', '[SWAP]', { fstype: 'swap' })], 'system disk: holds [SWAP]'],
+      [[part('/dev/sda1', '/mnt/data')], 'USB drive, in use: mounted at /mnt/data'],
+      [[part('/dev/sda1', null, { fstype: 'LVM2_member', children: [{ name: '/dev/mapper/vg-data', type: 'lvm', mountpoint: null }] as Node[] })], 'USB drive, in use by /dev/mapper/vg-data (lvm)'],
+      [[part('/dev/sda1', null, { fstype: 'linux_raid_member', children: [{ name: '/dev/md0', type: 'raid1', mountpoint: null }] as Node[] })], 'USB drive, in use by /dev/md0 (raid1)'],
+      [[part('/dev/sda1', null, { fstype: 'zfs_member' })], 'USB drive, in use by /dev/sda1 (ZFS pool)'],
+    ];
+    for (const [children, why] of cases) {
+      expect(reasons(at(children), true)['/dev/sda']).toBe(why);
+      expect(isOfferedTarget('/dev/sda', at(children), { platform: 'linux', internal: true })).toBe(false);
+    }
+  });
+  it('stays hidden without the facts of lsblk', () => {
+    const drives = parse(JSON.stringify({ blockdevices: [box([])] })) as unknown as DriveInfo[];
+    expect(classifyDrives(drives, { platform: 'linux', internal: true }).hidden[0].reason).toBe('system disk');
+  });
+});
+
 describe('when the facts are missing or say the disk is in use', () => {
   it('keeps a built-in disk hidden as a system disk without lsblk facts', () => {
     const tree = { blockdevices: [emmc([part('/dev/mmcblk0p1')])] };
@@ -248,7 +279,7 @@ describe('a device mounted in several places (lsblk MOUNTPOINTS)', () => {
   });
   it('takes [null], what lsblk gives for a device mounted nowhere, as no mount', () => {
     const facts = linuxDiskFacts({ blockdevices: [emmc([part('/dev/mmcblk0p1')])].map(asMountpoints) }, MMC);
-    expect(facts['/dev/mmcblk0']).toEqual({ internal: 'emmc', allMounts: [], busy: null });
+    expect(facts['/dev/mmcblk0']).toEqual({ internal: 'emmc', allMounts: [], busy: null, onUsb: false });
     expect(asMountpoints(emmc([part('/dev/mmcblk0p1')])).mountpoints).toEqual([null]);
   });
 });
