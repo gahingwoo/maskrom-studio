@@ -41,6 +41,59 @@ The app writes the eMMC module; it needs 32 GB or more for Windows.
 For an update choose **UEFI firmware, keep the partition table**. Your system
 stays.
 
+## More boards
+
+These boards have the same chips as ours and take the same drivers. We do not
+have them. The app writes their UEFI firmware and nothing else.
+
+1. On the first page open **More boards** and choose yours. The wrong firmware
+   can damage a board: compare the name with what is printed on it.
+2. Choose where the firmware goes:
+   - **UEFI firmware, whole image:** onto the eMMC, over MaskROM. Erases the
+     system on it. The app first saves the start of the eMMC, 16 MiB, on your
+     computer.
+   - **UEFI firmware, keep the partition table:** updates it. Your system stays.
+   - **UEFI firmware on an SD card:** the card is written on this computer, the
+     board is not touched. It starts the card only while there is no boot loader
+     on its eMMC or in its SPI flash.
+3. For the eMMC, put the board in MaskROM mode. The maker's page shows the button
+   or the pads, and the USB port.
+4. Then [install Windows and the drivers](https://github.com/gahingwoo/woa-rockchip/blob/main/README.md#which-boards)
+   and [tell us how it went](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml).
+
+The app takes a file only when its name, the release's list and the image itself
+name your board.
+
+<!-- generated:more-boards -->
+
+| Board | Chip | eMMC | SD card |
+|---|---|---|---|
+| ameriDroid Indiedroid Nova | RK3588S | yes | yes |
+| BuzzTV PowerStation 6 | RK3588 | yes | yes |
+| Firefly AIO-3588Q | RK3588 | yes | yes |
+| Firefly ITX-3588J | RK3588 | yes | - |
+| Firefly ROC-RK3588S-PC | RK3588S | yes | yes |
+| FriendlyELEC CM3588 NAS | RK3588 | yes | yes |
+| FriendlyELEC NanoPC-T6 | RK3588 | yes | yes |
+| FriendlyELEC NanoPi M6 | RK3588S | yes | yes |
+| FriendlyELEC NanoPi R6C | RK3588S | yes | yes |
+| FriendlyELEC NanoPi R6S | RK3588S | yes | yes |
+| Fydetab Duo | RK3588S | yes | yes |
+| Hinlink H88K | RK3588 | yes | yes |
+| Khadas Edge2 | RK3588S | yes | yes |
+| Mekotronics R58 Mini | RK3588 | yes | - |
+| Mekotronics R58X | RK3588 | yes | yes |
+| Mixtile Blade 3 | RK3588 | yes | yes |
+| Orange Pi 5 | RK3588S | - | yes |
+| Orange Pi 5 Plus | RK3588 | yes | yes |
+| Radxa ROCK 5 ITX | RK3588 | yes | yes |
+| Radxa ROCK 5A | RK3588S | yes | yes |
+| Radxa ROCK 5B | RK3588 | yes | yes |
+| Radxa ROCK 5B+ | RK3588 | yes | yes |
+| StationPC Station M3 | RK3588S | yes | yes |
+
+<!-- /generated -->
+
 ## Change the UEFI settings
 
 Advanced mode. TaishanPi 3M, CM5-IO and ROCK 4D.

@@ -88,6 +88,26 @@ one for each chip whose loader the app has (`OTHER_BOARDS` in
 `src/woa/boards.ts`). They have `partitions` and `factory` and nothing else. A
 board without an eMMC is refused before anything is written.
 
+## The group "More boards"
+
+`more-boards` opens the group on the board page: boards we do not have, whose
+UEFI firmware the app writes. They are lines in `src/woa/more-boards.ts`, and
+have `firmware`, `firmware-keep` and `firmware-card` as far as their storage
+goes. Their ids are the names in the firmware project's `configs/`. While the
+group is closed for a board, nothing else of it is there.
+
+```json
+{ "feature": "more-boards", "boards": "all", "minVersion": "0.6.0", "on": true }
+{ "feature": "more-boards", "boards": ["rock-5b"], "platforms": ["linux"], "on": true }
+```
+
+On a Windows computer the SD card works at once. The eMMC needs the jobs opened,
+too, as for every board:
+
+```json
+{ "feature": "firmware", "boards": ["rock-5b"], "platforms": ["windows"], "on": true }
+```
+
 ## Boards and features
 
 Without the catalog. "on, not Windows": Linux and macOS computers only.
@@ -122,6 +142,7 @@ Without the catalog. "on, not Windows": Linux and macOS computers only.
 | `skip-check` | on |
 | `repair-windows` | on |
 | `other-boards` | off |
+| `more-boards` | off |
 <!-- /features -->
 
 ## Still asked in another way

@@ -28,14 +28,54 @@ UEFI 固件是开发板最先启动的程序。Windows 需要它。
 
 写入 eMMC 模块；装 Windows 需要 32 GB 以上的模块。
 
-目前还没有包含这块板固件的发布版本，需要自己选择文件：
-
-1. 在 GitHub 上打开 [Nightly 运行列表](https://github.com/gahingwoo/edk2-rk3588/actions/workflows/nightly.yml)（需要登录）。打开最新一次带绿色对勾的运行，下载 **orangepi-5pro UEFI Release image**。
-2. 在应用里选择开发板，再选 **UEFI 固件，完整映像**。
-3. 在**固件文件**下选择下载的 .zip。应用会确认它适用于这块板，并显示 SHA-256。
-4. 取出 TF 卡，让开发板进入 [MaskROM 模式](use.md#maskrom-模式)，勾选方框，点**开始**并确认。会清除 eMMC 模块。
+1. 选择开发板，再选 **UEFI 固件，完整映像**。如果页面要求选择固件文件，说明还没有包含它的发布版本，页面上有下载位置的链接。
+2. 取出 TF 卡，让开发板进入 [MaskROM 模式](use.md#maskrom-模式)，勾选方框，点**开始**并确认。会清除 eMMC 模块。
 
 更新时选 **UEFI 固件，保留分区表**，系统会保留。
+
+## 更多开发板
+
+这些开发板的芯片与我们的相同，可以用同样的驱动，但我们手上没有这些板子。应用只写入它们的 UEFI 固件。
+
+1. 在第一页展开**更多开发板**，选择你的板子。写错固件可能损坏板子，请与板上印的型号核对。
+2. 选择固件写到哪里：
+   - **UEFI 固件，完整映像**：通过 MaskROM 写到 eMMC，会清除上面的系统。应用会先把 eMMC 开头的 16 MiB 保存到电脑。
+   - **UEFI 固件，保留分区表**：更新固件，系统保留。
+   - **UEFI 固件写到 SD 卡**：在这台电脑上写卡，不改动板子。只有 eMMC 和 SPI 闪存里都没有引导程序时，板子才会从卡启动。
+3. 写 eMMC 时，让开发板进入 MaskROM 模式。按键或焊盘的位置和 USB 口见板子厂商的说明。
+4. 之后[安装 Windows 和驱动](https://github.com/gahingwoo/woa-rockchip/blob/main/README.zh-CN.md#支持哪些板子)，并[告诉我们结果](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml)。
+
+只有文件名、发布版本的清单和映像本身都写着你的板子，应用才会使用这个文件。
+
+<!-- generated:more-boards -->
+
+| 开发板 | 芯片 | eMMC | SD 卡 |
+|---|---|---|---|
+| ameriDroid Indiedroid Nova | RK3588S | 可以 | 可以 |
+| BuzzTV PowerStation 6 | RK3588 | 可以 | 可以 |
+| Firefly AIO-3588Q | RK3588 | 可以 | 可以 |
+| Firefly ITX-3588J | RK3588 | 可以 | - |
+| Firefly ROC-RK3588S-PC | RK3588S | 可以 | 可以 |
+| FriendlyELEC CM3588 NAS | RK3588 | 可以 | 可以 |
+| FriendlyELEC NanoPC-T6 | RK3588 | 可以 | 可以 |
+| FriendlyELEC NanoPi M6 | RK3588S | 可以 | 可以 |
+| FriendlyELEC NanoPi R6C | RK3588S | 可以 | 可以 |
+| FriendlyELEC NanoPi R6S | RK3588S | 可以 | 可以 |
+| Fydetab Duo | RK3588S | 可以 | 可以 |
+| Hinlink H88K | RK3588 | 可以 | 可以 |
+| Khadas Edge2 | RK3588S | 可以 | 可以 |
+| Mekotronics R58 Mini | RK3588 | 可以 | - |
+| Mekotronics R58X | RK3588 | 可以 | 可以 |
+| Mixtile Blade 3 | RK3588 | 可以 | 可以 |
+| Orange Pi 5 | RK3588S | - | 可以 |
+| Orange Pi 5 Plus | RK3588 | 可以 | 可以 |
+| Radxa ROCK 5 ITX | RK3588 | 可以 | 可以 |
+| Radxa ROCK 5A | RK3588S | 可以 | 可以 |
+| Radxa ROCK 5B | RK3588 | 可以 | 可以 |
+| Radxa ROCK 5B+ | RK3588 | 可以 | 可以 |
+| StationPC Station M3 | RK3588S | 可以 | 可以 |
+
+<!-- /generated -->
 
 ## 修改 UEFI 设置
 

@@ -20,9 +20,12 @@
 | ArmSoM CM5-IO | eMMC | eMMC、SD 卡、NVMe | 按键 | Windows 在 eMMC 或 NVMe，Armbian 在 SD 卡 |
 | Radxa ROCK 4D | SPI NOR | 板上的 NVMe（用 SD 卡安装）、NVMe（USB 硬盘盒）、SD 卡 | 按键 | Windows 在 NVMe，Armbian 在 SD 卡 |
 | JLCLab (LCKFB) 泰山派 1M (TaishanPi 1M) | eMMC（quartz64_uefi） | eMMC | 短接 GND 和 MSK 焊盘，在出厂系统下按 REC，或在 UEFI 固件中选 Reset to MaskROM | 不支持 |
-| JLCLab (LCKFB) 泰山派 4M (TaishanPi 4M) | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 不支持 |
+| JLCLab (LCKFB) 泰山派 4M (TaishanPi 4M) | eMMC（edk2-rk3588） | eMMC | 按住 MSK 键再按 RST（接 OTG USB-C 口） | 都装在 eMMC 上 |
+| Orange Pi 5 Pro | eMMC（edk2-rk3588） | eMMC | 按住 MaskROM 按键再上电（用 USB-A 对 USB-A 线接上方的 USB 3.0 口） | 不支持 |
 
 <!-- /generated -->
+
+**更多开发板：**应用还可以写入另外 <!-- generated:more-boards-count -->23<!-- /generated --> 块同类芯片开发板的 UEFI 固件（[列表](docs/zh-CN/firmware.md#更多开发板)）。我们手上没有这些板子，欢迎[告诉我们结果](https://github.com/gahingwoo/wddm-mali/issues/new?template=board_report.yml)。
 
 ## 功能
 

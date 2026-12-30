@@ -28,3 +28,10 @@ What a board can do follows from its entry; there is no second list
    `UPDATE_DOCS=1 npx vitest run test/features.test.ts`.
 9. The user pages: `python3 scripts/gen-docs`, then `docs/use.md` and
    `docs/zh-CN/use.md`.
+
+## A board of the group "More boards"
+
+One we do not have, whose firmware a project of ours builds: one line in
+`src/woa/more-boards.ts`, and what it was checked against in
+`test/fixtures/more-boards.json`. Then `python3 scripts/gen-docs`. A chip that is
+not there yet is a line in `CHIPS`, with its loader as in step 3.

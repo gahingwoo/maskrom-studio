@@ -16,7 +16,8 @@ docs/zh-CN/ and *.zh-CN.md get Chinese headers.
 
 Sources: src/woa/boards.ts (WOA_BOARDS) and the edk2-webflash board list it
 builds on, src/web/webflash/boards.js (BOARDS, the firmware choices and
-their sectors), and src/usbdisk/contract.ts (USB_DISK_IN_DOCS).  All are read
+their sectors), src/woa/more-boards.ts (MORE_BOARD_LIST), and
+src/usbdisk/contract.ts (USB_DISK_IN_DOCS).  All are read
 as object literals, without Node.
 
 Sector numbers of the firmware writes may appear in the user pages (README,
@@ -32,6 +33,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOARDS_TS = os.path.join(ROOT, "src/woa/boards.ts")
+MORE_TS = os.path.join(ROOT, "src/woa/more-boards.ts")
 WEBFLASH_JS = os.path.join(ROOT, "src/web/webflash/boards.js")
 MARK = re.compile(r"<!-- generated:([a-z0-9-]+) -->(.*?)<!-- /generated -->", re.S)
 
@@ -186,7 +188,7 @@ def rk356x_consts():
 # ------------------------------------------------------------------ sections
 
 ZH = {
-    "Board": "开发板", "Firmware on": "固件位置", "Windows on": "Windows 装到", "MaskROM": "MaskROM",
+    "Board": "开发板", "Chip": "芯片", "Firmware on": "固件位置", "Windows on": "Windows 装到", "MaskROM": "MaskROM",
     "Windows and Armbian": "Windows 和 Armbian 同时装", "Choice": "选项", "Writes": "写入",
     "eMMC": "eMMC", "SPI NOR": "SPI NOR", "SD card": "SD 卡", "NVMe": "NVMe", "NVMe in the board (from an SD card)": "板上的 NVMe（用 SD 卡安装）", "NVMe (USB enclosure)": "NVMe（USB 硬盘盒）",
     "button": "按键", "pads": "按住 RECOVERY 键上电（固件 0.6.3 或更新版本），否则短接 MSK 焊盘",
@@ -266,6 +268,17 @@ def sec_firmware_writes(lang):
     return table(lang, ["Board", "Choice", "Writes"], rows)
 
 
+def more_boards():
+    return js_literal(block(open(MORE_TS, encoding="utf-8").read(), "export const MORE_BOARD_LIST: MoreBoard[] ="), {})
+
+
+def sec_more_boards(lang):
+    """The group "More boards": the chip, and where the app writes the firmware."""
+    yes, no = ("可以", "-") if lang == "zh" else ("yes", "-")
+    return table(lang, ["Board", "Chip", "eMMC", "SD card"],
+                 [[b["name"], b["chip"], yes if "emmc" in b["media"] else no, yes if "sd" in b["media"] else no] for b in more_boards()])
+
+
 def usb_disk_section(page):
     """Writing over USB 3: the text in docs/dev/usb-disk/, on the page only
     once USB_DISK_IN_DOCS says so: a firmware release with the mode is out."""
@@ -278,7 +291,8 @@ def usb_disk_section(page):
     return section
 
 
-SECTIONS = {"boards": sec_boards, "firmware-writes": sec_firmware_writes,
+SECTIONS = {"boards": sec_boards, "firmware-writes": sec_firmware_writes, "more-boards": sec_more_boards,
+            "more-boards-count": lambda lang: str(len(more_boards())),
             "usb-disk-use": usb_disk_section("use"), "usb-disk-troubleshooting": usb_disk_section("troubleshooting")}
 
 
