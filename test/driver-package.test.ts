@@ -115,7 +115,7 @@ describe('the RK3576 driver package, per board', () => {
   });
 
   it('gives a board the NPU capability (Charsiu Desktop) exactly when its package installs rknpu', () => {
-    const now = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-1836212-manifest.json'), 'utf8'));
+    const now = parseManifest(readFileSync(join(__dirname, 'fixtures', 'woa-rockchip-ci-36c66c6-manifest.json'), 'utf8'));
     for (const b of WOA_BOARDS.filter(hasWindows)) {
       const npu = [19045, 22631, 26100].some((n) => boardDrivers(now, b.id, n).some((d) => /^rknpu/.test(d.dir)));
       expect(b.npu, b.id).toBe(npu);
