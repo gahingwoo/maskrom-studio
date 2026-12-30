@@ -97,7 +97,7 @@ function WindowsAt {
 function Finished {
   WindowsAt
   $esp = Volumes | Where-Object Esp | Select-Object -First 1
-  Copy-Item "$($esp.Path)EFI\Microsoft\Boot\BCD" C:\stage\BCD -Force
+  [IO.File]::Copy("$($esp.Path)EFI\Microsoft\Boot\BCD", 'C:\stage\BCD', $true); [IO.File]::SetAttributes('C:\stage\BCD', 'Normal')
   $bcd = (bcdedit /store C:\stage\BCD /enum all) -join "`n"
   Write-Host $bcd
   Check ($bcd -match 'testsigning\s+Yes') 'the BCD has testsigning'
@@ -105,7 +105,8 @@ function Finished {
   Check (Has $esp 'EFI\Boot\bootaa64.efi') 'the removable loader is there'
   Check (Has $esp 'EFI\Rockchip\os-setup-pending') 'the note that Windows setup runs is there'
   Check (-not (Has $esp 'EFI.new\Microsoft\Boot\BCD')) 'no EFI.new is left'
-  Check (-not (Test-Path W:\EFI)) 'no EFI is left on C:'
+  Check (-not (Test-Path W:\EFI)) 'no EFI is on C:'
+  Check (-not (Test-Path Q:\EFI)) 'nor on the staging volume'
   Check (Test-Path 'W:\Program Files\Rockchip Tools\RockchipTools.exe') 'the Rockchip Tools are there'
   Check (Test-Path 'W:\Windows\Logs\woa-stage.log') 'the log is there'
   $x = [IO.File]::ReadAllText('W:\Windows\Panther\unattend.xml')

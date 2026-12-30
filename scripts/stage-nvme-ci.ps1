@@ -44,17 +44,19 @@ function Sum([int]$disk) {
   try { $b = New-Object byte[] (32MB); $null = $f.Read($b, 0, $b.Length); [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) } finally { $f.Close() }
 }
 
-# The WinPE volume, as an image with one partition.
+# The WinPE volume alone (stage-ci.ts puts a table before it).
 $pe = NewDisk 'pe' 300
-Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'clean', 'convert gpt', 'create partition primary size=200 offset=1024', 'format quick fs=fat32 label=WINPE', 'assign letter=P'
+Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'clean', 'create partition primary size=200', 'format quick fs=fat32 label=WINPE', 'assign letter=P'
 C:\Windows\System32\diskpart.exe /s C:\stage\dp.txt | Out-Host
 New-Item -ItemType Directory -Force P:\EFI\Boot, P:\sources, P:\woa-deploy, P:\rk3576-drivers\drivers\rk3xnvme11 | Out-Null
 foreach ($f in 'P:\EFI\Boot\bootaa64.efi', 'P:\sources\boot.wim', 'P:\rk3576-drivers\drivers\rk3xnvme11\rk3xnvme11.inf') { Set-Content -Encoding ascii $f 'stands for the file' }
 [IO.File]::WriteAllBytes('P:\woa-deploy\deploy-rk3588.cmd', (New-Object byte[] 16384))
+$at = (Get-Partition -DiskNumber $pe | Select-Object -First 1).Offset
 Set-Content -Encoding ascii C:\stage\dp.txt "select disk $pe", 'select partition 1', 'remove letter=P', 'offline disk'
 C:\Windows\System32\diskpart.exe /s C:\stage\dp.txt | Out-Null
 $in = [IO.File]::Open("\\.\PhysicalDrive$pe", 'Open', 'Read', 'ReadWrite'); $out = [IO.File]::Create('C:\stage\pe.img')
-$b = New-Object byte[] (1MB); for ($i = 0; $i -lt 299; $i++) { $n = $in.Read($b, 0, $b.Length); $out.Write($b, 0, $n) }
+$null = $in.Seek($at, 'Begin')
+$b = New-Object byte[] (1MB); for ($i = 0; $i -lt 200; $i++) { $n = $in.Read($b, 0, $b.Length); $out.Write($b, 0, $n) }
 $in.Close(); $out.Close()
 Dismount-DiskImage -ImagePath C:\stage\pe.vhdx | Out-Null
 

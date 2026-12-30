@@ -391,20 +391,24 @@ rem --- 5. the boot files, last ------------------------------------------------
 rem Until here the new Windows cannot be started: its ESP has no \EFI. The firmware puts a Windows whose ESP has
 rem \EFI\Microsoft\Boot\bootmgfw.efi before everything else, also before the WinPE this runs from, so a power cut
 rem after it would start a half finished Windows. Without it WinPE starts again and the install with it.
-rem They are made on W:, which no firmware reads, copied to the ESP under another name, and then renamed: one
-rem change, so that they are never there in part (a BCD without testsigning refuses the drivers).
+rem They are made on the staging volume (exFAT, which no firmware reads), copied to the ESP under another name, and
+rem then renamed: one change, so that they are never there in part (a BCD without testsigning refuses the drivers).
+rem Not on W:: there they keep the owner and rights of \Windows\Boot, and could not be deleted again.
+rem Built on a PC there is no staging volume, and no board to start: straight onto the ESP.
 ${begins('5', 'the boot files')}
 echo Writing the boot files.
-if exist W:\EFI rd /s /q W:\EFI >> "%LOG%" 2>&1
+set "BD=%STAGE%\EFI"
 if exist S:\EFI.new rd /s /q S:\EFI.new >> "%LOG%" 2>&1
 set BF=
-bcdboot W:\Windows /s W: /f UEFI >> "%LOG%" 2>&1 && if exist W:\EFI\Microsoft\Boot\BCD set BF=1
-if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || set BF=
-if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {bootmgr} device partition=S: >> "%LOG%" 2>&1 || set BF=
+if not defined STEPS goto :bootdone
+if exist "%BD%" rd /s /q "%BD%" >> "%LOG%" 2>&1
+bcdboot W:\Windows /s %STAGE% /f UEFI >> "%LOG%" 2>&1 && if exist "%BD%\Microsoft\Boot\BCD" set BF=1
+if defined BF bcdedit /store "%BD%\Microsoft\Boot\BCD" /set {default} testsigning on >> "%LOG%" 2>&1 || set BF=
+if defined BF bcdedit /store "%BD%\Microsoft\Boot\BCD" /set {bootmgr} device partition=S: >> "%LOG%" 2>&1 || set BF=
 rem Only some stores have the memory test.
-if defined BF bcdedit /store W:\EFI\Microsoft\Boot\BCD /set {memdiag} device partition=S: >> "%LOG%" 2>&1
-if defined BF xcopy W:\EFI S:\EFI.new\ /e /i /h /k /r /q /y >> "%LOG%" 2>&1 || set BF=
-if exist W:\EFI rd /s /q W:\EFI >> "%LOG%" 2>&1
+if defined BF bcdedit /store "%BD%\Microsoft\Boot\BCD" /set {memdiag} device partition=S: >> "%LOG%" 2>&1
+if defined BF xcopy "%BD%" S:\EFI.new\ /e /i /h /k /r /q /y >> "%LOG%" 2>&1 || set BF=
+if exist "%BD%" rd /s /q "%BD%" >> "%LOG%" 2>&1
 if defined BF if not exist S:\EFI.new\Microsoft\Boot\BCD set BF=
 if defined BF if not exist S:\EFI.new\Microsoft\Boot\bootmgfw.efi set BF=
 if defined BF if not exist S:\EFI.new\Boot\bootaa64.efi (
@@ -412,6 +416,7 @@ if defined BF if not exist S:\EFI.new\Boot\bootaa64.efi (
   copy /y S:\EFI.new\Microsoft\Boot\bootmgfw.efi S:\EFI.new\Boot\bootaa64.efi >> "%LOG%" 2>&1 || set BF=
 )
 if not defined BF if exist S:\EFI.new rd /s /q S:\EFI.new >> "%LOG%" 2>&1
+:bootdone
 
 rem The restarts of Windows setup must come back to it. Until SetupComplete.cmd (or woa-firstboot.ps1) deletes
 rem this file, the firmware follows the boot order unasked and does not start Armbian, even when that is the
@@ -444,7 +449,7 @@ if defined BF (
     ren S:\EFI.new EFI >> "%LOG%" 2>&1 || goto :faillog
   )
 ) else (
-  echo The boot files could not be prepared on W:; straight onto the ESP. >> "%LOG%"
+  echo The boot files go straight onto the ESP. >> "%LOG%"
   bcdboot W:\Windows /s S: /f UEFI >> "%LOG%" 2>&1 || goto :faillog
   bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {default} testsigning on >> "%LOG%" 2>&1 || goto :faillog
 )

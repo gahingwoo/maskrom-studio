@@ -11,7 +11,7 @@ import { woaBoard, type BoardId, type WindowsTarget, type WoaBoard } from '../sr
 import { driverStamp, DRIVERS_STAMP, selectPackage } from '../src/woa/driver-package';
 import { FIRMWARE_FIRST_LBA, FIRMWARE_LAST_LBA, buildGpt, randomGuid, SECTOR, TYPE_BASIC_DATA } from '../src/woa/gpt';
 import { finishExtras } from '../src/woa/install-extras';
-import type { ByteSource } from '../src/woa/pieces';
+import { bytesSource, concatSource, type ByteSource } from '../src/woa/pieces';
 import { planStage } from '../src/woa/stage-layout';
 import { CHROME_MSI, chromeAssociations, RECOMMENDED_TRIM } from '../src/woa/trim';
 import { unzip } from '../src/woa/zip';
@@ -23,6 +23,15 @@ const board: WoaBoard = { ...woaBoard(id)!, ...(process.arch === 'arm64' ? {} : 
 const inflate = (d: Uint8Array) => new Uint8Array(inflateRawSync(d));
 const rand = (n: number) => new Uint8Array(randomBytes(n));
 const file = (path: string): ByteSource => { const fd = openSync(path, 'r'); return { size: fstatSync(fd).size, read: (at: number, n: number) => { const b = new Uint8Array(n); readSync(fd, b, 0, n, at); return b; } } as ByteSource; };
+
+/** A WinPE image, or the FAT volume of one alone (stage-nvme-ci.ps1): then with a table before it. */
+function winpeImage(path: string): ByteSource {
+  const f = file(path), first = 2048, sectors = f.size / SECTOR;
+  if (Buffer.from(f.read(82, 5)).toString('latin1') !== 'FAT32') return f;
+  const table = buildGpt({ diskSectors: first + sectors + 2048, diskGuid: randomGuid(rand), keep: null, parts: [{ type: TYPE_BASIC_DATA, guid: randomGuid(rand), firstLba: first, lastLba: first + sectors - 1, name: 'WINPE' }] }).primary;
+  const all = (source: ByteSource) => ({ kind: 'range' as const, source, offset: 0, length: source.size });
+  return concatSource([all(bytesSource(table)), { kind: 'zero', length: first * SECTOR - table.length }, all(f)]);
+}
 
 const name = readdirSync(join(packages, release)).find((f) => f.endsWith('.zip'))!;
 const zip = new Uint8Array(readFileSync(join(packages, release, name)));
@@ -38,7 +47,7 @@ const extras = [...files, ...tools.filter((e) => e.path.startsWith(root) && !e.p
 // The eMMC before: the firmware's partition alone.
 const head = buildGpt({ diskSectors: bytes / SECTOR, diskGuid: randomGuid(rand), keep: null, parts: [{ type: TYPE_BASIC_DATA, guid: randomGuid(rand), firstLba: FIRMWARE_FIRST_LBA, lastLba: FIRMWARE_LAST_LBA, name: 'uboot' }] }).primary;
 const image = file(wimPath);
-const plan = planStage({ board, target, diskBytes: bytes, head, winpe: file(winpePath), rand, appVersion: 'ci', extras,
+const plan = planStage({ board, target, diskBytes: bytes, head, winpe: winpeImage(winpePath), rand, appVersion: 'ci', extras,
   image: { source: image, name: 'install.wim', sha256: null, index: 1, edition: 'WinPE', build },
   setup: { skipSetup: { user: 'ci', password: 'not-a-secret', computerName: '', locale: 'en-US', keyboard: '', timeZone: 'UTC', autoLogonAlways: true }, ssh: false, sshKey: '', trim: { ...RECOMMENDED_TRIM }, rkTools: true } as never });
 const fd = openSync(`\\\\.\\PhysicalDrive${disk}`, 'r+');

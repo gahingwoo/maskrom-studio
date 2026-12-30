@@ -162,7 +162,7 @@ describe('RK3576 staging is unchanged', () => {
 describe('the install script', () => {
   it('checks and keeps the second firmware partition, reads the build limit, adds third-party drivers and the page file', () => {
     expect(INSTALL).toContain('if "!OFF!"=="%W_fw2_offset%" set KEEP=1');
-    expect(INSTALL).toContain('DiskIndex=%DISK% and Index=1');
+    expect(INSTALL).toContain('DiskIndex=%DISK% and Index=%PIDX%');
     expect(INSTALL).toContain('if not defined W_max_build set W_max_build=22631');
     expect(INSTALL).toContain('if /i not "%W_max_build%"=="none" if %BNUM% GTR %W_max_build% (');
     expect(CONFIGURE).toContain('/Add-Driver /Driver:"%STAGE%\\third-party" /Recurse /ForceUnsigned');

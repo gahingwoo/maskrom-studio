@@ -16,7 +16,7 @@ describe('the new Windows cannot be started before it is finished', () => {
   });
   it('the boot files are whole before they get the name the firmware looks for', () => {
     const c = code(CONFIGURE), name = at(c, 'ren S:\\EFI.new EFI');
-    for (const x of ['/set {default} testsigning on', '/set {bootmgr} device partition=S:', 'xcopy W:\\EFI S:\\EFI.new\\', 'os-setup-pending\n', 'fsutil volume dismount S:']) expect(at(c, x), x).toBeLessThan(name);
+    for (const x of ['/set {default} testsigning on', '/set {bootmgr} device partition=S:', 'xcopy "%BD%" S:\\EFI.new\\', 'os-setup-pending\n', 'fsutil volume dismount S:']) expect(at(c, x), x).toBeLessThan(name);
     expect(at(c, 'set READY=1')).toBeGreaterThan(name);
   });
   it('WinPE goes first, and the first start of Windows knows what may be left', () => {

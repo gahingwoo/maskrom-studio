@@ -54,6 +54,8 @@ import { ATTR_LEGACY_BOOTABLE, minArmbianBytes, resizeLeavesTableAlone, SLOT_LBA
 import type { FreshFirmware } from './fresh-firmware';
 
 const ALIGN = 2048; // 1 MiB
+/** Free on the staging volume: the boot files are made there (stage-scripts.ts, step 5), about 40 MB. */
+const BOOT_FILES_ROOM = 96 << 20;
 /** Windows 11 23H2 applied with /Compact takes about 10 GB; leave room for updates and a page file (boards.ts uncompressedWindows: more). */
 export const MIN_WINDOWS_BYTES = 16 * 1024 ** 3;
 /** Where the Windows partitions start: right after the firmware partition. */
@@ -398,7 +400,7 @@ export function planStage(o: StageInput): StagePlan {
     ...layoutIni((bootFirst - windowsFirst) * SECTOR, layout, choice.windowsBytes === null),
   });
   const when = o.now ?? new Date();
-  const first = buildExfat({ files: files(iniFor(0, 0)), label: 'WOASTAGE', partitionOffset: 0, serial, when });
+  const first = buildExfat({ files: files(iniFor(0, 0)), label: 'WOASTAGE', slack: BOOT_FILES_ROOM, partitionOffset: 0, serial, when });
   const dataSectors = first.volumeSectors;
   const dataFirst = alignDown(linuxFirst - dataSectors);
   const bootFirst = dataFirst - bootSectors;
@@ -410,7 +412,7 @@ export function planStage(o: StageInput): StagePlan {
     throw new StageError(`The Windows image and WinPE take ${Math.round(((dataSectors + bootSectors) * SECTOR) / 1e9)} GB of the eMMC while they are staged, which leaves ${(windowsBytes / 1e9).toFixed(1)} GB to install into; at least ${(minWindows / 1e9).toFixed(1)} GB are needed. ${o.armbian ? 'Give Armbian a smaller share of the eMMC, or use' : 'Use'} an image with only the edition you want (wimlib-imagex export, or DISM /Export-Image).`);
   }
   const ini = iniFor(bootFirst, dataFirst);
-  const data = buildExfat({ files: files(ini), label: 'WOASTAGE', partitionOffset: dataFirst, serial, when });
+  const data = buildExfat({ files: files(ini), label: 'WOASTAGE', slack: BOOT_FILES_ROOM, partitionOffset: dataFirst, serial, when });
   if (data.volumeSectors !== dataSectors) throw new StageError('the staging volume changed size between passes');
 
   // The volume's "hidden sectors" (where it starts on the disk), in the boot

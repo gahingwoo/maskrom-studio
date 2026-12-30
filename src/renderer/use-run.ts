@@ -380,7 +380,7 @@ export function useRun(J: JobView, openPartitions: () => void, makeWay: () => Pr
       ...freshJob(s),
     }), [
       ...freshPrep(b),
-      { id: 'winpe', get: () => api.prepareWinpe(f.winpeOf) },
+      { id: 'winpe', get: () => (f.winpeOf === 'own' ? api.prepareWinpe() : api.prepareWinpe(f.winpeOf)) },
       { id: 'image', ready: true, get: () => api.serveWindows(windows!.token) },
       ...(hybridEmmc ? [{ id: 'armbian', get: () => api.prepareArmbian(b.id, hybridId!) }] : []),
     ], extrasFor(b, ed), onWritten);
