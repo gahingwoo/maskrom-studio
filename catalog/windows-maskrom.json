@@ -1,5 +1,5 @@
 {
-  "open": { "windows-armbian": ["tspi3m"], "armbian": ["tspi4m"], "windows-emmc": ["tspi4m"], "loader-mode": ["tspi3m"] },
+  "open": { "windows-armbian": ["tspi3m"], "armbian": ["tspi4m"], "windows-emmc": ["tspi4m"], "loader-mode": ["tspi1m", "tspi3m", "tspi4m", "cm5io", "rock4d", "opi5pro"] },
   "closed": [
     { "function": "windows-armbian", "board": "tspi3m", "fixedIn": "0.5.1",
       "reason": { "en": "Windows and Armbian together need Maskrom Studio 0.5.1 or later.", "zh-CN": "同时安装 Windows 和 Armbian 需要 Maskrom Studio 0.5.1 或更新的版本。" } },

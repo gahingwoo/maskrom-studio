@@ -106,10 +106,9 @@ The board is not found? See [troubleshooting](troubleshooting.md#the-board-is-no
 
 ### Loader mode
 
-On Linux and macOS, and for the TaishanPi 3M on Windows too, a board with the
-factory system can also be in Rockchip's Loader mode: hold REC while it starts, or run `reboot loader` on it. The app
-finds it and switches it to MaskROM mode when needed. If the switch fails, use
-the steps above.
+A board with the factory system can also be in Rockchip's Loader mode: hold REC
+while it starts, or run `reboot loader` on it. The app finds it and switches it
+to MaskROM mode when needed. If the switch fails, use the steps above.
 
 <!-- generated:usb-disk-use -->
 
