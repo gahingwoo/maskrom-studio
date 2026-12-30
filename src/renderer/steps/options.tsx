@@ -472,7 +472,7 @@ function ExtrasShort() {
       <ExpandableSection toggleText={t('trim.simple.all')}><Content component="p">{t(f.win10 ? 'trim.simple.desc.win10' : 'trim.simple.desc')}</Content></ExpandableSection>
       <Tools />
       <UsbDriver />
-      <Para id="s-drivers">{withHelp(f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(b.id === 'opi5pro' || b.more ? 'drivers.short.RK3588.opi5pro' : `drivers.short.${b.soc}`) }) : t('setup.drivers.winpe'), 'driverPackage')}</Para>
+      <Para id="s-drivers">{withHelp(f.packageThere ? t('s.drivers', { board: b.name, label: say(driverLabel(f)), what: t(b.more ? 'drivers.short.more' : b.id === 'opi5pro' ? 'drivers.short.RK3588.opi5pro' : `drivers.short.${b.soc}`) }) : t('setup.drivers.winpe'), 'driverPackage')}</Para>
       <DriverNote amount="basic" />
     </FormGroup>
   );

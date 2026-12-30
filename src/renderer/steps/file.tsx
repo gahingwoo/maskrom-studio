@@ -13,7 +13,7 @@ import { kindOfImage, unsure, versionText } from '../../job/summary';
 import { boardNames } from '../../shared/board-name';
 import { formatBytes, sizeWords } from '../../shared/format';
 import { isLocalImage, type ArmbianChoice, type EditionInfo } from '../../shared/ipc';
-import { sourceFits, WINDOWS_SOURCES } from '../../shared/windows-sources';
+import { sourceFits, sourcesFor } from '../../shared/windows-sources';
 import { maxBuild } from '../../shared/windows-version';
 import { ARMBIAN_RESTORE, DESKTOPS, distroWords, hasKernelChoice, recommendedBranch, simpleOffers, variantWords, type ArmbianOffer } from '../../woa/armbian-restore';
 import { branchOf, onlyWith, simpleBranches, simpleWindowsTarget, switchBranch } from '../../woa/simple-mode';
@@ -73,7 +73,7 @@ function Sources({ all }: { all: boolean }) {
     <ExpandableSection toggleText={t('win.get')} className="sources" {...(all ? { isIndented: true } : { isExpanded: open ?? !f.edition, onToggle: (_e: unknown, v: boolean) => setOpen(v) })}>
       <Content component="p">{t('win.get.text')}</Content>
       <DescriptionList isCompact>
-        {WINDOWS_SOURCES.filter((x) => all || sourceFits(x, soc)).map((x) => (
+        {sourcesFor(f.board, all).map((x) => (
           <DescriptionListGroup key={x.id}>
             <DescriptionListTerm>
               <ExternalLink href={x.url}>{x.title[lang]}</ExternalLink>

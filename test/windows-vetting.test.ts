@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { bytesSource } from '../src/woa/pieces';
 import { bootFilesFrom, bootFilesProblem, checkEdition, installable, readWimInfo, releaseName } from '../src/woa/wim';
 import { inspectWindowsImage } from '../src/main/windows-image';
-import { WINDOWS_SOURCES, isWindowsSourceUrl, sourceFits } from '../src/shared/windows-sources';
+import { WINDOWS_SOURCES, isWindowsSourceUrl, sourceFits, sourcesFor } from '../src/shared/windows-sources';
 import { MESSAGES } from '../src/renderer/messages';
 import { versionLabel } from '../src/shared/windows-version';
 
@@ -222,6 +222,17 @@ describe('where to get Windows', () => {
     // Only the listed pages open: no direct image downloads, no other pages of those sites.
     expect(isWindowsSourceUrl('https://uupdump.net/get.php?id=x')).toBe(false);
     expect(readFileSync(join(__dirname, '..', 'src', 'shared', 'windows-sources.json'), 'utf8')).not.toMatch(/\.iso"/i);
+  });
+  it('sends a board that needs 24H2 or later to a page and a file it takes, never to 23H2', () => {
+    const list = sourcesFor({ soc: 'RK3588', minBuild: 26100 });
+    expect(list.map((s) => s.id)).toEqual(['ntriver', 'uupdump', 'visualstudio', 'microsoft-arm64']);
+    for (const s of list) {
+      expect(isWindowsSourceUrl(s.url)).toBe(true);
+      for (const l of ['en', 'zh-CN'] as const) expect(`${s.url}${s.title[l]}${s.text[l]}`).not.toMatch(/23H2|22631|22H2|[\u2013\u2014]/);
+    }
+    expect(sourcesFor({ soc: 'RK3588' })[0].text.en).toMatch(/23H2/);
+    expect(sourcesFor({ soc: 'RK3576' }).map((s) => s.id)).not.toContain('microsoft-arm64');
+    expect(sourcesFor(null, true)).toEqual(WINDOWS_SOURCES);
   });
   it('recommends NTriver to everyone, not only in mainland China, and nothing else', () => {
     expect(WINDOWS_SOURCES.filter((s) => s.recommended).map((s) => s.id)).toEqual(['ntriver']);

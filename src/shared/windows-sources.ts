@@ -20,6 +20,8 @@ export interface WindowsSource {
   fetched: string;
   title: Record<Lang, string>;
   text: Record<Lang, string>;
+  /** What the page is for a board that needs 24H2 or later (WoaBoard.minBuild). */
+  newer?: Pick<WindowsSource, 'url' | 'title' | 'text'>;
 }
 
 export const WINDOWS_SOURCES: WindowsSource[] = data.sources;
@@ -29,8 +31,14 @@ export function sourceFits(src: WindowsSource, soc: Soc = 'RK3576'): boolean {
   return src.fits ? !src.notFor?.includes(soc) : !!src.alsoFor?.includes(soc);
 }
 
+/** The pages for a board, each with what to take there; `all`: also those that have nothing for it. */
+export function sourcesFor(b: { soc: Soc; minBuild?: number } | null, all = false): WindowsSource[] {
+  const newer = (b?.minBuild ?? 0) >= 26100;
+  return WINDOWS_SOURCES.filter((s) => all || sourceFits(s, b?.soc)).map((s) => (newer && s.newer ? { ...s, ...s.newer } : s));
+}
+
 /** Whether a link is one of the listed sources (the main process opens these in the browser). */
 export function isWindowsSourceUrl(url: string): boolean {
-  return WINDOWS_SOURCES.some((s) => s.url === url);
+  return WINDOWS_SOURCES.some((s) => s.url === url || s.newer?.url === url);
 }
 

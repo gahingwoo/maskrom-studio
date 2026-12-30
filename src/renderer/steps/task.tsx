@@ -103,7 +103,7 @@ function RepairEntry({ b }: { b: WoaBoard }) {
 
 /** What the app does for a board of the group "More boards", and where the rest is explained. */
 function MoreNote({ b }: { b: WoaBoard }) {
-  const { t, lang } = useI18n(), { j } = useJobView(), text = j.facts.places.length ? 'more.windows.on' : 'task.more';
+  const { t, lang } = useI18n(), { j } = useJobView(), text = !j.facts.places.length ? 'task.more' : j.facts.places.includes('emmc') ? 'more.windows.on' : 'more.windows.drive';
   return (
     <Content component="p" id="task-more">{t(text, { board: b.name })}{between(t(text))}<ExternalLink id="task-more-windows" href={t('more.windows.url')}>{t('more.windows')}</ExternalLink>
       {lang === 'zh-CN' ? '，' : ', '}<ExternalLink id="task-more-report" href={REPORT_URL}>{t('more.report')}</ExternalLink></Content>

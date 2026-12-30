@@ -24,7 +24,7 @@ import { offLine, offWords, say as sayText } from '../job';
 import { scrubLines } from '../shared/console-scrub';
 import { ROCKCHIP_VID } from '../shared/maskrom-detect';
 import type { Target } from '../shared/targets';
-import { sourceFits, WINDOWS_SOURCES } from '../shared/windows-sources';
+import { sourcesFor } from '../shared/windows-sources';
 import { AssistantBanner, AssistantMessage, ChangeWindow, dialogOpen, STEPS, useMark, type Guide, type Need, type StepId } from './assistant-guide';
 import { api } from './common';
 import { ConfirmWindow, type ConfirmFacts } from './confirm';
@@ -176,7 +176,7 @@ async function connected(chosen: WoaBoard | null, lang: Lang): Promise<Record<st
 /** Where the person gets a Windows file for this chip: the app's own list, the same as on its page. */
 const windowsFile = (b: WoaBoard, lang: 'en' | 'zh-CN') => ({
   help: HINTS.windows_file, download_size: '5 GB',
-  addresses: WINDOWS_SOURCES.filter((s) => sourceFits(s, b.soc)).map((s) => ({ address: s.url, name: s.title[lang], what: s.text[lang], recommended: !!s.recommended })),
+  addresses: sourcesFor(b).map((s) => ({ address: s.url, name: s.title[lang], what: s.text[lang], recommended: !!s.recommended })),
 });
 /** The tasks that replace what the person had on the storage; the firmware updates do not. */
 const WIPES = ['windows', BOTH, 'armbian', 'uefi', 'factory'];

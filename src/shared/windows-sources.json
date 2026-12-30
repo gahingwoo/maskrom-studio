@@ -1,5 +1,5 @@
 {
-  "comment": "Where to get Windows ARM64: Windows 11 23H2 (recommended) and Windows 10 22H2. Shown on the Windows image step in this order; add a source by adding an entry. The app opens only the URLs listed here. fits: false marks a page that does not offer an image that runs on RK3576 (shown so it is not mistaken for one); alsoFor names the SoCs that take what such a page offers, notFor those that do not take what another page offers. recommended: a short label, or null. fetched: when the page was last checked. Texts: en and zh-CN.",
+  "comment": "Where to get Windows ARM64: Windows 11 23H2 (recommended) and Windows 10 22H2. Shown on the Windows image step in this order; add a source by adding an entry. The app opens only the URLs listed here. fits: false marks a page that does not offer an image that runs on RK3576 (shown so it is not mistaken for one); alsoFor names the SoCs that take what such a page offers, notFor those that do not take what another page offers. newer: what takes the place of url, title and text for a board that needs 24H2 or later. recommended: a short label, or null. fetched: when the page was last checked. Texts: en and zh-CN.",
   "sources": [
     {
       "id": "ntriver",
@@ -9,7 +9,7 @@
         "zh-CN": "推荐"
       },
       "url": "https://ntriver.org/download-windows-11",
-      "fetched": "2026-11-23",
+      "fetched": "2026-12-31",
       "title": {
         "en": "NTriver: Download Windows 11",
         "zh-CN": "NTriver：Download Windows 11"
@@ -17,6 +17,17 @@
       "text": {
         "en": "Lists Windows 11 ISOs with direct downloads, which also work from mainland China. The 23H2 ARM64 ones are the Business (volume licence) media, SW_DVD9_Win_Pro_11_23H2.23_Arm64_<language>_Pro_Ent_EDU_N_MLF, and the IoT Enterprise 23H2 arm64 ISO. The 23H2 Consumer media there is x64 only.",
         "zh-CN": "列出 Windows 11 ISO，可直接下载，在中国大陆也能用。其中 23H2 ARM64 的是商业版（批量许可）介质 SW_DVD9_Win_Pro_11_23H2.23_Arm64_<语言>_Pro_Ent_EDU_N_MLF，以及 IoT Enterprise 23H2 arm64 ISO。那里的 23H2 消费者版介质只有 x64。"
+      },
+      "newer": {
+        "url": "https://ntriver.org/download-windows-11",
+        "title": {
+          "en": "NTriver: Download Windows 11",
+          "zh-CN": "NTriver：Download Windows 11"
+        },
+        "text": {
+          "en": "Lists Windows 11 ISOs with direct downloads, which also work from mainland China. Take 25H2 for ARM64: these file names have \"25h2\" and \"A64FRE\" in them. The ones with \"x64FRE\" are for normal PCs.",
+          "zh-CN": "列出 Windows 11 ISO，可直接下载，在中国大陆也能用。请选 ARM64 版的 25H2：文件名里有“25h2”和“A64FRE”。带“x64FRE”的是普通电脑用的。"
+        }
       }
     },
     {
@@ -32,6 +43,17 @@
       "text": {
         "en": "Builds the ISO on your own computer from files on Microsoft's update servers. Choose the newest \"Windows 11, version 23H2 (22631.x) arm64\" (not \"Cumulative Update\"), a language and the editions, then \"Download and convert to ISO\", and run the script in the zip (Windows, Linux or macOS).",
         "zh-CN": "在你自己的电脑上，用 Microsoft 更新服务器上的文件生成 ISO。选择最新的“Windows 11, version 23H2 (22631.x) arm64”（不是“Cumulative Update”），选语言和版本，再选“Download and convert to ISO”，然后运行压缩包里的脚本（Windows、Linux、macOS 均可）。"
+      },
+      "newer": {
+        "url": "https://uupdump.net/known.php?q=26200+arm64",
+        "title": {
+          "en": "UUP dump: Windows 11 25H2",
+          "zh-CN": "UUP dump：Windows 11 25H2"
+        },
+        "text": {
+          "en": "Builds the ISO on your own computer from files on Microsoft's update servers. Choose the newest \"Windows 11, version 25H2 (26200.x) arm64\" (not \"Cumulative Update\"), a language and the editions, then \"Download and convert to ISO\", and run the script in the zip (Windows, Linux or macOS).",
+          "zh-CN": "在你自己的电脑上，用 Microsoft 更新服务器上的文件生成 ISO。选择最新的“Windows 11, version 25H2 (26200.x) arm64”（不是“Cumulative Update”），选语言和版本，再选“Download and convert to ISO”，然后运行压缩包里的脚本（Windows、Linux、macOS 均可）。"
+        }
       }
     },
     {
@@ -83,6 +105,17 @@
       "text": {
         "en": "For subscribers. Older releases may be listed there; search for Windows 11 version 23H2 arm64 or Windows 10 version 22H2 arm64.",
         "zh-CN": "仅限订阅用户。可能列有旧版本，请搜索 Windows 11 version 23H2 arm64 或 Windows 10 version 22H2 arm64。"
+      },
+      "newer": {
+        "url": "https://my.visualstudio.com/Downloads",
+        "title": {
+          "en": "Visual Studio subscriptions",
+          "zh-CN": "Visual Studio 订阅"
+        },
+        "text": {
+          "en": "For subscribers. Search for Windows 11 version 25H2 arm64.",
+          "zh-CN": "仅限订阅用户。请搜索 Windows 11 version 25H2 arm64。"
+        }
       }
     },
     {
@@ -93,14 +126,25 @@
       ],
       "recommended": null,
       "url": "https://www.microsoft.com/software-download/windows11arm64",
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-31",
       "title": {
         "en": "Microsoft: Windows 11 for Arm-based PCs",
         "zh-CN": "Microsoft：适用于 Arm 电脑的 Windows 11"
       },
       "text": {
-        "en": "Offers only the current release, Windows 11 26H2. Of the boards here only the TaishanPi 4M (RK3588) takes it: it cannot run on RK3576 boards, and it does not fit the TaishanPi 1M. There is no 23H2 there.",
-        "zh-CN": "只提供当前版本 Windows 11 26H2。这里的开发板中只有 TaishanPi 4M（RK3588）能用：它无法在 RK3576 开发板上运行，TaishanPi 1M 也放不下。这里没有 23H2。"
+        "en": "Offers only the current release, Windows 11 26H2. Only boards with an RK3588 or RK3588S take it: it cannot run on RK3576 boards, and it does not fit the TaishanPi 1M. There is no 23H2 there.",
+        "zh-CN": "只提供当前版本 Windows 11 26H2。只有 RK3588 和 RK3588S 开发板能用：它无法在 RK3576 开发板上运行，TaishanPi 1M 也放不下。这里没有 23H2。"
+      },
+      "newer": {
+        "url": "https://www.microsoft.com/software-download/windows11arm64",
+        "title": {
+          "en": "Microsoft: Windows 11 for Arm-based PCs",
+          "zh-CN": "Microsoft：适用于 Arm 电脑的 Windows 11"
+        },
+        "text": {
+          "en": "The ISO of the current release, Windows 11 26H2.",
+          "zh-CN": "当前版本 Windows 11 26H2 的 ISO。"
+        }
       }
     }
   ]
