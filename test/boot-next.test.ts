@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { BOOTNEXT_FILE, BOOTNEXT_TASK, bootNextCommand, bootNextScript, nextStartExe } from '../src/woa/boot-next';
+import { BOOTNEXT_FILE, BOOTNEXT_TASK, TWO_WINDOWS_FILE, bootNextCommand, bootNextScript, nextStartExe } from '../src/woa/boot-next';
 import { NEXT_START_SHA256 } from '../src/woa/next-start/next-start-exe';
 import { INSTALL, NEXT_START } from '../src/woa/stage-scripts';
 import { answerFile, DEFAULT_SETUP } from '../src/woa/setup-files';
@@ -49,13 +49,18 @@ describe.skipIf(process.platform !== 'win32')('woa-bootnext.ps1 on Windows', () 
     // Its functions only: the variables come from here, and the registry of this user takes the place of the computer's.
     const functions = ps.slice(ps.indexOf("$ErrorActionPreference = 'Stop'"), a) + ps.slice(z, ps.indexOf('$PowerShell = Join-Path'));
     const f = join(dir, 't.ps1');
-    writeFileSync(f, `$Phase = 'Watch'
+    mkdirSync(join(dir, 'data', 'Maskrom Studio'), { recursive: true });
+    writeFileSync(f, `$Phase = 'Watch'; $env:ProgramData = '${join(dir, 'data')}'
+$Note = Join-Path $env:ProgramData 'Maskrom Studio\\${TWO_WINDOWS_FILE}'
 Add-Type -TypeDefinition @'
 using System.Collections.Generic;
 public static class WoaVars {
   public static Dictionary<string, byte[]> V = new Dictionary<string, byte[]>();
   public static byte[] Get(string n) { byte[] b; return V.TryGetValue(n, out b) ? b : null; }
-  public static string Here = "11111111-2222-3333-4444-555555555555\\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\\n22222222-2222-3333-4444-555555555555\\n";
+  public static string Here = "11111111-2222-3333-4444-555555555555 c12a7328-f81f-11d2-ba4b-00a0c93ec93b 0 2 34816 532480\\naaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee c12a7328-f81f-11d2-ba4b-00a0c93ec93b 2 1 2048 532480\\n22222222-2222-3333-4444-555555555555 c12a7328-f81f-11d2-ba4b-00a0c93ec93b 1 1 2048 532480\\n";
+  public static string Windows = "";
+  public static bool HasWindows(int d, int n) { return Windows == d + "." + n; }
+  public static bool Free(string n) { return !V.ContainsKey(n); }
   public static string Partitions() { return Here; }
   public static void Set(string n, byte[] d) { if (d == null) V.Remove(n); else V[n] = d; }
 }
@@ -107,7 +112,7 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
   }, 60_000);
   it('the disks of this computer give their partitions', () => {
     const a = ps.indexOf('Add-Type -TypeDefinition'), f = join(tempDir('bootnext-'), 'p.ps1');
-    writeFileSync(f, `${ps.slice(a, ps.indexOf("'@", a) + 2)}\n$p = [WoaVars]::Partitions() -split '\\s+' | Where-Object { $_ }\n$c = (Get-Partition -DriveLetter C).Guid\nif (-not $c) { 'mbr' } else { $p -contains $c.Trim('{}') }\n`);
+    writeFileSync(f, `${ps.slice(a, ps.indexOf("'@", a) + 2)}\n$p = [WoaVars]::Partitions() -split '\\n' | ForEach-Object { ($_ -split ' ')[0] }\n$c = (Get-Partition -DriveLetter C).Guid\nif (-not $c) { 'mbr' } else { $p -contains $c.Trim('{}') }\n`);
     expect(spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8' }).stdout.trim()).toMatch(/^(True|mbr)$/);
   }, 60_000);
   it('looks whether the setup is done, and keeps the names for the last window', () => {
@@ -115,6 +120,40 @@ Entry 2 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 1, 2,
     // Nothing but Windows to start: the other one is the default.
     expect(run("Entry 1 'Windows 11 (eMMC)' $Emmc $Mgr $true; Entry 4 'Windows 11 (NVMe)' $Nvme $Mgr $false; Order 1, 4", "Save-Names; Get-Value $Key 'Own'; Get-Value $Key 'Default'")).toEqual(['Windows 11 (NVMe)', 'Windows 11 (eMMC)']);
   }, 60_000);
+  // The TaishanPi 4M on 2026-12-31: at its first start the new Windows wrote the other one's entry (Boot000B, with
+  // {bootmgr} as its tag) anew for its own partition, before the specialize pass. The other one had none until the
+  // firmware's next start; Boot000A is left over from an install that is gone.
+  const taken = `Entry 11 'Windows Boot Manager' $Nvme $Mgr $true; Entry 14 'Windows 11 (NVMe)' $Nvme $Mgr $false
+Entry 10 'Windows 11 (NVMe)' '157dca85-a757-44e9-a45f-435d8ab1baaa' $Mgr $false; Entry 5 'Armbian (eMMC)' $Emmc '\\EFI\\debian\\grubaa64.efi' $false; Order 11, 5, 10, 14; [WoaVars]::Set('BootCurrent', [byte[]](14, 0))`;
+  // With the bytes of $Nvme as woa-next.exe says them.
+  const note = `Set-Content -LiteralPath $Note -Value 'another Windows was on this board when this one was installed', 'the EFI partition: number 1, id AAAAAAAABBBBCCCCDDDDEEEEEEEEEEEE'`;
+  it('knows of the other Windows from the install when the new one has taken its entry over', () => {
+    expect(run(`${taken}; ${note}`, "Set-Next; Next; Get-Value $Key 'Two'")).toEqual(['True', '11', 'the install saw it']);
+    // Without a note: from the other one's boot files, when its disk answers.
+    expect(run(`${taken}; [WoaVars]::Windows = '0.2'`, "Set-Next; Next; Get-Value $Key 'Two'")).toEqual(['True', '11', 'its boot files are on disk 0']);
+    // Neither: one Windows.
+    expect(run(taken, 'Set-Next; Next')).toEqual(['False', 'none']);
+    // What was once seen holds, whatever becomes of the entries: the firmware makes the other one's again, Windows writes its own under a new number.
+    expect(run(`${taken}; ${note}`, `[void](Set-Next); Remove-Item $Note; [WoaVars]::Set('Boot000B', $null); Entry 13 'Windows Boot Manager' $Nvme $Mgr $true; Entry 7 'Windows 11 (eMMC)' $Emmc $Mgr $false; Order 7, 14, 13; Set-Next; Next`)).toEqual(['True', '13']);
+  }, 120_000);
+  it('knows its own partition from the install, not from an entry that Windows has written anew', () => {
+    // The entry the firmware started now belongs to the other Windows.
+    expect(run(`${board}; ${note}; [WoaVars]::Set('BootCurrent', [byte[]](1, 0))`, 'Set-Next; Next; Get-OwnPartition')).toEqual(['True', '4', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee']);
+  }, 60_000);
+  it('makes an entry for this Windows when there is none, last in the order', () => {
+    expect(run(`Entry 1 'Windows 11 (eMMC)' $Emmc $Mgr $true; Entry 0 'not in the order' $Emmc 'x' $false; Order 1; ${note}`,
+      'Set-Next; Next; (Read-Order) -join " "; $e = Read-Entry 2; "$($e.Partition -eq $Nvme) $($e.File -eq $Mgr) $($e.Active) $($e.Foreign) $($e.Tagged)"; ([WoaVars]::Get("Boot0002")).Length')).toEqual(['True', '2', '1 2', 'True True True False False', '156']);
+  }, 60_000);
+  it('says in the log what it does, also when that is nothing', () => {
+    const log = "; Get-Content $LogFile";
+    expect(run(`${taken}; ${note}`, `[void](Set-Next)${log}`).join('\n')).toMatch(/the next start is Boot000B .*another Windows is on this board: the install saw it; entries of others: none/);
+    expect(run("Entry 4 'Windows 11' $Nvme $Mgr $true; Order 4", `[void](Set-Next)${log}`).join('\n')).toMatch(/nothing to do: no other Windows on this board/);
+  }, 60_000);
+  it('the last window says that there is another Windows although its entry is gone', () => {
+    expect(run(`${taken}; ${note}`, "Save-Names; Get-Value $Key 'Others'; \"[$(Get-Value $Key 'Default')]\"")).toEqual(['not named', '[]']);
+    // Seen in one start, gone in the next.
+    expect(run(`${board}; ${note}`, "Save-Names; [WoaVars]::Set('Boot0001', $null); Order 2, 4; Save-Names; Get-Value $Key 'Others'")).toEqual(['Windows 11 (eMMC)']);
+  }, 120_000);
   it('takes back only its own at the end', () => {
     expect(run(board, "[void](Set-Next); Stop-Watching 'x'; Next; [WoaVars]::Set('BootNext', [byte[]](2, 0)); Stop-Watching 'x'; Next")).toEqual(['none', '2']);
   }, 60_000);
@@ -140,6 +179,8 @@ public static class WoaVars {
   static string P(string n) { return @"${dir}\\" + n; }
   public static void Privilege() { }
   public static string Partitions() { return ""; }
+  public static bool HasWindows(int d, int n) { return false; }
+  public static bool Free(string n) { return Get(n) == null; }
   public static byte[] Get(string n) { return File.Exists(P(n)) ? File.ReadAllBytes(P(n)) : null; }
   public static void Set(string n, byte[] d) { if (d == null) File.Delete(P(n)); else File.WriteAllBytes(P(n), d); }
 }
@@ -150,8 +191,11 @@ ${ps.slice(g)}`);
       const dp = Buffer.concat([Buffer.from([4, 1, 42, 0]), Buffer.alloc(20), Buffer.alloc(16, guid), Buffer.from([2, 2, 4, 4, path.length + 4, 0]), path, Buffer.from([0x7f, 0xff, 4, 0])]);
       return Buffer.concat([Buffer.from([1, 0, 0, 0, dp.length, 0]), u(name), dp]);
     };
-    writeFileSync(join(dir, 'Boot0001'), entry(0x11, 'Windows 11 (eMMC)')); writeFileSync(join(dir, 'Boot0004'), entry(0xaa, 'Windows 11 (NVMe)'));
-    writeFileSync(join(dir, 'BootOrder'), Buffer.from([1, 0, 4, 0])); writeFileSync(join(dir, 'BootCurrent'), Buffer.from([4, 0]));
+    // No entry of the other Windows, as in the specialize pass: only the install's note.
+    const data = join(process.env.ProgramData!, 'Maskrom Studio'), noted = join(data, TWO_WINDOWS_FILE);
+    mkdirSync(data, { recursive: true }); writeFileSync(noted, `another Windows was on this board when this one was installed\r\nthe EFI partition: number 1, id ${'AA'.repeat(16)}\r\n`);
+    writeFileSync(join(dir, 'Boot0004'), entry(0xaa, 'Windows 11 (NVMe)'));
+    writeFileSync(join(dir, 'BootOrder'), Buffer.from([4, 0])); writeFileSync(join(dir, 'BootCurrent'), Buffer.from([4, 0]));
     const next = join(dir, 'BootNext'), task = (...x: string[]) => spawnSync('schtasks.exe', [...x, '/tn', BOOTNEXT_TASK], { encoding: 'utf8' });
     const until = async (what: string, ok: () => boolean) => { for (let i = 0; i < 60; i++) { if (ok()) return; await new Promise((r) => { setTimeout(r, 1000); }); } throw new Error(`not within a minute: ${what}. ${existsSync(log) ? readFileSync(log, 'utf8') : 'no log'}`); };
     const watchers = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*woa-bootnext.ps1 -Phase Watch*' -and $_.ProcessId -ne $PID }";
@@ -171,7 +215,7 @@ ${ps.slice(g)}`);
     } finally {
       shell(`${watchers} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`); task('/delete', '/f');
       shell("[Microsoft.Win32.Registry]::LocalMachine.DeleteSubKeyTree('SOFTWARE\\Maskrom Studio\\BootNext', $false)");
-      rmSync(dir, { recursive: true, force: true }); rmSync(self, { force: true });
+      rmSync(dir, { recursive: true, force: true }); rmSync(self, { force: true }); rmSync(noted, { force: true });
     }
   }, 300_000);
 });
@@ -186,6 +230,8 @@ describe('the install sets it, too', () => {
     // Nowhere in the install: bcdedit without a store of its own writes into whatever it takes for the system's.
     expect([...INSTALL.matchAll(/^.*\bbcdedit\b.*$/gm)].map((x) => x[0]).filter((x) => !/^\s*rem /.test(x) && !/bcdedit \/store /.test(x))).toEqual([]);
     // One Windows: nothing of it.
+    // What woa-bootnext.ps1 cannot see for itself, also when the program failed.
+    expect(NEXT_START).toContain(`set "NOTE=W:\\ProgramData\\Maskrom Studio\\${TWO_WINDOWS_FILE}"\n> "%NOTE%" echo another Windows was on this board`);
     expect(NEXT_START).toMatch(/if not defined OTHER goto :nextdone\n[\s\S]*woa-next/);
     expect(INSTALL.split('This board has another Windows too.')).toHaveLength(4);
     expect(INSTALL.split('  echo   !NAME!')).toHaveLength(3);

@@ -116,6 +116,11 @@ del /q X:\woa-stage\next.txt X:\woa-stage\next.ok X:\woa-stage\next.no >nul 2>&1
 start "" /b cmd /d /c "%STAGE%\woa-next.exe S: > X:\woa-stage\next.txt 2>&1 && (echo yes> X:\woa-stage\next.ok) || (echo no> X:\woa-stage\next.no)"
 for /l %%t in (1,1,30) do if not exist X:\woa-stage\next.ok if not exist X:\woa-stage\next.no ping -n 2 127.0.0.1 >nul
 if exist X:\woa-stage\next.txt type X:\woa-stage\next.txt >> "%LOG%"
+rem For woa-bootnext.ps1 in the new Windows, which cannot see this for itself: there is another Windows, and which
+rem EFI partition is its own. Written also when the program failed.
+set "NOTE=W:\ProgramData\Maskrom Studio\two-windows.txt"
+> "%NOTE%" echo another Windows was on this board when this one was installed
+if exist X:\woa-stage\next.txt type X:\woa-stage\next.txt >> "%NOTE%"
 if exist X:\woa-stage\next.ok (set NEXT=1) else if not exist X:\woa-stage\next.no echo woa-next.exe did not answer >> "%LOG%"
 if defined NEXT (echo the board starts the new Windows next >> "%LOG%") else echo the new Windows has to be chosen in the firmware's list >> "%LOG%"
 set "NAME=Windows 11 (NVMe)"

@@ -132,6 +132,9 @@ jobs:
           pipx run --spec virt-firmware virt-fw-vars -i out/vars.fd --output-json out/vars.json
           python3 scripts/winpe-next-check.py out/vars.json "$guid" before.json
           ! grep WRONG out/probe.txt
+          # The note for the new Windows, with the id of its partition as woa-bootnext.ps1 reads it.
+          mcopy -i second.img@@501M '::/ProgramData/Maskrom Studio/two-windows.txt' note.txt && cat note.txt
+          python3 -c "import re, sys, uuid; m = re.search(r'\bid ([0-9A-F]{32})\b', open('note.txt').read()); sys.exit(0 if uuid.UUID(bytes_le=bytes.fromhex(m[1])) == uuid.UUID('$guid') else 'the note names another partition')"
           # The other Windows' BCD, byte for byte.
           mcopy -i third.img@@1048576 ::/EFI/Microsoft/Boot/BCD other.bcd && mcopy -i third.img@@1048576 ::/bcd.was other.was && cmp other.bcd other.was
       - if: always()

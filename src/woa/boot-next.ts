@@ -22,7 +22,11 @@
 // taken away: the board starts what its user has as the default, and the last
 // window (woa-firstboot.ps1) says which one that is and how to choose the other.
 //
-// With one Windows on the board the script finds no other entry and does nothing.
+// Whether there is another Windows does not rest on the firmware's entries: at its first start the new Windows takes
+// the other one's entry for its own, and until the next start that one has none. WinPE saw the other Windows and
+// leaves a note with the new one (TWO_WINDOWS_FILE).
+//
+// With one Windows on the board there is no note, no entry and no other boot files, and the script does nothing.
 
 import { NEXT_START_EXE } from './next-start/next-start-exe';
 
@@ -31,6 +35,8 @@ export const NEXT_START_FILE = 'woa-next.exe';
 export const nextStartExe = (): Uint8Array => Uint8Array.from(atob(NEXT_START_EXE), (c) => c.charCodeAt(0));
 
 export const BOOTNEXT_FILE = 'woa-bootnext.ps1';
+/** In the new Windows' ProgramData\Maskrom Studio when WinPE saw another Windows, with what woa-next.exe answered. */
+export const TWO_WINDOWS_FILE = 'two-windows.txt';
 export const BOOTNEXT_TASK = 'Maskrom Studio next start';
 export const BOOTNEXT_KEY = 'HKLM\\SOFTWARE\\Maskrom Studio\\BootNext';
 
@@ -95,20 +101,35 @@ public static class WoaVars {
   }
   [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec, uint how, uint flags, IntPtr t);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, IntPtr a, uint b, byte[] data, uint size, out uint n, IntPtr o);
-  // The ids of the partitions on the GPT disks that are here (IOCTL_DISK_GET_DRIVE_LAYOUT_EX), one in a line.
+  // The partitions of the GPT disks that are here (IOCTL_DISK_GET_DRIVE_LAYOUT_EX), one in a line:
+  // id, type, disk, number, first sector, sectors.
   public static string Partitions() {
     string all = "";
     for (int d = 0; d < 32; d++) {
       IntPtr h = CreateFileW("\\\\.\\PhysicalDrive" + d, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
       if (h == new IntPtr(-1)) continue;
-      byte[] b = new byte[48 + 144 * 256]; uint n;
+      byte[] b = new byte[48 + 144 * 256], g = new byte[24]; uint n; long sector = 512;
+      if (DeviceIoControl(h, 0x70000, IntPtr.Zero, 0, g, 24, out n, IntPtr.Zero) && BitConverter.ToUInt32(g, 20) != 0) sector = BitConverter.ToUInt32(g, 20);
       if (DeviceIoControl(h, 0x70050, IntPtr.Zero, 0, b, (uint)b.Length, out n, IntPtr.Zero) && BitConverter.ToUInt32(b, 0) == 1) {
-        for (int i = 0; i < Math.Min(256, (int)BitConverter.ToUInt32(b, 4)); i++) { byte[] g = new byte[16]; Array.Copy(b, 48 + 144 * i + 48, g, 0, 16); all += new Guid(g).ToString() + "\n"; }
+        for (int i = 0; i < Math.Min(256, (int)BitConverter.ToUInt32(b, 4)); i++) {
+          int at = 48 + 144 * i; byte[] type = new byte[16], id = new byte[16];
+          Array.Copy(b, at + 32, type, 0, 16); Array.Copy(b, at + 48, id, 0, 16);
+          all += new Guid(id) + " " + new Guid(type) + " " + d + " " + BitConverter.ToUInt32(b, at + 24) + " " + BitConverter.ToInt64(b, at + 8) / sector + " " + BitConverter.ToInt64(b, at + 16) / sector + "\n";
+        }
       }
       CloseHandle(h);
     }
     return all;
   }
+  // Is there a Windows boot manager on this partition? It needs no letter; false when the disk does not answer.
+  public static bool HasWindows(int disk, int partition) {
+    IntPtr h = CreateFileW("\\\\?\\GLOBALROOT\\Device\\Harddisk" + disk + "\\Partition" + partition + "\\EFI\\Microsoft\\Boot\\bootmgfw.efi", 0x80, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    if (h == new IntPtr(-1)) return false;
+    CloseHandle(h);
+    return true;
+  }
+  // No variable of this name (ERROR_ENVVAR_NOT_FOUND), as against one that cannot be read.
+  public static bool Free(string name) { byte[] b = new byte[4096]; return GetFirmwareEnvironmentVariableW(name, Global, b, 4096) == 0 && Marshal.GetLastWin32Error() == 203; }
   // Non-volatile, for boot and runtime; null deletes it.
   public static void Set(string name, byte[] data) {
     if (!SetFirmwareEnvironmentVariableExW(name, Global, data, data == null ? 0 : (uint)data.Length, 7)) throw new Win32Exception();
@@ -143,12 +164,20 @@ function Read-Entry([int]$Number) {
     return $e
 }
 
+# The partitions of the disks that are here, read once in each look.
+$EspType = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+function Get-Parts {
+    if ($null -eq $script:Parts) {
+        $script:Parts = @([WoaVars]::Partitions() -split '\n' | Where-Object { $_ } | ForEach-Object {
+            $f = $_ -split ' '
+            [pscustomobject]@{ Id = $f[0]; Type = $f[1]; Disk = [int]$f[2]; Number = [uint32]$f[3]; Start = [uint64]$f[4]; Size = [uint64]$f[5] }
+        })
+    }
+    return $script:Parts
+}
 # An entry stays when its partition is gone, an earlier install on the same drive, say: that is no other Windows.
 # When no disk can be asked, every entry counts.
-function Test-Here([string]$Partition) {
-    if ($null -eq $script:Here) { $script:Here = @([WoaVars]::Partitions() -split '\s+' | Where-Object { $_ }) }
-    return ($script:Here.Count -eq 0 -or $script:Here -contains $Partition)
-}
+function Test-Here([string]$Partition) { $p = @(Get-Parts); return ($p.Count -eq 0 -or @($p | Where-Object { $_.Id -eq $Partition }).Count -gt 0) }
 
 function Read-Order {
     $b = [WoaVars]::Get('BootOrder')
@@ -156,27 +185,37 @@ function Read-Order {
     return @(for ($i = 0; $i + 1 -lt $b.Length; $i += 2) { [int][BitConverter]::ToUInt16($b, $i) })
 }
 
-# The partition this Windows was started from: the entry the firmware started, kept in the registry, for
-# Windows may write that entry anew while it runs; else the EFI partition of the disk C: is on.
+# What the install in WinPE left (stage-scripts.ts, step 5b), only on a board with another Windows: the answer of
+# woa-next.exe, with the id of this Windows' EFI partition as its 16 bytes.
+$NoteFile = Join-Path $DataDir '${TWO_WINDOWS_FILE}'
+function Get-NotedPartition {
+    if (-not (Test-Path -LiteralPath $NoteFile)) { return '' }
+    $m = Select-String -LiteralPath $NoteFile -Pattern '\bid ([0-9A-F]{32})\b' | Select-Object -First 1
+    if (-not $m) { return '' }
+    $h = $m.Matches[0].Groups[1].Value
+    return (New-Object Guid (, [byte[]]@(for ($i = 0; $i -lt 32; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }))).ToString()
+}
+
+# The EFI partition of this Windows: what WinPE noted; else that of the entry the firmware started, for as long as
+# Windows has not written that one anew; else the one on the disk C: is on. The first two are kept.
 function Get-OwnPartition {
     $known = [string](Get-Value $Key 'Partition')
     if ($known) { return $known }
-    $p = ''
-    $c = [WoaVars]::Get('BootCurrent')
-    if ($c) { $e = Read-Entry ([BitConverter]::ToUInt16($c, 0)); if ($e -and $e.File -like '*\bootmgfw.efi') { $p = $e.Partition } }
-    if ($p) { $p = $p.Trim('{}').ToLowerInvariant(); Set-Value 'Partition' $p }
-    else {
-        $n = (Get-Partition -DriveLetter $env:SystemDrive[0]).DiskNumber
-        $p = [string](Get-Partition -DiskNumber $n | Where-Object { $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' } | Select-Object -First 1).Guid
+    $p = Get-NotedPartition
+    if (-not $p) {
+        $c = [WoaVars]::Get('BootCurrent')
+        if ($c) { $e = Read-Entry ([BitConverter]::ToUInt16($c, 0)); if ($e -and $e.File -like '*\bootmgfw.efi') { $p = $e.Partition } }
     }
-    $p = $p.Trim('{}').ToLowerInvariant()
-    return $p
+    if ($p) { Set-Value 'Partition' $p; return $p }
+    $n = (Get-Partition -DriveLetter $env:SystemDrive[0]).DiskNumber
+    $p = [string](Get-Partition -DiskNumber $n | Where-Object { $_.GptType -eq "{$EspType}" } | Select-Object -First 1).Guid
+    return $p.Trim('{}').ToLowerInvariant()
 }
 
 # What the firmware has: the entry to start this Windows with, and the entries of other Windows. Of several
 # entries for this one the firmware keeps the first that Windows wrote itself, else the first (WbpMerge).
 function Get-Systems {
-    $script:Here = $null
+    $script:Parts = $null
     $own = Get-OwnPartition
     if (-not $own) { throw 'the partition this Windows starts from is not known' }
     $win = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Partition -and $_.File -like '*\EFI\Microsoft\Boot\bootmgfw.efi' })
@@ -187,26 +226,69 @@ function Get-Systems {
         $e.Foreign = $false
         Log ('Boot{0:X4} "{1}" named an object that is not in this BCD: written without it' -f $e.Number, $e.Name)
     }
+    $mine = @($mine | Where-Object { $_.Active })
     $pick = @($mine | Where-Object { $_.Tagged }) + $mine | Select-Object -First 1
-    return [pscustomobject]@{ Own = $pick; Others = @($win | Where-Object { $_.Partition -ne $own -and $_.Active -and (Test-Here $_.Partition) }) }
+    return [pscustomobject]@{ Partition = $own; Own = $pick; Others = @($win | Where-Object { $_.Partition -ne $own -and $_.Active -and (Test-Here $_.Partition) }) }
 }
 
-$script:Said = ''
+# Is there another Windows on the board? Not a question for the firmware's entries alone: the entry of the other one
+# has the same tag as this one's ({bootmgr} is one number in every Windows), so this Windows takes it for its own at
+# its first start and writes it anew, and until the next start the other one has none (TaishanPi 4M, 2026-12-31).
+# WinPE saw the other Windows itself; its boot manager can be seen on the disk, too. Once yes, it stays yes.
+function Get-Two($s) {
+    $w = [string](Get-Value $Key 'Two')
+    if ($w) { return $w }
+    if (Test-Path -LiteralPath $NoteFile) { $w = 'the install saw it' }
+    elseif ($s.Others.Count) { $w = 'the firmware has an entry for it' }
+    else {
+        $e = @(Get-Parts | Where-Object { $_.Type -eq $EspType -and $_.Id -ne $s.Partition -and [WoaVars]::HasWindows($_.Disk, $_.Number) }) | Select-Object -First 1
+        if ($e) { $w = "its boot files are on disk $($e.Disk)" }
+    }
+    if ($w) { Set-Value 'Two' $w }
+    return $w
+}
+
+# An entry for this Windows when the firmware has none (any more): as woa-next.exe writes it, last in the order.
+function New-Entry([string]$Partition) {
+    $p = Get-Parts | Where-Object { $_.Id -eq $Partition } | Select-Object -First 1
+    if (-not $p) { throw 'the firmware has no entry for this Windows, and its EFI partition is not found' }
+    $order = @(Read-Order)
+    for ($n = 0; $n -lt 0x1000; $n++) { if ($order -notcontains $n -and [WoaVars]::Free(('Boot{0:X4}' -f $n))) { break } }
+    if ($n -eq 0x1000) { throw 'the firmware has no free entry' }
+    $u = [Text.Encoding]::Unicode
+    $file = $u.GetBytes('\EFI\Microsoft\Boot\bootmgfw.efi' + [char]0)
+    $dp = [byte[]](4, 1, 42, 0) + [BitConverter]::GetBytes([uint32]$p.Number) + [BitConverter]::GetBytes([uint64]$p.Start) + [BitConverter]::GetBytes([uint64]$p.Size) + ([guid]$p.Id).ToByteArray() + [byte[]](2, 2) +
+        [byte[]](4, 4) + [BitConverter]::GetBytes([uint16]($file.Length + 4)) + $file + [byte[]](0x7f, 0xff, 4, 0)
+    [WoaVars]::Set(('Boot{0:X4}' -f $n), [byte[]]([BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint16]$dp.Length) + $u.GetBytes('Windows Boot Manager' + [char]0) + $dp))
+    [WoaVars]::Set('BootOrder', [byte[]]@($order + $n | ForEach-Object { [BitConverter]::GetBytes([uint16]$_) }))
+    Log ('Boot{0:X4} made for this Windows: the firmware had no entry for it' -f $n)
+}
+
+function Get-Names($list) { return $(if (@($list).Count) { (@($list) | ForEach-Object { 'Boot{0:X4} "{1}"' -f $_.Number, $_.Name }) -join ', ' } else { 'none' }) }
+
+# BootNext on this Windows, when there is another one; false when there is none.
 function Set-Next {
     $s = Get-Systems
-    if ($s.Others.Count -eq 0) { return $false }
-    if (-not $s.Own) { if ($script:Said -ne 'none') { $script:Said = 'none'; Log 'the firmware has no entry for this Windows' }; return $true }
+    $two = Get-Two $s
+    if (-not $two) {
+        Log "nothing to do: no other Windows on this board (no note of the install, no entry, no boot files on another EFI partition); this one is on $($s.Partition)"
+        return $false
+    }
+    if (-not $s.Own) { New-Entry $s.Partition; $s = Get-Systems }
+    if (-not $s.Own) { throw 'the entry made for this Windows is not there' }
     $now = [WoaVars]::Get('BootNext')
     if (-not $now -or [BitConverter]::ToUInt16($now, 0) -ne $s.Own.Number) {
         [WoaVars]::Set('BootNext', [BitConverter]::GetBytes([uint16]$s.Own.Number))
-        Log ('the next start is Boot{0:X4} "{1}"; other Windows: {2}' -f $s.Own.Number, $s.Own.Name, (($s.Others | ForEach-Object { 'Boot{0:X4} "{1}"' -f $_.Number, $_.Name }) -join ', '))
+        Log ('the next start is Boot{0:X4} "{1}"; another Windows is on this board: {2}; entries of others: {3}' -f $s.Own.Number, $s.Own.Name, $two, (Get-Names $s.Others))
+        $script:Told = $true
     }
     return $true
 }
 
 # For the last window: the names in the firmware's list, and which Windows the board starts by itself.
 # Our firmware names them by their drive and remembers the default in a variable Windows cannot read: with one other
-# Windows and nothing else to start it is that one. With Armbian there, too, the window names no default.
+# Windows and nothing else to start it is that one. With Armbian there, too, or without an entry of the other Windows,
+# the window names no default.
 function Save-Names {
     $s = Get-Systems
     $other = @($s.Others | ForEach-Object { $_.Name } | Select-Object -Unique)
@@ -221,7 +303,10 @@ function Save-Names {
         $else = @(Read-Order | ForEach-Object { Read-Entry $_ } | Where-Object { $_ -and $_.Active -and ($_.Name -match 'Armbian' -or ($_.Partition -and $_.File -notlike '*\EFI\Microsoft\Boot\bootmgfw.efi' -and (Test-Here $_.Partition))) })
         if ($else.Count -eq 0) { $def = $other[0] }
     }
-    Set-Value 'Others' ($other -join ', ')
+    # Seen earlier in this setup, and gone since: what was kept then stays.
+    if (-not $other.Count -and [string](Get-Value $Key 'Others') -notin '', 'not named') { return }
+    # No entry of the other one right now (Get-Two): the window says that there is one, and names none.
+    Set-Value 'Others' $(if ($other.Count) { $other -join ', ' } elseif (Get-Two $s) { 'not named' } else { '' })
     Set-Value 'Own' $own
     Set-Value 'Default' $def
 }
@@ -273,15 +358,18 @@ $WatchArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Self
 try {
     [WoaVars]::Privilege()
     if ($Phase -eq 'Status') {
-        Get-Systems | Format-List
+        $s = Get-Systems; $s | Format-List; "another Windows: $(Get-Two $s)"
         'BootOrder ' + ((Read-Order | ForEach-Object { '{0:X4}' -f $_ }) -join ' ')
         $n = [WoaVars]::Get('BootNext'); 'BootNext ' + $(if ($n) { '{0:X4}' -f [BitConverter]::ToUInt16($n, 0) } else { 'not set' })
     } elseif ($Phase -eq 'Once') {
         [void](Set-Next)
     } elseif (Get-Value $Key 'Finished') {
+        Log 'nothing to do: the first setup was done before'
         Remove-Task
     } elseif ($Phase -eq 'Arm') {
+        $script:Told = $false
         if (Set-Next) {
+            if (-not $script:Told) { Log 'the next start is this Windows already' }
             $ErrorActionPreference = 'Continue'
             $out = & (Join-Path $Sys 'schtasks.exe') /create /f /tn $TaskName /sc onstart /ru SYSTEM /rl highest /tr "$PowerShell $WatchArgs" 2>&1
             if ($LASTEXITCODE -ne 0) { Log "task not registered: $out" }
@@ -291,6 +379,7 @@ try {
         $mutex = New-Object Threading.Mutex($false, 'Global\MaskromStudioBootNext')
         try { $got = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $got = $true }
         if ($got) {
+            Log 'watching'
             $named = $false; $wrong = 0
             while ($true) {
                 try {
@@ -300,9 +389,9 @@ try {
                     $wrong = 0
                 } catch {
                     if ($wrong++ -eq 0) { Log "$($_.Exception.Message)" }
-                    if ($wrong -ge 120) { break }
+                    if ($wrong -ge 300) { Log 'given up until the next start'; break }
                 }
-                Start-Sleep -Seconds 5
+                Start-Sleep -Seconds 2
             }
             if (Get-Value $Key 'Finished') { Remove-Task }
         }
