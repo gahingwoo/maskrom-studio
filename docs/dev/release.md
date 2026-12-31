@@ -15,19 +15,17 @@
    install.sh on a Mac takes the release before it.
 3. `macos-arm64` starts the arm64 app from the DMG on Apple silicon. If it
    fails after the DMGs are out, take the arm64 DMG off the release and fix it.
-4. The `homebrew-tap` job then opens a pull request to gahingwoo/homebrew-tap
+4. The `homebrew-tap` job then pushes the cask to gahingwoo/homebrew-tap
    with the cask for that tag (`maskrom-studio` for a release,
    `maskrom-studio@beta` for a pre-release), written by
-   `scripts/bump-cask.mjs` with the SHA-256 of both DMGs. Merge it.
+   `scripts/bump-cask.mjs` with the SHA-256 of both DMGs.
 
-The job needs the repository secret `HOMEBREW_TAP_TOKEN`: a fine-grained
-personal access token limited to the repository gahingwoo/homebrew-tap,
-with **Contents: Read and write** and **Pull requests: Read and write**.
-Create it under GitHub, Settings, Developer settings, Personal access
-tokens, Fine-grained tokens, then add it in this repository under Settings,
-Secrets and variables, Actions. Without it the job only says it was
-skipped; the cask can be written by hand with
-`node scripts/bump-cask.mjs vX.Y.Z` and committed to the tap.
+The job needs the repository secret `HOMEBREW_TAP_DEPLOY_KEY`: the private half
+of a deploy key with write access to `gahingwoo/homebrew-tap`, and to nothing
+else. It does not expire. A new one: `ssh-keygen -t ed25519`, then
+`gh repo deploy-key add KEY.pub -R gahingwoo/homebrew-tap --allow-write` and
+`gh secret set HOMEBREW_TAP_DEPLOY_KEY -R gahingwoo/maskrom-studio < KEY`; delete
+the files afterwards. Without the secret the job does nothing.
 
 ## The rolling ci release
 

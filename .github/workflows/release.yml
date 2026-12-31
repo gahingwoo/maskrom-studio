@@ -490,40 +490,44 @@ jobs:
             --title "CI build ${sha} ${date}" --notes-file notes.md
 
   homebrew-tap:
-    name: Pull request to gahingwoo/homebrew-tap
+    name: The cask in gahingwoo/homebrew-tap
     # Both DMGs are on the release (the cask holds their SHA-256) and the arm64 app has started.
     needs: [release-macos, macos-arm64]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     env:
-      # A fine-grained token with contents and pull-requests write on
-      # gahingwoo/homebrew-tap (docs/dev/release.md). Without it this job does nothing.
+      # The private half of a deploy key that may write to gahingwoo/homebrew-tap and nothing
+      # else (docs/dev/release.md). It does not expire. Without it this job does nothing.
       # Here only whether there is one; the step that uses it gets it.
-      HAVE_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+      HAVE_TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-        if: env.HAVE_TAP_TOKEN == 'true'
+        if: env.HAVE_TAP_KEY == 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: env.HAVE_TAP_TOKEN == 'true'
+        if: env.HAVE_TAP_KEY == 'true'
         with:
           node-version: 22
-      - name: Write the cask and open the pull request
-        if: env.HAVE_TAP_TOKEN == 'true'
+      - name: Write the cask and push it
+        if: env.HAVE_TAP_KEY == 'true'
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
           set -eu
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/gahingwoo/homebrew-tap.git" tap
+          key=$RUNNER_TEMP/tap-key; hosts=$RUNNER_TEMP/tap-hosts
+          (umask 077; printf '%s\n' "$TAP_KEY" > "$key")
+          trap 'rm -f "$key"' EXIT
+          # GitHub's own list of its host keys, over HTTPS
+          curl -fsSL https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > "$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+          git clone git@github.com:gahingwoo/homebrew-tap.git tap
           file=$(node scripts/bump-cask.mjs "$GITHUB_REF_NAME" tap/Casks)
           cask=$(basename "$file" .rb)
           cd tap
-          git checkout -b "$cask-$GITHUB_REF_NAME"
           git add Casks
+          git diff --cached --quiet && { echo "The cask is already at $GITHUB_REF_NAME."; exit 0; }
           git -c user.name=gahingwoo -c user.email=gahing@gahingwoo.com commit -s -m "$cask ${GITHUB_REF_NAME#v}"
-          git push origin "$cask-$GITHUB_REF_NAME"
-          gh pr create -R gahingwoo/homebrew-tap --head "$cask-$GITHUB_REF_NAME" --base main \
-            --title "$cask ${GITHUB_REF_NAME#v}" --body "Written by maskrom-studio's release workflow for $GITHUB_REF_NAME (scripts/bump-cask.mjs)."
-      - name: No tap token
-        if: env.HAVE_TAP_TOKEN != 'true'
-        run: echo "HOMEBREW_TAP_TOKEN is not set; the cask is not updated (docs/dev/release.md)."
+          git push origin HEAD:main
+      - name: No tap key
+        if: env.HAVE_TAP_KEY != 'true'
+        run: echo "HOMEBREW_TAP_DEPLOY_KEY is not set; the cask is not updated (docs/dev/release.md)."
