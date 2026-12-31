@@ -179,5 +179,23 @@ $left = Left
 Check (-not $left) "nothing was left out ($left)"
 Check (Test-Path 'W:\ProgramData\Maskrom Studio\chrome.msi') 'Chrome waits for the first start'
 Get-Content W:\Windows\Logs\woa-stage.log | Select-String '^step .* begins' | Out-Host
+
+# Step 5b, for the runner has another Windows. Its program is for ARM64: on the x64 runner cmd stops at a dialog that
+# nobody closes, which stands here for a program that never answers. The install went on all the same.
+$log = Get-Content W:\Windows\Logs\woa-stage.log -Raw
+$x64 = $env:PROCESSOR_ARCHITECTURE -ne 'ARM64'
+Get-Content 'W:\ProgramData\Maskrom Studio\two-windows.txt' | Out-Host
+Check ((Get-Content 'W:\ProgramData\Maskrom Studio\two-windows.txt' -Raw) -match 'another Windows was on this board') 'the new Windows has the note about the other one'
+Check ($log.Contains('woa-next.exe did not answer') -eq $x64) "the program answered: $(-not $x64)"
+Check ($x64 -or $log -match 'the EFI partition: number 4, id [0-9A-F]{32}') 'on ARM64 with the partition it found'
+# What is left of it has the file of the screen open, handed down from the install, and the next test could not write it.
+function Rest { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*woa-next.exe*' }) }
+function Held { try { [IO.File]::Open('C:\stage\screen.txt', 'Open', 'ReadWrite', 'None').Close(); $false } catch { $true } }
+Rest | Format-Table ProcessId, ParentProcessId, Name, CommandLine -Wrap | Out-Host
+Check (((Rest).Count -gt 0) -eq $x64) "something of it is left: $x64"
+Check ((Held) -eq $x64) "and holds the file of the screen: $x64"
+Rest | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep 2
+Check (-not (Held)) 'without it the file is free'
 Dismount-DiskImage -ImagePath $Vhd | Out-Null
 'PASS'
