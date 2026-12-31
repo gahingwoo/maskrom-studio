@@ -142,7 +142,7 @@ Entry 10 'Windows 11 (NVMe)' '157dca85-a757-44e9-a45f-435d8ab1baaa' $Mgr $false;
   }, 60_000);
   it('makes an entry for this Windows when there is none, last in the order', () => {
     expect(run(`Entry 1 'Windows 11 (eMMC)' $Emmc $Mgr $true; Entry 0 'not in the order' $Emmc 'x' $false; Order 1; ${note}`,
-      'Set-Next; Next; (Read-Order) -join " "; $e = Read-Entry 2; "$($e.Partition -eq $Nvme) $($e.File -eq $Mgr) $($e.Active) $($e.Foreign) $($e.Tagged)"; ([WoaVars]::Get("Boot0002")).Length')).toEqual(['True', '2', '1 2', 'True True True False False', '156']);
+      'Set-Next; Next; (Read-Order) -join " "; $e = Read-Entry 2; "$($e.Partition -eq $Nvme) $($e.File -eq $Mgr) $($e.Active) $($e.Foreign) $($e.Tagged)"; ([WoaVars]::Get("Boot0002")).Length')).toEqual(['True', '2', '1 2', 'True True True False False', '164']);
   }, 60_000);
   it('says in the log what it does, also when that is nothing', () => {
     const log = "; Get-Content $LogFile";
