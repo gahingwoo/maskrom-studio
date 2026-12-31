@@ -180,7 +180,7 @@ describe('the install sets it, too', () => {
   it('after the boot files, for its own entry, and says the name either way', () => {
     const step = INSTALL.indexOf(NEXT_START);
     expect(step).toBeGreaterThan(INSTALL.indexOf('ren S:\\EFI.new EFI'));
-    expect(NEXT_START).toContain('"%STAGE%\\woa-next.exe" S: >> "%LOG%" 2>&1 && set NEXT=1');
+    expect(NEXT_START).toContain('start "" /b cmd /d /c "%STAGE%\\woa-next.exe S: > X:\\woa-stage\\next.txt 2>&1');
     // bcdedit takes the other Windows' EFI partition for the system's.
     expect(NEXT_START).not.toMatch(/bcdedit|goto :faillog|exit/);
     // Nowhere in the install: bcdedit without a store of its own writes into whatever it takes for the system's.

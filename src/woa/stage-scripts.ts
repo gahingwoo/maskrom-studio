@@ -111,11 +111,12 @@ set NEXT=
 set NAME=
 if not defined STEPS goto :nextdone
 if not defined OTHER goto :nextdone
-for %%t in (1 2) do if not defined NEXT (
-  if "%%t"=="2" ping -n 4 127.0.0.1 >nul
-  echo the next start, try %%t: >> "%LOG%"
-  "%STAGE%\woa-next.exe" S: >> "%LOG%" 2>&1 && set NEXT=1
-)
+rem On its own, and waited for at most half a minute: whatever becomes of it, the install goes on.
+del /q X:\woa-stage\next.txt X:\woa-stage\next.ok X:\woa-stage\next.no >nul 2>&1
+start "" /b cmd /d /c "%STAGE%\woa-next.exe S: > X:\woa-stage\next.txt 2>&1 && (echo yes> X:\woa-stage\next.ok) || (echo no> X:\woa-stage\next.no)"
+for /l %%t in (1,1,30) do if not exist X:\woa-stage\next.ok if not exist X:\woa-stage\next.no ping -n 2 127.0.0.1 >nul
+if exist X:\woa-stage\next.txt type X:\woa-stage\next.txt >> "%LOG%"
+if exist X:\woa-stage\next.ok (set NEXT=1) else if not exist X:\woa-stage\next.no echo woa-next.exe did not answer >> "%LOG%"
 if defined NEXT (echo the board starts the new Windows next >> "%LOG%") else echo the new Windows has to be chosen in the firmware's list >> "%LOG%"
 set "NAME=Windows 11 (NVMe)"
 if /i "%W_target%"=="emmc" set "NAME=Windows 11 (eMMC)"
