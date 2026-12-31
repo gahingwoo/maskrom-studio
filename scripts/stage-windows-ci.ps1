@@ -57,16 +57,44 @@ function Starts {
   $loaders = @($all | Where-Object { Has $_ 'EFI\Boot\bootaa64.efi' } | ForEach-Object { if ($_.Label -eq 'WINPE') { 'winpe' } else { 'windows' } })
   [pscustomobject]@{ First = $(if ($windows.Count) { 'windows' } elseif ($loaders.Count) { $loaders[0] } else { 'nothing' }); Loaders = ($loaders -join ',') }
 }
+# Who has a file open, asked of Windows (Restart Manager).
+Add-Type -TypeDefinition @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Holders {
+  [StructLayout(LayoutKind.Sequential)] struct UP { public int Id; public System.Runtime.InteropServices.ComTypes.FILETIME Start; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PI { public UP P; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service; public int Type; public uint Status; public uint Session; public bool Restartable; }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint h, int f, StringBuilder key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint h);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint h, uint n, string[] files, uint a, IntPtr b, uint c, IntPtr d);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint h, out uint need, ref uint n, [In, Out] PI[] list, ref uint why);
+  public static int[] Of(string file) {
+    uint h; var ids = new List<int>(); if (RmStartSession(out h, 0, new StringBuilder(64)) != 0) return ids.ToArray();
+    try { RmRegisterResources(h, 1, new[] { file }, 0, IntPtr.Zero, 0, IntPtr.Zero); var l = new PI[32]; uint need, n = 32, why = 0; if (RmGetList(h, out need, ref n, l, ref why) == 0) for (int i = 0; i < n; i++) ids.Add(l[i].P.Id); } finally { RmEndSession(h); }
+    return ids.ToArray();
+  }
+}
+"@
+$Written = 'C:\stage\screen.txt', 'C:\x\woa-stage\woa-stage.log'
+function Held([string]$file) { if (-not (Test-Path $file)) { return $false }; try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Close(); $false } catch { $true } }
+# A program that the killed script was just starting outlives its tree, and has what the next run writes still open: the
+# next run could then neither remove nor write it, and read the log of the run before. So: those that hold it, by name.
 function Kill-Tree($p) { cmd /c "taskkill /f /t /pid $($p.Id) >nul 2>&1"; Get-Process dism, dismhost, diskpart, xcopy, robocopy, reg, bcdboot, bcdedit -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  # Until nobody holds what the next run writes.
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep 1
-    try { foreach ($f in 'C:\stage\screen.txt', 'C:\x\woa-stage\woa-stage.log') { if (Test-Path $f) { [IO.File]::Open($f, 'Open', 'ReadWrite', 'None').Close() } }; return } catch { }
+    $held = @($Written | Where-Object { Held $_ })
+    if (-not $held) { return }
+    foreach ($id in @($held | ForEach-Object { [Holders]::Of($_) } | Select-Object -Unique | Where-Object { $_ -ne $PID })) {
+      Get-CimInstance Win32_Process -Filter "ProcessId=$id" | ForEach-Object { Write-Host "    outlived the cut, with a file of the install open: $($_.Name) $id, $($_.CommandLine)" }
+      Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+    }
   }
+  throw "still held a minute after the cut: $held"
 }
 # Runs the launcher as startnet.cmd does; stops everything as soon as the log has $At. Nothing: to the end.
 function Install([string]$At) {
   Remove-Item C:\x\woa-stage\*, C:\stage\wpeutil.txt -Force -ErrorAction SilentlyContinue
+  # Else what is looked for could be found in the run before.
+  if ((Test-Path C:\x\woa-stage\woa-stage.log) -or (Held C:\stage\screen.txt)) { throw "left from the run before: $([Holders]::Of('C:\x\woa-stage\woa-stage.log')) $([Holders]::Of('C:\stage\screen.txt'))" }
   $p = Start-Process cmd -ArgumentList '/c P:\woa-debug\collect.cmd P: > C:\stage\screen.txt 2>&1' -PassThru -WindowStyle Hidden
   $null = $p.Handle
   $end = (Get-Date).AddMinutes(25)
@@ -190,12 +218,13 @@ Check ($log.Contains('woa-next.exe did not answer') -eq $x64) "the program answe
 Check ($x64 -or $log -match 'the EFI partition: number 4, id [0-9A-F]{32}') 'on ARM64 with the partition it found'
 # What is left of it has the file of the screen open, handed down from the install, and the next test could not write it.
 function Rest { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*woa-next.exe*' }) }
-function Held { try { [IO.File]::Open('C:\stage\screen.txt', 'Open', 'ReadWrite', 'None').Close(); $false } catch { $true } }
 Rest | Format-Table ProcessId, ParentProcessId, Name, CommandLine -Wrap | Out-Host
 Check (((Rest).Count -gt 0) -eq $x64) "something of it is left: $x64"
-Check ((Held) -eq $x64) "and holds the file of the screen: $x64"
+Check ((Held C:\stage\screen.txt) -eq $x64) "and the file of the screen is held: $x64"
+$by = @([Holders]::Of('C:\stage\screen.txt') | Where-Object { $_ -in (Rest).ProcessId })
+Check (($by.Count -gt 0) -eq $x64) "by that very process: $x64 ($by)"
 Rest | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
-Check (-not (Held)) 'without it the file is free'
+Check (-not (Held C:\stage\screen.txt)) 'without it the file is free'
 Dismount-DiskImage -ImagePath $Vhd | Out-Null
 'PASS'
